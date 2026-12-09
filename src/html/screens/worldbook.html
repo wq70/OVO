@@ -1,219 +1,256 @@
         <div id="world-book-screen" class="screen">
-            <header class="app-header">
-                <button class="back-btn" data-target="home-screen">‹</button>
-                <div class="title-container">
-                    <h1 class="title">世界书</h1>
-                </div>
-                <div class="action-btn-group">
-                    <button class="action-btn" id="export-world-book-btn" title="导出全部">
-                        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                            <polyline points="17 8 12 3 7 8"></polyline>
-                            <line x1="12" y1="3" x2="12" y2="15"></line>
-                        </svg>
-                    </button>
-                    <button class="action-btn" id="add-world-book-btn">+</button>
-                    <button class="action-btn" id="cancel-wb-multi-select-btn"
-                        style="display: none; font-size: 16px;">取消</button>
-                </div>
-            </header>
-            <div id="world-book-search-bar" style="padding: 10px 15px; background: #fff;">
-                <div class="search-input-wrapper" style="display: flex; gap: 10px; background: #fff;">
-                    <div style="flex: 1; position: relative; display: flex; align-items: center; background: #fff; border-radius: 16px; padding: 0 12px; border: 1px solid #eee; box-shadow: 0 2px 5px rgba(0,0,0,0.02);">
-                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#999" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <circle cx="11" cy="11" r="8"></circle>
-                            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-                        </svg>
-                        <input type="text" id="world-book-search-input" placeholder="搜索条目名称、分类、内容..." style="border: none; background: transparent; padding: 8px; width: 100%; outline: none; font-size: 14px;">
-                    </div>
-                    <select id="world-book-filter-select" style="border: 1px solid #eee; border-radius: 12px; padding: 4px 8px; background: #fff; font-size: 13px; outline: none; box-shadow: 0 2px 5px rgba(0,0,0,0.02);">
-                        <option value="all">全部</option>
-                        <option value="global">仅全局</option>
-                        <option value="disabled">已停用</option>
-                    </select>
-                </div>
+            <div class="ambient-layer" aria-hidden="true">
+                <span class="petal"></span><span class="petal"></span><span class="petal"></span><span class="petal"></span>
             </div>
-            <input type="file" id="import-world-book-file-input" accept=".txt,.json,.docx" style="display:none;">
-            <main class="content">
-                <ul class="list-container" id="world-book-list-container"></ul>
-                <div class="placeholder-text" id="no-world-books-placeholder" style="display: none;">
-                    <p>你的世界一片混沌...</p>
-                    <p>点击右上角的“+”创造第一个设定吧！</p>
-                </div>
-            </main>
-            <div id="world-book-multi-select-bar" style="display: none; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center;">
-                <div style="display: flex; align-items: center; gap: 10px;">
-                    <span id="world-book-select-count">已选择 0 项</span>
-                    <button class="btn btn-text btn-small" id="world-book-select-all-btn">全选</button>
-                </div>
-                <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-                    <button class="btn btn-secondary" id="export-selected-world-books-btn"
-                        style="width: auto; padding: 8px 16px;">导出已选</button>
-                    <button class="btn btn-primary" id="move-selected-world-books-btn"
-                        style="width: auto; padding: 8px 16px;">移动到分类</button>
-                    <button class="btn btn-secondary" id="toggle-selected-world-books-btn"
-                        style="width: auto; padding: 8px 16px;">停用已选</button>
-                    <button class="btn btn-danger" id="delete-selected-world-books-btn"
-                        style="width: auto; padding: 8px 16px;">删除已选</button>
-                </div>
-            </div>
-            <!-- 删除分类时的选择弹窗 -->
-            <div id="world-book-delete-category-modal" class="modal-overlay">
-                <div class="modal-window" style="max-width: 320px;">
-                    <h3 id="wb-delete-category-modal-title">删除分类</h3>
-                    <p id="wb-delete-category-modal-desc" style="color: #666; font-size: 14px; margin: 10px 0 16px;"></p>
-                    <div style="display: flex; flex-direction: column; gap: 8px;">
-                        <button type="button" id="wb-delete-category-and-entries-btn" class="btn btn-danger" style="width: 100%;">同时删除该分类下所有条目</button>
-                        <button type="button" id="wb-delete-category-move-entries-btn" class="btn btn-primary" style="width: 100%;">仅删除分类，条目移至未分类</button>
-                        <button type="button" id="wb-delete-category-cancel-btn" class="btn btn-neutral" style="width: 100%;">取消</button>
-                    </div>
-                </div>
-            </div>
-            <!-- 移动到分类的选择弹窗 -->
-            <div id="world-book-move-category-modal" class="modal-overlay">
-                <div class="modal-window" style="max-width: 320px;">
-                    <h3>移动到分类</h3>
-                    <p id="wb-move-category-modal-desc" style="color: #666; font-size: 14px; margin: 10px 0 16px;">选择目标分类：</p>
-                    <div id="wb-move-category-list" style="max-height: 300px; overflow-y: auto; margin-bottom: 16px;">
-                        <!-- 分类列表将在这里动态生成 -->
-                    </div>
-                    <div style="display: flex; flex-direction: column; gap: 8px;">
-                        <button type="button" id="wb-move-category-confirm-btn" class="btn btn-primary" style="width: 100%;">确认移动</button>
-                        <button type="button" id="wb-move-category-cancel-btn" class="btn btn-neutral" style="width: 100%;">取消</button>
-                    </div>
-                </div>
-            </div>
-        </div>
-        
-        <div id="world-book-detail-screen" class="screen">
-            <header class="app-header">
-                <button class="back-btn" data-target="world-book-screen">‹</button>
-                <div class="title-container">
-                    <h1 class="title" id="world-book-detail-title">分类详情</h1>
-                </div>
-                <div class="action-btn-group">
-                    <button class="action-btn" id="detail-export-world-book-btn" title="导出当前分类">
-                        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                            <polyline points="17 8 12 3 7 8"></polyline>
-                            <line x1="12" y1="3" x2="12" y2="15"></line>
-                        </svg>
-                    </button>
-                    <button class="action-btn" id="detail-add-world-book-btn">+</button>
-                    <button class="action-btn" id="detail-cancel-wb-multi-select-btn" style="display: none; font-size: 16px;">取消</button>
-                </div>
-            </header>
-            <div id="world-book-detail-search-bar" style="padding: 10px 15px; background: #fff;">
-                <div class="search-input-wrapper" style="display: flex; gap: 10px; background: #fff;">
-                    <div style="flex: 1; position: relative; display: flex; align-items: center; background: #fff; border-radius: 16px; padding: 0 12px; border: 1px solid #eee; box-shadow: 0 2px 5px rgba(0,0,0,0.02);">
-                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#999" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <circle cx="11" cy="11" r="8"></circle>
-                            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-                        </svg>
-                        <input type="text" id="world-book-detail-search-input" placeholder="搜索条目名称、内容..." style="border: none; background: transparent; padding: 8px; width: 100%; outline: none; font-size: 14px;">
-                    </div>
-                    <select id="world-book-detail-filter-select" style="border: 1px solid #eee; border-radius: 12px; padding: 4px 8px; background: #fff; font-size: 13px; outline: none; box-shadow: 0 2px 5px rgba(0,0,0,0.02);">
-                        <option value="all">全部</option>
-                        <option value="global">仅全局</option>
-                        <option value="disabled">已停用</option>
-                    </select>
-                </div>
-            </div>
-            <main class="content">
-                <ul class="list-container" id="world-book-detail-list-container" style="padding: 15px;"></ul>
-                <div class="placeholder-text" id="no-world-books-detail-placeholder" style="display: none;">
-                    <p>此分类下没有条目</p>
-                </div>
-            </main>
-            <div id="world-book-detail-multi-select-bar" style="display: none; position: absolute; bottom: 0; left: 0; width: 100%; background: rgba(255, 255, 255, 0.8); backdrop-filter: blur(10px); justify-content: space-between; align-items: center; padding: 10px 20px; border-top: 1px solid #eee; z-index: 20; flex-wrap: wrap; gap: 8px;">
-                <div style="display: flex; align-items: center; gap: 10px;">
-                    <span id="world-book-detail-select-count">已选择 0 项</span>
-                    <button class="btn btn-text btn-small" id="world-book-detail-select-all-btn">全选</button>
-                </div>
-                <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-                    <button class="btn btn-secondary" id="detail-export-selected-world-books-btn" style="width: auto; padding: 8px 16px;">导出</button>
-                    <button class="btn btn-primary" id="detail-move-selected-world-books-btn" style="width: auto; padding: 8px 16px;">移动</button>
-                    <button class="btn btn-secondary" id="detail-toggle-selected-world-books-btn" style="width: auto; padding: 8px 16px;">停/启</button>
-                    <button class="btn btn-danger" id="detail-delete-selected-world-books-btn" style="width: auto; padding: 8px 16px;">删除</button>
+            <input type="file" id="import-world-book-file-input" accept=".txt,.json,.docx" hidden>
+            <div class="content">
+                <div class="app-wrap">
+                    <header class="top-banner">
+                        <div class="brand-box">
+                            <button type="button" class="back-btn wb-return" data-target="home-screen" aria-label="返回">‹</button>
+                            <h1>世界书</h1>
+                        </div>
+                        <div class="header-tools">
+                            <div class="chamfer-search">
+                                <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <circle cx="11" cy="11" r="8"></circle><path d="m16.65 16.65 4.35 4.35"></path>
+                                </svg>
+                                <input type="search" id="world-book-search-input" aria-label="搜索世界书、分组、分类或条目" placeholder="书名/分类">
+                            </div>
+                            <button type="button" class="plaque-btn wb-secondary" id="export-world-book-btn">导出</button>
+                            <button type="button" class="plaque-btn" id="add-world-book-btn">新建 / 导入</button>
+                        </div>
+                    </header>
+                    <main class="racks-stack" id="world-book-list-container"></main>
+                    <p class="placeholder-text" id="no-world-books-placeholder" hidden></p>
                 </div>
             </div>
         </div>
 
-        <div id="edit-world-book-screen" class="screen">
-            <header class="app-header">
-                <button class="back-btn" data-target="world-book-screen">‹</button>
-                <div class="title-container">
-                    <h1 class="title" id="edit-world-book-title">创建/编辑条目</h1>
+        <div id="world-book-detail-screen" class="screen">
+            <div class="codex-book">
+                <svg aria-hidden="true" focusable="false" class="corner-clasp clasp-tl" viewBox="0 0 28 28" fill="none"><path d="M2 26 L2 2 L26 2 M2 10 L10 2 M6 16 L6 6 L16 6" stroke="#b7c2d0" stroke-width="1.5"/><circle cx="5" cy="5" r="2" fill="#c3dfee" stroke="#82b0cf" stroke-width="1"/></svg>
+                <svg aria-hidden="true" focusable="false" class="corner-clasp clasp-tr" viewBox="0 0 28 28" fill="none"><path d="M2 26 L2 2 L26 2 M2 10 L10 2 M6 16 L6 6 L16 6" stroke="#b7c2d0" stroke-width="1.5"/><circle cx="5" cy="5" r="2" fill="#c3dfee" stroke="#82b0cf" stroke-width="1"/></svg>
+                <svg aria-hidden="true" focusable="false" class="corner-clasp clasp-bl" viewBox="0 0 28 28" fill="none"><path d="M2 26 L2 2 L26 2 M2 10 L10 2 M6 16 L6 6 L16 6" stroke="#b7c2d0" stroke-width="1.5"/><circle cx="5" cy="5" r="2" fill="#c3dfee" stroke="#82b0cf" stroke-width="1"/></svg>
+                <svg aria-hidden="true" focusable="false" class="corner-clasp clasp-br" viewBox="0 0 28 28" fill="none"><path d="M2 26 L2 2 L26 2 M2 10 L10 2 M6 16 L6 6 L16 6" stroke="#b7c2d0" stroke-width="1.5"/><circle cx="5" cy="5" r="2" fill="#c3dfee" stroke="#82b0cf" stroke-width="1"/></svg>
+                <header class="codex-header">
+                    <div class="wb-page-heading">
+                        <h1 id="world-book-detail-title">世界书</h1>
+                        <p>书架 <span aria-hidden="true">›</span> <span id="wb-detail-group"></span></p>
+                    </div>
+                    <button type="button" class="codex-close back-btn" id="wb-detail-back" data-target="world-book-screen" aria-label="返回书架">‹</button>
+                </header>
+                <div class="codex-body">
+                    <aside class="codex-stage" aria-label="世界书信息">
+                        <div class="stage-card-halo" aria-hidden="true">
+                          <svg class="magic-ring-outer" viewBox="0 0 220 220" fill="none">
+                            <circle cx="110" cy="110" r="104" stroke="#b7c2d0" stroke-width="1.2" stroke-dasharray="5 3"/>
+                            <circle cx="110" cy="110" r="95" stroke="#c3dfee" stroke-width="1"/>
+                            <polygon points="110,12 195,158 25,158" stroke="#b7c2d0" stroke-width="1"/>
+                            <polygon points="110,208 195,62 25,62" stroke="#b7c2d0" stroke-width="1"/>
+                          </svg>
+                          <svg class="magic-ring-inner" viewBox="0 0 180 180" fill="none">
+                            <circle cx="90" cy="90" r="82" stroke="#b7c2d0" stroke-width="1" stroke-dasharray="2 4"/>
+                            <rect x="36" y="36" width="108" height="108" stroke="#f2d7e0" stroke-width="0.9"/>
+                            <rect x="36" y="36" width="108" height="108" transform="rotate(45 90 90)" stroke="#c3dfee" stroke-width="0.9"/>
+                          </svg>
+
+                          <div class="drawn-card-3d" id="wb-detail-flip">
+                            <div class="drawn-face-front" id="wb-detail-cover"></div>
+                            <div class="drawn-face-back">
+                              <svg width="160" height="260" viewBox="0 0 160 260" fill="none">
+                                <rect x="4" y="4" width="152" height="252" rx="4" stroke="#b7c2d0" stroke-width="1.2"/>
+                                <rect x="10" y="10" width="140" height="240" rx="2" stroke="#e2e7ef" stroke-width="0.9"/>
+                                <circle cx="80" cy="130" r="46" stroke="#b7c2d0" stroke-width="1.1"/>
+                                <circle cx="80" cy="130" r="36" stroke="#c3dfee" stroke-width="1" stroke-dasharray="3 3"/>
+                                <path d="M80 96 L87 123 L114 130 L87 137 L80 164 L73 137 L46 130 L73 123 Z" fill="#f0f7fc" stroke="#82b0cf" stroke-width="1"/>
+                              </svg>
+                            </div>
+                          </div>
+                        </div>
+                        <div class="codex-stats-card">
+                            <div class="codex-stat-line wb-author-line" hidden><span>作者</span><span id="wb-detail-author"></span></div>
+                            <div class="codex-stat-line"><span>整本状态</span><span id="wb-detail-status"></span></div>
+                            <div class="codex-stat-line"><span>条目总数</span><span id="wb-detail-total"></span></div>
+                            <div class="codex-stat-line"><span>常驻 / 关键词触发</span><span id="wb-detail-types"></span></div>
+                        </div>
+                    </aside>
+                    <section class="codex-entries-col" aria-labelledby="wb-entry-list-heading">
+                        <div class="entries-bar">
+                            <div class="wb-detail-actions">
+                                <button type="button" class="plaque-btn" id="detail-add-world-book-btn">新增条目</button>
+                                <button type="button" class="tab-item" id="wb-detail-select-btn">多选</button>
+                                <button type="button" class="tab-item" id="detail-cancel-wb-multi-select-btn" hidden>完成多选</button>
+                                <button type="button" class="tab-item" id="wb-manage-book-btn">管理整本</button>
+                            </div>
+                            <div class="wb-search">
+                                <input type="search" id="world-book-detail-search-input" aria-label="搜索本书条目" placeholder="搜索本书条目">
+                            </div>
+                            <div class="tab-group" id="wb-detail-filters" aria-label="筛选条目">
+                                <button type="button" class="tab-item active" data-wb-filter="all" aria-pressed="true">全部</button>
+                                <button type="button" class="tab-item" data-wb-filter="constant" aria-pressed="false">常驻</button>
+                                <button type="button" class="tab-item" data-wb-filter="keyword" aria-pressed="false">关键词触发</button>
+                                <button type="button" class="tab-item" data-wb-filter="global" aria-pressed="false">全局</button>
+                                <button type="button" class="tab-item" data-wb-filter="disabled" aria-pressed="false">已停用</button>
+                            </div>
+                        </div>
+                        <main class="content entries-list-scroll">
+                            <div class="wb-entry-list-header">
+                                <h2 id="wb-entry-list-heading">全部条目</h2>
+                                <span id="wb-entry-list-count"></span>
+                            </div>
+                            <ul class="wb-list" id="world-book-detail-list-container"></ul>
+                            <p class="placeholder-text" id="no-world-books-detail-placeholder" hidden></p>
+                        </main>
+                    </section>
                 </div>
-                <div class="placeholder"></div>
+                <div id="world-book-detail-multi-select-bar" class="wb-selection-bar" hidden>
+                    <div class="wb-toolbar-row">
+                        <span id="world-book-detail-select-count">已选择 0 项</span>
+                        <button type="button" class="btn btn-text btn-small" id="world-book-detail-select-all-btn">全选当前结果</button>
+                    </div>
+                    <div class="wb-toolbar-row">
+                        <button type="button" class="btn btn-secondary btn-small" id="detail-export-selected-world-books-btn">导出</button>
+                        <button type="button" class="btn btn-primary btn-small" id="detail-move-selected-world-books-btn">移动</button>
+                        <button type="button" class="btn btn-secondary btn-small" id="detail-toggle-selected-world-books-btn">停用</button>
+                        <button type="button" class="btn btn-danger btn-small" id="detail-delete-selected-world-books-btn">删除</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="wb-dialog" class="modal-overlay">
+            <form class="modal-window wb-dialog" id="wb-dialog-form" aria-labelledby="wb-dialog-title">
+                <h3 id="wb-dialog-title"></h3>
+                <p id="wb-dialog-description"></p>
+                <div id="wb-dialog-fields"></div>
+                <div class="wb-toolbar-row">
+                    <button type="button" class="btn btn-neutral" id="wb-dialog-cancel">取消</button>
+                    <button type="submit" class="btn btn-primary" id="wb-dialog-confirm">确认</button>
+                </div>
+            </form>
+        </div>
+
+        <div id="world-book-reader-screen" class="screen">
+            <header class="wb-subpage-header">
+                <button type="button" class="back-btn" id="wb-reader-back" aria-label="返回条目列表">‹</button>
+                <div class="wb-page-heading">
+                    <h1 id="wb-reader-title" tabindex="-1"></h1>
+                    <p id="wb-reader-book"></p>
+                </div>
             </header>
-            <main class="content">
-                <form id="edit-world-book-form">
+            <main class="content wb-reader-scroll" tabindex="0" aria-label="条目正文">
+                <article class="wb-reader-content" id="wb-reader-content"></article>
+            </main>
+        </div>
+
+        <div id="edit-world-book-screen" class="screen">
+            <form id="edit-world-book-form" aria-labelledby="edit-world-book-title">
+                <header class="wb-editor-header">
+                    <button type="button" class="back-btn" data-target="world-book-detail-screen" aria-label="返回条目列表">‹</button>
+                    <div class="wb-page-heading">
+                        <h1 id="edit-world-book-title">编辑条目</h1>
+                        <p class="wb-editor-bookline"><span>所属世界书</span><span id="wb-editor-book"></span></p>
+                    </div>
+                </header>
+                <main class="content wb-editor-scroll">
                     <input type="hidden" id="world-book-id">
-                    <div class="form-group">
-                        <label for="world-book-name">条目名称</label>
-                        <input type="text" id="world-book-name" placeholder="例如：世界观背景、魔法体系" required>
-                    </div>
-                    <div class="form-group">
-                        <label for="world-book-category">条目分类 <span style="font-size:12px;color:#999;font-weight:normal;">(使用/创建子分类，如: 魔法/法术)</span></label>
-                        <input type="text" id="world-book-category" placeholder="例如：人物、地点、组织（可选）">
-                    </div>
-                    <div class="form-group">
-                        <label for="world-book-tags">标签 <span style="font-size:12px;color:#999;font-weight:normal;">(多个标签用逗号分隔)</span></label>
-                        <input type="text" id="world-book-tags" placeholder="例如：设定, 核心, 剧透">
-                    </div>
-                    <div class="form-group">
-                        <label for="world-book-content">条目内容</label>
-                        <textarea id="world-book-content" rows="8" placeholder="详细描述此项设定..." required></textarea>
-                    </div>
-                    <div class="form-group">
-                        <label>注入位置</label>
-                        <div class="form-group radio-group">
-                            <label><input type="radio" name="world-book-position" value="before" checked> 前</label>
-                            <label><input type="radio" name="world-book-position" value="middle"> 中</label>
-                            <label><input type="radio" name="world-book-position" value="after"> 后</label>
+                    <div class="wb-editor-draft">
+                        <div class="wb-editor-fields">
+                            <label class="settings-field" for="world-book-name">
+                                <span>条目名称</span>
+                                <input type="text" id="world-book-name" placeholder="例如：故事背景、常用地点" required>
+                            </label>
+                            <label class="settings-field" for="world-book-tags">
+                                <span>标签 <small>用逗号分隔</small></span>
+                                <input type="text" id="world-book-tags" placeholder="例如：设定, 核心">
+                            </label>
+                        </div>
+                        <div class="settings-field wb-editor-writing">
+                            <div class="wb-editor-writing-head">
+                                <label id="wb-editor-content-label" class="wb-editor-section-title" for="world-book-content">条目正文</label>
+                                <button type="button" id="wb-editor-expand" class="wb-editor-action" aria-haspopup="dialog" aria-controls="wb-expanded-editor">放大编辑</button>
+                            </div>
+                            <textarea id="world-book-content" rows="7" placeholder="填写条目正文" required></textarea>
                         </div>
                     </div>
-                    <div class="form-group">
-                        <label style="display: flex; align-items: center; justify-content: space-between;">
-                            <span>全局世界书</span>
-                            <label class="kkt-switch" style="margin: 0;">
-                                <input type="checkbox" id="world-book-global">
-                                <span class="kkt-slider"></span>
+                    <section class="wb-editor-injection" aria-labelledby="world-book-injection-title">
+                        <h2 id="world-book-injection-title" class="wb-editor-section-title">注入设置</h2>
+                        <fieldset class="world-book-position">
+                            <legend>
+                                <span class="wb-editor-help-label">注入位置
+                                    <button type="button" class="wb-editor-help-button" data-wb-help-topic="position" aria-haspopup="dialog" aria-label="查看注入位置说明">?</button>
+                                </span>
+                            </legend>
+                            <div>
+                                <label><input type="radio" name="world-book-position" value="before" checked><span>前</span></label>
+                                <label><input type="radio" name="world-book-position" value="middle"><span>中</span></label>
+                                <label><input type="radio" name="world-book-position" value="after"><span>后</span></label>
+                            </div>
+                        </fieldset>
+                        <div class="settings-switch-row">
+                            <label for="world-book-global">全局条目<small>自动应用到所有角色</small></label>
+                            <label class="kkt-switch"><input type="checkbox" id="world-book-global"><span class="kkt-slider"></span></label>
+                        </div>
+                        <div class="settings-switch-row">
+                            <label for="world-book-always-on">常驻<small>开启后每次对话都注入此条目</small></label>
+                            <label class="kkt-switch"><input type="checkbox" id="world-book-always-on" checked><span class="kkt-slider"></span></label>
+                        </div>
+                        <div id="world-book-keywords-group" style="display:none;">
+                            <label class="settings-field" for="world-book-keywords">
+                                <span>触发关键词</span>
+                                <input type="text" id="world-book-keywords" placeholder="例如：地图，车站" aria-describedby="world-book-keywords-hint">
                             </label>
-                        </label>
-                        <p style="font-size: 12px; color: #999; margin-top: 5px;">
-                            开启后，此条目将自动应用到所有角色
-                        </p>
-                    </div>
-                    <div class="form-group">
-                        <label style="display: flex; align-items: center; justify-content: space-between;">
-                            <span>常驻 (Always-on)</span>
-                            <label class="kkt-switch" style="margin: 0;">
-                                <input type="checkbox" id="world-book-always-on" checked>
-                                <span class="kkt-slider"></span>
+                            <p class="settings-note" id="world-book-keywords-hint">最近聊天包含任一关键词时注入。多个关键词用逗号分隔。</p>
+                        </div>
+                        <div class="world-book-weight">
+                            <div class="settings-switch-row">
+                                <span class="wb-editor-help-label">
+                                    <label for="world-book-weight-enabled">权重</label>
+                                    <button type="button" class="wb-editor-help-button" data-wb-help-topic="weight" aria-haspopup="dialog" aria-label="查看权重说明">?</button>
+                                </span>
+                                <label class="kkt-switch">
+                                    <input type="checkbox" id="world-book-weight-enabled" role="switch" aria-controls="wb-editor-weight-field"><span class="kkt-slider" aria-hidden="true"></span>
+                                </label>
+                            </div>
+                            <label class="settings-field" id="wb-editor-weight-field" for="world-book-weight" hidden>
+                                <span>排序值</span>
+                                <input type="number" id="world-book-weight" step="any" placeholder="100" value="100" disabled>
                             </label>
-                        </label>
-                        <p style="font-size: 12px; color: #999; margin-top: 5px;">
-                            开启后无视关键词，每次对话必定注入
-                        </p>
-                    </div>
-                    <div class="form-group" id="world-book-keywords-group" style="display: none;">
-                        <label for="world-book-keywords">触发关键词</label>
-                        <input type="text" id="world-book-keywords" placeholder="用逗号分隔，如：魔法,火球术">
-                        <p style="font-size: 12px; color: #999; margin-top: 5px;">
-                            当最近聊天记录包含这些关键词之一时，该条目才会被触发注入
-                        </p>
-                    </div>
-                    <div class="form-group">
-                        <label for="world-book-weight">权重 (越小排越上，越大排越下，默认 100)</label>
-                        <input type="number" id="world-book-weight" placeholder="100" value="100">
-                        <p style="font-size: 12px; color: #999; margin-top: 5px;">
-                            同位置分组内按权重排序。AI对越靠下的内容记忆越深，核心设定建议填高权重。
-                        </p>
-                    </div>
+                        </div>
+                    </section>
+                </main>
+                <footer class="settings-screen-footer wb-editor-footer">
                     <button type="submit" class="btn btn-primary">保存条目</button>
-                </form>
-            </main>
+                </footer>
+            </form>
+            <dialog id="wb-expanded-editor" class="wb-editor-dialog" aria-labelledby="wb-expanded-editor-title">
+                <h2 id="wb-expanded-editor-title">放大编辑正文</h2>
+                <textarea id="wb-expanded-draft" aria-label="条目正文" autofocus></textarea>
+                <div class="wb-editor-dialog-actions">
+                    <button type="button" id="wb-expanded-cancel" class="wb-editor-action">取消</button>
+                    <button type="button" id="wb-expanded-apply" class="wb-editor-action wb-editor-action-primary">完成</button>
+                </div>
+            </dialog>
+            <dialog id="wb-editor-help" class="wb-editor-dialog" aria-labelledby="wb-editor-help-title">
+                <h2 id="wb-editor-help-title"></h2>
+                <div data-wb-help-content="position" hidden>
+                    <p>条目触发后才会插入。默认单聊提示词按以下顺序排列。</p>
+                    <dl>
+                        <dt>前</dt><dd>在「中」和角色人设之前插入。适合放世界背景、通用规则。</dd>
+                        <dt>中</dt><dd>紧接「前」，仍在角色人设之前。适合补充地点、人物关系或当前情境。</dd>
+                        <dt>后</dt><dd>放在角色人设之后。适合补充说话口吻、行为习惯等扮演细节。</dd>
+                    </dl>
+                    <p>位置决定提示词的排列顺序，模型会结合整段提示词理解设定。自定义模板按「世界书_前／中／后」占位符的位置插入。</p>
+                </div>
+                <div data-wb-help-content="weight" hidden>
+                    <p>单聊和通话中，同一位置里的条目按数值从小到大排列。例如，20 排在 80 前面。</p>
+                    <p>关闭权重时按默认值 100 参与排序。数值相同时保留原有顺序。群聊沿用原有条目顺序。</p>
+                    <p>权重只排列已经触发的条目。模型仍会结合整段提示词理解设定。</p>
+                </div>
+                <div class="wb-editor-dialog-actions">
+                    <button type="button" id="wb-editor-help-close" class="wb-editor-action" autofocus>关闭</button>
+                </div>
+            </dialog>
         </div>
         <!-- app-settings-screen is removed -->

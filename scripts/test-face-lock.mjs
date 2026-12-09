@@ -204,4 +204,42 @@ await assert.rejects(context.generateImageDispatch('portrait', null, face.captur
 assert.equal(sent.length, beforeFailures + 1);
 assert.equal(a.imageFaceLock.enabled, true);
 
-console.log('Face lock tests passed: reference payloads, queue isolation, subjects, provider errors, global reference preservation and metadata.');
+// 按保存的顺序尝试，锁脸信息随每次尝试一同保留，成功后停止。
+const providerRequests = [];
+context.db.imageProviderOrder = ['stability', 'gpt', 'google', 'novelai'];
+context.db.gptImageSettings.model = 'gpt-image-2';
+context.fetch = async (url, options) => {
+    providerRequests.push({ url, options });
+    if (url.includes('gpt.test')) return new Response(JSON.stringify({ error: { message: 'provider unavailable' } }), { status: 503 });
+    return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { mimeType: 'image/png', data: png } }] } }] }));
+};
+result = await context.generateImageDispatch('portrait', null, face.captureAttempts(a, 'self'));
+assert.equal(result.provider, 'google');
+assert.equal(result.faceLock.characterId, 'A');
+assert.equal(providerRequests.length, 2, 'unsupported lock is skipped and later providers are untouched after success');
+assert.match(providerRequests[0].url, /gpt\.test\/.*\/edits/);
+assert.equal(JSON.parse(providerRequests[1].options.body).contents[0].parts[1].inlineData.data, png);
+
+context.db.imageProviderOrder = ['gpt', 'google'];
+context.db.imageGenTimeout = 0.01;
+const replyImage = context.fetch;
+context.fetch = (url, options) => url.includes('gpt.test')
+    ? new Promise((_, reject) => options.signal.addEventListener('abort', () => reject(options.signal.reason), { once: true }))
+    : replyImage(url, options);
+result = await context.generateImageDispatch('portrait');
+assert.equal(result.provider, 'google', 'a provider timeout starts the next attempt');
+
+context.db.imageGenTimeout = 0;
+const cancel = new AbortController();
+const beforeCancel = providerRequests.length;
+const cancelled = context.generateImageDispatch('portrait', cancel.signal);
+cancel.abort();
+await assert.rejects(cancelled, { name: 'AbortError' });
+assert.equal(providerRequests.length, beforeCancel, 'explicit cancellation stops fallback');
+
+context.fetch = async () => new Response('{}');
+await assert.rejects(context.generateImageDispatch('portrait'), /GPT \/ DALL-E：[^\n]+\nGoogle Gemini：/);
+context.db.imageProviderOrder = [];
+await assert.rejects(context.generateImageDispatch('portrait'), /未开启任何生图引擎/);
+
+console.log('Face lock tests passed: reference payloads, queue isolation, ordered fallback, timeouts, cancellation and metadata.');

@@ -190,10 +190,58 @@ function extractThinkingBlocks(response) {
     };
 }
 
+function getSceneReplyText(segments) {
+    return segments.map(({ type, text }) => type === 'dialogue' ? `「${text}」` : text).join('\n\n');
+}
+
+function parseSceneReply(text) {
+    const envelope = text.match(/^<scene_reply>\s*([\s\S]*?)\s*<\/scene_reply>$/i);
+    if (!envelope) return null;
+    const body = envelope[1];
+    const segments = [];
+    let end = 0;
+    for (const match of body.matchAll(/<(narration|dialogue)>\s*([\s\S]*?)\s*<\/\1>/gi)) {
+        const segment = match[2].trim();
+        if (body.slice(end, match.index).trim() || !segment || /<\/?(?:scene_reply|narration|dialogue)\b/i.test(segment)) return null;
+        segments.push({ type: match[1].toLowerCase(), text: segment });
+        end = match.index + match[0].length;
+    }
+    return segments.length && !body.slice(end).trim() ? segments : null;
+}
+
 async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChatType, isBackground = false, isCharBlockedMonologue = false, replyOptions = {}) {
+    const relationshipHistoryStart = chat.history?.length || 0;
+    const views = targetChatType === 'private' ? window.OvoChatViews : null;
+    const viewScope = replyOptions.chatViewScope;
+    const replyNodeId = viewScope ? viewScope.nodeId : chat.activeNodeId;
+    const replyNode = targetChatType === 'private' && chat.nodes?.find(node => node.id === replyNodeId);
+    const replyChat = replyNodeId === chat.activeNodeId ? chat : { ...chat, activeNodeId: replyNodeId };
+    const notificationRuntime = window.OvoNotificationRuntime;
+    const replyNotices = (!replyOptions.serverJobId || replyOptions.notifyLocally) && notificationRuntime ? [] : null;
+    const importingFileReply = Boolean(replyOptions.serverJobId && replyOptions.allowChatFiles === true);
+    const addReplyBubble = message => {
+        views?.tag(message, viewScope);
+        if (replyOptions.serverJobId) message.replyRequestId = replyOptions.serverJobId;
+        if (replyOptions.apiUsage) message.apiUsage = replyOptions.apiUsage;
+        return addMessageBubble(message, targetChatId, targetChatType, message.locationLookup ? null : replyNotices, importingFileReply);
+    };
+    const fileReply = targetChatType === 'private' ? window.OvoChatFiles?.readReply(fullResponse, chat) : null;
+    if (fileReply) fullResponse = fileReply.text;
+    const forwards = window.OvoChatForward;
+    const protectedForwards = forwards?.protect(fullResponse);
+    if (protectedForwards) fullResponse = protectedForwards.text;
+    const canSendFiles = () => !isCharBlockedMonologue && !replyOptions.locationSignal?.aborted && !replyOptions.shouldStop?.()
+        && (replyOptions.serverJobId ? replyOptions.allowChatFiles === true
+            : window.OvoChatFiles?.enabled(chat, targetChatType) && replyOptions.allowChatFiles !== false)
+        && db.characters.find(character => character.id === targetChatId) === chat;
+    const serverFileMessage = importingFileReply && fileReply?.files && canSendFiles()
+        ? await window.OvoChatFiles.createReply(chat, fileReply.files, canSendFiles, replyOptions.serverJobId)
+        : null;
     const originalResponse = fullResponse;
     const protectedPages = fullResponse && window.InteractiveMessages?.protectResponse(fullResponse);
     if (protectedPages) fullResponse = protectedPages.text;
+    const visibleForwardText = protectedForwards
+        ? window.OvoNotificationPolicy.replyThinking(fullResponse, [chat._cotTagStart, chat._cotTagEnd]).text : '';
     const forcedMember = targetChatType === 'group' && replyOptions.memberId ? chat.members.find(member => member.id === replyOptions.memberId) : null;
     if (replyOptions.memberId && !forcedMember) throw new Error('发言成员已不存在');
     if (replyOptions.shouldStop?.()) return;
@@ -201,22 +249,58 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
     const findReplyMember = name => forcedMember
         ? [forcedMember.realName, forcedMember.groupNickname].includes(name) ? forcedMember : null
         : chat.members.find(member => member.realName === name || member.groupNickname === name);
-    const rawResponse = originalResponse;
+    const rawResponse = protectedForwards ? protectedForwards.strip(originalResponse) : originalResponse;
     const saveReplyTargetChat = async () => {
         if (targetChatType === 'group' && typeof saveGroup === 'function') return saveGroup(targetChatId);
         if (targetChatType === 'private' && typeof saveCharacter === 'function') return saveCharacter(targetChatId);
         if (typeof saveCurrentChat === 'function' && currentChatId === targetChatId && currentChatType === targetChatType) return saveCurrentChat();
     };
-    if (fullResponse) {
+    if (fullResponse || fileReply?.files || fileReply?.error) {
         if (chat._cotTagStart && chat._cotTagEnd && chat._cotTagStart !== '<thinking>') {
             fullResponse = fullResponse.split(chat._cotTagStart).join('<thinking>').split(chat._cotTagEnd).join('</thinking>');
         }
+        const momentsReply = typeof MomentsPublishing !== 'undefined' && MomentsPublishing.readPostReply(fullResponse);
+        if (momentsReply) fullResponse = momentsReply.cleaned;
         // 1. 移除 [incipere] 标签
         fullResponse = fullResponse.replace(/\[incipere\]/g, "");
+        const reactions = targetChatType === 'private' ? window.OvoMessageReactions : null;
+        const reactionReply = reactions?.readReply(fullResponse);
+        if (reactionReply) fullResponse = reactionReply.cleaned;
+        const musicInvites = targetChatType === 'private' ? window.MusicTogetherChat : null;
+        const musicReply = musicInvites?.readReply(fullResponse);
+        if (musicReply) fullResponse = musicReply.text;
+
+        let sceneReply;
+        const sceneInvites = [];
+        if (targetChatType === 'private' && !isCharBlockedMonologue && !protectedForwards && chat.narrationSettings?.enabled && isChatNarrationEnabled(replyChat)) {
+            const { content, thinking } = extractThinkingBlocks(fullResponse);
+            const summary = replyNode?.enableSummary && content.match(/<summary>[\s\S]*?<\/summary>|\[摘要[：:][\s\S]*?\]/)?.[0];
+            let body = (summary ? content.replace(summary, '') : content).trim();
+            const hasSceneTags = /<\/?(?:scene_reply|narration|dialogue)\b/i.test(body);
+            const sceneEnd = hasSceneTags ? body.toLowerCase().lastIndexOf('</scene_reply>') : -1;
+            if (sceneEnd !== -1 && window.CharacterGroupInvites) {
+                const tailStart = sceneEnd + '</scene_reply>'.length;
+                const tail = body.slice(tailStart).split('\n').filter(line => {
+                    if (!window.CharacterGroupInvites.isCommand(line)) return true;
+                    sceneInvites.push({ type: 'text', content: line });
+                    return false;
+                });
+                body = (body.slice(0, tailStart) + tail.join('\n')).trim();
+            }
+            const hasProtectedPage = protectedPages && protectedPages.text !== originalResponse;
+            const isPlainReply = body && !hasProtectedPage && !/\[[^\]\r\n]*[：:]|<uwuxjc\b/i.test(body);
+            if (hasSceneTags || isPlainReply) {
+                const text = protectedPages?.restore(body) ?? body;
+                const segments = parseSceneReply(text);
+                sceneReply = { type: 'scene_reply', content: segments ? getSceneReplyText(segments) : text, segments };
+                fullResponse = [thinking, summary || ''].join('\n');
+            }
+        }
 
         // 1.4 角色掌控模式：解析并执行 [phone-control:...] 指令，并从展示内容中移除
         if (targetChatType === 'private') {
             const char = db.characters.find(c => c.id === targetChatId);
+            const characterName = char?.realName?.trim() || '角色';
             const pcResult = executePhoneControlCommands(fullResponse, char);
             if (pcResult.executed) fullResponse = pcResult.cleaned;
             
@@ -224,12 +308,12 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
                 fullResponse = fullResponse.replace(/\[同意关闭\]/g, '').replace(/\n{3,}/g, '\n\n').trim();
                 if (char && char.phoneControlEnabled) {
                     char.phoneControlEnabled = false;
-                    if (typeof showToast === 'function') showToast('TA已同意，权限已关闭');
+                    if (typeof showToast === 'function') showToast(`${characterName}已同意，权限已关闭`);
                     if (typeof loadSettingsToSidebar === 'function') setTimeout(loadSettingsToSidebar, 100);
                 }
             } else if (fullResponse.includes('[拒绝关闭]')) {
                 fullResponse = fullResponse.replace(/\[拒绝关闭\]/g, '').replace(/\n{3,}/g, '\n\n').trim();
-                if (typeof showToast === 'function') showToast('TA拒绝了关闭权限的请求');
+                if (typeof showToast === 'function') showToast(`${characterName}拒绝了关闭权限的请求`);
             }
         }
 
@@ -259,7 +343,7 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
         // 1.7 捕获并分离 <thinking>/<think> 内容，先于摘要提取处理
         const extractedThinking = extractThinkingBlocks(fullResponse);
         if (extractedThinking.thinking) {
-            const thinkingContent = extractedThinking.thinking;
+            const thinkingContent = protectedForwards ? protectedForwards.strip(extractedThinking.thinking) : extractedThinking.thinking;
             if (chat._cotDisplayMode !== 'hidden') {
             // 创建思考过程消息对象
             const thinkingMsg = {
@@ -294,7 +378,7 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
             }
             
             // 添加到界面气泡（由于 regex 设置，会被隐藏，仅 Debug 模式可见）
-            addMessageBubble(thinkingMsg, targetChatId, targetChatType);
+            addReplyBubble(thinkingMsg);
             }
             // 从即将显示的文本中移除思考内容
             fullResponse = extractedThinking.content;
@@ -305,40 +389,40 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
             const profileResult = await window.CharacterProfile.consumeAiCommands(fullResponse, chat, targetChatType, replyOptions.shouldStop);
             fullResponse = profileResult.cleaned;
             if (!profileResult.ok) return false;
-            profileResult.messages.forEach(message => addMessageBubble(message, targetChatId, targetChatType));
+            profileResult.messages.forEach(message => addReplyBubble(message));
         }
 
         // 1.75 在思考内容移除后再提取拍一拍，避免误执行思维链中的示例。
+        if (window.PollSystem) {
+            const pollResult = await window.PollSystem.consumeAiCommands(fullResponse, chat, targetChatType, replyOptions);
+            fullResponse = pollResult.cleaned;
+            if (!pollResult.ok) return false;
+            pollResult.messages.forEach(message => addReplyBubble(message));
+        }
         if (window.PokeSystem) {
             const pokeResult = window.PokeSystem.consumeAiCommands(fullResponse, chat, targetChatType);
             fullResponse = pokeResult.cleaned;
             pokeResult.messages.forEach(message => {
-                addMessageBubble(message, targetChatId, targetChatType);
+                addReplyBubble(message);
                 window.PokeSystem.playFeedback(message, chat);
             });
         }
 
-        if (targetChatType === 'private' && window.Moments && typeof window.Moments.consumeAiCommands === 'function') {
-            const momentsResult = await window.Moments.consumeAiCommands(fullResponse, chat, isBackground);
-            fullResponse = momentsResult.cleaned;
-            if (momentsResult.errors.length) fullResponse += `\n[系统提示：动态操作未完成：${momentsResult.errors.join('；')}]`;
-        }
+        // Ignore retired commands that older prompts may still produce.
+        if (targetChatType === 'private') fullResponse = fullResponse.replace(/\[MOMENT:[^\]\n]*\]/gi, '');
 
         // 1.8 节点系统：提取摘要
         let extractedNodeSummary = null;
-        if (targetChatType === 'private' && chat.activeNodeId) {
-            const activeNode = chat.nodes.find(n => n.id === chat.activeNodeId);
-            if (activeNode && activeNode.enableSummary) {
+        if (replyNode?.enableSummary) {
                 const summaryRegex = /<summary>([\s\S]*?)<\/summary>|\[摘要[：:]([\s\S]*?)\]/;
                 const summaryMatch = fullResponse.match(summaryRegex);
                 if (summaryMatch) {
                     extractedNodeSummary = (summaryMatch[1] || summaryMatch[2]).trim();
                     fullResponse = fullResponse.replace(summaryRegex, '').trim();
                 }
-            }
         }
 
-        if (db.globalReceiveSound) {
+        if (db.globalReceiveSound && !(reactionReply?.choice && !fullResponse.trim() && !sceneReply && !fileReply?.files)) {
             playSound(db.globalReceiveSound);
         }
         // ... 后续代码保持不变 ...
@@ -348,18 +432,72 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
         const trimmedResponse = cleanedResponse.trim();
         let messages;
 
-        if (window.InteractiveMessages?.extract(trimmedResponse)) {
+        if (sceneReply) {
+            messages = [sceneReply, ...sceneInvites];
+        } else if (protectedForwards) {
+            messages = protectedForwards.split(trimmedResponse, text => getMixedContent(text).filter(item => item.content.trim() !== ''));
+        } else if (window.InteractiveMessages?.extract(trimmedResponse)) {
             messages = [{ type: 'html', content: trimmedResponse, char: trimmedResponse.match(/^<uwuxjc\s+char=["']([^"']*)["']/i)?.[1] || null }];
         } else if (trimmedResponse.startsWith('<uwuxjc>') && trimmedResponse.endsWith('</uwuxjc>')) {
             messages = [{ type: 'html', content: trimmedResponse }];
         } else {
             messages = getMixedContent(fullResponse).filter(item => item.content.trim() !== '');
         }
+        if (window.OvoChatLocation && !sceneReply) {
+            messages = window.OvoChatLocation.decorate(messages, chat, targetChatType, forcedMember,
+                (!isBackground || Boolean(replyOptions.serverJobId)) && !isCharBlockedMonologue && replyOptions.allowRealLocationLookup === true,
+                replyOptions.serverLocation);
+        }
 
         let firstMessageProcessed = false;
+        const stickerCollection = window.RoleStickerCollection;
+        const stickerRound = targetChatType === 'private' && (!isBackground || Boolean(replyOptions.serverJobId)) && !isCharBlockedMonologue
+            ? replyOptions.roleStickerRound : null;
+        const canUseCollection = () => !replyOptions.locationSignal?.aborted && !replyOptions.shouldStop?.()
+            && db.characters.find(character => character.id === targetChatId) === chat;
+        let stickerToCollect = '';
+        let forwarded = false;
 
+        let groupInviteMessage = null;
         for (const item of messages) {
-            if (replyOptions.shouldStop?.()) break;
+            if (replyOptions.locationSignal?.aborted || replyOptions.shouldStop?.()) break;
+            if (targetChatType === 'private' && item.type === 'text' && window.CharacterGroupInvites) {
+                const invite = window.CharacterGroupInvites.readCommand(item.content, chat,
+                    !groupInviteMessage && !isCharBlockedMonologue && !replyOptions.suppressAutoTasks && db.characters.find(character => character.id === targetChatId) === chat);
+                if (invite) {
+                    if (invite.message) {
+                        groupInviteMessage = invite.message;
+                        if (replyOptions.serverJobId) groupInviteMessage.replyRequestId = replyOptions.serverJobId;
+                        chat.history.push(groupInviteMessage);
+                    }
+                    continue;
+                }
+            }
+            if (item.type === 'scene_reply') {
+                const message = {
+                    id: `msg_${Date.now()}_${Math.random()}`,
+                    role: 'assistant',
+                    type: 'scene_reply',
+                    content: item.content,
+                    sceneSegments: item.segments,
+                    parts: [{ type: 'text', text: item.content }],
+                    timestamp: Date.now()
+                };
+                chat.history.push(message);
+                addReplyBubble(message);
+                continue;
+            }
+            if (forwards && item.type === forwards.type) {
+                if (forwarded || !visibleForwardText.includes(item.content) || targetChatType !== 'private' || isCharBlockedMonologue || replyOptions.serverJobId
+                    || db.characters.find(character => character.id === targetChatId) !== chat) continue;
+                const message = forwards.create(chat, replyOptions.forwardRound, item.forwardPayload);
+                if (message) {
+                    chat.history.push(message);
+                    addReplyBubble(message);
+                    forwarded = firstMessageProcessed = true;
+                }
+                continue;
+            }
             if (forcedMember) {
                 if (!window.MemberApiRuntime.allowedItem(item, forcedMember, chat)) continue;
                 item.content = item.content.replace(/^\[unknown的消息[：:]/, `[${forcedMember.realName}的消息：`);
@@ -378,9 +516,24 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
                 catch (error) { showToast(error.message); continue; }
                 if (isCharBlockedMonologue) message.sentWhileCharBlocked = true;
                 chat.history.push(message);
-                addMessageBubble(message, targetChatId, targetChatType);
+                addReplyBubble(message);
                 firstMessageProcessed = true;
                 continue;
+            }
+            const stickerAction = item.type === 'text' ? stickerCollection?.readAction(item.content) : null;
+            if (stickerAction) {
+                if (!stickerRound || !canUseCollection()) continue;
+                if (stickerAction.collect) {
+                    if (!stickerToCollect && stickerCollection.canCollect(chat, stickerRound, stickerAction.id)) {
+                        stickerToCollect = stickerAction.id;
+                    }
+                    continue;
+                }
+                if (!stickerCollection.findForReply(chat, stickerRound, stickerAction.id)) continue;
+            } else if (stickerCollection && item.type === 'text') {
+                const cleaned = stickerCollection.stripActions(item.content);
+                if (cleaned !== item.content && /^\[[^\]]+的消息[：:]\s*\]$/.test(cleaned.trim())) continue;
+                item.content = cleaned;
             }
             // 自动剔除不存在的表情包
             const stickerRegex = /\[(?:.*?的)?表情包[：:](.+?)\]/i;
@@ -444,7 +597,7 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
                     timestamp: Date.now()
                 };
                 chat.history.push(message);
-                addMessageBubble(message, targetChatId, targetChatType);
+                addReplyBubble(message);
                 continue; // 跳过后续处理
             }
 
@@ -554,7 +707,7 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
             if (!isBackground) {
                 const delay = firstMessageProcessed ? (900 + Math.random() * 1300) : (400 + Math.random() * 400);
                 await new Promise(resolve => setTimeout(resolve, delay));
-                if (replyOptions.shouldStop?.()) break;
+                if (replyOptions.locationSignal?.aborted || replyOptions.shouldStop?.()) break;
                 
                 // 如果开启了多条消息提示音，且不是第一条消息（第一条已由系统默认逻辑播放），则播放提示音
                 if (firstMessageProcessed && db.multiMsgSoundEnabled && db.globalReceiveSound) {
@@ -565,6 +718,40 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
                 && (chat.onlineStatusPromptEnabled === false || chat.onlineStatusResetAt >= replyOptions.apiStartedAt)
                 && isChatStatusUpdate(item.content)) continue;
             firstMessageProcessed = true;
+
+            if (stickerAction) {
+                const sticker = canUseCollection() && stickerCollection.findForReply(chat, stickerRound, stickerAction.id);
+                if (!sticker) continue;
+                const stickerContent = `[${chat.realName}的表情包：${sticker.name}]`;
+                const content = typeof applyRegexFilter === 'function' ? applyRegexFilter(stickerContent, targetChatId) : stickerContent;
+                if (!content) continue;
+                const message = {
+                    id: `msg_${Date.now()}_${Math.random()}`,
+                    role: 'assistant', content,
+                    parts: [{ type: 'text', text: content }], timestamp: Date.now(),
+                    stickerData: sticker.data, roleStickerName: sticker.name
+                };
+                chat.history.push(message);
+                addReplyBubble(message);
+                continue;
+            }
+
+            if (item.locationLookup) {
+                const sender = targetChatType === 'group' ? chat.members.find(member => member.id === item.locationSenderId) : null;
+                if (targetChatType === 'group' && !sender) continue;
+                const message = {
+                    id: 'msg_' + Date.now() + '_' + Math.random(),
+                    role: 'assistant', content: item.content.trim(),
+                    parts: [{ type: 'text', text: item.content.trim() }], timestamp: Date.now(),
+                    ...(item.location ? { location: item.location } : { locationLookup: item.locationLookup, excludeFromContext: true }),
+                    ...(item.plan ? { locationQuery: item.plan } : {}),
+                    ...(sender ? { senderId: sender.id } : {})
+                };
+                chat.history.push(message);
+                if (item.plan && !item.location) void window.OvoChatLocation.runLookup(message, targetChatId, targetChatType, item.char, item.plan).catch(console.error);
+                addReplyBubble(message);
+                continue;
+            }
 
             const aiWithdrawRegex = /\[(.*?)撤回了一条消息：([\s\S]*?)\]/;
             const aiWithdrawRegexEn = /\[(?:system:\s*)?(.*?) withdrew a message\. Original: ([\s\S]*?)\]/;
@@ -596,7 +783,7 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
                 }
 
                 chat.history.push(message);
-                addMessageBubble(message, targetChatId, targetChatType);
+                addReplyBubble(message);
                 
                 setTimeout(async () => {
                     message.isWithdrawn = true;
@@ -656,7 +843,7 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
                         };
                         if (isCharBlockedMonologue) message.sentWhileCharBlocked = true;
                         chat.history.push(message);
-                        addMessageBubble(message, targetChatId, targetChatType);
+                        addReplyBubble(message);
                     } else {
                         let filteredReplyText2 = replyText;
                         if (typeof applyRegexFilter === 'function') {
@@ -675,7 +862,7 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
                         };
                         if (isCharBlockedMonologue) message.sentWhileCharBlocked = true;
                         chat.history.push(message);
-                        addMessageBubble(message, targetChatId, targetChatType);
+                        addReplyBubble(message);
                     }
                 } else {
                     const receivedTransferRegex = new RegExp(`\\[${character.realName}的转账：.*?元；备注：.*?\\]`);
@@ -743,7 +930,7 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
                     }
 
                     chat.history.push(message);
-                    addMessageBubble(message, targetChatId, targetChatType);
+                    addReplyBubble(message);
                 }
 
             } else if (targetChatType === 'group') {
@@ -782,7 +969,7 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
                         senderId: senderId
                     };
                     group.history.push(message);
-                    addMessageBubble(message, targetChatId, targetChatType);
+                    addReplyBubble(message);
                     continue; // 私聊消息处理完毕，跳过后续普通消息匹配
                 }
 
@@ -804,7 +991,7 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
                             isTransferAction: true
                         };
                         group.history.push(message);
-                        addMessageBubble(message, targetChatId, targetChatType);
+                        addReplyBubble(message);
                     }
                     continue;
                 }
@@ -829,7 +1016,7 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
                             transferStatus: 'pending'
                         };
                         group.history.push(message);
-                        addMessageBubble(message, targetChatId, targetChatType);
+                        addReplyBubble(message);
                     }
                 } else if (nameMatch || item.char) {
                     const senderName = item.char || (nameMatch[1]);
@@ -845,7 +1032,30 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
                             senderId: sender.id
                         };
                         group.history.push(message);
-                        addMessageBubble(message, targetChatId, targetChatType);
+                        addReplyBubble(message);
+                    }
+                }
+            }
+        }
+
+        if (canSendFiles()) {
+            if (fileReply?.error && currentChatId === targetChatId && currentChatType === targetChatType) {
+                window.OvoChatFiles.tell(fileReply.error);
+            }
+            if (fileReply?.files) {
+                try {
+                    const fileMessage = replyOptions.serverJobId ? serverFileMessage
+                        : await window.OvoChatFiles.createReply(chat, fileReply.files, canSendFiles);
+                    if (fileMessage) {
+                        if (replyOptions.requestRoundId) fileMessage.replyRequestId = replyOptions.requestRoundId;
+                        chat.history.push(fileMessage);
+                        addReplyBubble(fileMessage);
+                    }
+                } catch (error) {
+                    if (replyOptions.serverJobId) throw error;
+                    console.error('[ChatFiles] Save reply files:', error);
+                    if (currentChatId === targetChatId && currentChatType === targetChatType) {
+                        window.OvoChatFiles.tell('本轮附件保存失败，可重回后再试。');
                     }
                 }
             }
@@ -860,10 +1070,57 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
                 timestamp: Date.now()
             };
             chat.history.push(summaryMsg);
-            addMessageBubble(summaryMsg, targetChatId, targetChatType);
+            addReplyBubble(summaryMsg);
         }
 
-        if (await saveReplyTargetChat() === false) return false;
+        const musicInviteMessage = !isCharBlockedMonologue && !replyOptions.suppressAutoTasks &&
+            !replyOptions.serverJobId && canUseCollection() ? musicInvites?.createInvite(chat, musicReply?.invite) : null;
+        if (musicInviteMessage) {
+            views?.tag(musicInviteMessage, viewScope);
+            chat.history.push(musicInviteMessage);
+        }
+        const collectedSticker = stickerToCollect && canUseCollection()
+            ? stickerCollection.collect(chat, stickerRound, stickerToCollect) : null;
+        const messageReaction = reactions && !isCharBlockedMonologue && canUseCollection()
+            ? reactions?.stageReply(chat, replyOptions.reactionRound, reactionReply?.choice) : null;
+        let saved = false;
+        try {
+            saved = await saveReplyTargetChat() !== false;
+        } finally {
+            messageReaction?.finish(saved);
+            if (!saved && collectedSticker) stickerCollection.undoCollection(chat, collectedSticker);
+            if (!saved && groupInviteMessage) chat.history = chat.history.filter(message => message !== groupInviteMessage);
+            if (!saved && musicInviteMessage) chat.history = chat.history.filter(message => message !== musicInviteMessage);
+        }
+        if (!saved) return false;
+        if (momentsReply?.post && targetChatType === 'private' && replyOptions.allowMomentsPost &&
+            !isCharBlockedMonologue && !replyOptions.serverJobId && !replyOptions.shouldStop?.()) {
+            const items = momentsReply.post.map(item => {
+                const value = protectedPages?.restore(item.value) ?? item.value;
+                return { ...item, value: protectedForwards?.restore?.(value) ?? value };
+            });
+            void MomentsPublishing.publishRolePost(chat, items, replyOptions);
+        }
+        if (groupInviteMessage) {
+            addReplyBubble(groupInviteMessage);
+            if (currentChatId === targetChatId && currentChatType === 'private') renderMessages(false, true);
+        }
+        if (musicInviteMessage) addReplyBubble(musicInviteMessage);
+        const relationshipSettings = targetChatType === 'private' ? window.CharacterRelationships?.state(chat.id) : null;
+        if ((relationshipSettings?.auto || relationshipSettings?.ownGroups) && !isCharBlockedMonologue &&
+            !replyOptions.suppressAutoTasks && !replyOptions.locationSignal?.aborted && !replyOptions.shouldStop?.()) {
+            try {
+                const history = typeof getChatRequestHistory === 'function'
+                    ? getChatRequestHistory(views?.requestChat(chat, viewScope) || chat, 'private') : chat.history;
+                window.CharacterRelationships.afterReply(chat, history, chat.history.slice(relationshipHistoryStart), isBackground);
+            } catch (error) {
+                console.warn('[CharacterRelationships] Could not read recent dialogue:', error.message);
+            }
+        }
+        if (replyNotices?.length) {
+            const noticeText = typeof MomentsPublishing !== 'undefined' ? MomentsPublishing.readPostReply(rawResponse).cleaned : rawResponse;
+            void notificationRuntime.showReply(replyNotices, noticeText, [chat._cotTagStart, chat._cotTagEnd]);
+        }
         if (window.WalletSystem && typeof window.WalletSystem.persist === 'function') {
             await window.WalletSystem.persist([targetChatId]);
         }
@@ -882,10 +1139,10 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
 
         // 回复全部结束后检查是否达到自动总结间隔，若达到则静默总结到完整区间（如 1-100）
         if (!replyOptions.suppressAutoTasks && typeof checkAndTriggerAutoJournal === 'function') {
-            setTimeout(() => checkAndTriggerAutoJournal(chat), 500);
+            setTimeout(() => checkAndTriggerAutoJournal(chat, replyOptions.requestRoundId), 500);
         }
         if (!replyOptions.suppressAutoTasks && typeof checkAndTriggerAutoTableUpdate === 'function') {
-            setTimeout(() => checkAndTriggerAutoTableUpdate(chat), 650);
+            setTimeout(() => checkAndTriggerAutoTableUpdate(chat, replyOptions.requestRoundId), 650);
         }
         if (!replyOptions.suppressAutoTasks && typeof checkAndTriggerVectorMemory === 'function') {
             setTimeout(() => checkAndTriggerVectorMemory(chat), 800);
@@ -900,28 +1157,25 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
 }
 
 async function handleRegenerate() {
-    if (isGenerating) return;
+    const chatId = currentChatId;
+    const chatType = currentChatType;
+    if (isGenerating || isChatReplyBusy(chatId, chatType)) return;
 
-    const chat = (currentChatType === 'private')
-        ? db.characters.find(c => c.id === currentChatId)
-        : db.groups.find(g => g.id === currentChatId);
-    if (currentChatType === 'group' && window.MemberApiRuntime?.isIndependent(chat)) return window.MemberApiRuntime.regenerate(chat);
+    const chat = (chatType === 'private' ? db.characters : db.groups).find(item => item.id === chatId);
+    if (chat && chatType === 'private' && window.OvoServerBackground?.hasPending?.(chatId)) {
+        window.OvoServerBackground.feedback('服务器仍在处理', '请等这次回复完成，或先停止当前调用。');
+        return;
+    }
+    if (chatType === 'group' && window.MemberApiRuntime?.isIndependent(chat)) return window.MemberApiRuntime.regenerate(chat);
 
     if (!chat || !chat.history || chat.history.length === 0) {
         showToast('没有可供重新生成的内容。');
         return;
     }
 
-    let lastUserMessageIndex = -1;
-    for (let i = chat.history.length - 1; i >= 0; i--) {
-        const m = chat.history[i];
-        if (m.role === 'user' || (m.isNodeBoundary && m.nodeAction === 'start')) {
-            lastUserMessageIndex = i;
-            break;
-        }
-    }
-
-    if (lastUserMessageIndex === -1 || lastUserMessageIndex === chat.history.length - 1) {
+    const getRound = () => findRegenerateRound(chat, chatType);
+    const { anchor, replies, chatViewScope } = getRound();
+    if (!anchor || !replies.length) {
         showToast('AI尚未回复，无法重新生成。');
         return;
     }
@@ -940,64 +1194,138 @@ async function handleRegenerate() {
         yesBtn.parentNode.replaceChild(newYes, yesBtn);
         noBtn.parentNode.replaceChild(newNo, noBtn);
 
-        newYes.addEventListener('click', async () => {
+        const cancelBtn = document.getElementById('regen-save-cancel-btn');
+        const close = () => {
             modal.classList.remove('visible');
-            // 保存即将被删除的AI回复到用户消息的版本记录中
-            const userMsg = chat.history[lastUserMessageIndex];
-            if (!userMsg._regenVersions) userMsg._regenVersions = [];
-            const aiReplies = [];
-            for (let i = lastUserMessageIndex + 1; i < chat.history.length; i++) {
-                aiReplies.push({
-                    content: chat.history[i].content,
-                    role: chat.history[i].role,
-                    senderId: chat.history[i].senderId,
-                    timestamp: chat.history[i].timestamp,
-                    parts: chat.history[i].parts ? JSON.parse(JSON.stringify(chat.history[i].parts)) : undefined,
-                    interactive: chat.history[i].interactive ? JSON.parse(JSON.stringify(chat.history[i].interactive)) : undefined
-                });
+            if (isCurrentReplyChat(chatId, chatType)) {
+                regenerateBtn.tabIndex = -1;
+                regenerateBtn.focus({ preventScroll: true });
             }
-            // 避免重复保存相同内容
-            const lastSaved = userMsg._regenVersions[userMsg._regenVersions.length - 1];
-            const newContent = aiReplies.map(r => r.content).join('');
-            if (!lastSaved || lastSaved.replies.map(r => r.content).join('') !== newContent) {
-                userMsg._regenVersions.push({
-                    replies: aiReplies,
-                    savedAt: Date.now()
-                });
+        };
+        const confirm = saveVersion => {
+            if (!modal.classList.contains('visible')) return;
+            close();
+            if (!isCurrentReplyChat(chatId, chatType)) return;
+            const round = getRound();
+            if (round.anchor !== anchor || round.chatViewScope?.view !== chatViewScope?.view) return;
+            return _doRegenerate(chat, chatType, chat.history.indexOf(anchor), saveVersion, round);
+        };
+        newYes.addEventListener('click', () => confirm(true));
+        newNo.addEventListener('click', () => confirm(false));
+        modal.onclick = event => {
+            if (event.target === modal || cancelBtn.contains(event.target)) close();
+        };
+        modal.onkeydown = event => {
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                event.stopPropagation();
+                close();
+            } else if (event.key === 'Tab') {
+                const from = event.shiftKey ? newYes : cancelBtn;
+                if (document.activeElement !== from) return;
+                event.preventDefault();
+                (event.shiftKey ? cancelBtn : newYes).focus();
             }
-            await _doRegenerate(chat, lastUserMessageIndex);
-        });
-
-        newNo.addEventListener('click', async () => {
-            modal.classList.remove('visible');
-            await _doRegenerate(chat, lastUserMessageIndex);
-        });
-
+        };
+        newYes.focus({ preventScroll: true });
         return;
     }
 
-    await _doRegenerate(chat, lastUserMessageIndex);
+    await _doRegenerate(chat, chatType, chat.history.indexOf(anchor), false, { anchor, replies, chatViewScope });
 }
 
-async function _doRegenerate(chat, lastUserMessageIndex) {
-    const originalLength = chat.history.length;
-    chat.history.splice(lastUserMessageIndex + 1);
+function findRegenerateAnchor(history) {
+    return history.findLastIndex(message => message.role === 'user' || (message.isNodeBoundary && message.nodeAction === 'start'));
+}
 
-    if (chat.history.length === originalLength) {
+function findRegenerateRound(chat, chatType) {
+    const views = chatType === 'private' ? window.OvoChatViews : null;
+    const selected = views?.view(chat);
+    const route = selected === 'together' && chat.history.some(message => message.chatView) ? views.scope(chat, 'together') : null;
+    const scopedMode = selected && selected !== 'together' ? selected : route?.nodeId ? route.view : null;
+    const chatViewScope = scopedMode ? views.scope(chat, scopedMode) : undefined;
+    const history = chatViewScope ? views.replyHistory(chat, scopedMode) : chat.history;
+    const index = chatViewScope?.view === 'offline' && !chatViewScope.nodeId ? -1 : findRegenerateAnchor(history);
+    const replies = index < 0 ? [] : history.slice(index + 1).filter(message => !message.isCharacterRemarkNotice &&
+        (!chatViewScope || (!message.isNodeBoundary && !isNodeArchiveNotice(message))));
+    return { anchor: index >= 0 ? history[index] : null, replies, chatViewScope };
+}
+
+async function _doRegenerate(chat, chatType, lastUserMessageIndex, saveVersion = false, round = null) {
+    if (!isCurrentReplyChat(chat.id, chatType) || isGenerating || isChatReplyBusy(chat.id, chatType)) return;
+    const seed = chat.history[lastUserMessageIndex];
+    const { chatViewScope } = round || {};
+    const replies = round?.replies || chat.history.slice(lastUserMessageIndex + 1).filter(message => !message.isCharacterRemarkNotice);
+    if (!replies.length) {
         showToast('未找到AI的回复，无法重新生成。');
         return;
     }
-    
-    if (currentChatType === 'private') {
-        recalculateChatStatus(chat);
+    const tavernLink = window.OvoTavernBridge?.context(chat, chatType, seed?.tavernBridgeId);
+    if (tavernLink && replies.some(message => message.tavernBridgeId !== tavernLink.id)) {
+        showToast('后面还有其他故事的消息，请在酒馆对应小手机里发起回复。');
+        return;
     }
+    const background = !tavernLink && chatType === 'private' && window.OvoServerBackground?.active(chat.id);
+    let restore = null;
+    const accepted = await getAiReply(chat.id, chatType, false, false, false, false, {
+        serverBackground: !tavernLink,
+        manual: true,
+        chatViewScope,
+        tavernLinkId: tavernLink?.id,
+        tavernFloor: seed?.tavernBridgeFloor,
+        beforeRequest: async () => {
+            if (saveVersion) saveRegenerateVersion(seed, replies);
+            if (background) restore = chat.history.slice();
+            window.PollSystem?.undoActions(chat, replies);
+            const removed = new Set(replies);
+            chat.history = chat.history.filter(message => !removed.has(message));
+            if (chatType === 'private') recalculateChatStatus(chat);
+            if (background && await saveCharacter(chat.id) === false) {
+                chat.history = restore;
+                restore = null;
+                recalculateChatStatus(chat);
+                window.OvoServerBackground.feedback('重回未开始', '原回复仍在，重试前请检查本机储存。', new Error('IndexedDB write failed'));
+                return false;
+            }
+            if (!background) await saveCurrentChat();
+            if (currentChatId === chat.id && currentChatType === chatType) {
+                currentPage = 1;
+                renderMessages(false, true);
+            }
+            return true;
+        }
+    });
+    if (restore && !accepted && chat.history.length <= restore.length) {
+        chat.history = restore;
+        recalculateChatStatus(chat);
+        await saveCharacter(chat.id);
+        if (isCurrentReplyChat(chat.id, chatType)) renderMessages(false, true);
+    }
+}
 
-    await saveCurrentChat();
-    
-    currentPage = 1; 
-    renderMessages(false, true); 
-
-    await getAiReply(currentChatId, currentChatType);
+function saveRegenerateVersion(userMessage, replies) {
+    const versions = userMessage._regenVersions ||= [];
+    const snapshot = replies.map(message => ({
+        content: message.content,
+        role: message.role,
+        senderId: message.senderId,
+        timestamp: message.timestamp,
+        ...window.OvoChatViews?.versionFields(message),
+        parts: message.parts ? JSON.parse(JSON.stringify(message.parts)) : undefined,
+        interactive: message.interactive ? JSON.parse(JSON.stringify(message.interactive)) : undefined,
+        ...window.OvoChatFiles?.versionFields(message),
+        ...window.OvoChatForward?.versionFields(message),
+        ...window.PollSystem?.versionFields(message),
+        ...window.CharacterGroupInvites?.versionFields(message),
+        ...window.MusicTogetherChat?.versionFields(message),
+        ...window.OvoTavernBridge?.versionFields(message)
+    }));
+    const lastSaved = versions.at(-1);
+    const baseKey = window.OvoChatFiles?.versionKey || (messages => messages.map(message => message.content).join(''));
+    const versionKey = messages => window.OvoChatForward?.versionKey(messages, baseKey) ?? baseKey(messages);
+    if (!lastSaved || versionKey(lastSaved.replies) !== versionKey(snapshot)) {
+        versions.push({ replies: snapshot, savedAt: Date.now() });
+    }
 }
 
 /** 将偷看记录中的单条应用内容格式化为可读摘要，供系统提示使用 */

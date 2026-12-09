@@ -926,7 +926,7 @@ const VideoCallModule = {
         await new Promise(r => setTimeout(r, 200));
         mainText.textContent = "连接成功";
         subText.textContent = "LINK_ESTABLISHED";
-        mainText.style.color = "#34c759";
+        mainText.style.color = "var(--ovo-night-success, #34c759)";
         mainText.style.opacity = 1;
         
         setTimeout(() => this.transitionToCallScene(), 800);
@@ -946,25 +946,15 @@ const VideoCallModule = {
         // 设置通话背景
         const chat = this.state.currentChat;
         const callSceneEl = document.getElementById('vc-scene-call');
-        if (callSceneEl) {
-            let bgUrl = '';
-            if (chat && chat.callWallpaper) {
-                bgUrl = chat.callWallpaper;
-            } else if (db.globalCallWallpaper) {
-                bgUrl = db.globalCallWallpaper;
-            }
-            callSceneEl.style.backgroundImage = bgUrl ? `url(${bgUrl})` : 'none';
-        }
+        const privateWallpaper = chat?.callWallpaper;
+        setWallpaperBackground(callSceneEl, privateWallpaper || db.globalCallWallpaper, privateWallpaper ? undefined : 'globalCallWallpaper');
 
         // === 初始化 视频通话生图背景 ===
-        const _vcNaiOn = chat && chat.vcNovelAiEnabled && db.novelAiSettings && db.novelAiSettings.enabled && (db.novelAiSettings.token || db.novelAiSettings.authMode === 'none') && this.state.callType === 'video';
-        const _vcGptDrawOn = chat && chat.vcGptDrawEnabled && db.gptImageSettings && db.gptImageSettings.enabled && db.gptImageSettings.url && db.gptImageSettings.key && this.state.callType === 'video';
-        const _vcGoogleOn = chat && chat.vcGoogleImageEnabled && db.googleImageSettings?.enabled && db.googleImageSettings?.key && this.state.callType === 'video';
-        const _vcStabilityOn = chat && chat.vcStabilityImageEnabled && db.stabilityImageSettings?.enabled && db.stabilityImageSettings?.key && this.state.callType === 'video';
+        const canGenerateImage = this.state.callType === 'video' && getVideoCallImageProviders(chat).length > 0;
         const bgEl = document.getElementById('vc-nai-bg');
         const bgImg = document.getElementById('vc-nai-bg-img');
         if (bgEl) {
-            if (_vcNaiOn || _vcGptDrawOn || _vcGoogleOn || _vcStabilityOn) {
+            if (canGenerateImage) {
                 bgEl.style.display = 'block';
                 if (callSceneEl) callSceneEl.classList.add('vc-nai-active');
                 if (bgImg) { bgImg.src = ''; bgImg.style.opacity = '0'; }
@@ -1100,17 +1090,7 @@ const VideoCallModule = {
             }
         }
 
-        // 判断是否需要等待 生图
-        const chat = this.state.currentChat;
-        const _vcNaiOn = chat && chat.vcNovelAiEnabled && db.novelAiSettings && db.novelAiSettings.enabled && (db.novelAiSettings.token || db.novelAiSettings.authMode === 'none');
-        const _vcGptDrawOn = chat && chat.vcGptDrawEnabled && db.gptImageSettings && db.gptImageSettings.enabled && db.gptImageSettings.url && db.gptImageSettings.key;
-        const _vcGoogleOn = chat && chat.vcGoogleImageEnabled && db.googleImageSettings?.enabled && db.googleImageSettings?.key;
-        const _vcStabilityOn = chat && chat.vcStabilityImageEnabled && db.stabilityImageSettings?.enabled && db.stabilityImageSettings?.key;
-        const activeProvider = db.activeImageProvider || (_vcGptDrawOn ? 'gpt' : 'novelai');
-        const providerAllowed = {
-            gpt: _vcGptDrawOn, novelai: _vcNaiOn, google: _vcGoogleOn, stability: _vcStabilityOn
-        };
-        const needGenImage = naiTags.length > 0 && !!providerAllowed[activeProvider];
+        const imageProviders = naiTags.length && this.state.callType === 'video' ? getVideoCallImageProviders(this.state.currentChat) : [];
 
         let renderedCount = 0;
         const displayMessages = async (initialDelay, interval) => {
@@ -1127,18 +1107,9 @@ const VideoCallModule = {
             }
         };
 
-        if (needGenImage) {
+        if (imageProviders.length) {
             // === 同步模式：等图片和文字都准备好再一起展示 ===
-            const loadingEl = document.getElementById('vc-nai-bg-loading');
-            if (loadingEl) loadingEl.style.display = 'flex';
-
-            // 等待图片生成完成
-            let imageUrl = null;
-            if (activeProvider === 'gpt') {
-                 imageUrl = await this.generateVcGptImage(naiTags[0]);
-            } else {
-                 imageUrl = await this.generateVcNovelAiImage(naiTags[0]);
-            }
+            await this.generateVcImage(naiTags[0], imageProviders);
 
             // 图片就绪（或失败）后，一次性展示所有文字消息
             await displayMessages(300, 1500);
@@ -1151,11 +1122,12 @@ const VideoCallModule = {
         return { renderedCount, usedFallback, imageInstructionCount: naiTags.length };
     },
 
-    // === NovelAI 视频通话生图（返回 imageUrl 或 null） ===
-    generateVcNovelAiImage: async function(tags) {
+    generateVcImage: async function(tags, providers) {
         const callCharacter = this.state.currentChat;
         const parsed = window.OvoFaceLock?.parsePrompt(tags);
-        const imageContext = window.OvoFaceLock?.capture(callCharacter, 'self');
+        const attempts = window.OvoFaceLock?.captureAttempts(callCharacter, 'self', providers)
+            ?? providers.map(provider => ({ provider, settings: {} }));
+        const signal = this.state.replyAbortController?.signal;
         const bgEl = document.getElementById('vc-nai-bg');
         const imgEl = document.getElementById('vc-nai-bg-img');
         const loadingEl = document.getElementById('vc-nai-bg-loading');
@@ -1167,7 +1139,7 @@ const VideoCallModule = {
 
         try {
             console.log('[VC-ImageGen] 生成视频通话画面, tags:', tags);
-            const result = await generateImageDispatch(parsed?.prompt || tags, null, imageContext);
+            const result = await generateImageDispatch(parsed?.prompt || tags, signal, attempts);
             if (this.state.currentChat !== callCharacter || !this.state.isCallActive) return null;
             if (result && result.imageUrl) {
                 // 等待图片加载完成后再显示（返回 Promise）
@@ -1182,7 +1154,7 @@ const VideoCallModule = {
                         resolve();
                     };
                     imgEl.onerror = () => {
-                        console.error('[VC-NovelAI] 图片加载失败');
+                        console.error('[VC-ImageGen] 图片加载失败');
                         resolve(); // 即使失败也继续
                     };
                     // 兜底超时
@@ -1191,56 +1163,9 @@ const VideoCallModule = {
                 return result.imageUrl;
             }
         } catch (err) {
-            console.error('[VC-NovelAI] 生图失败:', err);
-            if (imageContext?.settings._faceLock) showToast(err.message || '锁脸生图失败');
-        } finally {
-            if (loadingEl) loadingEl.style.display = 'none';
-        }
-        return null;
-    },
-
-    // === GPT 视频通话生图（返回 imageUrl 或 null） ===
-    generateVcGptImage: async function(tags) {
-        const callCharacter = this.state.currentChat;
-        const parsed = window.OvoFaceLock?.parsePrompt(tags);
-        const imageContext = window.OvoFaceLock?.capture(callCharacter, 'self', 'gpt');
-        const bgEl = document.getElementById('vc-nai-bg');
-        const imgEl = document.getElementById('vc-nai-bg-img');
-        const loadingEl = document.getElementById('vc-nai-bg-loading');
-        if (!bgEl || !imgEl) return null;
-
-        // 显示背景容器和加载指示器
-        bgEl.style.display = 'block';
-        if (loadingEl) loadingEl.style.display = 'flex';
-
-        try {
-            console.log('[VC-GPT-ImageGen] 生成视频通话画面, tags:', tags);
-            const result = await generateGptImage(parsed?.prompt || tags, imageContext?.settings || {});
-            if (this.state.currentChat !== callCharacter || !this.state.isCallActive) return null;
-            if (result && result.imageUrl) {
-                // 等待图片加载完成后再显示（返回 Promise）
-                await new Promise((resolve) => {
-                    imgEl.style.opacity = '0';
-                    imgEl.src = result.imageUrl;
-                    imgEl.onload = () => {
-                        imgEl.style.opacity = '1';
-                        // 显示保存按钮
-                        const saveBtn = document.getElementById('vc-nai-save-btn');
-                        if (saveBtn) saveBtn.style.display = 'flex';
-                        resolve();
-                    };
-                    imgEl.onerror = () => {
-                        console.error('[VC-GPT-ImageGen] 图片加载失败');
-                        resolve(); // 即使失败也继续
-                    };
-                    // 兜底超时
-                    setTimeout(resolve, 5000);
-                });
-                return result.imageUrl;
-            }
-        } catch (err) {
-            console.error('[VC-GPT-ImageGen] 生图失败:', err);
-            if (imageContext?.settings._faceLock) showToast(err.message || '锁脸生图失败');
+            if (signal?.aborted) return null;
+            console.error('[VC-ImageGen] 生图失败:', err);
+            if (attempts.some(attempt => attempt.settings._faceLock)) showToast(err.message || '锁脸生图失败');
         } finally {
             if (loadingEl) loadingEl.style.display = 'none';
         }
@@ -1623,7 +1548,7 @@ const VideoCallModule = {
             }, 500);
         }
         
-        document.getElementById('vc-status-main').style.color = "rgba(255,255,255,0.9)";
+        document.getElementById('vc-status-main').style.color = "var(--ovo-night-text, rgba(255,255,255,0.9))";
 
         if (this.state.currentCallContext.length > 0) {
             const startTimeDate = new Date(this.state.startTime);
@@ -1860,7 +1785,7 @@ const VideoCallModule = {
                         }
                     });
                 } else {
-                    logHtml += '<span style="color:#999; font-style:italic;">无详细记录</span>';
+                    logHtml += '<span style="color:var(--ovo-night-muted, #999); font-style:italic;">无详细记录</span>';
                 }
                 logHtml += '</div>';
                 
@@ -1944,10 +1869,10 @@ const VideoCallModule = {
         
         sheet.innerHTML = `
             <div class="vc-type-group">
-                <div class="vc-type-label" style="padding: 16px; text-align: center; font-size: 13px; color: #8e8e93; border-bottom: 1px solid rgba(0,0,0,0.1);">
+                <div class="vc-type-label" style="padding: 16px; text-align: center; font-size: 13px; color: var(--ovo-night-muted, #8e8e93); border-bottom: 1px solid var(--ovo-night-line, rgba(0,0,0,0.1));">
                     确定要删除这条通话记录吗？
                 </div>
-                <button class="vc-type-btn" id="vc-confirm-delete-btn" style="color: #ff3b30; font-weight: 600;">删除记录</button>
+                <button class="vc-type-btn" id="vc-confirm-delete-btn" style="color: var(--ovo-night-danger, #ff3b30); font-weight: 600;">删除记录</button>
             </div>
             <button class="vc-type-cancel" id="vc-cancel-delete-btn">取消</button>
         `;

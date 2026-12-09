@@ -44,19 +44,20 @@ function getActiveWorldBooksContents(character) {
         associatedIds = (effectiveChar.offlineWorldBookSelectionExplicit || (effectiveChar.offlineWorldBookIds && effectiveChar.offlineWorldBookIds.length > 0)) ? (Array.isArray(effectiveChar.offlineWorldBookIds) ? effectiveChar.offlineWorldBookIds : []) : (Array.isArray(effectiveChar.worldBookIds) ? effectiveChar.worldBookIds : []);
     }
 
-    const globalBooks = typeof db !== 'undefined' ? (db.worldBooks || []).filter(wb => wb.isGlobal && !wb.disabled) : [];
+    const globalBooks = typeof db !== 'undefined' ? (db.worldBooks || []).filter(wb => wb.isGlobal && isWorldBookEntryEnabled(wb)) : [];
     const globalIds = globalBooks.map(wb => wb.id);
     const allBookIds = [...new Set([...associatedIds, ...globalIds])];
 
     // 获取最近聊天记录用于关键词匹配
-    const recentMsgs = (character.history || []).filter(m => m && (m.role === 'user' || m.role === 'assistant' || m.role === 'char')).slice(-15);
+    const visibleHistory = character.nodes?.length ? filterArchivedNodeMessages(character) : character.history || [];
+    const recentMsgs = visibleHistory.filter(m => m && (m.role === 'user' || m.role === 'assistant' || m.role === 'char')).slice(-15);
     const recentText = recentMsgs.map(m => {
         if (m.parts && m.parts.length > 0) return m.parts.map(p => p.text || '').join(' ');
         return m.content || '';
     }).join('\n');
 
     const activeWorldBooks = allBookIds.map(id => typeof db !== 'undefined' ? db.worldBooks.find(wb => wb.id === id) : null).filter(wb => {
-        if (!wb || wb.disabled) return false;
+        if (!isWorldBookEntryEnabled(wb)) return false;
         if (wb.alwaysOn !== false) return true; // 默认常驻或开启常驻
         // 否则检查关键词
         if (wb.keywords && wb.keywords.length > 0) {
@@ -65,7 +66,7 @@ function getActiveWorldBooksContents(character) {
         return false;
     });
 
-    const sortByWeight = (a, b) => (a.weight !== undefined ? a.weight : 100) - (b.weight !== undefined ? b.weight : 100);
+    const sortByWeight = (a, b) => worldBookInjectionWeight(a) - worldBookInjectionWeight(b);
 
     return {
         entries: activeWorldBooks.map(wb => ({ id: wb.id, name: wb.name || '世界书条目', content: wb.content, position: wb.position, origin: wb.isGlobal ? '全局' : linkedChar ? '主角色继承' : isOfflineNode ? '线下绑定' : '角色绑定', reason: wb.alwaysOn !== false ? '常驻' : '关键词触发' })),

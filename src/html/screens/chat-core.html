@@ -123,7 +123,7 @@
 
         <div id="phone-screen" class="screen">
             <div
-                style="display: flex; flex-direction: column; justify-content: center; align-items: center; height: 100%; color: #999; gap: 20px;">
+                style="display: flex; flex-direction: column; justify-content: center; align-items: center; height: 100%; color: var(--ovo-night-muted, #999); gap: 20px;">
                 <div style="font-size: 16px; letter-spacing: 1px;">燃尽了，这里没有任何功能<br>点这里↓</div>
                 <div id="burnout-bubble" style="cursor: pointer; opacity: 0.6; transition: opacity 0.3s;">
                     <svg viewBox="0 0 24 24" width="32" height="32" fill="currentColor">
@@ -166,7 +166,7 @@
             <div class="live-controls">
                 <div class="live-input-box">
                     <input type="text" id="live-input" placeholder="说点什么..."
-                        style="background:transparent; border:none; color:#fff; width:100%; outline:none;">
+                        style="background:transparent; border:none; color:var(--ovo-night-text, #fff); width:100%; outline:none;">
                 </div>
                 <button class="live-btn" id="live-send-btn">
                     <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
@@ -228,7 +228,7 @@
                     <div style="display: flex; align-items: center; justify-content: center; gap: 6px;">
                         <h1 class="title" id="chat-room-title">...</h1>
                         <button id="char-status-btn" title="状态"
-                            style="display: none; background: none; border: none; padding: 0; cursor: pointer; color: #a5c1d6; display: flex; align-items: center;">
+                            style="display: none; background: none; border: none; padding: 0; cursor: pointer; color: var(--ovo-night-link, #a5c1d6); display: flex; align-items: center;">
                             <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor"
                                 class="bi bi-reception-3" viewBox="0 0 16 16">
                                 <path
@@ -270,6 +270,7 @@
                 <div class="placeholder"></div>
             </header>
             <main class="content">
+                <div id="ovo-tavern-chat-mode" class="ovo-tavern-chat-mode" hidden></div>
                 <div class="message-area" id="message-area"></div>
                 <div class="typing-indicator" id="typing-indicator"></div>
             </main>
@@ -279,9 +280,37 @@
                 <div class="status-panel-content" id="char-status-content">
                     <!-- JS 动态注入 -->
                 </div>
+                <div class="status-toolbar" id="status-toolbar" role="group" aria-label="状态栏操作">
+                    <div class="status-toolbar-heading">
+                        <span>状态栏历史</span>
+                        <button type="button" id="status-favorites-filter" aria-pressed="false">仅看收藏</button>
+                    </div>
+                    <div class="status-toolbar-row">
+                        <div class="status-pagination" role="group" aria-label="翻看状态栏">
+                            <button type="button" id="status-prev-btn" aria-label="上一条" title="上一条">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+                            </button>
+                            <span class="status-indicator" id="status-indicator" aria-live="polite"></span>
+                            <button type="button" id="status-next-btn" aria-label="下一条" title="下一条">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+                            </button>
+                        </div>
+                        <button type="button" id="status-favorite-btn" aria-pressed="false">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-2.9-5.6 2.9 1.1-6.2L3 9.6l6.2-.9L12 3Z"/></svg>
+                            <span>收藏</span>
+                        </button>
+                        <button type="button" id="status-edit-btn">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6 4 4M4 20l4-.8L20 7a1.4 1.4 0 0 0 0-2l-1-1a1.4 1.4 0 0 0-2 0L5 16Z"/></svg>
+                            <span>修改</span>
+                        </button>
+                        <button type="button" id="close-status-panel-btn" aria-label="关闭状态栏" title="关闭">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+                        </button>
+                    </div>
+                </div>
                 <!-- 状态栏管理按钮 -->
-                <button class="status-manage-btn" id="status-manage-btn" title="管理">
-                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                <button type="button" class="status-manage-btn" id="status-manage-btn" title="批量删除" aria-label="批量删除状态栏">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5m4-5v5"/></svg>
                 </button>
                 <!-- 状态栏多选操作栏 -->
                 <div id="status-multi-select-bar" class="status-multi-select-bar">
@@ -292,7 +321,22 @@
                         <button class="btn btn-small" id="status-cancel-multi-btn">取消</button>
                     </div>
                 </div>
-                <button class="close-status-panel" id="close-status-panel-btn">×</button>
+                <dialog class="status-edit-dialog" id="status-edit-dialog" aria-labelledby="status-edit-title">
+                    <form id="status-edit-form">
+                        <h2 id="status-edit-title">修改状态栏</h2>
+                        <p class="status-edit-hint" id="status-edit-hint">更改会应用到正在查看的这条状态栏。</p>
+                        <div class="status-edit-source">
+                            <label for="status-edit-content">显示内容</label>
+                            <textarea id="status-edit-content" aria-describedby="status-edit-hint" spellcheck="false"></textarea>
+                        </div>
+                        <div class="status-edit-fields" hidden></div>
+                        <p class="status-edit-error" id="status-edit-error" role="alert" hidden></p>
+                        <div class="status-edit-actions">
+                            <button type="button" id="status-edit-cancel">取消</button>
+                            <button type="submit" id="status-edit-save">保存修改</button>
+                        </div>
+                    </form>
+                </dialog>
             </div>
 
             <div class="chat-input-wrapper">
@@ -533,6 +577,12 @@
                             </div>
                             <span class="expansion-item-name">节点</span>
                         </div>
+                        <button type="button" class="expansion-item" id="chat-narration-btn" aria-haspopup="dialog" aria-controls="chat-narration-dialog" hidden>
+                            <span class="expansion-item-icon" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16M4 9h10M4 13h16M4 17h10"/><path d="M17 17h3v3"/></svg>
+                            </span>
+                            <span class="expansion-item-name">旁白</span>
+                        </button>
                         <div class="expansion-item" id="msg-version-btn">
                             <div class="expansion-item-icon">
                                 <svg viewBox="0 0 24 24" fill="currentColor">
@@ -541,6 +591,18 @@
                             </div>
                             <span class="expansion-item-name">版本</span>
                         </div>
+                        <button type="button" class="expansion-item" id="chat-files-btn" aria-label="发送文件" hidden>
+                            <div class="expansion-item-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.1 11.2 12 19.3a5 5 0 0 1-7.1-7.1l8.8-8.8a3.5 3.5 0 0 1 5 5l-8.8 8.8a2 2 0 0 1-2.8-2.8l8.1-8.1"/></svg></div>
+                            <span class="expansion-item-name">文件</span>
+                        </button>
+                        <button type="button" class="expansion-item" id="poll-expansion-btn" aria-label="发起投票" hidden style="display:none;">
+                            <div class="expansion-item-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M5 20V12M12 20V4M19 20V8"/></svg></div>
+                            <span class="expansion-item-name">投票</span>
+                        </button>
+                        <button type="button" class="expansion-item" id="ovo-tavern-chat-entry" aria-label="互通酒馆">
+                            <div class="expansion-item-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10 5.5h4m-3.5 13h3" stroke-linecap="round"/></svg></div>
+                            <span class="expansion-item-name">互通酒馆</span>
+                        </button>
                         <button type="button" class="expansion-item" id="group-poke-expansion-btn" aria-label="拍一拍群成员" style="display: none;">
                             <div class="expansion-item-icon">
                                 <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -576,7 +638,7 @@
                             <div style="display: flex; align-items: center; gap: 10px;">
                                 <button class="btn btn-neutral btn-small" id="select-all-stickers-btn"
                                     style="padding: 4px 8px; font-size: 12px;">全选</button>
-                                <span id="sticker-select-count" style="font-size: 14px; color: #666;">已选 0 项</span>
+                                <span id="sticker-select-count" style="font-size: 14px; color: var(--ovo-night-muted, #666);">已选 0 项</span>
                             </div>
                             <div style="display: flex; gap: 10px;">
                                 <button class="btn btn-secondary btn-small" id="batch-recognize-stickers-btn" title="批量 AI 识别">✨ 识别</button>
@@ -599,5 +661,20 @@
                 <button class="btn btn-primary" id="generate-capture-btn"
                     style="width: auto; padding: 8px 16px;">生成截图</button>
             </div>
+            <dialog id="chat-narration-dialog" class="chat-narration-dialog" aria-labelledby="chat-narration-title">
+                <div class="chat-narration-settings">
+                    <h2 id="chat-narration-title">旁白</h2>
+                    <div class="chat-narration-option">
+                        <label for="chat-narration-enabled">开启旁白<small>旁白居中，台词单独进气泡</small></label>
+                        <label class="kkt-switch"><input type="checkbox" role="switch" id="chat-narration-enabled" autofocus><span class="kkt-slider"></span></label>
+                    </div>
+                    <div class="chat-narration-option" id="chat-narration-person-row" hidden>
+                        <label for="chat-narration-third-person">第三人称<small>动作和场景用第三人称写</small></label>
+                        <label class="kkt-switch"><input type="checkbox" role="switch" id="chat-narration-third-person"><span class="kkt-slider"></span></label>
+                    </div>
+                    <p class="chat-narration-error" role="alert" hidden></p>
+                    <button type="button" class="btn btn-primary" id="chat-narration-close">完成</button>
+                </div>
+            </dialog>
         </div> <!-- 这里是 chat-room-screen 的结束标签 -->
 

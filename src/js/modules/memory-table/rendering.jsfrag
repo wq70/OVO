@@ -65,12 +65,12 @@
             const tableCount = Array.isArray(template.tables) ? template.tables.length : 0;
             const fieldCount = (template.tables || []).reduce((sum, table) => sum + ((table.columns || []).length), 0);
             return `
-                <div class="memory-template-card" style="background:#fff; border-radius:16px; padding:14px; margin-bottom:12px; box-shadow:0 6px 20px rgba(0,0,0,0.04); border:1px solid #f1f1f1;">
+                <div class="memory-template-card" style="background:var(--ovo-night-surface, #fff); border-radius:16px; padding:14px; margin-bottom:12px; box-shadow:0 6px 20px var(--ovo-night-shadow, rgba(0,0,0,0.04)); border:1px solid var(--ovo-night-line, #f1f1f1);">
                     <div style="display:flex; justify-content:space-between; gap:12px; align-items:flex-start;">
                         <div style="flex:1;">
-                            <div style="font-size:15px; font-weight:700; color:#333;">${escapeHtml(template.name)}</div>
-                            <div style="font-size:12px; color:#888; margin-top:4px;">${escapeHtml(template.description || '无描述')}</div>
-                            <div style="font-size:12px; color:#999; margin-top:8px;">${tableCount} 张表 · ${fieldCount} 个字段</div>
+                            <div style="font-size:15px; font-weight:700; color:var(--ovo-night-text, #333);">${escapeHtml(template.name)}</div>
+                            <div style="font-size:12px; color:var(--ovo-night-muted, #888); margin-top:4px;">${escapeHtml(template.description || '无描述')}</div>
+                            <div style="font-size:12px; color:var(--ovo-night-muted, #999); margin-top:8px;">${tableCount} 张表 · ${fieldCount} 个字段</div>
                         </div>
                         <label class="kkt-switch">
                             <input type="checkbox" class="memory-template-bind-toggle" data-template-id="${template.id}" ${bound ? 'checked' : ''}>
@@ -129,7 +129,7 @@
                 <textarea rows="3" data-designer-role="template-description" placeholder="说明这个模板适合什么场景">${escapeHtml(draft.description || '')}</textarea>
             </div>
             <div style="display:flex; justify-content:space-between; align-items:center; margin:18px 0 10px;">
-                <div style="font-size:15px; font-weight:700; color:#333;">表格列表</div>
+                <div style="font-size:15px; font-weight:700; color:var(--ovo-night-text, #333);">表格列表</div>
                 <button type="button" class="btn btn-small btn-primary" data-action="designer-add-table">新增表格</button>
             </div>
             ${(draft.tables || []).map((table, tableIndex) => renderDesignerTableCard(table, tableIndex)).join('')}
@@ -139,10 +139,10 @@
     function renderDesignerTableCard(table, tableIndex) {
         const groups = getFieldGroups(table.columns || []);
         return `
-            <div draggable="true" data-designer-draggable="table" data-table-index="${tableIndex}" style="background:#fff; border:1px solid #ececec; border-radius:16px; padding:14px; margin-bottom:14px;">
+            <div draggable="true" data-designer-draggable="table" data-table-index="${tableIndex}" style="background:var(--ovo-night-surface, #fff); border:1px solid var(--ovo-night-line, #ececec); border-radius:16px; padding:14px; margin-bottom:14px;">
                 <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
-                    <div style="display:flex; align-items:center; gap:8px; font-size:14px; font-weight:700; color:#333;">
-                        <span style="cursor:grab; color:#999;">拖拽</span>
+                    <div style="display:flex; align-items:center; gap:8px; font-size:14px; font-weight:700; color:var(--ovo-night-text, #333);">
+                        <span style="cursor:grab; color:var(--ovo-night-muted, #999);">拖拽</span>
                         <span>表格 ${tableIndex + 1}</span>
                     </div>
                     <div style="display:flex; gap:6px; flex-wrap:wrap;">
@@ -169,14 +169,14 @@
                     </div>
                 </div>
                 <div style="display:flex; justify-content:space-between; align-items:center; margin:14px 0 8px;">
-                    <div style="font-size:13px; font-weight:700; color:#555;">字段</div>
+                    <div style="font-size:13px; font-weight:700; color:var(--ovo-night-text, #555);">字段</div>
                     <button type="button" class="btn btn-small btn-secondary" data-action="designer-add-field" data-table-index="${tableIndex}">新增字段</button>
                 </div>
                 ${groups.map(group => `
                     <div style="margin-top:10px; padding:10px 12px; border-radius:12px; background:${group.ungrouped ? 'rgba(0,0,0,0.025)' : 'rgba(91,140,255,0.06)'};">
                         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
-                            <div style="font-size:12px; font-weight:700; color:#666;">${escapeHtml(group.ungrouped ? '未分组字段' : group.name)}</div>
-                            <div style="font-size:11px; color:#999;">${group.fields.length} 个字段</div>
+                            <div style="font-size:12px; font-weight:700; color:var(--ovo-night-text, #666);">${escapeHtml(group.ungrouped ? '未分组字段' : group.name)}</div>
+                            <div style="font-size:11px; color:var(--ovo-night-muted, #999);">${group.fields.length} 个字段</div>
                         </div>
                         ${group.fields.map(({ field, index }) => renderDesignerFieldCard(field, tableIndex, index)).join('')}
                     </div>
@@ -193,15 +193,15 @@
             field.aiEditable === false ? 'AI只读' : 'AI可编辑'
         ].filter(Boolean).join(' · ');
         return `
-            <div draggable="true" data-designer-draggable="field" data-table-index="${tableIndex}" data-field-index="${fieldIndex}" style="border:1px dashed #e6e6e6; border-radius:14px; padding:12px; margin-top:10px; background:#fcfcfc;">
+            <div draggable="true" data-designer-draggable="field" data-table-index="${tableIndex}" data-field-index="${fieldIndex}" style="border:1px dashed var(--ovo-night-control, #e6e6e6); border-radius:14px; padding:12px; margin-top:10px; background:var(--ovo-night-input, #fcfcfc);">
                 <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; ${isCollapsed ? '' : 'margin-bottom:10px;'}">
                     <div style="flex:1;">
                         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                            <span style="cursor:grab; color:#999; font-size:12px;">拖拽</span>
-                            <div style="font-size:13px; font-weight:700; color:#444;">${escapeHtml(field.key || `字段 ${fieldIndex + 1}`)}</div>
-                            <span style="font-size:11px; color:#8a8a8a; background:rgba(0,0,0,0.05); padding:2px 8px; border-radius:999px;">${escapeHtml(field.type || 'text')}</span>
+                            <span style="cursor:grab; color:var(--ovo-night-muted, #999); font-size:12px;">拖拽</span>
+                            <div style="font-size:13px; font-weight:700; color:var(--ovo-night-text, #444);">${escapeHtml(field.key || `字段 ${fieldIndex + 1}`)}</div>
+                            <span style="font-size:11px; color:var(--ovo-night-muted, #8a8a8a); background:rgba(0,0,0,0.05); padding:2px 8px; border-radius:999px;">${escapeHtml(field.type || 'text')}</span>
                         </div>
-                        <div style="font-size:12px; color:#888; margin-top:4px;">${escapeHtml(summaryTags)}</div>
+                        <div style="font-size:12px; color:var(--ovo-night-muted, #888); margin-top:4px;">${escapeHtml(summaryTags)}</div>
                     </div>
                     <div style="display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end;">
                         <button type="button" class="btn btn-small btn-neutral" data-action="designer-toggle-field-collapse" data-field-id="${field.id}">${isCollapsed ? '展开' : '折叠'}</button>
@@ -274,15 +274,15 @@
                     : '手动编辑';
             const changedText = (entry.changedFields || []).map(item => `${escapeHtml(item.label)}：${escapeHtml(getShortValue(item.oldValue))} → ${escapeHtml(getShortValue(item.newValue))}`).join('<br>');
             return `
-                <div style="background:#fff; border-radius:16px; padding:14px; margin-bottom:12px; box-shadow:0 6px 20px rgba(0,0,0,0.04); border:1px solid #f1f1f1;">
+                <div style="background:var(--ovo-night-surface, #fff); border-radius:16px; padding:14px; margin-bottom:12px; box-shadow:0 6px 20px var(--ovo-night-shadow, rgba(0,0,0,0.04)); border:1px solid var(--ovo-night-line, #f1f1f1);">
                     <div style="display:flex; justify-content:space-between; gap:12px; align-items:flex-start;">
                         <div>
-                            <div style="font-weight:700; color:#333;">${formatDateTime(entry.timestamp)}</div>
-                            <div style="font-size:12px; color:#999; margin-top:4px;">来源：${sourceLabel} · ${entry.changedFields ? entry.changedFields.length : 0} 项变化</div>
+                            <div style="font-weight:700; color:var(--ovo-night-text, #333);">${formatDateTime(entry.timestamp)}</div>
+                            <div style="font-size:12px; color:var(--ovo-night-muted, #999); margin-top:4px;">来源：${sourceLabel} · ${entry.changedFields ? entry.changedFields.length : 0} 项变化</div>
                         </div>
                         <button class="btn btn-small btn-primary" data-action="restore-history" data-history-id="${entry.id}">恢复</button>
                     </div>
-                    <div style="font-size:13px; color:#555; line-height:1.65; margin-top:10px;">${changedText || '无变化详情'}</div>
+                    <div style="font-size:13px; color:var(--ovo-night-text, #555); line-height:1.65; margin-top:10px;">${changedText || '无变化详情'}</div>
                 </div>
             `;
         }).join('');
@@ -329,24 +329,24 @@
         const color = evaluateConditionalColor(item.field, item.value);
         return `
             <div class="memory-field-card" style="
-                background:#fff;
+                background:var(--ovo-night-input, #fff);
                 border-radius:16px;
                 padding:14px;
                 margin-bottom:12px;
-                box-shadow:0 6px 20px rgba(0,0,0,0.04);
+                box-shadow:0 6px 20px var(--ovo-night-shadow, rgba(0,0,0,0.04));
                 border:1px solid ${item.changed ? '#c6d6ff' : '#f1f1f1'};
                 ${color ? `background:${color};` : ''}
             ">
                 <div style="display:flex; justify-content:space-between; gap:12px; align-items:flex-start;">
                     <div style="flex:1;">
                         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                            <span style="font-size:15px; font-weight:700; color:#333;">${escapeHtml(item.field.key)}</span>
-                            <span style="font-size:11px; color:#8a8a8a; background:rgba(0,0,0,0.05); padding:2px 8px; border-radius:999px;">${escapeHtml(item.field.type)}</span>
-                            ${item.field.group ? `<span style="font-size:11px; color:#5a6ab8; background:rgba(91,140,255,0.08); padding:2px 8px; border-radius:999px;">${escapeHtml(item.field.group)}</span>` : ''}
-                            ${item.changed ? '<span style="font-size:11px; color:#335eea; background:rgba(51,94,234,0.08); padding:2px 8px; border-radius:999px;">刚更新</span>' : ''}
-                            ${item.locked ? '<span style="font-size:11px; color:#b25b00; background:rgba(255,159,67,0.12); padding:2px 8px; border-radius:999px;">已锁定</span>' : ''}
+                            <span style="font-size:15px; font-weight:700; color:var(--ovo-night-text, #333);">${escapeHtml(item.field.key)}</span>
+                            <span style="font-size:11px; color:var(--ovo-night-muted, #8a8a8a); background:rgba(0,0,0,0.05); padding:2px 8px; border-radius:999px;">${escapeHtml(item.field.type)}</span>
+                            ${item.field.group ? `<span style="font-size:11px; color:var(--ovo-night-link, #5a6ab8); background:rgba(91,140,255,0.08); padding:2px 8px; border-radius:999px;">${escapeHtml(item.field.group)}</span>` : ''}
+                            ${item.changed ? '<span style="font-size:11px; color:var(--ovo-night-link, #335eea); background:rgba(51,94,234,0.08); padding:2px 8px; border-radius:999px;">刚更新</span>' : ''}
+                            ${item.locked ? '<span style="font-size:11px; color:var(--ovo-night-warning, #b25b00); background:rgba(255,159,67,0.12); padding:2px 8px; border-radius:999px;">已锁定</span>' : ''}
                         </div>
-                        ${item.field.aiHint ? `<div style="font-size:12px; color:#888; margin-top:6px;">${escapeHtml(item.field.aiHint)}</div>` : ''}
+                        ${item.field.aiHint ? `<div style="font-size:12px; color:var(--ovo-night-muted, #888); margin-top:6px;">${escapeHtml(item.field.aiHint)}</div>` : ''}
                     </div>
                     <button class="btn btn-small ${item.locked ? 'btn-secondary' : 'btn-neutral'}" data-action="toggle-lock" data-template-id="${item.template.id}" data-table-id="${item.table.id}" data-field-id="${item.field.id}">${item.locked ? '解锁' : '锁定'}</button>
                 </div>
@@ -371,21 +371,21 @@
         }
 
         return `
-            <div style="background:#fff; border-radius:18px; padding:14px; margin-bottom:16px; box-shadow:0 6px 20px rgba(0,0,0,0.04); border:1px solid #f1f1f1;">
+            <div style="background:var(--ovo-night-surface, #fff); border-radius:18px; padding:14px; margin-bottom:16px; box-shadow:0 6px 20px var(--ovo-night-shadow, rgba(0,0,0,0.04)); border:1px solid var(--ovo-night-line, #f1f1f1);">
                 <div style="display:flex; justify-content:space-between; gap:12px; align-items:flex-start; margin-bottom:10px;">
                     <div>
-                        <div style="font-size:15px; font-weight:700; color:#333;">${escapeHtml(template.name)} / ${escapeHtml(table.name)}</div>
-                        <div style="font-size:12px; color:#888; margin-top:4px;">多行表 · ${visibleRows.length}/${rows.length} 行</div>
-                        ${table.extractPrompt ? `<div style="font-size:12px; color:#999; margin-top:4px;">${escapeHtml(table.extractPrompt)}</div>` : ''}
+                        <div style="font-size:15px; font-weight:700; color:var(--ovo-night-text, #333);">${escapeHtml(template.name)} / ${escapeHtml(table.name)}</div>
+                        <div style="font-size:12px; color:var(--ovo-night-muted, #888); margin-top:4px;">多行表 · ${visibleRows.length}/${rows.length} 行</div>
+                        ${table.extractPrompt ? `<div style="font-size:12px; color:var(--ovo-night-muted, #999); margin-top:4px;">${escapeHtml(table.extractPrompt)}</div>` : ''}
                     </div>
                     <button type="button" class="btn btn-small btn-primary" data-action="add-row" data-template-id="${template.id}" data-table-id="${table.id}">新增行</button>
                 </div>
                 ${rows.length === 0 ? `
-                    <div style="padding:14px; border:1px dashed #e6e6e6; border-radius:14px; color:#999; font-size:13px;">还没有任何行，点击“新增行”开始录入。</div>
+                    <div style="padding:14px; border:1px dashed var(--ovo-night-line, #e6e6e6); border-radius:14px; color:var(--ovo-night-muted, #999); font-size:13px;">还没有任何行，点击“新增行”开始录入。</div>
                 ` : visibleRows.map((row, rowIndex) => `
-                    <div style="border:1px solid #ececec; border-radius:14px; padding:12px; margin-top:10px; background:#fcfcfc;">
+                    <div style="border:1px solid var(--ovo-night-line, #ececec); border-radius:14px; padding:12px; margin-top:10px; background:var(--ovo-night-surface, #fcfcfc);">
                         <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
-                            <div style="font-size:13px; font-weight:700; color:#444;">第 ${rowIndex + 1} 行</div>
+                            <div style="font-size:13px; font-weight:700; color:var(--ovo-night-text, #444);">第 ${rowIndex + 1} 行</div>
                             <div style="display:flex; gap:6px; flex-wrap:wrap;">
                                 <button type="button" class="btn btn-small btn-neutral" data-action="move-row-up" data-template-id="${template.id}" data-table-id="${table.id}" data-row-id="${row.id}">上移</button>
                                 <button type="button" class="btn btn-small btn-neutral" data-action="move-row-down" data-template-id="${template.id}" data-table-id="${table.id}" data-row-id="${row.id}">下移</button>
@@ -397,13 +397,13 @@
                                 const locked = isFieldLocked(chat, template.id, table.id, field.id);
                                 const changed = (chat.memoryTables.lastChangedFieldPaths || []).includes(buildFieldPath(template.id, table.id, field.id, row.id));
                                 return `
-                                    <div style="border:1px solid ${changed ? '#c6d6ff' : '#ececec'}; border-radius:12px; padding:10px; background:#fff;">
+                                    <div style="border:1px solid ${changed ? '#c6d6ff' : '#ececec'}; border-radius:12px; padding:10px; background:var(--ovo-night-surface, #fff);">
                                         <div style="display:flex; justify-content:space-between; gap:8px; align-items:flex-start; margin-bottom:8px;">
                                             <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-                                                <span style="font-size:13px; font-weight:700; color:#444;">${escapeHtml(field.key)}</span>
-                                                <span style="font-size:11px; color:#8a8a8a; background:rgba(0,0,0,0.05); padding:2px 8px; border-radius:999px;">${escapeHtml(field.type)}</span>
-                                                ${changed ? '<span style="font-size:11px; color:#335eea;">刚更新</span>' : ''}
-                                                ${locked ? '<span style="font-size:11px; color:#b25b00;">已锁定</span>' : ''}
+                                                <span style="font-size:13px; font-weight:700; color:var(--ovo-night-text, #444);">${escapeHtml(field.key)}</span>
+                                                <span style="font-size:11px; color:var(--ovo-night-muted, #8a8a8a); background:rgba(0,0,0,0.05); padding:2px 8px; border-radius:999px;">${escapeHtml(field.type)}</span>
+                                                ${changed ? '<span style="font-size:11px; color:var(--ovo-night-link, #335eea);">刚更新</span>' : ''}
+                                                ${locked ? '<span style="font-size:11px; color:var(--ovo-night-warning, #b25b00);">已锁定</span>' : ''}
                                             </div>
                                             <button class="btn btn-small ${locked ? 'btn-secondary' : 'btn-neutral'}" data-action="toggle-lock" data-template-id="${template.id}" data-table-id="${table.id}" data-field-id="${field.id}">${locked ? '解锁' : '锁定'}</button>
                                         </div>
@@ -437,14 +437,14 @@
                 if (items.length === 0) return;
                 html += `
                     <div style="margin:18px 0 10px;">
-                        <div style="font-size:15px; font-weight:700; color:#333;">${escapeHtml(template.name)} / ${escapeHtml(table.name)}</div>
-                        ${table.extractPrompt ? `<div style="font-size:12px; color:#999; margin-top:4px;">${escapeHtml(table.extractPrompt)}</div>` : ''}
+                        <div style="font-size:15px; font-weight:700; color:var(--ovo-night-text, #333);">${escapeHtml(template.name)} / ${escapeHtml(table.name)}</div>
+                        ${table.extractPrompt ? `<div style="font-size:12px; color:var(--ovo-night-muted, #999); margin-top:4px;">${escapeHtml(table.extractPrompt)}</div>` : ''}
                     </div>
                 `;
                 getFieldGroups(items.map(item => item.field)).forEach(group => {
                     const groupItems = items.filter(item => ((item.field.group || '').trim() || '未分组') === group.name);
                     if (!group.ungrouped) {
-                        html += `<div style="font-size:12px; color:#666; font-weight:700; margin:10px 0 8px;">${escapeHtml(group.name)}</div>`;
+                        html += `<div style="font-size:12px; color:var(--ovo-night-text, #666); font-weight:700; margin:10px 0 8px;">${escapeHtml(group.name)}</div>`;
                     }
                     html += groupItems.map(renderKeyValueFieldCard).join('');
                 });
@@ -460,18 +460,18 @@
         const baseAttrs = `class="memory-table-input" data-template-id="${templateId}" data-table-id="${tableId}" data-field-id="${field.id}" ${rowAttr} ${disabled}`;
         switch (normalizeFieldType(field.type)) {
             case 'longtext':
-                return `<textarea ${baseAttrs} rows="3" style="width:100%; border:1px solid #ececec; border-radius:12px; padding:10px; font-size:14px; min-height:88px;">${escapeHtml(String(value || ''))}</textarea>`;
+                return `<textarea ${baseAttrs} rows="3" style="width:100%; border:1px solid var(--ovo-night-control, #ececec); border-radius:12px; padding:10px; font-size:14px; min-height:88px;">${escapeHtml(String(value || ''))}</textarea>`;
             case 'number':
             case 'progress':
-                return `<input ${baseAttrs} type="number" value="${escapeAttribute(String(value ?? ''))}" min="${field.min ?? ''}" max="${field.max ?? ''}" style="width:100%; border:1px solid #ececec; border-radius:12px; padding:10px; font-size:14px;">`;
+                return `<input ${baseAttrs} type="number" value="${escapeAttribute(String(value ?? ''))}" min="${field.min ?? ''}" max="${field.max ?? ''}" style="width:100%; border:1px solid var(--ovo-night-control, #ececec); border-radius:12px; padding:10px; font-size:14px;">`;
             case 'enum':
-                return `<select ${baseAttrs} style="width:100%; border:1px solid #ececec; border-radius:12px; padding:10px; font-size:14px; background:#fff;">
+                return `<select ${baseAttrs} style="width:100%; border:1px solid var(--ovo-night-control, #ececec); border-radius:12px; padding:10px; font-size:14px; background:var(--ovo-night-input, #fff);">
                     ${(field.options || []).map(option => `<option value="${escapeAttribute(option)}" ${option === value ? 'selected' : ''}>${escapeHtml(option)}</option>`).join('')}
                 </select>`;
             case 'boolean':
                 return `
-                    <label style="display:flex; align-items:center; justify-content:space-between; padding:10px 12px; border:1px solid #ececec; border-radius:12px;">
-                        <span style="font-size:14px; color:#666;">${value ? '已开启' : '已关闭'}</span>
+                    <label style="display:flex; align-items:center; justify-content:space-between; padding:10px 12px; border:1px solid var(--ovo-night-line, #ececec); border-radius:12px;">
+                        <span style="font-size:14px; color:var(--ovo-night-text, #666);">${value ? '已开启' : '已关闭'}</span>
                         <label class="kkt-switch">
                             <input ${baseAttrs} type="checkbox" ${value ? 'checked' : ''}>
                             <span class="kkt-slider"></span>
@@ -479,11 +479,11 @@
                     </label>
                 `;
             case 'tags':
-                return `<input ${baseAttrs} type="text" value="${escapeAttribute(Array.isArray(value) ? value.join(', ') : String(value || ''))}" placeholder="用逗号分隔多个标签" style="width:100%; border:1px solid #ececec; border-radius:12px; padding:10px; font-size:14px;">`;
+                return `<input ${baseAttrs} type="text" value="${escapeAttribute(Array.isArray(value) ? value.join(', ') : String(value || ''))}" placeholder="用逗号分隔多个标签" style="width:100%; border:1px solid var(--ovo-night-control, #ececec); border-radius:12px; padding:10px; font-size:14px;">`;
             case 'date':
-                return `<input ${baseAttrs} type="date" value="${escapeAttribute(String(value || ''))}" style="width:100%; border:1px solid #ececec; border-radius:12px; padding:10px; font-size:14px;">`;
+                return `<input ${baseAttrs} type="date" value="${escapeAttribute(String(value || ''))}" style="width:100%; border:1px solid var(--ovo-night-control, #ececec); border-radius:12px; padding:10px; font-size:14px;">`;
             default:
-                return `<input ${baseAttrs} type="text" value="${escapeAttribute(String(value || ''))}" style="width:100%; border:1px solid #ececec; border-radius:12px; padding:10px; font-size:14px;">`;
+                return `<input ${baseAttrs} type="text" value="${escapeAttribute(String(value || ''))}" style="width:100%; border:1px solid var(--ovo-night-control, #ececec); border-radius:12px; padding:10px; font-size:14px;">`;
         }
     }
 
@@ -492,18 +492,18 @@
         const baseAttrs = `class="memory-table-input" data-template-id="${templateId}" data-table-id="${tableId}" data-field-id="${field.id}" ${disabled}`;
         switch (normalizeFieldType(field.type)) {
             case 'longtext':
-                return `<textarea ${baseAttrs} rows="3" style="width:100%; border:1px solid #ececec; border-radius:12px; padding:10px; font-size:14px; min-height:88px;">${escapeHtml(String(value || ''))}</textarea>`;
+                return `<textarea ${baseAttrs} rows="3" style="width:100%; border:1px solid var(--ovo-night-control, #ececec); border-radius:12px; padding:10px; font-size:14px; min-height:88px;">${escapeHtml(String(value || ''))}</textarea>`;
             case 'number':
             case 'progress':
-                return `<input ${baseAttrs} type="number" value="${escapeAttribute(String(value ?? ''))}" min="${field.min ?? ''}" max="${field.max ?? ''}" style="width:100%; border:1px solid #ececec; border-radius:12px; padding:10px; font-size:14px;">`;
+                return `<input ${baseAttrs} type="number" value="${escapeAttribute(String(value ?? ''))}" min="${field.min ?? ''}" max="${field.max ?? ''}" style="width:100%; border:1px solid var(--ovo-night-control, #ececec); border-radius:12px; padding:10px; font-size:14px;">`;
             case 'enum':
-                return `<select ${baseAttrs} style="width:100%; border:1px solid #ececec; border-radius:12px; padding:10px; font-size:14px; background:#fff;">
+                return `<select ${baseAttrs} style="width:100%; border:1px solid var(--ovo-night-control, #ececec); border-radius:12px; padding:10px; font-size:14px; background:var(--ovo-night-input, #fff);">
                     ${(field.options || []).map(option => `<option value="${escapeAttribute(option)}" ${option === value ? 'selected' : ''}>${escapeHtml(option)}</option>`).join('')}
                 </select>`;
             case 'boolean':
                 return `
-                    <label style="display:flex; align-items:center; justify-content:space-between; padding:10px 12px; border:1px solid #ececec; border-radius:12px;">
-                        <span style="font-size:14px; color:#666;">${value ? '已开启' : '已关闭'}</span>
+                    <label style="display:flex; align-items:center; justify-content:space-between; padding:10px 12px; border:1px solid var(--ovo-night-line, #ececec); border-radius:12px;">
+                        <span style="font-size:14px; color:var(--ovo-night-text, #666);">${value ? '已开启' : '已关闭'}</span>
                         <label class="kkt-switch">
                             <input ${baseAttrs} type="checkbox" ${value ? 'checked' : ''}>
                             <span class="kkt-slider"></span>
@@ -511,11 +511,11 @@
                     </label>
                 `;
             case 'tags':
-                return `<input ${baseAttrs} type="text" value="${escapeAttribute(Array.isArray(value) ? value.join(', ') : String(value || ''))}" placeholder="用逗号分隔多个标签" style="width:100%; border:1px solid #ececec; border-radius:12px; padding:10px; font-size:14px;">`;
+                return `<input ${baseAttrs} type="text" value="${escapeAttribute(Array.isArray(value) ? value.join(', ') : String(value || ''))}" placeholder="用逗号分隔多个标签" style="width:100%; border:1px solid var(--ovo-night-control, #ececec); border-radius:12px; padding:10px; font-size:14px;">`;
             case 'date':
-                return `<input ${baseAttrs} type="date" value="${escapeAttribute(String(value || ''))}" style="width:100%; border:1px solid #ececec; border-radius:12px; padding:10px; font-size:14px;">`;
+                return `<input ${baseAttrs} type="date" value="${escapeAttribute(String(value || ''))}" style="width:100%; border:1px solid var(--ovo-night-control, #ececec); border-radius:12px; padding:10px; font-size:14px;">`;
             default:
-                return `<input ${baseAttrs} type="text" value="${escapeAttribute(String(value || ''))}" style="width:100%; border:1px solid #ececec; border-radius:12px; padding:10px; font-size:14px;">`;
+                return `<input ${baseAttrs} type="text" value="${escapeAttribute(String(value || ''))}" style="width:100%; border:1px solid var(--ovo-night-control, #ececec); border-radius:12px; padding:10px; font-size:14px;">`;
         }
     }
 
@@ -523,8 +523,8 @@
         const type = normalizeFieldType(field.type);
         if (!['number', 'progress'].includes(type)) return '';
         return `
-            <div style="margin-top:12px; border-top:1px dashed #efefef; padding-top:12px;">
-                <div style="font-size:12px; color:#999; margin-bottom:6px;">趋势</div>
+            <div style="margin-top:12px; border-top:1px dashed var(--ovo-night-line, #efefef); padding-top:12px;">
+                <div style="font-size:12px; color:var(--ovo-night-muted, #999); margin-bottom:6px;">趋势</div>
                 <canvas class="memory-field-chart" data-template-id="${templateId}" data-table-id="${tableId}" data-field-id="${field.id}" height="54" style="width:100%; height:54px;"></canvas>
             </div>
         `;

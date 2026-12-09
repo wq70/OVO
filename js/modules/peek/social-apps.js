@@ -31,7 +31,7 @@ function renderPeekAlbum(photos) {
             const imgContainer = document.getElementById('peek-photo-image-container');
             const descriptionEl = document.getElementById('peek-photo-description');
             
-            imgContainer.innerHTML = `<div style="padding: 20px; text-align: left; color: #555; font-size: 16px; line-height: 1.6; height: 100%; overflow-y: auto;">${peekBilingualText(photo.imageDescription, photo.imageDescription)}</div>`;
+            imgContainer.innerHTML = `<div style="padding: 20px; text-align: left; color: var(--ovo-night-text, #555); font-size: 16px; line-height: 1.6; height: 100%; overflow-y: auto;">${peekBilingualText(photo.imageDescription, photo.imageDescription)}</div>`;
             descriptionEl.innerHTML = `批注：${peekBilingualText(photo.description)}`;
             
             modal.classList.add('visible');
@@ -192,7 +192,7 @@ function renderPeekUnlockPostDetail(post, unlockData) {
                 <div class="unlock-post-card-content">${peekBilingualText(post.content || '', (post.content || '').replace(/\n/g, '<br>'))}</div>
             </div>
             <div class="unlock-comments-section">
-                <h4 style="margin: 0 0 12px 0; font-size: 14px; color: #666;">评论 (${comments.length})</h4>
+                <h4 style="margin: 0 0 12px 0; font-size: 14px; color: var(--ovo-night-text, #666);">评论 (${comments.length})</h4>
                 <div class="unlock-comments-list">${commentsHtml || '<p class="placeholder-text">暂无评论</p>'}</div>
             </div>
         </main>

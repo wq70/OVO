@@ -151,6 +151,110 @@ await groupScenario('parallel');
     assert.deepEqual(group.history.slice(1).map(message => message.senderId), ['ma', 'mb']);
 }
 {
+    const ctx = runtime();
+    load(ctx, 'js/modules/chat-ai/prompt-studio.js');
+    load(ctx, 'js/modules/chat-ai/private-prompt.js');
+    load(ctx, 'js/modules/cot_settings.js');
+    load(ctx, 'js/modules/chat-ai/request-and-stream.js');
+    const preset = ctx.PromptStudio.importSillyTavernPreset({ prompts: [
+        { identifier: 'first', content: 'FIRST {{char}}' },
+        { identifier: 'disabled', content: 'DISABLED', enabled: false },
+        { identifier: 'last', content: 'LAST' }
+    ] }, 'Tavern.json', []);
+    const chat = {
+        id: 'tavern-chat', realName: 'Lin', myName: 'Qing', maxMemory: 20,
+        history: [{ id: 'u1', role: 'user', content: 'hello', timestamp: Date.now() }],
+        apiBinding: bind('a', ['chat'])
+    };
+    ctx.db.characters.push(chat);
+    ctx.db.magicRoom = { customPromptEnabled: true, promptEditMode: 'items', customPromptItems: preset.items };
+    ctx.db.worldBooks = [];
+    ctx.getActiveWorldBooksContents = () => ({ before: '', middle: '', after: '' });
+    ctx.getEffectivePersona = () => '';
+    ctx.getOnlineLogicRules = () => '';
+    ctx.getOnlineOutputFormats = () => '';
+    ctx.getOfflineOutputFormats = () => '[剧情：长文本]';
+    ctx.formatTimeGap = () => '';
+    ctx.filterHistoryForAI = (_, messages) => messages;
+    ctx.AudioManager = { unlock() {} };
+    ctx.messageArea = {};
+    ctx.typingIndicator.getAttribute = () => null;
+    ctx.handleAiReplyContent = async () => {};
+    const sent = [];
+    ctx.fetch = async (url, options) => {
+        sent.push(JSON.parse(options.body));
+        const reply = url.startsWith('https://c.')
+            ? { candidates: [{ content: { parts: [{ text: 'reply' }] } }] }
+            : { choices: [{ message: { content: 'reply' } }] };
+        return new Response(JSON.stringify(reply), { headers: { 'content-type': 'application/json' } });
+    };
+    const send = () => ctx.getAiReply(chat.id, 'private', false, false, false, false);
+    await send();
+    assert.equal(sent.at(-1).messages[0].content, 'FIRST {{char}}\n\nLAST');
+
+    ctx.db.magicRoom.customPromptEnabled = false;
+    ctx.db.cotPresets = [preset];
+    ctx.db.cotSettings = { offlineEnabled: true, activeOfflinePresetId: preset.id };
+    chat.activeNodeId = 'offline';
+    chat.nodes = [{ id: 'offline', name: '线下', type: 'offline' }];
+    preset.items.reverse();
+    await send();
+    assert.ok(sent.at(-1).messages.some(message => message.role === 'system' && message.content === 'LAST\n\nFIRST {{char}}'));
+    assert.ok(!JSON.stringify(sent.at(-1)).includes('DISABLED'));
+    assert.ok(!JSON.stringify(sent.at(-1)).includes('[incipere]'));
+
+    chat.apiBinding.defaultNodeId = 'c';
+    await send();
+    assert.ok(sent.at(-1).systemInstruction.parts.map(part => part.text).join('\n').endsWith('LAST\n\nFIRST {{char}}'));
+    assert.ok(!JSON.stringify(sent.at(-1)).includes('DISABLED'));
+
+    ctx.db.cotSettings.modePolicies = {
+        offline: { runMode: 'preset', nativeEffort: 'default', prefillMode: 'real', prefillContent: '自定义开头' }
+    };
+    const toastText = { style: {} };
+    ctx.document.getElementById = id => id === 'toast-notification' ? {
+        querySelector: selector => selector === '.toast-message' ? toastText : { style: {} },
+        classList: { add() {}, remove() {} }
+    } : null;
+    ctx.db.apiNodes[2].model = 'gemini-4-argon';
+    await send();
+    assert.equal(sent.at(-1).contents.at(-1).role, 'user');
+    assert.match(JSON.stringify(sent.at(-1).systemInstruction), /自定义开头/);
+    assert.match(toastText.textContent, /模拟预填/);
+
+    ctx.db.apiNodes[2].model = 'alias';
+    const fetchSuccess = ctx.fetch;
+    ctx.fetch = async (url, options) => {
+        const body = JSON.parse(options.body);
+        if (body.contents.at(-1).role === 'model') {
+            sent.push(body);
+            return new Response('Prefilled model turns are not supported', { status: 400 });
+        }
+        return fetchSuccess(url, options);
+    };
+    const beforeRetry = sent.length;
+    await send();
+    assert.equal(sent.length - beforeRetry, 2);
+    assert.equal(sent.at(-1).contents.at(-1).role, 'user');
+    assert.match(JSON.stringify(sent.at(-1).contents.at(-1)), /hello/);
+
+    ctx.showApiError = () => {};
+    const manual = () => ctx.getAiReply(chat.id, 'private', false, false, false, false, { manual: true });
+    const beforeManual = sent.length;
+    assert.equal(await manual(), false);
+    assert.equal(sent.length - beforeManual, 1, 'manual reply must not repeat a rejected prefill');
+
+    const queued = [];
+    ctx.OvoServerBackground = { active: id => id === chat.id, queuePrepared: async (_chat, request) => { queued.push(request); return true; } };
+    const localRequests = sent.length;
+    assert.equal(await ctx.getAiReply(chat.id, 'private', false, false, false, false, { serverBackground: true }), true);
+    assert.equal(sent.length, localRequests, 'the page must not also send the model request');
+    assert.equal(queued.length, 1);
+    assert.equal(queued[0].endpoint, 'https://c.test/v1beta/models/alias:generateContent?key=key-c');
+    assert.match(queued[0].endpoint, /alias/);
+    assert.equal(queued[0].provider, 'gemini');
+}
+{
     const { ctx, group, calls, members } = await groupScenario();
     const succeededIds = group.history.map(item => item.id);
     ctx.getAiReply = async (...args) => { args.at(-1).onError(new Error('bad key')); return false; };
@@ -196,6 +300,24 @@ await groupScenario('parallel');
     stopped = true;
     await pending;
     assert.equal(group.history.length, 0, 'stopping during the display delay prevents a late message write');
+}
+
+{
+    const ctx = runtime();
+    const primary = ctx.db.apiNodes[0];
+    const backup = ctx.db.apiNodes[1];
+    primary.features = backup.features = ['chat'];
+    ctx.db.apiNodeRoutes.chat = { primaryNodeId: primary.id, failureMode: 'automatic' };
+    const selectedOnly = { selectedOnly: true };
+    assert.equal(ctx.getApiConfigForFeature('chat', legacy, null, selectedOnly)._nodeId, primary.id);
+    delete primary.enabled;
+    assert.match(ctx.getApiConfigForFeature('chat', legacy, null, selectedOnly)._bindingError, /暂停/);
+    const character = { id: 'manual', apiBinding: bind(primary.id, ['chat'], { failureMode: 'backup', backupNodeIds: [backup.id] }) };
+    const selected = ctx.getApiConfigForFeature('chat', legacy, character, selectedOnly);
+    assert.equal(selected._nodeId, primary.id);
+    assert.match(selected._bindingError, /暂停/);
+    primary.enabled = true;
+    assert.equal(ctx.getApiConfigForFeature('chat', legacy, character, selectedOnly)._roleBinding.fallbackConfigs.length, 0);
 }
 
 console.log('Role API routing, provider fallback, independent group ordering, identity and retry tests passed.');

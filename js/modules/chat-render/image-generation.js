@@ -14,17 +14,11 @@ window._scheduleBackgroundNaiGen = function(msgId, chatId, chatType, pvContent) 
     const taskChat = chatType === 'private' ? db.characters.find(c => c.id === chatId) : db.groups.find(g => g.id === chatId);
     const taskMessage = taskChat?.history?.find(message => message.id === msgId);
     const taskCharacter = window.OvoFaceLock?.messageCharacter(taskChat, chatType, taskMessage);
-    const imageContext = window.OvoFaceLock?.capture(taskCharacter, parsedPrompt?.subject);
-    if (imageContext && chatType === 'group') imageContext.settings._character = null;
+    const imageAttempts = window.OvoFaceLock?.captureAttempts(taskCharacter, parsedPrompt?.subject);
+    if (chatType === 'group') imageAttempts?.forEach(attempt => { attempt.settings._character = null; });
     _naiAutoGenQueue.push(async () => {
-        // 设置 AbortController 并支持可配置的超时时间
         const controller = new AbortController();
         window._naiGenAbortControllers[msgId] = controller;
-        const timeoutMs = (db.imageGenTimeout ?? 120) * 1000; // 默认 120 秒，0代表不限制
-        let timeoutId;
-        if (timeoutMs > 0) {
-            timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-        }
 
         let isSuccess = false;
         let finalImageUrl = null;
@@ -33,12 +27,12 @@ window._scheduleBackgroundNaiGen = function(msgId, chatId, chatType, pvContent) 
 
         try {
             console.log('[Image Auto Background] 为消息生图, prompt:', naiPrompt);
-            const result = await generateImageDispatch(naiPrompt, controller.signal, imageContext);
+            const result = await generateImageDispatch(naiPrompt, controller.signal, imageAttempts);
             
             if (result && result.imageUrl) {
                 finalImageUrl = result.imageUrl;
                 finalMetadata = {
-                    provider: result.provider || db.activeImageProvider || '', model: result.model || '',
+                    provider: result.provider || '', model: result.model || '',
                     size: result.size || '', seed: result.seed ?? null, atmosphere: result.atmosphere || '',
                     vibeGroup: result.vibeGroup || '', vibeCount: result.vibeCount || 0,
                     faceLock: result.faceLock || null,
@@ -63,14 +57,13 @@ window._scheduleBackgroundNaiGen = function(msgId, chatId, chatType, pvContent) 
             }
         } catch (err) {
             if (err.name === 'AbortError') {
-                console.log('[Image Auto Background] 生图被取消或超时:', msgId);
-                errorReason = '生图超时或已取消';
+                console.log('[Image Auto Background] 生图已取消:', msgId);
+                errorReason = '生图已取消';
             } else {
                 console.error('[Image Auto Background] 生图失败:', err);
                 errorReason = err.message || '未知网络错误';
             }
         } finally {
-            clearTimeout(timeoutId);
             delete window._naiGenAbortControllers[msgId];
             
             // 重要：为了防止闭包里的 db 引用过期，在这里重新查找最新的消息对象！

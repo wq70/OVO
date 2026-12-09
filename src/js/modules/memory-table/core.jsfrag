@@ -3,6 +3,7 @@
     const MEMORY_TABLE_HISTORY_LIMIT = 20;
     const MEMORY_TABLE_MAX_CONTEXT_MESSAGES = 60;
 
+    const activeMemoryTableUpdates = new Map();
     const uiState = {
         tab: 'tables',
         search: '',
@@ -656,6 +657,9 @@
         ensureMemoryTableState(chat);
         const history = Array.isArray(chat.history) ? chat.history : [];
         const memoryTables = chat.memoryTables;
+        if (memoryTables.autoUpdateState === 'running' && !activeMemoryTableUpdates.has(chat.id)) {
+            memoryTables.autoUpdateState = 'idle';
+        }
 
         if (memoryTables.lastUpdateMsgId) {
             const exists = history.some(message => message.id === memoryTables.lastUpdateMsgId);
@@ -702,7 +706,7 @@
         ensureMemoryTableAutoUpdateState(chat);
         chat.memoryTables.lastUpdateMsgId = message ? message.id : null;
         chat.memoryTables.lastUpdateMsgTimestamp = message ? (message.timestamp || null) : null;
-        chat.memoryTables.autoUpdateState = 'idle';
+        if (!activeMemoryTableUpdates.has(chat.id)) chat.memoryTables.autoUpdateState = 'idle';
     }
 
     function setMemoryTableAutoUpdateCursorByEndIndex(chat, endIndex) {
@@ -738,11 +742,11 @@
 
         ensureMemoryTableAutoUpdateState(chat);
         const info = getMemoryTableAutoUpdateCursorInfo(chat);
-        const isRunning = chat.memoryTables.autoUpdateState === 'running';
+        const isRunning = activeMemoryTableUpdates.has(chat.id);
         const hasFailed = chat.memoryTables.autoUpdateState === 'failed';
         const hasPendingBatch = !!getNextMemoryTableAutoUpdateRange(chat);
 
-        toggle.checked = !!chat.memoryTables.autoUpdateEnabled;
+        toggle.checked = chat.memoryTables.autoUpdateEnabled === true;
         toggle.disabled = !hasTemplates;
         intervalInput.value = String(chat.memoryTables.autoUpdateInterval || 100);
         intervalInput.disabled = !hasTemplates || isRunning;
@@ -765,14 +769,13 @@
 
         if (!enabled) {
             chat.memoryTables.autoUpdatePending = false;
-            if (chat.memoryTables.autoUpdateState === 'running') {
-                chat.memoryTables.autoUpdateState = 'idle';
-            }
+            const running = activeMemoryTableUpdates.get(chat.id);
+            if (running?.automatic) running.cancelled = true;
             refreshMemoryTableAutoUpdateControls(chat, getBoundTemplates(chat).length > 0);
             return { status: 'disabled' };
         }
 
-        chat.memoryTables.autoUpdateState = 'idle';
+        if (!activeMemoryTableUpdates.has(chat.id)) chat.memoryTables.autoUpdateState = 'idle';
         const info = getMemoryTableAutoUpdateCursorInfo(chat);
         if (info.unsyncedCount <= 0) {
             refreshMemoryTableAutoUpdateControls(chat, getBoundTemplates(chat).length > 0);
@@ -814,7 +817,6 @@
         }
 
         return processMemoryTableAutoUpdate(chat, {
-            force: true,
             processAllAvailable: true,
             showNoPendingToast: true,
             showSuccessToast: true

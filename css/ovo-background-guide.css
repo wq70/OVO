@@ -1,0 +1,185 @@
+/* Server background deployment guide. Both font subsets are bundled locally. */
+@import url('./ovo-background-guide-fonts.css');
+
+#magic-room-screen .ovo-bg-guide-trigger {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 44px;
+    margin: -10px 0;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--magic-accent);
+    font: inherit;
+    font-family: 'OVO Guide Sans';
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+}
+#magic-room-screen .ovo-bg-guide-trigger::after {
+    content: '';
+    inline-size: 5px;
+    block-size: 5px;
+    border: solid currentColor;
+    border-width: 1.5px 1.5px 0 0;
+    transform: rotate(45deg);
+}
+#magic-room-screen .ovo-bg-guide {
+    --guide-gutter: clamp(16px, 4.8vw, 32px);
+    box-sizing: border-box;
+    position: fixed;
+    inset: 0;
+    width: min(560px, calc(100% - 28px));
+    max-width: none;
+    max-height: min(760px, calc(100dvh - 28px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)));
+    margin: auto;
+    border: 1px solid var(--settings-line);
+    border-radius: 23px;
+    background: var(--settings-surface);
+    color: var(--settings-ink);
+    box-shadow: 0 20px 64px var(--ovo-night-shadow, #152d4436);
+    font: 400 calc(14px * var(--app-font-scale, 1)) / 1.75 'OVO Guide Sans';
+}
+#magic-room-screen .ovo-bg-guide::backdrop {
+    backdrop-filter: blur(3px);
+}
+#magic-room-screen .ovo-bg-guide-header {
+    flex: none;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: clamp(16px, 4vw, 25px) var(--guide-gutter);
+    border-bottom: 1px solid var(--settings-line);
+    background: color-mix(in srgb, var(--settings-accent) 50%, var(--settings-surface));
+    color: var(--settings-ink);
+}
+#magic-room-screen .ovo-bg-guide-header p {
+    margin: 0 0 3px;
+    color: var(--settings-selected);
+    font-size: .85em;
+    font-weight: 600;
+    letter-spacing: .14em;
+}
+#magic-room-screen .ovo-bg-guide :is(h2, h3) {
+    margin: 0;
+    font-family: 'OVO Guide Serif', 'OVO Guide Sans';
+    font-weight: 700;
+    line-height: 1.35;
+}
+#magic-room-screen .ovo-bg-guide h2 { font-size: calc(clamp(25px, 5vw, 35px) * var(--app-font-scale, 1)); letter-spacing: .035em; }
+#magic-room-screen .ovo-bg-guide h3 { font-size: 1.36em; }
+#magic-room-screen .ovo-bg-guide button, #magic-room-screen .ovo-bg-guide-footer a {
+    appearance: none;
+    box-sizing: border-box;
+    display: inline-grid;
+    place-items: center;
+    min-height: 44px;
+    margin: 0;
+    border: 1px solid transparent;
+    border-radius: 11px;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+#magic-room-screen .ovo-bg-guide .ovo-bg-guide-close {
+    position: relative;
+    flex: none;
+    width: 44px;
+    padding: 0;
+    border-color: var(--settings-line);
+    background: var(--settings-surface);
+    color: var(--settings-ink);
+}
+#magic-room-screen .ovo-bg-guide-close::before, #magic-room-screen .ovo-bg-guide-close::after {
+    content: '';
+    position: absolute;
+    width: 16px;
+    height: 1.5px;
+    border-radius: 2px;
+    background: currentColor;
+    transform: rotate(45deg);
+}
+#magic-room-screen .ovo-bg-guide-close::after { transform: rotate(-45deg); }
+#magic-room-screen .ovo-bg-guide-header button:focus-visible { outline: 2px solid var(--settings-selected); }
+#magic-room-screen .ovo-bg-guide-body {
+    padding: 19px var(--guide-gutter) 23px;
+    color: var(--settings-muted);
+    scrollbar-color: var(--settings-selected) transparent;
+    overflow-wrap: anywhere;
+}
+#magic-room-screen .ovo-bg-guide-body:focus-visible { outline: 2px solid var(--settings-selected); outline-offset: -3px; }
+#magic-room-screen .ovo-bg-guide-body p { margin: 0; }
+#magic-room-screen .ovo-bg-guide-intro {
+    padding: 12px 14px;
+    border-inline-start: 3px solid var(--settings-selected);
+    border-radius: 0 10px 10px 0;
+    background: var(--settings-tint);
+    color: var(--settings-ink);
+}
+#magic-room-screen .ovo-bg-guide-section {
+    display: grid;
+    gap: 11px;
+    margin-top: 20px;
+    padding-top: 16px;
+    border-top: 1px solid var(--settings-line);
+}
+#magic-room-screen .ovo-bg-guide-section h3, #magic-room-screen .ovo-bg-guide-section strong { color: var(--settings-ink); }
+#magic-room-screen .ovo-bg-guide-body :is(ul, ol) { margin: 0; padding-inline-start: 1.5em; }
+#magic-room-screen .ovo-bg-guide-body li + li { margin-top: .45em; }
+#magic-room-screen .ovo-bg-guide-body li::marker { color: var(--settings-selected); font-weight: 700; }
+#magic-room-screen .ovo-bg-guide-body .ovo-bg-guide-routes { list-style: none; padding: 0; }
+#magic-room-screen .ovo-bg-guide-routes li { padding: 9px 12px; border: 1px solid var(--settings-line); border-radius: 10px; }
+#magic-room-screen .ovo-bg-guide-note { padding: 10px 12px; border-radius: 10px; background: var(--settings-tint); }
+#magic-room-screen .ovo-bg-guide-body :is(pre, code) {
+    font: 600 .92em / 1.65 'OVO Guide Sans';
+    font-variant-numeric: tabular-nums;
+}
+#magic-room-screen .ovo-bg-guide-body :not(pre) > code {
+    padding: 1px 4px;
+    border-radius: 4px;
+    background: var(--settings-tint);
+    color: var(--settings-selected);
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
+}
+#magic-room-screen .ovo-bg-guide-body pre {
+    min-width: 0;
+    margin: 0;
+    padding: 11px 13px;
+    border: 1px solid var(--settings-line);
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--settings-accent) 23%, var(--settings-tint));
+    color: var(--settings-ink);
+    white-space: pre-wrap;
+    user-select: text;
+}
+#magic-room-screen .ovo-bg-guide-body pre code { font: inherit; }
+#magic-room-screen .ovo-bg-guide-footer {
+    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 10px var(--guide-gutter);
+    border-top: 1px solid var(--settings-line);
+}
+#magic-room-screen .ovo-bg-guide-footer a {
+    padding: 7px 13px;
+    border-color: var(--settings-line);
+    background: var(--settings-tint);
+    color: var(--settings-selected);
+    text-decoration: none;
+}
+#magic-room-screen .ovo-bg-guide-footer button {
+    min-width: 74px;
+    padding: 7px 13px;
+    background: var(--magic-blue);
+    color: var(--ovo-night-on-accent, #294f68);
+}
+#magic-room-screen .ovo-bg-guide :is(a, button):hover { filter: brightness(1.06); }
+#magic-room-screen .ovo-bg-guide-footer :is(a, button):focus-visible { outline: 2px solid var(--settings-selected); outline-offset: 2px; }

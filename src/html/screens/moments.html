@@ -1,180 +1,227 @@
         <div id="moments-screen" class="screen moments-screen">
-            <header class="moments-header">
-                <button type="button" class="moments-icon-btn back-btn" data-target="more-screen" aria-label="返回"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
-                <h1>VOOM</h1>
-                <button type="button" class="moments-icon-btn moments-heart-btn" id="moments-notifications-btn" aria-label="动态消息"><svg class="moments-header-heart" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg><span id="moments-unread-badge" hidden></span></button>
-                <button type="button" class="moments-icon-btn" id="moments-settings-btn" aria-label="动态设置"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
+            <main class="moments-scroll">
+                <header class="moments-hero">
+                    <div class="moments-hero-cover">
+                        <img id="moments-cover-image" alt="" referrerpolicy="no-referrer" hidden>
+                        <button type="button" id="moments-cover-btn" class="moments-cover-btn" aria-label="更换动态背景" aria-haspopup="dialog" aria-controls="moments-cover-window"></button>
+                        <button type="button" id="moments-back-btn" class="moments-back-btn back-btn" data-target="more-screen" aria-label="返回更多">
+                            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+                        </button>
+                        <div class="moments-hero-tools">
+                            <span aria-hidden="true"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg></span>
+                            <button type="button" id="moments-settings-btn" aria-label="动态设置" aria-controls="moments-comment-settings-screen"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3h4l.5 2.4 2.1 1.2 2.4-.8 2 3.5-1.8 1.6v2.2l1.8 1.6-2 3.5-2.4-.8-2.1 1.2-.5 2.4h-4l-.5-2.4-2.1-1.2-2.4.8-2-3.5 1.8-1.6v-2.2L3 9.3l2-3.5 2.4.8 2.1-1.2z"/><circle cx="12" cy="12" r="3"/></svg></button>
+                            <button type="button" id="moments-manage-btn" aria-label="管理动态" aria-expanded="false" aria-controls="moments-manage-bar"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
+                            <button type="button" id="moments-camera-btn" aria-label="发动态" aria-haspopup="dialog" aria-controls="moments-publish-window"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></button>
+                        </div>
+                    </div>
+                    <div class="moments-hero-identity">
+                        <button type="button" class="moments-avatar" id="moments-avatar-btn" aria-label="切换动态人设" aria-haspopup="dialog" aria-controls="moments-persona-dialog">
+                            <span id="moments-avatar-fallback" aria-hidden="true"></span>
+                            <img id="moments-my-avatar" alt="" hidden>
+                        </button>
+                        <div id="moments-hero-name" class="moments-hero-name"></div>
+                        <button type="button" id="moments-signature" class="moments-signature" aria-haspopup="dialog" aria-controls="moments-signature-window" title="编辑个性签名">
+                            <span class="moments-signature-icon" aria-hidden="true">#</span><span id="moments-signature-text">点击填写个性签名</span>
+                        </button>
+                    </div>
+                </header>
+                <div id="moments-feed" class="moments-feed">
+                    <p class="moments-feed-empty">还没有动态</p>
+                </div>
+            </main>
+            <div id="moments-manage-bar" class="moments-manage-bar" role="group" aria-label="批量管理动态" hidden>
+                <span id="moments-selected-count" role="status">已选 0 条</span>
+                <div class="moments-manage-actions">
+                    <button type="button" id="moments-select-all">全选</button>
+                    <button type="button" id="moments-delete-selected" aria-label="删除已选动态" aria-haspopup="dialog" aria-controls="moments-confirm-window" disabled>删除</button>
+                    <button type="button" id="moments-manage-done">完成</button>
+                </div>
+            </div>
+            <dialog id="moments-signature-window" class="moments-persona-dialog moments-publish-window" aria-labelledby="moments-signature-title">
+                <form id="moments-signature-form" class="moments-persona-panel moments-signature-form">
+                    <header class="moments-persona-header">
+                        <h2 id="moments-signature-title">编辑个性签名</h2>
+                    </header>
+                    <textarea id="moments-signature-input" rows="3" aria-label="个性签名" placeholder="写下个性签名" autofocus></textarea>
+                    <p id="moments-signature-feedback" class="moments-feedback" role="status" hidden></p>
+                    <footer class="moments-confirm-actions">
+                        <button type="button" id="moments-signature-cancel" data-moments-close>取消</button>
+                        <button type="submit" id="moments-signature-save" class="moments-action-primary">保存</button>
+                    </footer>
+                </form>
+            </dialog>
+            <dialog id="moments-cover-window" class="moments-persona-dialog moments-publish-window moments-cover-window" aria-labelledby="moments-cover-title">
+                <div class="moments-persona-panel">
+                    <header class="moments-persona-header">
+                        <h2 id="moments-cover-title">更换动态背景</h2>
+                        <button type="button" class="moments-persona-close" data-moments-close aria-label="关闭" autofocus>×</button>
+                    </header>
+                    <div class="moments-cover-preview" role="img" aria-label="背景预览">
+                        <img id="moments-cover-preview-image" alt="" referrerpolicy="no-referrer" hidden>
+                    </div>
+                    <input type="file" id="moments-cover-file" accept="image/jpeg,image/png,image/gif,image/webp,image/avif,image/bmp,image/apng" hidden>
+                    <button type="button" id="moments-cover-pick" class="moments-cover-pick">选择本地图片</button>
+                    <form id="moments-cover-link-form" class="moments-cover-link" novalidate>
+                        <label for="moments-cover-url">图片网址</label>
+                        <div class="moments-cover-field">
+                            <input type="url" id="moments-cover-url" placeholder="https://…" autocomplete="off" spellcheck="false">
+                            <button type="submit">预览</button>
+                        </div>
+                    </form>
+                    <p id="moments-cover-feedback" class="moments-feedback" role="status" hidden></p>
+                    <footer class="moments-cover-actions">
+                        <button type="button" id="moments-cover-reset">恢复默认</button>
+                        <button type="button" id="moments-cover-save" disabled>保存</button>
+                    </footer>
+                </div>
+            </dialog>
+            <dialog id="moments-persona-dialog" class="moments-persona-dialog" aria-labelledby="moments-persona-title">
+                <div class="moments-persona-panel">
+                    <header class="moments-persona-header">
+                        <h2 id="moments-persona-title">切换动态人设</h2>
+                        <form method="dialog"><button type="submit" class="moments-persona-close" aria-label="关闭" autofocus>×</button></form>
+                    </header>
+                    <div id="moments-persona-list" class="moments-persona-list"></div>
+                    <p id="moments-persona-feedback" class="moments-persona-feedback" role="status" hidden></p>
+                    <button type="button" class="moments-avatar-frame-button" id="moments-avatar-frame-button"
+                        aria-haspopup="dialog" aria-controls="ovo-avatar-frame-picker">更换头像框</button>
+                    <button type="button" id="moments-manage-personas" class="moments-manage-personas">管理人设</button>
+                </div>
+            </dialog>
+            <dialog id="moments-publish-window" class="moments-persona-dialog moments-publish-window" aria-labelledby="moments-publish-title">
+                <form id="moments-publish-form" class="moments-persona-panel">
+                    <header class="moments-persona-header">
+                        <h2 id="moments-publish-title">发动态</h2>
+                        <button type="button" class="moments-persona-close" data-moments-close aria-label="关闭">×</button>
+                    </header>
+                    <div id="moments-publish-author" class="moments-post-author"></div>
+                    <div id="moments-publish-content" class="moments-publish-content" tabindex="0" role="group" aria-label="动态内容">
+                        <textarea id="moments-publish-text" rows="4" aria-label="动态正文" placeholder="分享此刻…"></textarea>
+                        <div id="moments-publish-media" class="moments-media-grid"></div>
+                    </div>
+                    <button type="button" id="moments-publish-audience" class="moments-audience-trigger" aria-haspopup="dialog" aria-controls="moments-audience-window">
+                        <span>谁可以看</span><span id="moments-publish-audience-summary">仅自己可见</span><span aria-hidden="true">›</span>
+                    </button>
+                    <p id="moments-publish-feedback" class="moments-feedback" role="status" hidden></p>
+                    <footer class="moments-publish-actions">
+                        <input type="file" id="moments-publish-files" accept="image/jpeg,image/png,image/gif,image/webp,image/avif,image/bmp,image/apng" multiple hidden>
+                        <button type="button" id="moments-publish-add-image">选图片</button>
+                        <button type="button" id="moments-publish-add-text-image" aria-haspopup="dialog" aria-controls="moments-text-image-window">文字图片</button>
+                        <button type="button" id="moments-publish-add-sticker" aria-haspopup="dialog" aria-controls="moments-sticker-window">选表情包</button>
+                        <div class="moments-publish-submit-group">
+                            <span id="moments-publish-count"></span>
+                            <button type="submit" id="moments-publish-submit" class="moments-action-primary" disabled>发布</button>
+                        </div>
+                    </footer>
+                </form>
+            </dialog>
+            <dialog id="moments-audience-window" class="moments-persona-dialog moments-publish-window" aria-labelledby="moments-audience-title">
+                <form id="moments-audience-form" class="moments-persona-panel">
+                    <header class="moments-persona-header">
+                        <h2 id="moments-audience-title">谁可以看</h2>
+                        <button type="button" class="moments-persona-close" data-moments-close aria-label="关闭" autofocus>×</button>
+                    </header>
+                    <div class="moments-audience-modes" role="group" aria-label="选择方式">
+                        <label><input type="radio" name="moments-audience-mode" value="groups" id="moments-audience-by-group">按分组</label>
+                        <label><input type="radio" name="moments-audience-mode" value="characters" id="moments-audience-by-character">按角色</label>
+                    </div>
+                    <div id="moments-audience-scroll" class="moments-audience-scroll" tabindex="0" role="group" aria-label="可见范围列表">
+                        <div id="moments-audience-group-panel">
+                            <fieldset>
+                                <legend>选择可见分组</legend>
+                                <div id="moments-audience-groups"></div>
+                            </fieldset>
+                            <fieldset id="moments-audience-exclude-panel" hidden>
+                                <legend>屏蔽个别角色</legend>
+                                <div id="moments-audience-exclusions"></div>
+                            </fieldset>
+                        </div>
+                        <div id="moments-audience-character-panel" hidden>
+                            <label class="moments-audience-option"><input type="checkbox" id="moments-audience-all">全选角色</label>
+                            <div id="moments-audience-characters"></div>
+                        </div>
+                    </div>
+                    <footer class="moments-confirm-actions">
+                        <span id="moments-audience-summary" role="status"></span>
+                        <button type="button" data-moments-close>取消</button>
+                        <button type="submit" class="moments-action-primary">完成</button>
+                    </footer>
+                </form>
+            </dialog>
+            <dialog id="moments-text-image-window" class="moments-persona-dialog moments-publish-window" aria-labelledby="moments-text-image-title">
+                <form id="moments-text-image-form" class="moments-persona-panel">
+                    <header class="moments-persona-header">
+                        <h2 id="moments-text-image-title">文字图片</h2>
+                        <button type="button" class="moments-persona-close" data-moments-close aria-label="关闭">×</button>
+                    </header>
+                    <textarea id="moments-text-image-description" rows="4" aria-label="画面描述" placeholder="写下照片里的画面…" required autofocus></textarea>
+                    <footer class="moments-confirm-actions">
+                        <button type="button" data-moments-close>取消</button>
+                        <button type="submit" id="moments-text-image-apply" class="moments-action-primary" disabled>添加</button>
+                    </footer>
+                </form>
+            </dialog>
+            <dialog id="moments-sticker-window" class="moments-persona-dialog moments-publish-window" aria-labelledby="moments-sticker-title">
+                <div class="moments-persona-panel">
+                    <header class="moments-persona-header">
+                        <h2 id="moments-sticker-title">选表情包</h2>
+                        <button type="button" class="moments-persona-close" data-moments-close aria-label="关闭" autofocus>×</button>
+                    </header>
+                    <div class="moments-sticker-filters">
+                        <input type="search" id="moments-sticker-search" aria-label="搜索表情包" placeholder="搜索表情包">
+                        <select id="moments-sticker-category" aria-label="表情包分类"></select>
+                    </div>
+                    <div id="moments-sticker-results" class="moments-sticker-results" role="group" aria-label="表情包列表" tabindex="0"></div>
+                    <footer class="moments-confirm-actions">
+                        <span id="moments-sticker-count" role="status"></span>
+                        <button type="button" class="moments-action-primary" data-moments-close>完成</button>
+                    </footer>
+                </div>
+            </dialog>
+            <dialog id="moments-post-menu-window" class="moments-post-menu" aria-label="动态操作">
+                <button type="button" id="moments-post-like" autofocus>点赞</button>
+                <button type="button" id="moments-post-comment">让角色评论</button>
+                <button type="button" id="moments-post-delete">删除</button>
+                <p id="moments-post-menu-feedback" class="moments-feedback" role="status" hidden></p>
+            </dialog>
+            <dialog id="moments-confirm-window" class="moments-persona-dialog moments-publish-window" aria-labelledby="moments-confirm-title">
+                <div class="moments-persona-panel">
+                    <header class="moments-persona-header"><h2 id="moments-confirm-title"></h2></header>
+                    <p id="moments-confirm-text"></p>
+                    <p id="moments-confirm-feedback" class="moments-feedback" role="status" hidden></p>
+                    <footer class="moments-confirm-actions">
+                        <button type="button" data-moments-close autofocus>取消</button>
+                        <button type="button" id="moments-confirm-discard">放弃</button>
+                        <button type="button" id="moments-confirm-apply" class="moments-action-primary"></button>
+                    </footer>
+                </div>
+            </dialog>
+            <dialog id="moments-image-window" class="moments-persona-dialog moments-image-window" aria-labelledby="moments-image-title">
+                <div class="moments-persona-panel">
+                    <header class="moments-persona-header">
+                        <h2 id="moments-image-title">查看图片</h2>
+                        <button type="button" class="moments-persona-close" data-moments-close aria-label="关闭" autofocus>×</button>
+                    </header>
+                    <img id="moments-full-image" alt="" hidden>
+                    <p id="moments-full-text-image" tabindex="0" hidden></p>
+                    <p id="moments-image-feedback" class="moments-feedback" role="status" hidden></p>
+                </div>
+            </dialog>
+        </div>
+
+        <div id="moments-comment-settings-screen" class="screen moments-screen">
+            <header class="app-header">
+                <button type="button" id="moments-settings-back" class="back-btn" data-target="moments-screen" aria-label="返回动态">‹</button>
+                <div class="title-container"><h1 class="title">动态设置</h1></div>
+                <div class="placeholder"></div>
             </header>
-            <main class="moments-scroll" id="moments-scroll">
-                <div class="moments-story-strip" id="moments-story-strip"></div>
-                <div class="moments-feed" id="moments-feed"></div>
-            </main>
-            <button type="button" class="moments-fab" id="moments-create-btn" aria-label="发布动态"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg></button>
-        </div>
-
-        <div id="moments-compose-screen" class="screen moments-screen">
-            <header class="moments-header">
-                <button type="button" class="moments-icon-btn back-btn" data-target="moments-screen" aria-label="取消"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
-                <h1 id="moments-compose-title">发布动态</h1>
-                <button type="button" class="moments-publish-btn" id="moments-publish-btn">发布</button>
-            </header>
-            <main class="moments-scroll moments-compose-content">
-                <div class="moments-author-line" id="moments-compose-author"></div>
-                <label class="moments-field moments-compose-persona-field">以哪个身份发布<select id="moments-compose-persona"></select></label>
-                <div class="moments-compose-kind" role="group" aria-label="发布类型">
-                    <button type="button" data-kind="post" class="active">动态</button>
-                    <button type="button" data-kind="story">24 小时 Story</button>
-                </div>
-                <textarea id="moments-compose-text" placeholder="这一刻，想分享什么？" maxlength="5000"></textarea>
-                <div id="moments-compose-mentions" class="moments-mention-suggestions" hidden></div>
-                <div id="moments-compose-media" class="moments-compose-media"></div>
-                <div class="moments-compose-tools">
-                    <button type="button" id="moments-image-btn"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg><span>图片</span></button>
-                    <button type="button" id="moments-video-btn"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg><span>视频</span></button>
-                    <button type="button" id="moments-audio-btn"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg><span>音频</span></button>
-                    <button type="button" id="moments-record-btn"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg><span>录音</span></button>
-                    <button type="button" id="moments-compose-sticker-btn" aria-label="添加表情包"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M8 14c1 2 2.4 3 4 3s3-1 4-3"/><circle cx="9" cy="10" r="1" fill="currentColor" stroke="none"/><circle cx="15" cy="10" r="1" fill="currentColor" stroke="none"/></svg><span>表情包</span></button>
-                </div>
-                <input id="moments-media-input" type="file" hidden>
-                <div class="moments-compose-options">
-                    <button type="button" id="moments-audience-btn"><span>谁可以看</span><span id="moments-audience-label">仅自己　›</span></button>
-                    <button type="button" id="moments-remind-btn"><span>提醒谁看</span><span id="moments-remind-label">选择角色　›</span></button>
-                </div>
-                <p class="moments-hint">发布后，可见对象会按各自设置直接观看。提醒谁看会立即提醒并安排观看；@ 不会改变可见范围。</p>
+            <main class="content moments-settings-content">
+                <fieldset id="moments-comment-modes" class="moments-comment-modes" aria-describedby="moments-comment-settings-hint">
+                    <legend>发布动态后</legend>
+                    <label><input type="radio" id="moments-comment-auto" name="moments-comment-mode" value="auto" checked>自动调用</label>
+                    <label><input type="radio" id="moments-comment-manual" name="moments-comment-mode" value="manual">不自动</label>
+                </fieldset>
+                <p id="moments-comment-settings-hint">自动调用会在发布后请可见角色评论。手动评论可在动态的「··」菜单中发起。</p>
+                <p id="moments-settings-feedback" class="moments-feedback" role="status" hidden></p>
             </main>
         </div>
-
-        <div id="moments-detail-screen" class="screen moments-screen">
-            <header class="moments-header"><button type="button" class="moments-icon-btn back-btn" data-target="moments-screen" aria-label="返回"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button><h1>动态详情</h1><span class="moments-header-spacer"></span></header>
-            <main class="moments-scroll" id="moments-detail-content"></main>
-            <div id="moments-reply-target" class="moments-reply-target" hidden><span id="moments-reply-target-label"></span><button type="button" id="moments-reply-cancel" aria-label="取消回复">×</button></div>
-            <div class="moments-comment-composer"><input id="moments-comment-input" type="text" autocomplete="off" placeholder="写下评论，输入 @ 可提及…"><button type="button" id="moments-comment-sticker-btn" class="moments-comment-sticker-btn" aria-label="发送表情包">☺</button><button type="button" id="moments-comment-send">发送</button></div>
-            <div id="moments-comment-mentions" class="moments-mention-suggestions" hidden></div>
-        </div>
-
-        <div id="moments-profile-screen" class="screen moments-screen">
-            <header class="moments-header"><button type="button" class="moments-icon-btn back-btn" data-target="moments-screen" aria-label="返回"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button><h1>个人主页</h1><span class="moments-header-spacer"></span></header>
-            <main class="moments-scroll" id="moments-profile-content"></main>
-        </div>
-
-        <div id="moments-notifications-screen" class="screen moments-screen">
-            <header class="moments-header"><button type="button" class="moments-icon-btn back-btn" data-target="moments-screen" aria-label="返回"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button><h1>动态消息</h1><button type="button" class="moments-icon-btn moments-notifications-manage" id="moments-notifications-manage">管理</button></header>
-            <div class="moments-notifications-toolbar" id="moments-notifications-toolbar" hidden><button type="button" id="moments-notifications-select-all">全选</button><button type="button" id="moments-notifications-delete" disabled>删除 (0)</button></div>
-            <main class="moments-scroll" id="moments-notifications-content"></main>
-        </div>
-
-        <div id="moments-settings-screen" class="screen moments-screen">
-            <header class="moments-header"><button type="button" class="moments-icon-btn back-btn" data-target="moments-screen" aria-label="返回"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button><h1>动态设置</h1><span class="moments-header-spacer"></span></header>
-            <main class="moments-scroll moments-settings-content">
-                <section class="moments-settings-card"><h2>动态名字</h2><label class="moments-field">角色未设置网名时显示<select id="moments-character-name-source"><option value="remark">角色备注</option><option value="real">真名</option></select></label><p class="moments-hint">点击个人主页上的名字，可为角色、人脉或当前用户身份设置独立的动态网名。</p></section>
-                <section class="moments-settings-card"><h2>网名互动</h2><div class="moments-nickname-switches"><label><span>角色感知网名</span><input type="checkbox" id="moments-character-nickname-awareness"></label><label><span>人脉感知网名</span><input type="checkbox" id="moments-contact-nickname-awareness"></label><label><span>角色自主修改网名</span><input type="checkbox" id="moments-character-self-rename"></label><label><span>人脉自主修改网名</span><input type="checkbox" id="moments-contact-self-rename"></label></div><p class="moments-hint">仅允许修改自己的动态网名，自主改名最多每天一次。具体角色和人脉可单独选择允许或禁止。</p></section>
-                <section class="moments-settings-card"><h2>互动可见范围</h2><label class="moments-field">谁能看见点赞和评论<select id="moments-interaction-visibility"><option value="mutual">共同人脉可见</option><option value="all">所有可看帖的人可见</option></select></label><p class="moments-hint">发帖者始终能看到自己动态下的全部互动。</p></section>
-                <section class="moments-settings-card"><h2>可见分组</h2><div id="moments-groups-list"></div><div class="moments-inline-actions"><button type="button" id="moments-add-group-btn">＋ 新建分组</button></div><p class="moments-hint">分组只包含聊天角色。发布时会保存当时选中的角色名单。</p></section>
-                <section class="moments-settings-card"><h2>动态管理</h2><p class="moments-hint">搜索、按发布人筛选，或多选清除动态与 Story。</p><div class="moments-inline-actions"><button type="button" id="moments-manage-btn">管理动态</button></div></section>
-                <section class="moments-settings-card"><h2>动态记忆</h2><p class="moments-hint">管理角色看过的动态与活动记录。动态已经删除，也可以清除对应记忆。</p><div class="moments-inline-actions"><button type="button" id="moments-memory-btn">管理动态记忆</button></div></section>
-                <section class="moments-settings-card"><h2>全局动态</h2><p class="moments-hint">主动活动跟随聊天和已开启的后台消息，由 API 决定是否行动；角色的单独设置在聊天设置中覆盖全局。</p><div class="moments-inline-actions"><button type="button" id="moments-controls-btn" class="moments-primary-btn">参与方式与评论回复</button><button type="button" id="moments-generate-now-btn">动态设置</button></div></section>
-            </main>
-        </div>
-
-        <div id="moments-controls-screen" class="screen moments-screen">
-            <header class="moments-header"><button type="button" class="moments-icon-btn" id="moments-controls-back" aria-label="返回"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg></button><h1 id="moments-controls-title">全局动态设置</h1><button type="button" class="moments-plain-btn" id="moments-controls-pause">暂停</button></header>
-            <main class="moments-scroll moments-settings-content"><form id="moments-controls-form"></form><section class="moments-settings-card" id="moments-controls-manual"></section><section class="moments-settings-card" id="moments-controls-tasks"></section></main>
-        </div>
-
-        <div id="moments-manage-screen" class="screen moments-screen">
-            <header class="moments-header"><button type="button" class="moments-icon-btn back-btn" data-target="moments-settings-screen" aria-label="返回动态设置"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button><h1>动态管理</h1><span class="moments-header-spacer"></span></header>
-            <main class="moments-scroll moments-settings-content moments-manage-content">
-                <div class="moments-manage-filters"><input id="moments-manage-search" type="search" autocomplete="off" placeholder="搜索动态内容" aria-label="搜索动态内容"><select id="moments-manage-author" aria-label="按发布人筛选"><option value="">全部发布人</option></select></div>
-                <div class="moments-manage-toolbar"><span id="moments-manage-count"></span><button type="button" id="moments-manage-select-all">全选结果</button></div>
-                <div id="moments-manage-list" class="moments-manage-list"></div>
-            </main>
-            <div class="moments-manage-footer"><button type="button" id="moments-manage-clear-all">清除全部</button><button type="button" id="moments-manage-delete-selected" disabled>删除选中 (0)</button></div>
-        </div>
-
-        <div id="moments-memory-screen" class="screen moments-screen">
-            <header class="moments-header"><button type="button" class="moments-icon-btn back-btn" data-target="moments-settings-screen" aria-label="返回动态设置"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button><h1>动态记忆</h1><span class="moments-header-spacer"></span></header>
-            <main class="moments-scroll moments-settings-content moments-manage-content">
-                <label class="moments-field">选择角色<select id="moments-memory-actor" aria-label="选择角色"></select></label>
-                <p class="moments-hint">清除后，这条动态的内容和观看、互动、删除记录不再自动带入该角色，也不再自动观看或参与互动。动态和其他角色的记忆会保留。普通聊天、总结及其他记忆中已经提到的内容需另行删除。</p>
-                <div class="moments-manage-filters"><input id="moments-memory-search" type="search" autocomplete="off" placeholder="搜索动态或记忆内容" aria-label="搜索动态或记忆内容"></div>
-                <div class="moments-manage-toolbar"><span id="moments-memory-count" role="status" aria-live="polite"></span><button type="button" id="moments-memory-select-all">全选结果</button></div>
-                <div id="moments-memory-list"></div>
-            </main>
-            <div class="moments-manage-footer moments-memory-footer"><button type="button" id="moments-memory-clear-all">清除此角色全部</button><button type="button" id="moments-memory-delete-selected" disabled>清除选中 (0)</button></div>
-        </div>
-
-        <div id="moments-contacts-screen" class="screen moments-screen">
-            <header class="moments-header"><button type="button" class="moments-icon-btn back-btn" data-target="chat-settings-screen" aria-label="返回聊天设置"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button><h1>角色人脉</h1><span class="moments-header-spacer"></span></header>
-            <main class="moments-scroll moments-settings-content">
-                <div class="moments-contacts-heading" id="moments-contacts-heading"></div>
-                <div class="moments-inline-actions"><button type="button" id="moments-add-person-btn">＋ 手动添加</button><button type="button" id="moments-link-char-btn">关联已有角色</button><button type="button" id="moments-ai-person-btn">AI 生成人脉</button><button type="button" id="moments-ai-batch-btn">批量生成</button></div>
-                <div id="moments-contacts-list"></div>
-            </main>
-        </div>
-
-        <div id="moments-picker" class="moments-picker" hidden>
-            <div class="moments-picker-shade" data-action="close-picker"></div>
-            <div class="moments-picker-panel"><div class="moments-picker-head"><button type="button" data-action="close-picker">取消</button><h2 id="moments-picker-title"></h2><button type="button" id="moments-picker-done">完成</button></div><div id="moments-picker-options" class="moments-picker-options"></div></div>
-        </div>
-
-        <div id="moments-sticker-picker" class="moments-picker" hidden>
-            <div class="moments-picker-shade" data-action="close-sticker-picker"></div>
-            <div class="moments-picker-panel moments-sticker-panel" role="dialog" aria-modal="true" aria-labelledby="moments-sticker-title">
-                <div class="moments-picker-head"><button type="button" data-action="close-sticker-picker">取消</button><h2 id="moments-sticker-title">选择表情包</h2><span class="moments-picker-head-spacer"></span></div>
-                <input id="moments-sticker-search" type="search" autocomplete="off" placeholder="搜索表情包" aria-label="搜索表情包">
-                <div id="moments-sticker-categories" class="moments-sticker-categories"></div>
-                <div id="moments-sticker-grid" class="moments-sticker-grid"></div>
-            </div>
-        </div>
-
-        <div id="moments-post-dialog" class="moments-picker moments-centered-dialog" hidden><div class="moments-picker-shade" data-action="close-post-dialog"></div><div class="moments-editor-panel moments-post-dialog-panel" role="dialog" aria-modal="true" aria-labelledby="moments-post-dialog-title"><h2 id="moments-post-dialog-title">动态操作</h2><div id="moments-post-dialog-actions" class="moments-post-dialog-actions"></div><button type="button" class="moments-post-dialog-cancel" data-action="close-post-dialog">取消</button></div></div>
-
-        <div id="moments-comment-edit-dialog" class="moments-picker moments-centered-dialog" hidden>
-            <div class="moments-picker-shade" data-action="close-comment-edit"></div>
-            <form id="moments-comment-edit-form" class="moments-editor-panel" role="dialog" aria-modal="true" aria-labelledby="moments-comment-edit-title">
-                <h2 id="moments-comment-edit-title">编辑评论</h2>
-                <textarea id="moments-comment-edit-text" maxlength="1000" aria-label="评论内容"></textarea>
-                <div id="moments-comment-edit-mentions" class="moments-mention-suggestions" hidden></div>
-                <div class="moments-inline-actions"><button type="button" data-action="close-comment-edit">取消</button><button type="submit" id="moments-comment-edit-save" class="moments-primary-btn">保存</button></div>
-            </form>
-        </div>
-
-        <div id="moments-editor-dialog" class="moments-picker" hidden>
-            <div class="moments-picker-shade" data-action="close-editor"></div>
-            <form id="moments-editor-form" class="moments-editor-panel"><h2 id="moments-editor-title">添加人脉</h2><div id="moments-editor-fields"></div><div class="moments-inline-actions"><button type="button" data-action="close-editor">取消</button><button type="submit" class="moments-primary-btn">保存</button></div></form>
-        </div>
-
-        <div id="moments-batch-dialog" class="moments-picker moments-centered-dialog" hidden>
-            <div class="moments-picker-shade" data-batch-action="close"></div>
-            <div class="moments-editor-panel moments-batch-panel" role="dialog" aria-modal="true" aria-labelledby="moments-batch-title">
-                <h2 id="moments-batch-title">批量生成人脉</h2>
-                <div id="moments-batch-config">
-                    <p class="moments-hint">每组选择所属角色和人数，再逐人指定性别与关系；留空由 AI 决定。只填“母亲”会指定那一人，不会让整组都成为母亲。生成结果须检查并保存，扩展内容默认关闭。</p>
-                    <div id="moments-batch-groups"></div>
-                    <div class="moments-inline-actions"><button type="button" data-batch-action="add-group">＋ 添加一组</button></div>
-                    <div class="moments-batch-options" id="moments-batch-options"></div>
-                    <div id="moments-batch-world" hidden></div>
-                    <p id="moments-batch-status" class="moments-hint" role="status"></p>
-                    <div class="moments-inline-actions"><button type="button" data-batch-action="close">取消</button><button type="button" id="moments-batch-generate" class="moments-primary-btn">开始生成</button></div>
-                </div>
-                <div id="moments-batch-review" hidden>
-                    <p id="moments-batch-review-status" class="moments-hint" role="status"></p>
-                    <div id="moments-batch-candidates"></div>
-                    <div class="moments-inline-actions"><button type="button" data-batch-action="back">返回配置</button><button type="button" data-batch-action="retry-missing">补齐缺少</button><button type="button" id="moments-batch-save" class="moments-primary-btn">保存选中</button></div>
-                </div>
-            </div>
-            <div id="moments-batch-progress" class="moments-batch-progress" hidden>
-                <div class="moments-picker-shade"></div>
-                <div class="moments-editor-panel moments-batch-progress-panel" role="dialog" aria-modal="true" aria-labelledby="moments-batch-progress-title">
-                    <h2 id="moments-batch-progress-title">正在生成人脉</h2>
-                    <p id="moments-batch-progress-text" role="status" aria-live="polite"></p>
-                    <div id="moments-batch-progress-track" class="moments-batch-progress-track" role="progressbar" aria-label="人脉生成进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="moments-batch-progress-fill"></span></div>
-                    <p id="moments-batch-progress-detail" class="moments-hint"></p>
-                    <div class="moments-inline-actions"><button type="button" data-batch-action="stop">停止生成</button></div>
-                </div>
-            </div>
-        </div>
-
-        <div id="moments-story-viewer" class="moments-story-viewer" hidden><button type="button" id="moments-story-close" aria-label="关闭">×</button><div id="moments-story-content"></div></div>
-        <div id="moments-result-dialog" class="moments-picker moments-centered-dialog" hidden><div class="moments-picker-shade" data-action="close-result"></div><div class="moments-editor-panel"><h2>观看情况</h2><div id="moments-result-content"></div><div class="moments-inline-actions"><button type="button" data-action="close-result">关闭</button></div></div></div>
-        <div id="moments-friend-dialog" class="moments-picker moments-centered-dialog" hidden><div class="moments-picker-shade" data-action="close-friend"></div><div class="moments-editor-panel"><h2 id="moments-friend-title">添加好友</h2><p id="moments-friend-description" class="moments-hint"></p><div class="moments-inline-actions"><button type="button" data-action="close-friend">取消</button><button type="button" id="moments-friend-send" class="moments-primary-btn">发送申请</button></div></div></div>

@@ -484,6 +484,7 @@ async function refreshAllPeekApps() {
 
 function getPeekRealOrderIds(char) {
     const ids = new Set();
+    (char.walletOrderHistory || []).forEach(order => { if (order.id) ids.add(order.id); });
     (db.piggyBank?.orders || []).forEach(order => {
         if (order.buyerType === 'character' && order.buyerId === char.id && order.id) ids.add(order.id);
     });
@@ -536,6 +537,8 @@ async function clearPeekStoredDataImpl(char, appIds, clearOrders) {
         peekViewedByUser: char.peekViewedByUser,
         lastPeekViewedAt: char.lastPeekViewedAt,
         walletLedger: char.walletLedger ? JSON.parse(JSON.stringify(char.walletLedger)) : char.walletLedger,
+        walletOrderHistory: char.walletOrderHistory,
+        walletFamilyCardHistory: char.walletFamilyCardHistory,
         piggyBank: clearOrders && db.piggyBank ? JSON.parse(JSON.stringify(db.piggyBank)) : db.piggyBank
     };
     const markedMessages = [];
@@ -557,6 +560,13 @@ async function clearPeekStoredDataImpl(char, appIds, clearOrders) {
 
         if (clearOrders) {
             const orderIds = getPeekRealOrderIds(char);
+            delete char.walletOrderHistory;
+            if (Array.isArray(char.walletFamilyCardHistory?.transactions)) {
+                char.walletFamilyCardHistory = {
+                    ...char.walletFamilyCardHistory,
+                    transactions: char.walletFamilyCardHistory.transactions.filter(item => !orderIds.has(item.eventId))
+                };
+            }
             if (Array.isArray(db.piggyBank?.orders)) {
                 db.piggyBank.orders = db.piggyBank.orders.filter(order => !(order.buyerType === 'character' && order.buyerId === char.id));
             }
@@ -585,6 +595,8 @@ async function clearPeekStoredDataImpl(char, appIds, clearOrders) {
         char.peekViewedByUser = previous.peekViewedByUser;
         char.lastPeekViewedAt = previous.lastPeekViewedAt;
         char.walletLedger = previous.walletLedger;
+        if (previous.walletOrderHistory) char.walletOrderHistory = previous.walletOrderHistory;
+        if (previous.walletFamilyCardHistory) char.walletFamilyCardHistory = previous.walletFamilyCardHistory;
         if (clearOrders) db.piggyBank = previous.piggyBank;
         markedMessages.forEach(message => { delete message.peekWalletOrderCleared; });
         showToast('清空失败，请重试');
@@ -604,12 +616,12 @@ function renderPeekDataManagement() {
     const appIds = Object.keys(char.peekData || {});
     if (!appIds.includes('wallet') && hasPeekRealOrders(char)) appIds.push('wallet');
     if (appIds.length === 0) {
-        peekDataList.innerHTML = '<p style="text-align: center; color: #999; padding: 20px;">暂无已刷新的数据</p>';
+        peekDataList.innerHTML = '<p style="text-align: center; color: var(--ovo-night-muted, #999); padding: 20px;">暂无已刷新的数据</p>';
         return;
     }
 
     let html = `
-        <div style="margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid #eee;">
+        <div style="margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--ovo-night-line, #eee);">
             <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
                 <input type="checkbox" id="select-all-peek-data" style="width: auto;">
                 <span style="font-weight: bold;">全选</span>
@@ -623,7 +635,7 @@ function renderPeekDataManagement() {
         html += `
             <label class="peek-data-item" style="display: flex; align-items: center; gap: 8px; padding: 8px; cursor: pointer; border-radius: 4px;">
                 <input type="checkbox" class="peek-data-checkbox" data-app-id="${peekEscapeHtml(appId)}" style="width: auto;">
-                <span>${peekEscapeHtml(appName)} <span style="color: #999; font-size: 12px;">(${status})</span></span>
+                <span>${peekEscapeHtml(appName)} <span style="color: var(--ovo-night-muted, #999); font-size: 12px;">(${status})</span></span>
             </label>
         `;
     });
@@ -639,7 +651,7 @@ function renderPeekDataManagement() {
     }
 
     peekDataList.querySelectorAll('.peek-data-item').forEach(label => {
-        label.addEventListener('mouseenter', () => { label.style.backgroundColor = '#f0f0f0'; });
+        label.addEventListener('mouseenter', () => { label.style.backgroundColor = 'var(--ovo-night-surface, #f0f0f0)'; });
         label.addEventListener('mouseleave', () => { label.style.backgroundColor = 'transparent'; });
     });
 }
@@ -762,7 +774,7 @@ function renderPeekSettings() {
             div.innerHTML = `
                 <label>${peekEscapeHtml(appData.name)} 图标</label>
                 <input type="url" data-app-id="${appId}" class="peek-icon-url-input" value="${safeValue}" placeholder="粘贴图片URL">
-                <p style="text-align:center; color:#888; margin: -10px 0 10px;">或</p>
+                <p style="text-align:center; color:var(--ovo-night-muted, #888); margin: -10px 0 10px;">或</p>
                 <input type="file" id="peek-icon-upload-${appId}" class="peek-icon-file-upload" accept="image/*" style="display:none;" data-app-id="${appId}">
                 <label for="peek-icon-upload-${appId}" class="btn btn-secondary" style="width:100%; margin-bottom: 10px;">从本地上传</label>
                 <button type="button" class="btn btn-neutral peek-icon-reset-btn" data-app-id="${appId}" style="width:100%;">重置为默认图标</button>

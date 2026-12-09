@@ -87,10 +87,10 @@
             </header>
             <main class="content" style="padding-top: 14px;">
                 <div style="padding: 0 15px 14px;">
-                    <div style="background:#fff; border-radius:18px; padding:14px; box-shadow:0 6px 20px rgba(0,0,0,0.04); border:1px solid #f1f1f1;">
+                    <div style="background:var(--ovo-night-surface, #fff); border-radius:18px; padding:14px; box-shadow:0 6px 20px var(--ovo-night-shadow, rgba(0,0,0,0.04)); border:1px solid var(--ovo-night-line, #f1f1f1);">
                         <div style="display:flex; justify-content:space-between; gap:10px; align-items:center;">
                             <div>
-                                <div id="memory-table-chat-summary" style="font-size:15px; font-weight:700; color:#333;">未选择角色</div>
+                                <div id="memory-table-chat-summary" style="font-size:15px; font-weight:700; color:var(--ovo-night-text, #333);">未选择角色</div>
                                 <div id="memory-table-mode-pill" style="display:inline-flex; margin-top:8px; padding:5px 10px; border-radius:999px; font-size:12px;">日记模式</div>
                             </div>
                             <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end;">
@@ -101,9 +101,9 @@
                         </div>
                         <div style="display:flex; gap:10px; margin-top:14px; flex-wrap:wrap;">
                             <div style="flex:1; min-width:170px;">
-                                <input type="text" id="memory-table-search-input" placeholder="搜索字段、值、模板..." style="width:100%; border:1px solid #ececec; border-radius:12px; padding:10px 12px; font-size:14px;">
+                                <input type="text" id="memory-table-search-input" placeholder="搜索字段、值、模板..." style="width:100%; border:1px solid var(--ovo-night-control, #ececec); border-radius:12px; padding:10px 12px; font-size:14px;">
                             </div>
-                            <select id="memory-table-sort-select" style="border:1px solid #ececec; border-radius:12px; padding:10px 12px; font-size:14px; background:#fff;">
+                            <select id="memory-table-sort-select" style="border:1px solid var(--ovo-night-control, #ececec); border-radius:12px; padding:10px 12px; font-size:14px; background:var(--ovo-night-input, #fff);">
                                 <option value="default">默认排序</option>
                                 <option value="name">按字段名</option>
                                 <option value="changed">最近变更优先</option>
@@ -118,9 +118,9 @@
                             <button type="button" id="memory-table-from-journal-btn" class="btn btn-small btn-secondary">日记转表格</button>
                             <button type="button" id="memory-table-to-journal-btn" class="btn btn-small btn-secondary">表格转日记</button>
                         </div>
-                        <div style="margin-top:12px; padding:12px; border:1px solid #ececec; border-radius:14px; background:#fafafa;">
+                        <div style="margin-top:12px; padding:12px; border:1px solid var(--ovo-night-line, #ececec); border-radius:14px; background:var(--ovo-night-surface, #fafafa);">
                             <div style="display:flex; justify-content:space-between; gap:10px; align-items:center; flex-wrap:wrap;">
-                                <div style="display:flex; align-items:center; gap:8px; font-size:13px; color:#444;">
+                                <div style="display:flex; align-items:center; gap:8px; font-size:13px; color:var(--ovo-night-text, #444);">
                                     <span>表格自动更新</span>
                                     <label class="kkt-switch">
                                         <input type="checkbox" id="memory-table-auto-update-toggle">
@@ -128,16 +128,16 @@
                                     </label>
                                 </div>
                                 <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                                    <span style="font-size:12px; color:#666;">每</span>
-                                    <input type="number" id="memory-table-auto-update-interval" min="10" step="1" value="100" style="width:88px; border:1px solid #ececec; border-radius:10px; padding:8px 10px; font-size:13px;">
-                                    <span style="font-size:12px; color:#666;">条消息自动更新一次</span>
+                                    <span style="font-size:12px; color:var(--ovo-night-text, #666);">每</span>
+                                    <input type="number" id="memory-table-auto-update-interval" min="10" step="1" value="100" style="width:88px; border:1px solid var(--ovo-night-line, #ececec); border-radius:10px; padding:8px 10px; font-size:13px;">
+                                    <span style="font-size:12px; color:var(--ovo-night-text, #666);">条消息自动更新一次</span>
                                 </div>
                             </div>
                             <div style="display:flex; gap:8px; margin-top:10px; flex-wrap:wrap;">
                                 <button type="button" id="memory-table-update-latest-btn" class="btn btn-small btn-secondary">更新到最新</button>
                                 <button type="button" id="memory-table-retry-btn" class="btn btn-small btn-secondary">重试补救</button>
                             </div>
-                            <div id="memory-table-auto-update-status" style="font-size:12px; color:#888; margin-top:8px;">独立自动更新：未开启</div>
+                            <div id="memory-table-auto-update-status" style="font-size:12px; color:var(--ovo-night-muted, #888); margin-top:8px;">独立自动更新：未开启</div>
                         </div>
                     </div>
                 </div>
@@ -181,7 +181,7 @@
                     <div class="vector-memory-panel">
                         <div class="vector-memory-panel-head">
                             <div>
-                                <div id="vector-memory-chat-summary" style="font-size:15px; font-weight:700; color:#333;">未选择角色</div>
+                                <div id="vector-memory-chat-summary" style="font-size:15px; font-weight:700; color:var(--ovo-night-text, #333);">未选择角色</div>
                                 <div id="vector-memory-mode-pill" class="vector-memory-pill">未选择角色</div>
                                 <div id="vector-memory-health" class="vector-memory-health" aria-live="polite">向量状态：等待检查</div>
                             </div>
@@ -206,7 +206,7 @@
                         </div>
                         <div class="vector-memory-auto-box">
                             <div class="vector-memory-auto-row">
-                                <div style="display:flex; align-items:center; gap:8px; font-size:13px; color:#444;">
+                                <div style="display:flex; align-items:center; gap:8px; font-size:13px; color:var(--ovo-night-text, #444);">
                                     <span>向量自动总结</span>
                                     <label class="kkt-switch">
                                         <input type="checkbox" id="vector-memory-auto-toggle">
@@ -214,16 +214,16 @@
                                     </label>
                                 </div>
                                 <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                                    <span style="font-size:12px; color:#666;">每</span>
-                                    <input type="number" id="vector-memory-auto-interval" min="10" step="1" value="200" style="width:88px; border:1px solid #ececec; border-radius:10px; padding:8px 10px; font-size:13px;">
-                                    <span style="font-size:12px; color:#666;">条消息自动生成 1 条向量记忆</span>
+                                    <span style="font-size:12px; color:var(--ovo-night-text, #666);">每</span>
+                                    <input type="number" id="vector-memory-auto-interval" min="10" step="1" value="200" style="width:88px; border:1px solid var(--ovo-night-line, #ececec); border-radius:10px; padding:8px 10px; font-size:13px;">
+                                    <span style="font-size:12px; color:var(--ovo-night-text, #666);">条消息自动生成 1 条向量记忆</span>
                                 </div>
                             </div>
                             <div style="display:flex; gap:8px; margin-top:10px; flex-wrap:wrap;">
                                 <button type="button" id="vector-memory-latest-btn" class="btn btn-small btn-secondary">总结到最新</button>
                                 <button type="button" id="vector-memory-retry-btn" class="btn btn-small btn-secondary">重试补救</button>
                             </div>
-                            <div id="vector-memory-auto-status" style="font-size:12px; color:#888; margin-top:8px;">独立自动总结：未启用</div>
+                            <div id="vector-memory-auto-status" style="font-size:12px; color:var(--ovo-night-muted, #888); margin-top:8px;">独立自动总结：未启用</div>
                         </div>
                     </div>
                 </div>
@@ -254,8 +254,8 @@
                         <input type="radio" name="vector-manual-mode" value="text" style="margin-top:5px;">
                         <span style="flex:1;">
                             手动录入
-                            <input type="text" id="vector-manual-title" placeholder="记忆标题（可选）" style="width:100%; margin-top:8px; border:1px solid #ececec; border-radius:10px; padding:10px 12px;">
-                            <textarea id="vector-manual-text" rows="6" placeholder="输入一条可长期检索的记忆内容..." style="width:100%; margin-top:8px; border:1px solid #ececec; border-radius:10px; padding:10px 12px; resize:vertical;"></textarea>
+                            <input type="text" id="vector-manual-title" placeholder="记忆标题（可选）" style="width:100%; margin-top:8px; border:1px solid var(--ovo-night-line, #ececec); border-radius:10px; padding:10px 12px;">
+                            <textarea id="vector-manual-text" rows="6" placeholder="输入一条可长期检索的记忆内容..." style="width:100%; margin-top:8px; border:1px solid var(--ovo-night-line, #ececec); border-radius:10px; padding:10px 12px; resize:vertical;"></textarea>
                         </span>
                     </label>
                 </div>
@@ -270,20 +270,20 @@
             <div class="modal-window" style="max-width: 760px;">
                 <h3>编辑向量模板</h3>
                 <div style="display:flex; flex-direction:column; gap:12px; margin-top:12px;">
-                    <input type="text" id="vector-template-name" placeholder="模板名称" style="border:1px solid #ececec; border-radius:10px; padding:10px 12px;">
-                    <textarea id="vector-template-description" rows="2" placeholder="模板说明" style="border:1px solid #ececec; border-radius:10px; padding:10px 12px; resize:vertical;"></textarea>
+                    <input type="text" id="vector-template-name" placeholder="模板名称" style="border:1px solid var(--ovo-night-line, #ececec); border-radius:10px; padding:10px 12px;">
+                    <textarea id="vector-template-description" rows="2" placeholder="模板说明" style="border:1px solid var(--ovo-night-line, #ececec); border-radius:10px; padding:10px 12px; resize:vertical;"></textarea>
                     <div style="display:grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap:10px;">
-                        <input type="number" id="vector-template-topk" min="1" step="1" value="5" placeholder="TopK" style="border:1px solid #ececec; border-radius:10px; padding:10px 12px;">
-                        <input type="number" id="vector-template-threshold" min="0" max="1" step="0.01" value="0.28" placeholder="相似度阈值" style="border:1px solid #ececec; border-radius:10px; padding:10px 12px;">
-                        <input type="number" id="vector-template-max-length" min="200" step="50" value="1200" placeholder="记忆最大长度" style="border:1px solid #ececec; border-radius:10px; padding:10px 12px;">
+                        <input type="number" id="vector-template-topk" min="1" step="1" value="5" placeholder="TopK" style="border:1px solid var(--ovo-night-line, #ececec); border-radius:10px; padding:10px 12px;">
+                        <input type="number" id="vector-template-threshold" min="0" max="1" step="0.01" value="0.28" placeholder="相似度阈值" style="border:1px solid var(--ovo-night-line, #ececec); border-radius:10px; padding:10px 12px;">
+                        <input type="number" id="vector-template-max-length" min="200" step="50" value="1200" placeholder="记忆最大长度" style="border:1px solid var(--ovo-night-line, #ececec); border-radius:10px; padding:10px 12px;">
                     </div>
                     <div>
-                        <div style="font-size:13px; color:#666; margin-bottom:6px;">总结提示词</div>
-                        <textarea id="vector-template-summary-prompt" rows="10" style="width:100%; border:1px solid #ececec; border-radius:10px; padding:10px 12px; resize:vertical;"></textarea>
+                        <div style="font-size:13px; color:var(--ovo-night-text, #666); margin-bottom:6px;">总结提示词</div>
+                        <textarea id="vector-template-summary-prompt" rows="10" style="width:100%; border:1px solid var(--ovo-night-line, #ececec); border-radius:10px; padding:10px 12px; resize:vertical;"></textarea>
                     </div>
                     <div>
-                        <div style="font-size:13px; color:#666; margin-bottom:6px;">注入提示词</div>
-                        <textarea id="vector-template-inject-prompt" rows="8" style="width:100%; border:1px solid #ececec; border-radius:10px; padding:10px 12px; resize:vertical;"></textarea>
+                        <div style="font-size:13px; color:var(--ovo-night-text, #666); margin-bottom:6px;">注入提示词</div>
+                        <textarea id="vector-template-inject-prompt" rows="8" style="width:100%; border:1px solid var(--ovo-night-line, #ececec); border-radius:10px; padding:10px 12px; resize:vertical;"></textarea>
                     </div>
                 </div>
                 <div style="display:flex; gap:10px; margin-top: 16px;">
@@ -308,7 +308,7 @@
             <main class="content" style="padding: 20px; font-family: 'Georgia', 'Times New Roman', serif;">
                 <h2 id="journal-detail-title" style="margin-top: 0; font-size: 22px;"></h2>
                 <p id="journal-detail-meta"
-                    style="font-size: 12px; color: #aaa; border-bottom: 1px solid #eee; padding-bottom: 15px; margin-bottom: 15px;">
+                    style="font-size: 12px; color: var(--ovo-night-muted, #aaa); border-bottom: 1px solid var(--ovo-night-line, #eee); padding-bottom: 15px; margin-bottom: 15px;">
                 </p>
                 <div id="journal-detail-content" style="line-height: 1.7; white-space: pre-wrap; font-size: 16px;">
                 </div>
@@ -383,21 +383,21 @@
                 <!-- 搜索框 -->
                 <div style="margin-bottom: 15px;">
                     <input type="text" id="voice-search-input" placeholder="搜索音色名称..." 
-                        style="width: 100%; padding: 8px 12px; border: 1px solid #eee; border-radius: 8px; font-size: 14px;">
+                        style="width: 100%; padding: 8px 12px; border: 1px solid var(--ovo-night-control, #eee); border-radius: 8px; font-size: 14px;">
                 </div>
                 
                 <!-- 分类标签 -->
                 <div style="display: flex; gap: 8px; margin-bottom: 15px; flex-wrap: wrap;">
-                    <button class="voice-lang-filter active" data-lang="all" style="padding: 4px 12px; border-radius: 16px; border: 1px solid #ddd; background: var(--primary-color); color: white; font-size: 12px; cursor: pointer;">全部</button>
-                    <button class="voice-lang-filter" data-lang="中文" style="padding: 4px 12px; border-radius: 16px; border: 1px solid #ddd; background: white; font-size: 12px; cursor: pointer;">中文</button>
-                    <button class="voice-lang-filter" data-lang="英文" style="padding: 4px 12px; border-radius: 16px; border: 1px solid #ddd; background: white; font-size: 12px; cursor: pointer;">英文</button>
-                    <button class="voice-lang-filter" data-lang="日文" style="padding: 4px 12px; border-radius: 16px; border: 1px solid #ddd; background: white; font-size: 12px; cursor: pointer;">日文</button>
-                    <button class="voice-lang-filter" data-lang="韩文" style="padding: 4px 12px; border-radius: 16px; border: 1px solid #ddd; background: white; font-size: 12px; cursor: pointer;">韩文</button>
-                    <button class="voice-lang-filter" data-lang="其他" style="padding: 4px 12px; border-radius: 16px; border: 1px solid #ddd; background: white; font-size: 12px; cursor: pointer;">其他</button>
+                    <button class="voice-lang-filter active" data-lang="all" style="padding: 4px 12px; border-radius: 16px; border: 1px solid var(--ovo-night-line, #ddd); background: var(--primary-color); color: var(--ovo-night-text, white); font-size: 12px; cursor: pointer;">全部</button>
+                    <button class="voice-lang-filter" data-lang="中文" style="padding: 4px 12px; border-radius: 16px; border: 1px solid var(--ovo-night-line, #ddd); background: var(--ovo-night-surface, white); font-size: 12px; cursor: pointer;">中文</button>
+                    <button class="voice-lang-filter" data-lang="英文" style="padding: 4px 12px; border-radius: 16px; border: 1px solid var(--ovo-night-line, #ddd); background: var(--ovo-night-surface, white); font-size: 12px; cursor: pointer;">英文</button>
+                    <button class="voice-lang-filter" data-lang="日文" style="padding: 4px 12px; border-radius: 16px; border: 1px solid var(--ovo-night-line, #ddd); background: var(--ovo-night-surface, white); font-size: 12px; cursor: pointer;">日文</button>
+                    <button class="voice-lang-filter" data-lang="韩文" style="padding: 4px 12px; border-radius: 16px; border: 1px solid var(--ovo-night-line, #ddd); background: var(--ovo-night-surface, white); font-size: 12px; cursor: pointer;">韩文</button>
+                    <button class="voice-lang-filter" data-lang="其他" style="padding: 4px 12px; border-radius: 16px; border: 1px solid var(--ovo-night-line, #ddd); background: var(--ovo-night-surface, white); font-size: 12px; cursor: pointer;">其他</button>
                 </div>
                 
                 <!-- 音色列表 -->
-                <div id="voice-list-container" style="flex: 1; overflow-y: auto; border: 1px solid #eee; border-radius: 8px; padding: 10px; max-height: 400px;">
+                <div id="voice-list-container" style="flex: 1; overflow-y: auto; border: 1px solid var(--ovo-night-line, #eee); border-radius: 8px; padding: 10px; max-height: 400px;">
                     <!-- JS populated -->
                 </div>
                 

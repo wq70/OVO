@@ -12,10 +12,13 @@ const generated = { self: {} };
 vm.runInNewContext(read('sw-assets.js'), generated);
 const generatedManifest = generated.self.__OVO_SW_MANIFEST;
 for (const asset of generatedManifest.assets) {
-    assert.equal(generatedManifest.integrity[asset], sha(fs.readFileSync(path.join(root, asset))), `outdated manifest: ${asset}`);
+    const contents = fs.readFileSync(path.join(root, asset));
+    const digest = /\.(?:wasm|bcmap|pfb|ttf|icc)$/i.test(asset)
+        ? createHash('sha256').update(contents).digest('hex') : sha(contents);
+    assert.equal(generatedManifest.integrity[asset], digest, `outdated manifest: ${asset}`);
 }
 assert.equal(generatedManifest.version, createHash('sha256')
-    .update(generatedManifest.assets.map(asset => `${asset}\0${normalize(read(asset))}`).join('\0'))
+    .update(JSON.stringify(generatedManifest.integrity))
     .update(normalize(read('sw.js'))).digest('hex').slice(0, 16));
 
 function release(version) {
@@ -34,6 +37,8 @@ function workerHarness(repo, { stores = new Map(), builtin = release('1') } = {}
     let paused = null;
     let calls = [];
     let notifications = 0;
+    let activations = 0;
+    let windows = [];
     const cacheApi = {
         async open(name) {
             if (!stores.has(name)) stores.set(name, new Map());
@@ -50,10 +55,10 @@ function workerHarness(repo, { stores = new Map(), builtin = release('1') } = {}
     const sandbox = {
         URL, Request, Response, AbortController, Uint8Array, TextEncoder, setTimeout, clearTimeout,
         crypto: webcrypto, caches: cacheApi, console: { log() {}, warn() {} },
-        clients: { async claim() {}, async matchAll() { return []; } },
+        clients: { async claim() {}, async matchAll() { return windows; } },
         importScripts() { sandbox.self.__OVO_SW_MANIFEST = builtin.manifest; },
         self: { registration: { scope, async showNotification() { notifications++; } },
-            location: new URL(scope), async skipWaiting() {},
+            location: new URL(scope), async skipWaiting() { activations++; },
             addEventListener(type, fn) { if (!handlers.has(type)) handlers.set(type, []); handlers.get(type).push(fn); } },
         async fetch(input, options = {}) {
             const url = new URL(typeof input === 'string' ? input : input.url);
@@ -91,9 +96,11 @@ function workerHarness(repo, { stores = new Map(), builtin = release('1') } = {}
     return { scope, stores, calls, dispatch, message,
         set server(value) { server = value; }, set broken(value) { broken = value; },
         set stale(value) { stale = value; }, set paused(value) { paused = value; },
+        set windows(value) { windows = value; },
         async active() { return (await (await cacheApi.open(stateName)).match(activeKey)).json(); },
         async asset(name) { return dispatch('fetch', { request: { method: 'GET', url: new URL(name, scope).href, mode: 'cors' } }); },
-        get notifications() { return notifications; }
+        get notifications() { return notifications; },
+        get activations() { return activations; }
     };
 }
 
@@ -121,6 +128,28 @@ for (const repo of ['OVO', 'xinOVO', 'TUT', '']) {
     assert.equal(await dictionary.text(), 'dictionary-2');
     assert.ok([...h.stores.keys()].some(name => name.includes('Other')));
 }
+
+const refresh = workerHarness('OVO');
+await refresh.dispatch('install');
+await refresh.dispatch('activate');
+const browserReload = () => refresh.dispatch('fetch', { request: {
+    method: 'GET', url: refresh.scope, mode: 'navigate', cache: 'reload'
+} });
+const upgrade = release('2');
+upgrade.files['css/app.css'] = 'style-1\n';
+upgrade.manifest.integrity['css/app.css'] = sha(upgrade.files['css/app.css']);
+refresh.server = upgrade;
+refresh.broken = 'js/app.js';
+assert.equal(await (await browserReload()).text(), '<html>1</html>', 'failed refresh keeps the complete old version');
+assert.equal(await (await refresh.asset('js/app.js')).text(), 'app-1');
+assert.equal([...refresh.stores.keys()].some(name => name.includes('pull-refresh-')), false);
+refresh.broken = null;
+const beforeReload = refresh.calls.length;
+assert.equal(await (await browserReload()).text(), '<html>2</html>', 'normal refresh loads the complete new version');
+assert.equal(await (await refresh.asset('js/app.js')).text(), 'app-2');
+assert.equal(refresh.calls.slice(beforeReload).some(call => call.asset === 'css/app.css'), false, 'reuse unchanged assets');
+refresh.broken = 'sw-assets.js';
+assert.equal(await (await browserReload()).text(), '<html>2</html>', 'offline refresh opens the cached version');
 
 const h = workerHarness('xinOVO');
 await h.dispatch('install');
@@ -151,6 +180,22 @@ const installer = workerHarness('xinOVO', { stores: h.stores, builtin: release('
 installer.broken = 'css/app.css';
 await assert.rejects(installer.dispatch('install'), /下载失败/);
 assert.equal((await h.active()).name, valid.name, 'failed auto install must preserve current cache');
+installer.broken = null;
+await installer.dispatch('install');
+assert.equal(installer.activations, 0, 'a complete installation waits for a refresh request');
+assert.equal((await h.active()).name, valid.name);
+const waiting = workerHarness('xinOVO', { stores: installer.stores, builtin: release('3') });
+const otherWindow = { id: 'other-app', url: 'https://example.test/TUT/' };
+waiting.windows = [{ id: 'client-2', url: waiting.scope }, otherWindow];
+assert.match((await waiting.message('OVO_UPDATE_ACTIVATE')).at(-1).message, /其他网页/);
+assert.equal(waiting.activations, 0);
+waiting.windows = [otherWindow];
+assert.equal((await waiting.message('OVO_UPDATE_ACTIVATE')).at(-1).type, 'done');
+assert.equal(waiting.activations, 1);
+await waiting.dispatch('activate');
+assert.equal(await (await waiting.asset('js/app.js')).text(), 'app-3', 'activation survives a restarted waiting worker');
+assert.ok(waiting.stores.has(valid.name), 'keep the previously working cache');
+const currentlyActive = await h.active();
 h.paused = 'js/app.js';
 const cancelling = h.message('OVO_UPDATE_PREPARE', 'cancelled');
 while (!h.calls.some(call => call.asset === 'js/app.js' && call.url.includes('cancelled'))) {
@@ -159,19 +204,21 @@ while (!h.calls.some(call => call.asset === 'js/app.js' && call.url.includes('ca
 assert.equal((await h.message('OVO_UPDATE_PREPARE', 'double-click')).at(-1).type, 'error');
 await h.message('OVO_UPDATE_DISCARD', 'cancelled');
 assert.equal((await cancelling).at(-1).type, 'error');
-assert.equal((await h.active()).name, valid.name);
+assert.equal((await h.active()).name, currentlyActive.name);
 assert.equal([...h.stores.keys()].some(name => name.endsWith('pull-cancelled')), false);
 await h.dispatch('message', { data: { type: 'SHOW_NOTIFICATION', payload: { title: 'existing notification' } } });
 await h.dispatch('push', { data: { json() { return { title: 'existing push' }; } } });
 assert.equal(h.notifications, 2, 'existing notification and push behavior must remain');
 
-function pageHarness({ confirmed = true, generating = false, saved = true, failDownload = false, pauseDownload = false } = {}) {
+function pageHarness({ confirmed = true, generating = false, saved = true, failDownload = false,
+    pauseDownload = false, sameVersion = false, fresh = false } = {}) {
     let reloads = 0;
     let saves = 0;
-    const messages = [];
+    let anotherWindow = false;
+    const events = [];
     const labels = { textContent: '拉取最新文件' };
     const elements = {
-        'ovo-file-update-btn': { textContent: '', disabled: false, querySelector() { return labels; }, setAttribute() {} },
+        'ovo-file-update-btn': { textContent: '', disabled: false, querySelector() { return labels; }, setAttribute() {}, focus() {} },
         'ovo-file-update-status': { textContent: '' },
         'custom-confirm-ok-btn': { textContent: '确定' }
     };
@@ -181,61 +228,113 @@ function pageHarness({ confirmed = true, generating = false, saved = true, failD
             this.port2 = { postMessage: data => queueMicrotask(() => this.port1.onmessage?.({ data })) };
         }
     }
-    const worker = { postMessage(data, ports) {
-        messages.push(data.type);
-        if (data.type === 'OVO_UPDATE_PREPARE') {
-            ports[0].postMessage({ type: 'progress', completed: 1, total: 2 });
+    const legacy = { state: 'activated', postMessage() { events.push('unexpected message to old worker'); } };
+    const worker = Object.assign(new EventTarget(), {
+        state: 'installing',
+        setState(state) { this.state = state; this.dispatchEvent(new Event('statechange')); },
+        postMessage(message, [port]) {
+            events.push(message.type);
+            if (anotherWindow) {
+                port.postMessage({ type: 'error', message: '请先关闭其他网页' });
+                return;
+            }
+            registration.waiting = null;
+            registration.active = this;
+            port.postMessage({ type: 'done' });
+            queueMicrotask(() => this.setState('activated'));
+        }
+    });
+    const registration = Object.assign(new EventTarget(), {
+        scope: 'https://example.test/TUT/', active: legacy, installing: null, waiting: null,
+        async update() {
+            events.push('check');
+            if (sameVersion) return;
+            this.installing = worker;
+            this.dispatchEvent(new Event('updatefound'));
             if (pauseDownload) return;
-            ports[0].postMessage(failDownload ? { type: 'error', message: '下载失败' } : { type: 'done' });
-        } else ports[0].postMessage({ type: 'done', protocol: 1 });
-    } };
+            queueMicrotask(() => {
+                this.installing = null;
+                if (!failDownload) this.waiting = worker;
+                worker.setState(failDownload ? 'redundant' : 'installed');
+            });
+        }
+    });
     const data = { characters: [{ id: 'c', history: ['user data'] }], groups: [], apiSettings: { secret: 'existing' } };
     const initial = structuredClone(data);
     const sandbox = {
-        URL, AbortController, crypto: webcrypto, MessageChannel: Channel, setTimeout, clearTimeout,
-        navigator: { serviceWorker: { async register(url, options) {
+        URL, AbortController, MessageChannel: Channel, setTimeout, clearTimeout, queueMicrotask,
+        navigator: { serviceWorker: Object.assign(new EventTarget(), { controller: legacy, async getRegistration(scope) {
+            assert.equal(scope, registration.scope);
+            return fresh ? undefined : registration;
+        }, async register(url, options) {
             assert.equal(url, 'https://example.test/TUT/sw.js');
             assert.equal(options.scope, 'https://example.test/TUT/');
             assert.equal(options.updateViaCache, 'none');
-            return { active: worker, installing: null };
-        } } },
+            events.push('register');
+            return registration;
+        } }) },
         window: { isSecureContext: true }, location: { protocol: 'https:', reload() { reloads++; } },
         document: { currentScript: { src: 'https://example.test/TUT/js/modules/tutorial/file-update.js' },
             getElementById(id) { return elements[id] || null; } },
         db: data, isGenerating: generating, loadingBtn: false,
         async customConfirm(message) { assert.match(message, /备份/); return confirmed; },
-        async saveData() { saves++; return saved; },
+        async saveData() { saves++; events.push('save'); return saved; },
         characterSaveQueues: new Map(), groupSaveQueues: new Map()
     };
     vm.runInNewContext(read('js/modules/tutorial/file-update.js'), sandbox);
-    return { api: sandbox.window.OVOFileUpdate, messages, elements, labels,
+    return { api: sandbox.window.OVOFileUpdate, events, elements, labels,
         get reloads() { return reloads; }, get saves() { return saves; },
+        set anotherWindow(value) { anotherWindow = value; },
         preserved() { assert.deepEqual(data, initial); } };
 }
 
 const success = pageHarness();
 await success.api.run();
+assert.equal(success.reloads, 0);
+assert.equal(success.saves, 0);
+assert.deepEqual(success.events, ['check'], 'never ask the old worker to check for updates');
+assert.equal(success.labels.textContent, '刷新页面');
+assert.match(success.elements['ovo-file-update-status'].textContent, /新版文件已准备好/);
+await success.api.run();
 assert.equal(success.reloads, 1);
 assert.equal(success.saves, 1);
-assert.ok(success.messages.indexOf('OVO_UPDATE_PREPARE') < success.messages.indexOf('OVO_UPDATE_APPLY'));
-assert.match(success.elements['ovo-file-update-status'].textContent, /拉取完成/);
-assert.equal(success.labels.textContent, '拉取最新文件', 'modern label is restored without deleting its arrow');
+assert.deepEqual(success.events, ['check', 'save', 'OVO_UPDATE_ACTIVATE']);
+assert.match(success.elements['ovo-file-update-status'].textContent, /数据已保存/);
 success.preserved();
-for (const options of [{ confirmed: false }, { generating: true }, { saved: false }, { failDownload: true }]) {
+for (const options of [{ confirmed: false }, { generating: true }, { failDownload: true }]) {
     const page = pageHarness(options);
     await page.api.run();
     assert.equal(page.reloads, 0);
-    assert.equal(page.messages.includes('OVO_UPDATE_APPLY'), false);
+    assert.equal(page.events.includes('OVO_UPDATE_ACTIVATE'), false);
     assert.equal(page.elements['ovo-file-update-btn'].disabled, false, 'retry stays available');
     page.preserved();
 }
+const noUpdate = pageHarness({ sameVersion: true, fresh: true });
+await noUpdate.api.run();
+await noUpdate.api.run();
+assert.deepEqual(noUpdate.events, ['register', 'check', 'save']);
+assert.equal(noUpdate.reloads, 1);
+const failedSave = pageHarness({ saved: false });
+await failedSave.api.run();
+await failedSave.api.run();
+assert.deepEqual(failedSave.events, ['check', 'save']);
+assert.equal(failedSave.reloads, 0);
+assert.equal(failedSave.labels.textContent, '刷新页面');
+const multiWindow = pageHarness();
+multiWindow.anotherWindow = true;
+await multiWindow.api.run();
+await multiWindow.api.run();
+assert.equal(multiWindow.reloads, 0);
+assert.match(multiWindow.elements['ovo-file-update-status'].textContent, /关闭其他网页/);
+multiWindow.anotherWindow = false;
+await multiWindow.api.run();
+assert.equal(multiWindow.reloads, 1);
 const cancel = pageHarness({ pauseDownload: true });
 const pending = cancel.api.run();
-while (!cancel.messages.includes('OVO_UPDATE_PREPARE')) await new Promise(resolve => setTimeout(resolve, 0));
+while (!cancel.events.includes('check')) await new Promise(resolve => setTimeout(resolve, 0));
 await cancel.api.run();
 await pending;
 assert.equal(cancel.reloads, 0);
-assert.ok(cancel.messages.includes('OVO_UPDATE_DISCARD'));
 assert.match(cancel.elements['ovo-file-update-status'].textContent, /已取消/);
 cancel.preserved();
 
@@ -269,7 +368,8 @@ assert.equal(await saveSandbox.runSave(), true, 'save queue recovers after a fai
 const ui = normalize(read('js/modules/tutorial/content-and-data-tools.js'));
 assert.ok(ui.includes("fileUpdateButton.addEventListener('click', () => window.OVOFileUpdate.run())"));
 for (const parent of ['modernGroups.github', 'tutorialContentArea']) {
-    assert.ok(ui.includes(`${parent}.appendChild(githubSection);\n        ${parent}.appendChild(fileUpdateSection);`), 'update must be directly under repository backup');
+    assert.ok(ui.includes(`${parent}.appendChild(githubSection);\n        ${parent}.appendChild(selfHostedBackup);\n        ${parent}.appendChild(fileUpdateSection);`),
+        'self-hosted backup must sit between repository backup and file update');
 }
 assert.ok(read('src/html/scripts.html').includes('js/modules/tutorial/file-update.js'));
 assert.ok(read('css/modules/tutorial.css').includes('overflow-wrap: anywhere'));

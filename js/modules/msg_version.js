@@ -83,11 +83,24 @@ const MsgVersion = {
         if (!userMsg._regenVersions || !userMsg._regenVersions[versionIndex]) return;
 
         const version = userMsg._regenVersions[versionIndex];
+        const views = currentChatType === 'private' && chat.history.some(message => message.chatView) ? window.OvoChatViews : null;
+        const entries = views?.entries(chat);
+        const anchor = entries?.find(entry => entry.message === userMsg);
+        const currentRepliesByView = new Set();
+        if (anchor) {
+            const start = entries.indexOf(anchor);
+            for (const entry of entries.slice(start + 1)) {
+                const { message } = entry;
+                if (entry.view !== anchor.view || entry.nodeId !== anchor.nodeId) continue;
+                if (message.role === 'user' || message.isNodeBoundary) break;
+                if (!message.isCharacterRemarkNotice && !isNodeArchiveNotice(message)) currentRepliesByView.add(message);
+            }
+        }
 
         // 找到当前AI回复的范围（从用户消息之后到下一个用户消息之前）
         let endIdx = chat.history.length;
         for (let i = userMsgIdx + 1; i < chat.history.length; i++) {
-            if (chat.history[i].role === 'user' || (chat.history[i].isNodeBoundary && chat.history[i].nodeAction === 'start')) {
+            if (!anchor && (chat.history[i].role === 'user' || (chat.history[i].isNodeBoundary && chat.history[i].nodeAction === 'start'))) {
                 endIdx = i;
                 break;
             }
@@ -96,18 +109,29 @@ const MsgVersion = {
         // 保存当前AI回复为新版本（如果和已有版本不同）
         const currentReplies = [];
         for (let i = userMsgIdx + 1; i < endIdx; i++) {
+            if (chat.history[i].isCharacterRemarkNotice) continue;
+            if (anchor && !currentRepliesByView.has(chat.history[i])) continue;
             currentReplies.push({
                 content: chat.history[i].content,
                 role: chat.history[i].role,
                 senderId: chat.history[i].senderId,
                 timestamp: chat.history[i].timestamp,
+                ...views?.versionFields(chat.history[i]),
                 parts: chat.history[i].parts ? JSON.parse(JSON.stringify(chat.history[i].parts)) : undefined,
-                interactive: chat.history[i].interactive ? JSON.parse(JSON.stringify(chat.history[i].interactive)) : undefined
+                interactive: chat.history[i].interactive ? JSON.parse(JSON.stringify(chat.history[i].interactive)) : undefined,
+                ...window.OvoChatFiles?.versionFields(chat.history[i]),
+                ...window.OvoChatForward?.versionFields(chat.history[i]),
+                ...window.PollSystem?.versionFields(chat.history[i]),
+                ...window.CharacterGroupInvites?.versionFields(chat.history[i]),
+                ...window.MusicTogetherChat?.versionFields(chat.history[i]),
+                ...window.OvoTavernBridge?.versionFields(chat.history[i])
             });
         }
         if (currentReplies.length > 0) {
-            const currentContent = currentReplies.map(r => r.content).join('');
-            const alreadySaved = userMsg._regenVersions.some(v => v.replies.map(r => r.content).join('') === currentContent);
+            const baseKey = window.OvoChatFiles?.versionKey || (messages => messages.map(message => message.content).join(''));
+            const versionKey = messages => window.OvoChatForward?.versionKey(messages, baseKey) ?? baseKey(messages);
+            const currentContent = versionKey(currentReplies);
+            const alreadySaved = userMsg._regenVersions.some(v => versionKey(v.replies) === currentContent);
             if (!alreadySaved) {
                 userMsg._regenVersions.push({
                     replies: currentReplies,
@@ -116,8 +140,9 @@ const MsgVersion = {
             }
         }
 
-        // 删除当前AI回复
-        chat.history.splice(userMsgIdx + 1, endIdx - userMsgIdx - 1);
+        const currentMessages = anchor ? [...currentRepliesByView] : chat.history.slice(userMsgIdx + 1, endIdx);
+        const notices = currentMessages.filter(message => message.isCharacterRemarkNotice);
+        window.PollSystem?.undoActions(chat, currentMessages.filter(message => !message.isCharacterRemarkNotice));
 
         // 插入旧版本的回复
         const newMsgs = version.replies.map(r => ({
@@ -126,10 +151,21 @@ const MsgVersion = {
             role: r.role,
             senderId: r.senderId,
             timestamp: r.timestamp,
+            ...views?.versionFields(r),
             parts: r.parts ? JSON.parse(JSON.stringify(r.parts)) : undefined,
-            interactive: r.interactive ? JSON.parse(JSON.stringify(r.interactive)) : undefined
+            interactive: r.interactive ? JSON.parse(JSON.stringify(r.interactive)) : undefined,
+            ...window.OvoChatFiles?.versionFields(r),
+            ...window.OvoChatForward?.versionFields(r),
+            ...window.PollSystem?.versionFields(r),
+            ...window.CharacterGroupInvites?.versionFields(r),
+            ...window.MusicTogetherChat?.versionFields(r),
+            ...window.OvoTavernBridge?.versionFields(r)
         }));
-        chat.history.splice(userMsgIdx + 1, 0, ...newMsgs);
+        if (anchor) for (const message of newMsgs) views.tag(message, { view: anchor.view, nodeId: anchor.nodeId });
+        const restoredMessages = notices.length ? [...newMsgs, ...notices].sort((a, b) => a.timestamp - b.timestamp) : newMsgs;
+        if (anchor) chat.history = chat.history.filter(message => !currentRepliesByView.has(message));
+        chat.history.splice(userMsgIdx + 1, anchor ? 0 : currentMessages.length, ...restoredMessages);
+        window.PollSystem?.replayActions(chat, newMsgs);
 
         if (currentChatType === 'private' && typeof recalculateChatStatus === 'function') {
             recalculateChatStatus(chat);
@@ -163,7 +199,7 @@ const MsgVersion = {
         const messages = this.getMessagesWithVersions();
 
         if (messages.length === 0) {
-            container.innerHTML = '<div class="msg-version-empty">暂无保存的消息版本<br><span style="font-size:12px;color:#bbb;">开启「保留重说消息」后，重说时可保存旧版本</span></div>';
+            container.innerHTML = '<div class="msg-version-empty">暂无保存的消息版本<br><span style="font-size:12px;color:var(--ovo-night-muted, #bbb);">开启「保留重说消息」后，重说时可保存旧版本</span></div>';
             return;
         }
 

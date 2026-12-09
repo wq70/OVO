@@ -1,9 +1,58 @@
 // --- 角色导入与创建模块 ---
 
 let pendingImportData = null;
+let createCharTrigger = null;
 
 function setupAddCharModal() {
-    document.getElementById('add-char-form').addEventListener('submit', async (e) => {
+    const modal = document.getElementById('add-char-modal');
+    const dialog = modal.querySelector('.modal-window');
+    const form = document.getElementById('add-char-form');
+    let isOpen = false;
+    let closeWatcher = null;
+
+    const close = () => modal.classList.remove('visible');
+    new MutationObserver(() => {
+        const visible = modal.classList.contains('visible');
+        if (visible === isOpen) return;
+        isOpen = visible;
+        if (visible) {
+            dialog.focus({ preventScroll: true });
+            if (typeof CloseWatcher === 'function') {
+                closeWatcher = new CloseWatcher();
+                closeWatcher.onclose = close;
+            }
+        } else {
+            closeWatcher?.destroy();
+            closeWatcher = null;
+            createCharTrigger?.focus({ preventScroll: true });
+        }
+    }).observe(modal, { attributes: true, attributeFilter: ['class'] });
+
+    modal.addEventListener('click', event => {
+        if (event.target === modal) close();
+    });
+    modal.addEventListener('keydown', event => {
+        if (event.defaultPrevented || event.isComposing) return;
+        if (event.key === 'Escape' && !closeWatcher) {
+            event.preventDefault();
+            close();
+        }
+        if (event.key !== 'Tab') return;
+        const controls = Array.from(form.elements).filter(control =>
+            !control.disabled && control.tabIndex >= 0 && control.getClientRects().length
+        );
+        const first = controls[0];
+        const last = controls.at(-1);
+        if (event.shiftKey && (event.target === first || event.target === dialog)) {
+            event.preventDefault();
+            last?.focus();
+        } else if (!event.shiftKey && event.target === last) {
+            event.preventDefault();
+            first?.focus();
+        }
+    });
+
+    form.addEventListener('submit', async (e) => {
         e.preventDefault();
         const newChar = {
             peekData: {},
@@ -11,8 +60,8 @@ function setupAddCharModal() {
             realName: document.getElementById('char-real-name').value,
             remarkName: document.getElementById('char-remark-name').value,
             persona: document.getElementById('char-persona-input').value || '',
-            birthday: document.getElementById('char-birthday') ? document.getElementById('char-birthday').value : '',
-            enableDynamicAge: document.getElementById('char-enable-dynamic-age') ? document.getElementById('char-enable-dynamic-age').checked : false,
+            birthday: '',
+            enableDynamicAge: false,
             avatar: 'https://i.postimg.cc/Y96LPskq/o-o-2.jpg',
             myName: document.getElementById('my-name-for-char').value || 'user',
             myPersona: '',
@@ -81,9 +130,9 @@ function setupAddCharModal() {
         await saveData();
         renderChatList();
         if (typeof renderContactList === 'function') renderContactList();
-        document.getElementById('add-char-modal').classList.remove('visible');
+        close();
         // 重置表单并清除导入提示
-        document.getElementById('add-char-form').reset();
+        form.reset();
         const personaInput = document.getElementById('char-persona-input');
         if (personaInput) personaInput.value = '';
         const hint = document.getElementById('char-persona-import-hint');
@@ -502,7 +551,13 @@ let docImportCurrentIndex = 0;
  */
 function openCreateCharMethodSheet() {
     const sheet = document.getElementById('create-char-method-sheet');
-    if (sheet) sheet.classList.add('visible');
+    if (sheet) {
+        const selector = '#add-chat-btn, #add-chat-btn-kkt';
+        createCharTrigger = document.activeElement.matches(selector)
+            ? document.activeElement
+            : document.querySelector('.screen.active :is(' + selector + ')');
+        sheet.classList.add('visible');
+    }
 }
 
 /**
@@ -601,7 +656,7 @@ function setupDocImportSelectModal() {
             item.innerHTML = `
                 <span style="font-size:18px;">${icon}</span>
                 <span style="flex:1; font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${file.name}</span>
-                <button data-idx="${idx}" style="background:none; border:none; color:#ff4d4f; cursor:pointer; font-size:16px; padding:2px 6px;">×</button>
+                <button data-idx="${idx}" style="background:none; border:none; color:var(--ovo-night-danger, #ff4d4f); cursor:pointer; font-size:16px; padding:2px 6px;">×</button>
             `;
             item.querySelector('button').addEventListener('click', () => {
                 selectedFiles.splice(idx, 1);
@@ -643,16 +698,16 @@ function setupDocImportSelectModal() {
     // 拖拽入
     dropZone.addEventListener('dragover', (e) => {
         e.preventDefault();
-        dropZone.style.borderColor = '#4a90e2';
-        dropZone.style.background = '#f0f7ff';
+        dropZone.style.borderColor = 'var(--ovo-night-line, #4a90e2)';
+        dropZone.style.background = 'var(--ovo-night-surface, #f0f7ff)';
     });
     dropZone.addEventListener('dragleave', () => {
-        dropZone.style.borderColor = '#ddd';
+        dropZone.style.borderColor = 'var(--ovo-night-line, #ddd)';
         dropZone.style.background = '';
     });
     dropZone.addEventListener('drop', (e) => {
         e.preventDefault();
-        dropZone.style.borderColor = '#ddd';
+        dropZone.style.borderColor = 'var(--ovo-night-line, #ddd)';
         dropZone.style.background = '';
         handleFiles(e.dataTransfer.files);
     });

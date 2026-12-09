@@ -1,8 +1,8 @@
 /* --- 存钱罐 (钱包) 页面样式 --- */
 
 #piggy-bank-screen {
-    background: var(--panel-bg, #f8f9fa);
-    color: #333;
+    background: var(--panel-bg, var(--ovo-night-page, #f8f9fa));
+    color: var(--ovo-night-text, #333);
     flex-direction: column;
 }
 
@@ -17,18 +17,18 @@
 
 /* 余额卡片 */
 .piggy-bank-balance-card {
-    background: linear-gradient(145deg, #fff8f0 0%, #fff 50%);
+    background: linear-gradient(145deg, var(--ovo-night-surface, #fff8f0) 0%, var(--ovo-night-surface, #fff) 50%);
     border-radius: 16px;
     padding: 24px 20px;
     margin-bottom: 16px;
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.06);
-    border: 1px solid rgba(255, 180, 100, 0.2);
+    box-shadow: 0 4px 20px var(--ovo-night-shadow, rgba(0, 0, 0, 0.06));
+    border: 1px solid var(--ovo-night-line, rgba(255, 180, 100, 0.2));
     text-align: center;
 }
 
 .piggy-bank-balance-label {
     font-size: 14px;
-    color: #888;
+    color: var(--ovo-night-muted, #888);
     margin-bottom: 8px;
     letter-spacing: 0.5px;
 }
@@ -36,7 +36,7 @@
 .piggy-bank-balance-value {
     font-size: 32px;
     font-weight: 700;
-    color: #2a3032;
+    color: var(--ovo-night-text, #2a3032);
     letter-spacing: 1px;
     margin-bottom: 18px;
     font-variant-numeric: tabular-nums;
@@ -46,7 +46,7 @@
     content: ' 元';
     font-size: 16px;
     font-weight: 500;
-    color: #888;
+    color: var(--ovo-night-muted, #888);
     margin-left: 2px;
 }
 
@@ -98,7 +98,7 @@
 .piggy-item-checkbox {
     width: 20px;
     height: 20px;
-    accent-color: var(--primary-color, #007aff);
+    accent-color: var(--primary-color, var(--ovo-night-accent, #007aff));
     cursor: pointer;
 }
 
@@ -109,11 +109,11 @@
 /* 全部/收入/支出 标签 */
 .piggy-bank-tabs {
     display: flex;
-    background: #fff;
+    background: var(--ovo-night-surface, #fff);
     border-radius: 12px;
     padding: 4px;
     margin-bottom: 12px;
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
+    box-shadow: 0 1px 4px var(--ovo-night-shadow, rgba(0, 0, 0, 0.05));
 }
 
 .piggy-tab {
@@ -122,19 +122,19 @@
     background: transparent;
     padding: 10px 12px;
     font-size: 14px;
-    color: #888;
+    color: var(--ovo-night-muted, #888);
     border-radius: 10px;
     cursor: pointer;
     transition: all 0.2s ease;
 }
 
 .piggy-tab:hover {
-    color: #333;
+    color: var(--ovo-night-text, #333);
 }
 
 .piggy-tab.active {
-    background: var(--primary-color, #007aff);
-    color: #fff;
+    background: var(--ovo-night-selected, var(--primary-color, #007aff));
+    color: var(--ovo-night-selected-text, #fff);
     font-weight: 500;
 }
 
@@ -149,13 +149,13 @@
 }
 
 .piggy-bank-list-item {
-    background: #fff;
+    background: var(--ovo-night-surface, #fff);
     border-radius: 12px;
     padding: 14px 16px;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    box-shadow: 0 1px 6px rgba(0, 0, 0, 0.05);
+    box-shadow: 0 1px 6px var(--ovo-night-shadow, rgba(0, 0, 0, 0.05));
     border: 1px solid rgba(0, 0, 0, 0.04);
     transition: transform 0.15s ease, box-shadow 0.15s ease;
 }
@@ -171,7 +171,7 @@
 
 .piggy-bank-list-item .piggy-item-remark {
     font-size: 15px;
-    color: #333;
+    color: var(--ovo-night-text, #333);
     margin-bottom: 4px;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -180,7 +180,7 @@
 
 .piggy-bank-list-item .piggy-item-meta {
     font-size: 12px;
-    color: #999;
+    color: var(--ovo-night-muted, #999);
 }
 
 .piggy-bank-list-item .piggy-item-amount {
@@ -192,16 +192,16 @@
 }
 
 .piggy-bank-list-item .piggy-item-amount.income {
-    color: #34c759;
+    color: var(--ovo-night-success, #34c759);
 }
 
 .piggy-bank-list-item .piggy-item-amount.expense {
-    color: #ff3b30;
+    color: var(--ovo-night-danger, #ff3b30);
 }
 
 .piggy-bank-empty {
     text-align: center;
-    color: #999;
+    color: var(--ovo-night-muted, #999);
     font-size: 14px;
     padding: 40px 20px;
     margin: 0;
@@ -220,14 +220,14 @@
     display: block;
     margin-bottom: 6px;
     font-size: 14px;
-    color: #555;
+    color: var(--ovo-night-secondary, #555);
 }
 
 #piggy-bank-balance-modal input[type="number"],
 #piggy-bank-balance-modal input[type="text"] {
     width: 100%;
     padding: 12px 14px;
-    border: 1px solid #e0e0e0;
+    border: 1px solid var(--ovo-night-control, #e0e0e0);
     border-radius: 10px;
     font-size: 15px;
     box-sizing: border-box;
@@ -235,7 +235,7 @@
 
 #piggy-bank-balance-modal input:focus {
     outline: none;
-    border-color: var(--primary-color, #007aff);
+    border-color: var(--primary-color, var(--ovo-night-accent, #007aff));
 }
 
 /* 亲属卡入口 */
@@ -245,23 +245,23 @@
     align-items: center;
     justify-content: space-between;
     padding: 14px 16px;
-    background: #fff;
-    border: 1px solid #e5e5e5;
+    background: var(--ovo-night-surface, #fff);
+    border: 1px solid var(--ovo-night-line, #e5e5e5);
     border-radius: 12px;
     cursor: pointer;
     transition: background-color 0.2s;
 }
 .family-card-entry:hover {
-    background-color: #f9f9f9;
+    background-color: var(--ovo-night-hover, #f9f9f9);
 }
 .family-card-entry-label {
     font-size: 16px;
     font-weight: 600;
-    color: #333;
+    color: var(--ovo-night-secondary, #333);
 }
 .family-card-entry-arrow {
     font-size: 18px;
-    color: #999;
+    color: var(--ovo-night-muted, #999);
 }
 .family-card-entry-header {
     display: flex;
@@ -272,20 +272,20 @@
 .family-card-entry-title {
     font-size: 16px;
     font-weight: 600;
-    color: #333;
+    color: var(--ovo-night-text, #333);
     margin: 0;
 }
 .family-card-display-setting {
     margin: 10px 16px 4px;
     padding: 10px 12px;
     border-radius: 10px;
-    background: #fff;
+    background: var(--ovo-night-surface, #fff);
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 10px;
     font-size: 13px;
-    color: #555;
+    color: var(--ovo-night-text, #555);
 }
 .family-card-display-setting label {
     min-width: 0;
@@ -297,11 +297,11 @@
     flex: 0 1 112px;
     min-width: 0;
     max-width: 112px;
-    border: 1px solid #e8e8e8;
+    border: 1px solid var(--ovo-night-control, #e8e8e8);
     border-radius: 8px;
     padding: 5px 24px 5px 8px;
-    background: #fafafa;
-    color: #555;
+    background: var(--ovo-night-input, #fafafa);
+    color: var(--ovo-night-text, #555);
     font-size: 12px;
 }
 .family-card-scroll-list {
@@ -330,14 +330,14 @@
     width: 160px;
     border-radius: 12px;
     overflow: hidden;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+    box-shadow: 0 2px 8px var(--ovo-night-shadow, rgba(0,0,0,0.08));
     cursor: pointer;
     border: 1px solid rgba(0,0,0,0.06);
     position: relative;
 }
 .family-card-mini .mini-card-face {
     padding: 14px 12px;
-    color: #fff;
+    color: var(--ovo-night-text, #fff);
     min-height: 100px;
     display: flex;
     flex-direction: column;
@@ -348,13 +348,13 @@
     content: '';
     position: absolute;
     inset: 0;
-    background: linear-gradient(180deg, rgba(0,0,0,0.25) 0%, rgba(0,0,0,0.5) 100%);
+    background: linear-gradient(180deg, var(--ovo-night-surface, rgba(0,0,0,0.25)) 0%, var(--ovo-night-surface, rgba(0,0,0,0.5)) 100%);
     pointer-events: none;
 }
 .family-card-mini .mini-card-face.has-cover > * {
     position: relative;
     z-index: 1;
-    text-shadow: 0 1px 2px rgba(0,0,0,0.5);
+    text-shadow: 0 1px 2px var(--ovo-night-shadow, rgba(0,0,0,0.5));
 }
 .family-card-mini .mini-card-bank {
     font-size: 12px;
@@ -381,11 +381,11 @@
     font-size: 10px;
     padding: 2px 6px;
     border-radius: 4px;
-    background: rgba(0,0,0,0.3);
+    background: var(--ovo-night-surface, rgba(0,0,0,0.3));
 }
 .family-card-mini.frozen .mini-card-status-badge,
 .family-card-mini.revoked .mini-card-status-badge {
-    background: rgba(0,0,0,0.5);
+    background: var(--ovo-night-surface, rgba(0,0,0,0.5));
 }
 
 .family-card-mini .fc-delete-wrap {
@@ -400,14 +400,14 @@
 .family-card-mini .fc-delete-svg {
     width: 18px;
     height: 18px;
-    color: rgba(255,255,255,0.95);
+    color: var(--ovo-night-text, rgba(255,255,255,0.95));
     filter: drop-shadow(0 1px 1px rgba(0,0,0,0.5));
     pointer-events: none;
 }
 .family-card-mini .fc-delete-checkbox {
     width: 18px;
     height: 18px;
-    accent-color: #ff3b30;
+    accent-color: var(--ovo-night-accent, #ff3b30);
     cursor: pointer;
     flex-shrink: 0;
 }
@@ -417,8 +417,8 @@
     align-items: center;
     gap: 12px;
     padding: 12px 16px;
-    background: #fff;
-    border-top: 1px solid #e5e5e5;
+    background: var(--ovo-night-raised, #fff);
+    border-top: 1px solid var(--ovo-night-line, #e5e5e5);
     flex-shrink: 0;
 }
 #family-card-list-screen .header-actions {
@@ -431,7 +431,7 @@
 .family-card-cover-input {
     width: 100%;
     padding: 10px 12px;
-    border: 1px solid #e0e0e0;
+    border: 1px solid var(--ovo-night-control, #e0e0e0);
     border-radius: 10px;
     font-size: 14px;
     box-sizing: border-box;
@@ -450,12 +450,12 @@
     margin-top: 8px;
     border-radius: 10px;
     overflow: hidden;
-    border: 1px solid #e5e5e5;
+    border: 1px solid var(--ovo-night-line, #e5e5e5);
     max-height: 120px;
     display: flex;
     align-items: center;
     justify-content: center;
-    background: #f5f5f5;
+    background: var(--ovo-night-surface, #f5f5f5);
 }
 .family-card-cover-preview {
     max-width: 100%;
@@ -468,7 +468,7 @@
 /* 创建后选择角色 */
 .family-card-send-hint {
     font-size: 13px;
-    color: #666;
+    color: var(--ovo-night-muted, #666);
     margin: 0 0 12px 0;
 }
 .family-card-char-list {
@@ -480,16 +480,16 @@
 }
 .family-card-char-item {
     padding: 14px 16px;
-    border-bottom: 1px solid #eee;
+    border-bottom: 1px solid var(--ovo-night-line, #eee);
     cursor: pointer;
     font-size: 15px;
-    color: #333;
+    color: var(--ovo-night-text, #333);
 }
 .family-card-char-item:hover {
-    background: #f5f5f5;
+    background: var(--ovo-night-hover, #f5f5f5);
 }
 .family-card-char-item.disabled {
-    color: #999;
+    color: var(--ovo-night-disabled, #999);
     cursor: default;
 }
 
@@ -501,7 +501,7 @@
 .family-card-detail-face {
     padding: 20px;
     border-radius: 12px;
-    color: #fff;
+    color: var(--ovo-night-text, #fff);
     margin-bottom: 16px;
     position: relative;
 }
@@ -510,13 +510,13 @@
     position: absolute;
     inset: 0;
     border-radius: 12px;
-    background: linear-gradient(180deg, rgba(0,0,0,0.2) 0%, rgba(0,0,0,0.55) 100%);
+    background: linear-gradient(180deg, rgba(0,0,0,0.2) 0%, var(--ovo-night-surface, rgba(0,0,0,0.55)) 100%);
     pointer-events: none;
 }
 .family-card-detail-face.has-cover > * {
     position: relative;
     z-index: 1;
-    text-shadow: 0 1px 3px rgba(0,0,0,0.6);
+    text-shadow: 0 1px 3px var(--ovo-night-shadow, rgba(0,0,0,0.6));
 }
 .family-card-detail-bank {
     font-size: 14px;
@@ -540,12 +540,12 @@
     margin-top: 8px;
 }
 .family-card-detail-info {
-    background: #fff;
+    background: var(--ovo-night-surface, #fff);
     border-radius: 12px;
     padding: 14px 16px;
     margin-bottom: 16px;
     font-size: 14px;
-    color: #555;
+    color: var(--ovo-night-text, #555);
 }
 .family-card-detail-info p {
     margin: 6px 0;
@@ -558,6 +558,6 @@
 }
 .family-card-detail-transactions h4 {
     font-size: 14px;
-    color: #333;
+    color: var(--ovo-night-text, #333);
     margin: 0 0 10px 0;
 }

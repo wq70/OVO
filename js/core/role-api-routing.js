@@ -7,7 +7,7 @@
         ['聊天', ['chat', 'groupChat']],
         ['对话扩展', ['background', 'followUp', 'call']],
         ['记忆', ['summary', 'memorySummary', 'journal']],
-        ['内容与互动', ['moments', 'forum', 'theater', 'peek', 'shop', 'pomodoro', 'battery']],
+        ['内容与互动', ['forum', 'theater', 'peek', 'shop', 'pomodoro', 'battery']],
         ['理解与搜索', ['imageChat', 'stickerVision', 'avatarVision', 'callVision', 'webSearch']]
     ];
     function owners(context) {
@@ -45,9 +45,10 @@
         if (feature === 'webSearch') return 'tools';
         return 'text';
     }
-    function nodeConfig(nodeId, feature, binding, override, ownerCharacterId) {
+    function nodeConfig(nodeId, feature, binding, override, ownerCharacterId, requireEnabled = false) {
         const node = (db.apiNodes || []).find(item => item.id === nodeId);
-        let error = !node ? '绑定的 API 已被删除，请重新选择' : node.enabled === false ? '绑定的 API 已暂停' : '';
+        const paused = requireEnabled ? node?.enabled !== true : node?.enabled === false;
+        let error = !node ? '绑定的 API 已被删除，请重新选择' : paused ? '绑定的 API 已暂停' : '';
         if (!error && node.ownerCharacterId && node.ownerCharacterId !== ownerCharacterId) error = '绑定的 API 仅供其他角色使用，请重新选择';
         const capability = requiredCapability(feature);
         if (!error && Array.isArray(node.capabilities) && node.capabilities.length && !node.capabilities.includes(capability)) {
@@ -69,15 +70,15 @@
         if (!isApiConfigReady(config)) config._bindingError = '绑定的 API 配置不完整，请检查地址、鉴权和模型';
         return config;
     }
-    function resolve(feature, legacyConfig, context) {
+    function resolve(feature, legacyConfig, context, { selectedOnly = false } = {}) {
         const choice = selection(context, feature) || (feature === 'webSearch' ? selection(context, 'chat') : null);
         if (!choice || choice.system) return null;
-        const baseline = getApiConfigForFeature(feature === 'followUp' ? 'background' : feature, legacyConfig);
         const ownerCharacterId = owners(context).character?.id;
-        const config = nodeConfig(choice.nodeId, feature, choice.binding, choice.override, ownerCharacterId);
+        const config = nodeConfig(choice.nodeId, feature, choice.binding, choice.override, ownerCharacterId, selectedOnly);
         const policy = choice.override || choice.binding;
         const backups = policy.backupNodeIds || choice.binding.backupNodeIds || [];
-        const failureMode = policy.failureMode || choice.binding.failureMode || 'error';
+        const failureMode = selectedOnly ? 'error' : (policy.failureMode || choice.binding.failureMode || 'error');
+        const baseline = failureMode === 'system' ? getApiConfigForFeature(feature === 'followUp' ? 'background' : feature, legacyConfig) : null;
         const fallbackConfigs = failureMode === 'backup'
             ? [...new Set(backups)].filter(id => id !== choice.nodeId).map(id => nodeConfig(id, feature, choice.binding, choice.override, ownerCharacterId)).filter(item => !item._bindingError)
             : failureMode === 'system' && isApiConfigReady(baseline) ? [clone(baseline)] : [];

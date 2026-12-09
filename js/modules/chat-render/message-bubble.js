@@ -27,10 +27,132 @@ function createQuotedMessageElement(quote, chat, chatType) {
     return element;
 }
 
-function createMessageBubbleElement(message, isContinuous = false) {
-    const chat = (currentChatType === 'private') ? db.characters.find(c => c.id === currentChatId) : db.groups.find(g => g.id === currentChatId);
+const sentStickerRegex = /\[(?:.+?)发送的表情包[：:](.+?)\]/i;
+const receivedStickerRegex = /\[(?:.*?的)?表情包[：:](.+?)\]/i;
+
+function legacyChatStickerName(content, sent) {
+    if (typeof content !== 'string') return '';
+    return content.match(sent ? sentStickerRegex : receivedStickerRegex)?.[1].trim() || '';
+}
+
+function findChatStickerByName(name, chat, stickers) {
+    const groups = (chat.stickerGroups || '').split(/[,，]/).map(group => group.trim()).filter(Boolean);
+    return stickers.find(sticker => groups.includes(sticker.group) && sticker.name === name)
+        || stickers.find(sticker => sticker.name === name);
+}
+
+function renderSceneReply(message, chat, content) {
+    const wrapper = document.createElement('div');
+    wrapper.className = 'message-wrapper received scene-reply';
+    if (message.isContextDisabled) wrapper.classList.add('context-disabled');
+    wrapper.dataset.id = message.id || '';
+
+    const savedSegments = message.sceneSegments;
+    const segments = Array.isArray(savedSegments) && savedSegments.length && getSceneReplyText(savedSegments) === message.content
+        ? savedSegments : [{ type: 'dialogue', text: content }];
+    const theme = colorThemes[chat.theme || 'white_pink'] || colorThemes.white_pink;
+    let firstDialogue = true;
+    for (const { type, text } of segments) {
+        if (type === 'narration') {
+            const narration = document.createElement('div');
+            narration.className = 'scene-narration';
+            narration.textContent = text;
+            wrapper.appendChild(narration);
+            continue;
+        }
+        const row = document.createElement('div');
+        row.className = 'message-bubble-row scene-dialogue';
+        const info = document.createElement('div');
+        info.className = 'message-info';
+        if (chat.avatar && chat.avatarMode !== 'hidden') {
+            const avatar = document.createElement('img');
+            avatar.className = 'message-avatar';
+            avatar.src = chat.avatar;
+            avatar.alt = '';
+            avatar.dataset.pokeTargetId = chat.id;
+            info.appendChild(avatar);
+        }
+        const bubble = document.createElement('div');
+        bubble.className = 'message-bubble received';
+        const body = document.createElement('span');
+        body.className = 'bubble-content';
+        body.textContent = text;
+        bubble.appendChild(body);
+        if (!chat.useCustomBubbleCss) applyBuiltInBubbleColors(bubble, theme, 'received');
+        if (firstDialogue) {
+            if (message.quote) bubble.prepend(createQuotedMessageElement(message.quote, chat, 'private'));
+            const time = document.createElement('span');
+            time.className = 'message-time';
+            time.textContent = formatTimestampByFormat(message.timestamp, chat);
+            (chat.timestampStyle === 'avatar' ? info : bubble).appendChild(time);
+            firstDialogue = false;
+        }
+        row.append(info, bubble);
+        wrapper.appendChild(row);
+    }
+    return wrapper;
+}
+
+const chatTransferSentPattern = /\[.*?给你转账[：:]([\d.,]+)元[；;]备注[：:](.*?)\]/;
+const chatTransferReceivedPattern = /\[.*?的转账[：:]([\d.,]+)元[；;]备注[：:](.*?)\]/;
+const chatTransferGroupPattern = /\[(.*?)\s*向\s*(.*?)\s*转账[：:]([\d.,]+)元[；;]备注[：:](.*?)\]/;
+const chatTransferResultLabels = { received: '已收款', returned: '已退回' };
+
+function formatTransferCardAmount(amount) {
+    return parseFloat(amount.replace(/,/g, '')).toFixed(2);
+}
+
+function createTransferResult(transfer, status) {
+    const content = transfer?.content;
+    const groupMatch = content?.match(chatTransferGroupPattern);
+    const privateMatch = groupMatch ? null : content?.match(chatTransferSentPattern) || content?.match(chatTransferReceivedPattern);
+    const amount = groupMatch?.[3] || privateMatch?.[1];
+    if (!amount) return undefined;
+    const formattedAmount = formatTransferCardAmount(amount);
+    if (!Number.isFinite(Number(formattedAmount)) || !Object.hasOwn(chatTransferResultLabels, status)) return undefined;
+    const result = { transferId: transfer.id, amount: formattedAmount, status };
+    if (status === 'returned') result.remark = groupMatch?.[4] ?? privateMatch?.[2] ?? '';
+    return result;
+}
+
+function createTransferCardElement(className, title, amount, remark, statusText) {
+    const card = document.createElement('div');
+    card.className = `transfer-card ${className}`;
+    const remarkHTML = remark ? `<p class="transfer-remark">${remark}</p>` : '';
+    card.innerHTML = `<div class="overlay"></div><div class="transfer-content"><p class="transfer-title">${title}</p><p class="transfer-amount">¥${amount}</p>${remarkHTML}<p class="transfer-status">${statusText}</p></div>`;
+    return card;
+}
+
+function createMessageBubbleElement(message, isContinuous = false, transferResult = message.transferResult) {
+    const chat = currentChatType === 'private'
+        ? db.characters.find(character => character.id === currentChatId)
+        : db.groups.find(group => group.id === currentChatId);
+    const bubble = renderMessageBubble(message, isContinuous, transferResult, chat);
+    if (bubble && currentChatType === 'private' && (chat?.myAvatarFrame || chat?.characterAvatarFrame)) {
+        window.OvoAvatarFrames?.updateMessages(bubble, chat);
+    }
+    if (bubble && currentChatType === 'private') window.OvoMessageReactions?.decorate(bubble, chat, message);
+    return bubble;
+}
+
+function renderMessageBubble(message, isContinuous, transferResult, chat) {
+    const musicCard = currentChatType === 'private' && window.MusicTogetherChat?.cardData(message);
+    if (musicCard) return window.MusicTogetherChat.render(message, chat, musicCard);
+    if (currentChatType === 'private' && window.CharacterGroupInvites?.isInvite(message, chat)) {
+        return window.CharacterGroupInvites.render(message, chat);
+    }
+    if (currentChatType === 'group' && message.type === 'character_group_join' && !message.isWithdrawn) {
+        const notice = document.createElement('div');
+        notice.className = 'role-group-join-notice';
+        notice.dataset.id = message.id;
+        notice.textContent = message.content.replace(/^\[system:\s*|\]$/g, '');
+        return notice;
+    }
     const showDebugContent = currentChatType === 'private' && !!chat.showDebugContent;
     const debugVisible = isDebugMode || showDebugContent;
+    const showTransferResult = !debugVisible && !message.isWithdrawn && !message.hiddenFromDisplay &&
+        transferResult && Object.hasOwn(chatTransferResultLabels, transferResult.status) && /^\d+\.\d{2}$/.test(transferResult.amount);
+    if (showTransferResult) isContinuous = false;
     if (message.isMomentsActivity && !chat?.momentsSettings?.showActivityNarration) return null;
     // 旧版 MCP 活动卡没有消息 id；使用活动 id 补齐，沿用聊天的长按删除流程。
     if (message.type === 'mcp_activity' && !message.id && message.mcpActivity?.id) {
@@ -69,9 +191,23 @@ function createMessageBubbleElement(message, isContinuous = false) {
     }
 
     // 拦截：如果是状态更新、思考过程或转账指令消息，且没开调试模式，直接不渲染
-    if ((isStatusUpdate || isThinking || message.isTransferAction) && !debugVisible) return null;
+    if ((isStatusUpdate || isThinking || (message.isTransferAction && !showTransferResult)) && !debugVisible) return null;
     // 拦截：hiddenFromDisplay 标记的消息（如角色自知上下文消息），不渲染成气泡
     if (message.hiddenFromDisplay && !debugVisible) return null;
+
+    if (currentChatType === 'private' && isNodeArchiveNotice(message)) {
+        return NodeSystem.renderArchiveNotice(message, chat);
+    }
+
+    if (currentChatType === 'private' && role === 'assistant' && !isWithdrawn && !isThinking && message.type === 'scene_reply') {
+        return renderSceneReply(message, chat, content);
+    }
+
+    if (window.PollSystem?.isNotice(message)) return window.PollSystem.renderNotice(message, chat);
+
+    if (!isWithdrawn && window.PollSystem?.isPoll(message)) {
+        return window.PollSystem.renderMessage(message, chat, currentChatType, isContinuous);
+    }
 
     // Explicit interactive pages bypass text-command regexes inside user scripts.
     if (!isWithdrawn && !isThinking && window.InteractiveMessages?.sourceOf(message)) {
@@ -79,7 +215,7 @@ function createMessageBubbleElement(message, isContinuous = false) {
     }
 
     if (message.type === 'profile_update' && window.CharacterProfile) {
-        return window.CharacterProfile.renderMessage(message);
+        return window.CharacterProfile.renderMessage(message, chat);
     }
 
     if (message.type === 'poke' && window.PokeSystem) {
@@ -257,7 +393,7 @@ const contentMatch = content.match(/^\[.*?(?:消息|回复)[：:]([\s\S]+)\]$/);
             const sender = chat.members.find(m => m.id === senderId);
             if (sender) {
                 avatarUrl = sender.avatar;
-                senderNickname = sender.groupNickname;
+                senderNickname = sender.groupNickname || sender.realName || '';
             } else {
                 avatarUrl = 'https://i.postimg.cc/Y96LPskq/o-o-2.jpg';
             }
@@ -290,10 +426,8 @@ const contentMatch = content.match(/^\[.*?(?:消息|回复)[：:]([\s\S]+)\]$/);
 
         const themeKey = chat.theme || 'white_pink';
         const theme = colorThemes[themeKey] || colorThemes['white_pink'];
-        const bubbleTheme = theme.received;
         if (!chat.useCustomBubbleCss) {
-            bubbleElement.style.backgroundColor = bubbleTheme.bg;
-            bubbleElement.style.color = bubbleTheme.text;
+            applyBuiltInBubbleColors(bubbleElement, theme, 'received');
         }
         
         // Time Stamp Logic for Bilingual
@@ -311,7 +445,8 @@ const contentMatch = content.match(/^\[.*?(?:消息|回复)[：:]([\s\S]+)\]$/);
         const messageInfo = document.createElement('div');
         messageInfo.className = 'message-info';
         const avatarImg = document.createElement('img');
-        avatarImg.src = avatarUrl;
+        if (currentChatType === 'group') setGroupAvatarImage(avatarImg, avatarUrl, senderNickname);
+        else avatarImg.src = avatarUrl;
         avatarImg.className = avatarClass;
         avatarImg.dataset.pokeTargetId = senderId || chat.id;
         avatarImg.setAttribute('aria-label', `${senderNickname || chat.remarkName || chat.realName || '角色'}头像，连点两次拍一拍`);
@@ -360,7 +495,7 @@ const contentMatch = content.match(/^\[.*?(?:消息|回复)[：:]([\s\S]+)\]$/);
     const updateStatusRegex = /\[(.*?)更新状态为[：:](.*?)\]/;
     const callInviteRegex = /\[(.*?)向(.*?)发起了(视频|语音)通话\]/;
     const callRejectRegex = /\[(.*?)拒绝了(.*?)的(视频|语音)通话\]/;
-    const reminderMsgRegex = /\[(.*?)(?:创建了提醒|添加了待办|完成了待办|提醒你|的待办到期|提醒.*?)[：:](.*?)\]/;
+    const reminderMsgRegex = /\[(.*?)(?:创建了提醒|添加了待办|完成了待办|提醒你|的待办到期|待办到期|提醒.*?)[：:]([\s\S]*)\]/;
 
     const timeSkipMatch = content.match(timeSkipRegex);
     const inviteMatch = content.match(inviteRegex);
@@ -388,7 +523,7 @@ const contentMatch = content.match(/^\[.*?(?:消息|回复)[：:]([\s\S]+)\]$/);
     const avatarActionMatch = content.match(/^\[avatar-action:([\s\S]+?)\]$/);
     const isHiddenAvatarAction = !!avatarActionMatch && !chat.showAvatarActionMsg;
     // 在这里增加 || isThinking，只要标记为思考中，就强制走隐形消息逻辑
-    if (invisibleRegex.test(content) || privateRegex.test(content) || privateEndRegex.test(content) || isThinking || isHiddenReminder || isHiddenAvatarAction || (showDebugContent && (isStatusUpdate || message.isTransferAction || message.hiddenFromDisplay))) {
+    if ((invisibleRegex.test(content) && !showTransferResult) || privateRegex.test(content) || privateEndRegex.test(content) || isThinking || isHiddenReminder || isHiddenAvatarAction || (showDebugContent && (isStatusUpdate || message.isTransferAction || message.hiddenFromDisplay))) {
         if (!debugVisible) return null;
         isDebugHiddenMsg = true;       
     }
@@ -465,6 +600,14 @@ const contentMatch = content.match(/^\[.*?(?:消息|回复)[：:]([\s\S]+)\]$/);
         // 如果消息携带了 theaterScenarioId，则气泡可点击跳转到对应小剧场
         if (message.theaterScenarioId) {
             const bubble = document.createElement('div');
+            const hasScenario = [db.theaterScenarios, db.theaterHtmlScenarios].some(list =>
+                list?.some(scenario => scenario.id === message.theaterScenarioId));
+            if (!hasScenario) {
+                bubble.className = 'system-notification-bubble';
+                bubble.textContent = bubbleText + '（剧情已删除）';
+                wrapper.appendChild(bubble);
+                return wrapper;
+            }
             bubble.className = 'system-notification-bubble theater-notify-bubble';
             bubble.style.cssText = 'cursor:pointer; text-decoration:underline dotted rgba(0,0,0,0.25);';
             bubble.title = '点击查看小剧场';
@@ -518,7 +661,7 @@ const contentMatch = content.match(/^\[.*?(?:消息|回复)[：:]([\s\S]+)\]$/);
                 }, 300);
             });
             wrapper.appendChild(bubble);
-        } else if (message.isMomentsActivity) {
+        } else if (timeSkipMatch || message.isMomentsActivity) {
             const bubble = document.createElement('div');
             bubble.className = 'system-notification-bubble';
             bubble.textContent = bubbleText;
@@ -530,13 +673,12 @@ const contentMatch = content.match(/^\[.*?(?:消息|回复)[：:]([\s\S]+)\]$/);
     }
 
     const isSent = (role === 'user');
-    let avatarUrl, bubbleTheme, senderNickname = '';
+    let avatarUrl, senderNickname = '';
     const themeKey = chat.theme || 'white_pink';
     const theme = colorThemes[themeKey] || colorThemes['white_pink'];
     let messageSenderId = isSent ? 'user_me' : senderId;
     if (isSent) {
         avatarUrl = (currentChatType === 'private') ? chat.myAvatar : chat.me.avatar;
-        bubbleTheme = theme.sent;
     } else {
         if (currentChatType === 'private') {
             avatarUrl = chat.avatar;
@@ -544,15 +686,16 @@ const contentMatch = content.match(/^\[.*?(?:消息|回复)[：:]([\s\S]+)\]$/);
             const sender = chat.members.find(m => m.id === senderId);
             if (sender) {
                 avatarUrl = sender.avatar;
-                senderNickname = sender.groupNickname;
+                senderNickname = sender.groupNickname || sender.realName || '';
             } else {
                 avatarUrl = 'https://i.postimg.cc/Y96LPskq/o-o-2.jpg';
             }
         }
-        bubbleTheme = theme.received;
     }
     const timeString = formatTimestampByFormat(timestamp, chat);
     wrapper.className = `message-wrapper ${isSent ? 'sent' : 'received'}`;
+    // 结果卡是同一条转账回应的展示，避免消息菜单修改发给模型的回应内容。
+    if (showTransferResult) wrapper.removeAttribute('data-id');
     if (message.isContextDisabled) wrapper.classList.add('context-disabled');
     if (currentChatType === 'group' && !isSent) {
         wrapper.classList.add('group-message');
@@ -571,13 +714,7 @@ const contentMatch = content.match(/^\[.*?(?:消息|回复)[：:]([\s\S]+)\]$/);
     let bubbleElement;
     const urlRegex = /^(https?:\/\/[^\s]+\.(?:jpg|jpeg|png|gif|webp|bmp|svg)|data:image\/[a-z]+;base64,)/i;
     
-    const sentStickerRegex = /\[(?:.+?)发送的表情包[：:](.+?)\]/i;
-    const receivedStickerRegex = /\[(?:.*?的)?表情包[：:](.+?)\]/i;
-    
     const photoVideoRegex = /\[(?:.+?)发来的照片\/视频[：:]([\s\S]+?)\]/;
-    const privateSentTransferRegex = /\[.*?给你转账[：:]([\d.,]+)元[；;]备注[：:](.*?)\]/;
-    const privateReceivedTransferRegex = /\[.*?的转账[：:]([\d.,]+)元[；;]备注[：:](.*?)\]/;
-    const groupTransferRegex = /\[(.*?)\s*向\s*(.*?)\s*转账[：:]([\d.,]+)元[；;]备注[：:](.*?)\]/;
     const familyCardGiftRegex = /\[(.+?)赠送(.+?)亲属卡[：:]额度([\d.,]+)元[；;]刷新周期[：:](.+?)\]/;
     const privateGiftRegex = /\[(?:.+?)送来的礼物[：:]([\s\S]+?)\]/;
     const groupGiftRegex = /\[(.*?)\s*向\s*(.*?)\s*送来了礼物[：:]([\s\S]+?)\]/;
@@ -607,9 +744,9 @@ const contentMatch = content.match(/^\[.*?(?:消息|回复)[：:]([\s\S]+)\]$/);
     const receivedStickerMatch = content.match(receivedStickerRegex);
     const voiceText = extractVoiceMessageText(content);
     const photoVideoMatch = content.match(photoVideoRegex);
-    const privateSentTransferMatch = content.match(privateSentTransferRegex);
-    const privateReceivedTransferMatch = content.match(privateReceivedTransferRegex);
-    const groupTransferMatch = content.match(groupTransferRegex);
+    const privateSentTransferMatch = content.match(chatTransferSentPattern);
+    const privateReceivedTransferMatch = content.match(chatTransferReceivedPattern);
+    const groupTransferMatch = content.match(chatTransferGroupPattern);
     const familyCardGiftMatch = content.match(familyCardGiftRegex);
     const familyCardData = (message.familyCardId && db.piggyBank && db.piggyBank.familyCards) ? db.piggyBank.familyCards.find(c => c.id === message.familyCardId) : null;
     const receivedFamilyCardData = (message.receivedFamilyCardId && db.piggyBank && db.piggyBank.receivedFamilyCards) ? db.piggyBank.receivedFamilyCards.find(c => c.id === message.receivedFamilyCardId) : null;
@@ -618,8 +755,30 @@ const contentMatch = content.match(/^\[.*?(?:消息|回复)[：:]([\s\S]+)\]$/);
     const imageRecogMatch = content.match(imageRecogRegex);
     const textMatch = content.match(textRegex);
     const locationMatch = content.match(locationRegex);
+    const mapPlace = locationMatch && window.OvoChatLocation?.validate(message.location);
     
-    if (callRecordMatch) {
+    const isFileBatch = !isWithdrawn && window.OvoChatFiles?.isBatch(message);
+    const isForwardedChat = !isWithdrawn && window.OvoChatForward?.isCard(message);
+    if (showTransferResult) {
+        const { amount, status, transferId } = transferResult;
+        bubbleElement = createTransferCardElement(`transfer-result-card ${status}`, '转账', amount, '', chatTransferResultLabels[status]);
+        if (status === 'returned') {
+            const original = transferResult.remark === undefined && transferId
+                ? chat.history.find(item => item.id === transferId)
+                : undefined;
+            const remark = transferResult.remark ?? createTransferResult(original, status)?.remark;
+            if (remark) {
+                const remarkElement = document.createElement('p');
+                remarkElement.className = 'transfer-remark';
+                remarkElement.textContent = remark;
+                bubbleElement.querySelector('.transfer-status').before(remarkElement);
+            }
+        }
+    } else if (isFileBatch) {
+        bubbleElement = window.OvoChatFiles.render(message);
+    } else if (isForwardedChat) {
+        bubbleElement = window.OvoChatForward.render(message);
+    } else if (callRecordMatch) {
         // 匹配结果: [0]全文, [1]类型(视频/语音), [2]时间, [3]时长, [4]总结
         const type = callRecordMatch[1]; 
         const durationStr = callRecordMatch[3];
@@ -775,6 +934,8 @@ const contentMatch = content.match(/^\[.*?(?:消息|回复)[：:]([\s\S]+)\]$/);
             statusText = '已支付';
         } else if (message.payStatus === 'rejected') {
             statusText = '已拒绝';
+        } else if (message.payStatus === 'archived') {
+            statusText = '待支付 · 历史记录';
         }
 
         let actionButtonsHtml = '';
@@ -840,7 +1001,7 @@ const contentMatch = content.match(/^\[.*?(?:消息|回复)[：:]([\s\S]+)\]$/);
         bubbleElement = document.createElement('div');
         bubbleElement.className = 'theater-share-card-bubble';
 
-        let title = '小剧场';
+        let title = '剧情已删除';
         let category = '未分类';
         let charName = '';
         let preview = '';
@@ -890,7 +1051,7 @@ const contentMatch = content.match(/^\[.*?(?:消息|回复)[：:]([\s\S]+)\]$/);
                 }
             });
         }
-    } else if ((isSent && sentStickerMatch) || (!isSent && receivedStickerMatch)) {
+    } else if ((message.roleStickerName && stickerData) || (isSent && sentStickerMatch) || (!isSent && receivedStickerMatch)) {
         bubbleElement = document.createElement('div');
         bubbleElement.className = 'image-bubble sticker-bubble';
         let stickerSrc = '';
@@ -900,25 +1061,19 @@ const contentMatch = content.match(/^\[.*?(?:消息|回复)[：:]([\s\S]+)\]$/);
             stickerSrc = stickerData;
         } else {
             const stickerName = isSent ? sentStickerMatch[1].trim() : receivedStickerMatch[1].trim();
-            
-            const groups = (chat.stickerGroups || '').split(/[,，]/).map(s => s.trim()).filter(Boolean);
-            
-            let targetSticker = null;
-            if (groups.length > 0) {
-                targetSticker = db.myStickers.find(s => groups.includes(s.group) && s.name === stickerName);
-            }
-            
-            if (!targetSticker) {
-                targetSticker = db.myStickers.find(s => s.name === stickerName);
-            }
-            
+            const targetSticker = findChatStickerByName(stickerName, chat, db.myStickers);
             if (targetSticker) {
                 stickerSrc = targetSticker.data;
             } else {
                 stickerSrc = 'https://i.postimg.cc/Y96LPskq/o-o-2.jpg'; 
             }
         }
-        bubbleElement.innerHTML = `<img src="${stickerSrc}" alt="表情包" onclick="openImageViewer(this.src)" style="cursor: zoom-in;">`;
+        const image = document.createElement('img');
+        image.src = stickerSrc;
+        image.alt = message.roleStickerName || '表情包';
+        image.style.cursor = 'zoom-in';
+        image.addEventListener('click', () => openImageViewer(image.src));
+        bubbleElement.appendChild(image);
     } else if (privateGiftMatch || groupGiftMatch) {
         const match = privateGiftMatch || groupGiftMatch;
         bubbleElement = document.createElement('div');
@@ -968,8 +1123,7 @@ const contentMatch = content.match(/^\[.*?(?:消息|回复)[：:]([\s\S]+)\]$/);
         bubbleElement.className = 'voice-bubble';
         bubbleElement.dataset.voiceText = voiceText;
         if (!chat.useCustomBubbleCss) {
-            bubbleElement.style.backgroundColor = bubbleTheme.bg;
-            bubbleElement.style.color = bubbleTheme.text;
+            applyBuiltInBubbleColors(bubbleElement, theme, isSent ? 'sent' : 'received');
         }
         bubbleElement.innerHTML = `<svg class="play-icon" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"></path></svg><svg class="pause-icon" viewBox="0 0 24 24" fill="currentColor" style="display:none;"><path d="M6 4h4v16H6V4zm8 0h4v16h-4V4z"/></svg><span class="duration">${calculateVoiceDuration(voiceText)}"</span>`;
         const transcriptDiv = document.createElement('div');
@@ -995,12 +1149,7 @@ const contentMatch = content.match(/^\[.*?(?:消息|回复)[：:]([\s\S]+)\]$/);
             bubbleElement.className = 'image-bubble photo-bubble';
             bubbleElement.innerHTML = `<img src="${realPhotoUrl}" alt="${pvContent}" onclick="openImageViewer(this.src, '${message.id}')" style="cursor: zoom-in;">`;
         } else {
-            // === 自动生图逻辑 (NovelAI 或 GPT) ===
-            const gptEnabled = db.gptImageSettings && db.gptImageSettings.enabled && db.gptImageSettings.url && db.gptImageSettings.key;
-            const naiEnabled = db.novelAiSettings && db.novelAiSettings.enabled && (db.novelAiSettings.token || db.novelAiSettings.authMode === 'none');
-            const googleEnabled = db.googleImageSettings?.enabled && db.googleImageSettings?.key;
-            const stabilityEnabled = db.stabilityImageSettings?.enabled && db.stabilityImageSettings?.key;
-            const _imgEnabled = gptEnabled || naiEnabled || googleEnabled || stabilityEnabled;
+            const _imgEnabled = getImageProviderOrder().some(isImageProviderConfigured);
             
             if (message.isNovelAiGenerating) {
                 // 后台生图进行中...
@@ -1014,16 +1163,16 @@ const contentMatch = content.match(/^\[.*?(?:消息|回复)[：:]([\s\S]+)\]$/);
                 }
                 if (currentUrl) {
                     bgStyle = `background-image: url('${currentUrl}'); background-size: cover; background-position: center;`;
-                    bgOverlay = `<div style="position: absolute; top:0; left:0; right:0; bottom:0; background: rgba(255,255,255,0.7); backdrop-filter: blur(4px);"></div>`;
+                    bgOverlay = `<div style="position: absolute; top:0; left:0; right:0; bottom:0; background: var(--ovo-night-surface, rgba(255,255,255,0.7)); backdrop-filter: blur(4px);"></div>`;
                 }
 
                 bubbleElement = document.createElement('div');
                 bubbleElement.className = 'image-bubble nai-generating';
                 bubbleElement.innerHTML = `
-                    <div class="nai-loading-card" style="width: 84px; height: 84px; border-radius: 8px; background: #f0f0f0; ${bgStyle} display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; overflow: hidden; position: relative;">
+                    <div class="nai-loading-card" style="width: 84px; height: 84px; border-radius: 8px; background: var(--ovo-night-surface, #f0f0f0); ${bgStyle} display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; overflow: hidden; position: relative;">
                         ${bgOverlay}
                         <div class="nai-loading-shimmer" style="position: absolute; top: 0; left: -100%; width: 100%; height: 100%; background: linear-gradient(90deg, transparent, rgba(255,255,255,0.4), transparent); animation: nai-shimmer 1.5s infinite;"></div>
-                        <div style="width: 16px; height: 16px; border: 2px solid #ccc; border-top-color: #999; border-radius: 50%; animation: nai-spin 0.8s linear infinite; z-index: 1;"></div>
+                        <div style="width: 16px; height: 16px; border: 2px solid var(--ovo-night-line, #ccc); border-top-color: var(--ovo-night-line, #999); border-radius: 50%; animation: nai-spin 0.8s linear infinite; z-index: 1;"></div>
                         <span style="font-size: 10px; color: ${currentUrl ? '#333' : '#999'}; font-weight: ${currentUrl ? 'bold' : 'normal'}; z-index: 1; transform: scale(0.8);">作画中</span>
                     </div>`;
             } else if (message.novelAiImageUrl) {
@@ -1054,12 +1203,12 @@ const contentMatch = content.match(/^\[.*?(?:消息|回复)[：:]([\s\S]+)\]$/);
                     <div class="pv-card-content">${displayContent}</div>
                     <div class="pv-card-image-overlay" style="background-image: url('${isSent ? 'https://i.postimg.cc/L8NFrBrW/1752307494497.jpg' : 'https://i.postimg.cc/1tH6ds9g/1752301200490.jpg'}'); filter: grayscale(1) opacity(0.3);"></div>
                     <div class="pv-card-footer" style="flex-direction: column; align-items: stretch; gap: 8px;">
-                        <div style="display: flex; align-items: center; gap: 5px; color: #d32f2f;">
+                        <div style="display: flex; align-items: center; gap: 5px; color: var(--ovo-night-danger, #d32f2f);">
                             <svg viewBox="0 0 24 24" style="width: 14px; height: 14px; flex-shrink: 0;"><path fill="currentColor" d="M13,13H11V7H13M13,17H11V15H13M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2Z" /></svg>
                             <span style="flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px;">${safeErrMsg}</span>
                         </div>
                         <div style="display: flex; gap: 8px; pointer-events: auto;">
-                            <button class="btn btn-small btn-neutral" style="flex: 1; font-size: 11px; padding: 4px; background: #eee; border: none;" onclick="window.showErrorModal('生图出错了', new Error(decodeURIComponent('${encodedErrMsg}')))">查看报错</button>
+                            <button class="btn btn-small btn-neutral" style="flex: 1; font-size: 11px; padding: 4px; background: var(--ovo-night-surface, #eee); border: none;" onclick="window.showErrorModal('生图出错了', new Error(decodeURIComponent('${encodedErrMsg}')))">查看报错</button>
                             <button class="btn btn-small btn-primary" style="flex: 1; font-size: 11px; padding: 4px; border: none;" onclick="window.retryImageGen('${message.id}', '${currentChatId}', '${currentChatType}')">重新生成</button>
                         </div>
                     </div>`;
@@ -1069,10 +1218,10 @@ const contentMatch = content.match(/^\[.*?(?:消息|回复)[：:]([\s\S]+)\]$/);
                 bubbleElement = document.createElement('div');
                 bubbleElement.className = 'image-bubble nai-generating';
                 bubbleElement.innerHTML = `
-                    <div class="nai-loading-card" style="width: 84px; height: 84px; border-radius: 8px; background: #f0f0f0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; overflow: hidden; position: relative;">
+                    <div class="nai-loading-card" style="width: 84px; height: 84px; border-radius: 8px; background: var(--ovo-night-surface, #f0f0f0); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; overflow: hidden; position: relative;">
                         <div class="nai-loading-shimmer" style="position: absolute; top: 0; left: -100%; width: 100%; height: 100%; background: linear-gradient(90deg, transparent, rgba(255,255,255,0.4), transparent); animation: nai-shimmer 1.5s infinite;"></div>
-                        <div style="width: 16px; height: 16px; border: 2px solid #ccc; border-top-color: #999; border-radius: 50%; animation: nai-spin 0.8s linear infinite;"></div>
-                        <span style="font-size: 10px; color: #999; z-index: 1; transform: scale(0.8);">作画中</span>
+                        <div style="width: 16px; height: 16px; border: 2px solid var(--ovo-night-line, #ccc); border-top-color: var(--ovo-night-line, #999); border-radius: 50%; animation: nai-spin 0.8s linear infinite;"></div>
+                        <span style="font-size: 10px; color: var(--ovo-night-muted, #999); z-index: 1; transform: scale(0.8);">作画中</span>
                     </div>`;
                 
                 // 将任务放入队列并在后台处理，不再和 DOM 直接绑定
@@ -1086,19 +1235,19 @@ const contentMatch = content.match(/^\[.*?(?:消息|回复)[：:]([\s\S]+)\]$/);
                 bubbleElement.innerHTML = `<div class="pv-card-content">${displayContent}</div><div class="pv-card-image-overlay" style="background-image: url('${isSent ? 'https://i.postimg.cc/L8NFrBrW/1752307494497.jpg' : 'https://i.postimg.cc/1tH6ds9g/1752301200490.jpg'}');"></div><div class="pv-card-footer"><svg viewBox="0 0 24 24"><path d="M4,4H20A2,2 0 0,1 22,6V18A2,2 0 0,1 20,20H4A2,2 0 0,1 2,18V6A2,2 0 0,1 4,4M4,6V18H20V6H4M10,9A1,1 0 0,1 11,10A1,1 0 0,1 10,11A1,1 0 0,1 9,10A1,1 0 0,1 10,9M8,17L11,13L13,15L17,10L20,14V17H8Z"></path></svg><span>照片/视频・点击查看</span></div>`;
             }
         }
-    } else if (familyCardGiftMatch || familyCardData || receivedFamilyCardData) {
-        const card = familyCardData || receivedFamilyCardData;
+    } else if (familyCardGiftMatch || familyCardData || receivedFamilyCardData || message.familyCardSnapshot) {
+        const card = message.familyCardSnapshot || familyCardData || receivedFamilyCardData;
         const status = message.familyCardStatus || message.receivedFamilyCardStatus || 'pending';
-        const statusText = status === 'accepted' ? '已接收' : status === 'returned' ? '已退还' : status === 'revoked' ? '已收回' : status === 'frozen' ? '已冻结' : status === 'replaced' ? '已替换' : '待接收';
+        const statusText = status === 'accepted' ? '已接收' : status === 'returned' ? '已退还' : status === 'revoked' ? '已收回' : status === 'frozen' ? '已冻结' : status === 'replaced' ? '已替换' : status === 'archived' ? '待接收 · 历史记录' : '待接收';
         const cardNum = card ? card.cardNumber : '****';
-        const limitNum = card ? card.limit : (familyCardGiftMatch ? familyCardGiftMatch[3] : '');
+        const limitNum = card?.limit ?? (familyCardGiftMatch ? familyCardGiftMatch[3] : '');
         const periodText = card ? (card.refreshPeriod === 'daily' ? '每天' : card.refreshPeriod === 'weekly' ? '每周' : card.refreshPeriod === 'monthly' ? '每月' : (card.refreshDays || 30) + '天') : (familyCardGiftMatch ? familyCardGiftMatch[4] : '');
         const holderName = isSent ? (card ? card.targetCharName : (familyCardGiftMatch ? familyCardGiftMatch[2] : '')) : (card ? card.fromCharName : '');
         const now = new Date(timestamp);
         const dateStr = `${now.getMonth() + 1}/${now.getDate()} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
         const cardIdShort = (card && card.id) ? card.id.slice(-8) : String(timestamp).slice(-8);
         let actionButtonsHtml = '';
-        if (!isSent && status === 'pending') {
+        if (!isSent && status === 'pending' && !message.familyCardSnapshot) {
             actionButtonsHtml = `
                 <div class="receipt-actions">
                     <button class="receipt-action-btn family-card-accept" data-msg-id="${DOMPurify.sanitize(id)}">接收</button>
@@ -1141,7 +1290,7 @@ const contentMatch = content.match(/^\[.*?(?:消息|回复)[：:]([\s\S]+)\]$/);
         if (groupTransferMatch) {
             const from = groupTransferMatch[1];
             const to = groupTransferMatch[2];
-            amount = parseFloat(groupTransferMatch[3].replace(/,/g, '')).toFixed(2);
+            amount = formatTransferCardAmount(groupTransferMatch[3]);
             remarkText = groupTransferMatch[4] || '';
             
             const myName = (currentChatType === 'private') ? chat.myName : chat.me.nickname;
@@ -1157,13 +1306,10 @@ const contentMatch = content.match(/^\[.*?(?:消息|回复)[：:]([\s\S]+)\]$/);
                 }
             }
         } else {
-            amount = parseFloat(match[1].replace(/,/g, '')).toFixed(2);
+            amount = formatTransferCardAmount(match[1]);
             remarkText = match[2] || '';
             titleText = isSentTransfer ? '给你转账' : '转账';
         }
-        bubbleElement = document.createElement('div');
-        bubbleElement.className = `transfer-card ${isSentTransfer ? 'sent-transfer' : 'received-transfer'}`;
-        
         let statusText = isSentTransfer ? '待查收' : '转账给你';
         if (groupTransferMatch && !isSent) {
             const to = groupTransferMatch[2];
@@ -1175,13 +1321,14 @@ const contentMatch = content.match(/^\[.*?(?:消息|回复)[：:]([\s\S]+)\]$/);
             }
         }
         
-        if (transferStatus === 'received') {
-            statusText = '已收款';
-            bubbleElement.classList.add('received');
-        } else if (transferStatus === 'returned') {
-            statusText = '已退回';
-            bubbleElement.classList.add('returned');
+        const resultStatus = Object.hasOwn(chatTransferResultLabels, transferStatus) ? transferStatus : '';
+        if (resultStatus) {
+            statusText = chatTransferResultLabels[resultStatus];
+        } else if (transferStatus === 'archived') {
+            statusText = '待查收 · 历史记录';
         }
+        const direction = isSentTransfer ? 'sent-transfer' : 'received-transfer';
+        bubbleElement = createTransferCardElement(`${direction}${resultStatus ? ` ${resultStatus}` : ''}`, titleText, amount, remarkText, statusText);
         // 在群聊中，如果是待处理的转账且是发给用户的，应该可以点击
         if (currentChatType === 'group') {
             if (transferStatus === 'pending' && groupTransferMatch) {
@@ -1200,8 +1347,11 @@ const contentMatch = content.match(/^\[.*?(?:消息|回复)[：:]([\s\S]+)\]$/);
         } else if (transferStatus !== 'pending' && currentChatType === 'private') {
             bubbleElement.style.cursor = 'default';
         }
-        const remarkHTML = remarkText ? `<p class="transfer-remark">${remarkText}</p>` : '';
-        bubbleElement.innerHTML = `<div class="overlay"></div><div class="transfer-content"><p class="transfer-title">${titleText}</p><p class="transfer-amount">¥${amount}</p>${remarkHTML}<p class="transfer-status">${statusText}</p></div>`;
+    } else if (message.locationLookup && !isWithdrawn && window.OvoChatLocation) {
+        bubbleElement = window.OvoChatLocation.lookupCard(message, currentChatId, currentChatType);
+    } else if (mapPlace && !message.isWithdrawn) {
+        const distance = locationMatch[3] ? '距你约 ' + locationMatch[3] + ' ' + locationMatch[4] : '';
+        bubbleElement = window.OvoChatLocation.card(mapPlace, locationMatch[1].trim(), distance);
     } else if (locationMatch) {
         const who = (locationMatch[1] || '').trim();
         const place = (locationMatch[2] || '').trim();
@@ -1227,8 +1377,7 @@ const contentMatch = content.match(/^\[.*?(?:消息|回复)[：:]([\s\S]+)\]$/);
         let userText = textMatch[1].trim().replace(/\[发送时间:.*?\]/g, '').trim();
         bubbleElement.innerHTML = `<span class="bubble-content">${DOMPurify.sanitize(userText)}</span>`;
         if (!chat.useCustomBubbleCss) {
-            bubbleElement.style.backgroundColor = bubbleTheme.bg;
-            bubbleElement.style.color = bubbleTheme.text;
+            applyBuiltInBubbleColors(bubbleElement, theme, isSent ? 'sent' : 'received');
         }
     } else if (message && message.interactive?.mode !== 'text' && Array.isArray(message.parts) && message.parts.length > 0 && message.parts[0].type === 'html') {
         bubbleElement = document.createElement('div');
@@ -1278,8 +1427,7 @@ const contentMatch = content.match(/^\[.*?(?:消息|回复)[：:]([\s\S]+)\]$/);
 
         bubbleElement.innerHTML = `<span class="bubble-content">${DOMPurify.sanitize(displayedContent)}</span>`;
         if (!chat.useCustomBubbleCss) {
-            bubbleElement.style.backgroundColor = bubbleTheme.bg;
-            bubbleElement.style.color = bubbleTheme.text;
+            applyBuiltInBubbleColors(bubbleElement, theme, isSent ? 'sent' : 'received');
         }
     }
     const nicknameHTML = (currentChatType === 'group' && !isSent && senderNickname) ? `<div class="group-nickname">${senderNickname}</div>` : '';
@@ -1292,8 +1440,8 @@ const contentMatch = content.match(/^\[.*?(?:消息|回复)[：:]([\s\S]+)\]$/);
     const timestampStyle = chat.timestampStyle || 'bubble';
 
     // Append Time Stamp to Bubble (if style is bubble)
-    // 小票、小剧场分享、亲属卡等卡片内部自带时间，不追加气泡外大时间戳
-    if (bubbleElement && timestampStyle === 'bubble' && !bubbleElement.classList.contains('receipt-bubble') && !bubbleElement.classList.contains('theater-share-card-bubble') && !bubbleElement.classList.contains('family-card-receipt')) {
+    // 小票、小剧场分享、亲属卡和文件卡片不追加气泡外时间戳
+    if (!isFileBatch && bubbleElement && timestampStyle === 'bubble' && !bubbleElement.classList.contains('receipt-bubble') && !bubbleElement.classList.contains('theater-share-card-bubble') && !bubbleElement.classList.contains('family-card-receipt')) {
         bubbleElement.appendChild(timeSpan);
     }
     
@@ -1301,13 +1449,14 @@ const contentMatch = content.match(/^\[.*?(?:消息|回复)[：:]([\s\S]+)\]$/);
     const messageInfo = document.createElement('div');
     messageInfo.className = 'message-info';
     const avatarImg = document.createElement('img');
-    avatarImg.src = avatarUrl;
+    if (currentChatType === 'group') setGroupAvatarImage(avatarImg, avatarUrl, isSent ? chat.me.nickname || '' : senderNickname);
+    else avatarImg.src = avatarUrl;
     avatarImg.className = avatarClass;
     avatarImg.dataset.pokeTargetId = messageSenderId || (currentChatType === 'private' ? chat.id : '');
     avatarImg.setAttribute('aria-label', `${isSent ? '我' : (senderNickname || chat.remarkName || chat.realName || '角色')}的头像，连点两次拍一拍`);
     messageInfo.appendChild(avatarImg);
 
-    if (timestampStyle === 'avatar') {
+    if (!isFileBatch && timestampStyle === 'avatar') {
         messageInfo.appendChild(timeSpan);
     }
 

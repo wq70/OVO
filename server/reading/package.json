@@ -1,0 +1,8 @@
+{
+  "name": "ovo-reading-service",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": { "start": "node --use-env-proxy start.mjs" },
+  "dependencies": { "parse5": "8.0.1" }
+}

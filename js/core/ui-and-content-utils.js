@@ -105,28 +105,27 @@ async function compressImage(file, options = {}) {
 // 数字补零
 const pad = (num) => num.toString().padStart(2, '0');
 
+const legacyChatTimezones = new Map([
+    ['北京/UTC+8', 'Asia/Shanghai'],
+    ['东京/UTC+9', 'Asia/Tokyo'],
+    ['首尔/UTC+9', 'Asia/Seoul'],
+    ['伦敦/UTC+0', 'Europe/London'],
+    ['纽约/UTC-5', 'America/New_York'],
+    ['悉尼/UTC+10', 'Australia/Sydney'],
+    ['巴黎/UTC+1', 'Europe/Paris'],
+]);
+
+function resolveChatTimezone(timezone) {
+    return legacyChatTimezones.get(timezone) || timezone;
+}
+
 // 获取指定时区的当前当地时间
 function getLocalTimeInTimezone(timezone) {
     if (!timezone) return null;
-    
-    // 兼容旧的非标准预设格式
-    const legacyTimezoneMap = {
-        '北京/UTC+8': 'Asia/Shanghai',
-        '东京/UTC+9': 'Asia/Tokyo',
-        '首尔/UTC+9': 'Asia/Seoul',
-        '伦敦/UTC+0': 'Europe/London',
-        '纽约/UTC-5': 'America/New_York',
-        '悉尼/UTC+10': 'Australia/Sydney',
-        '巴黎/UTC+1': 'Europe/Paris'
-    };
-    
-    if (legacyTimezoneMap[timezone]) {
-        timezone = legacyTimezoneMap[timezone];
-    }
-    
+
     try {
         const options = {
-            timeZone: timezone,
+            timeZone: resolveChatTimezone(timezone),
             year: 'numeric',
             month: '2-digit',
             day: '2-digit',
@@ -486,7 +485,7 @@ function showAppConfirmDialog(options = {}) {
 }
 
 // 系统级通知（通过 Service Worker postMessage 触发，无需服务器，应用前/后台均有效）
-async function showSystemNotification({ title, body, icon }) {
+async function showSystemNotification({ title, body, icon, chat, type, tag = 'ovo-message' }) {
     if (!('Notification' in window)) return;
     if (Notification.permission !== 'granted') return;
     if (!navigator.serviceWorker) return;
@@ -496,7 +495,7 @@ async function showSystemNotification({ title, body, icon }) {
         if (reg && reg.active) {
             reg.active.postMessage({
                 type: 'SHOW_NOTIFICATION',
-                payload: { title, body: body || '', icon: icon || undefined, tag: 'ovo-message' }
+                payload: { title, body: body || '', icon: icon || undefined, tag, chat, type }
             });
         }
     } catch (e) {
@@ -580,33 +579,33 @@ function showErrorModal(friendlyMessage, fullError) {
 
     const modalHtml = `
     <div id="error-modal-overlay" class="modal-overlay visible" style="z-index: 30000; align-items: center; justify-content: center; display: flex;">
-        <div class="modal-window" style="max-width: 90%; width: 380px; padding: 0; overflow: hidden; display: flex; flex-direction: column; max-height: 85vh; border-radius: 16px; background: #fff; box-shadow: 0 10px 40px rgba(0,0,0,0.2);">
+        <div class="modal-window" style="max-width: 90%; width: 380px; padding: 0; overflow: hidden; display: flex; flex-direction: column; max-height: 85vh; border-radius: 16px; background: var(--ovo-night-overlay, #fff); box-shadow: 0 10px 40px var(--ovo-night-shadow, rgba(0,0,0,0.2));">
             <div style="padding: 25px 20px 15px; text-align: center; flex-shrink: 0;">
-                <div style="width: 56px; height: 56px; background: #ffebee; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 15px;">
-                    <svg style="width: 32px; height: 32px; color: #d32f2f;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                <div style="width: 56px; height: 56px; background: var(--ovo-night-surface, #ffebee); border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 15px;">
+                    <svg style="width: 32px; height: 32px; color: var(--ovo-night-danger, #d32f2f);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
                 </div>
-                <h3 style="margin: 0; color: #333; font-size: 18px; font-weight: 700;">出错了</h3>
-                <p style="margin: 10px 0 0; color: #666; font-size: 15px; line-height: 1.5;">${friendlyMessage}</p>
+                <h3 style="margin: 0; color: var(--ovo-night-text, #333); font-size: 18px; font-weight: 700;">出错了</h3>
+                <p style="margin: 10px 0 0; color: var(--ovo-night-text, #666); font-size: 15px; line-height: 1.5;">${friendlyMessage}</p>
             </div>
             <div style="flex-grow: 1; overflow-y: auto; padding: 0 20px 10px;">
-                <div class="collapsible-section" style="border: 1px solid #eee; background: #f9f9f9; margin: 0; border-radius: 8px;">
-                    <div class="collapsible-header" style="padding: 12px; background: #f5f5f5; border-bottom: 1px solid #eee;" onclick="this.parentElement.classList.toggle('open')">
-                        <span style="font-size: 13px; color: #666; font-weight: 600; display: flex; align-items: center; gap: 5px;">
+                <div class="collapsible-section" style="border: 1px solid var(--ovo-night-line, #eee); background: var(--ovo-night-surface, #f9f9f9); margin: 0; border-radius: 8px;">
+                    <div class="collapsible-header" style="padding: 12px; background: var(--ovo-night-surface, #f5f5f5); border-bottom: 1px solid var(--ovo-night-line, #eee);" onclick="this.parentElement.classList.toggle('open')">
+                        <span style="font-size: 13px; color: var(--ovo-night-text, #666); font-weight: 600; display: flex; align-items: center; gap: 5px;">
                             <svg style="width: 14px; height: 14px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
                             查看详细日志
                         </span>
-                        <span class="collapsible-arrow" style="color: #999;">▼</span>
+                        <span class="collapsible-arrow" style="color: var(--ovo-night-muted, #999);">▼</span>
                     </div>
                     <div class="collapsible-content" style="padding: 0 12px;">
-                        <pre id="error-log-content" style="font-family: 'Menlo', 'Monaco', 'Courier New', monospace; font-size: 11px; color: #444; white-space: pre-wrap; word-break: break-all; margin: 10px 0; background: #fff; padding: 10px; border: 1px solid #eee; border-radius: 4px; max-height: 200px; overflow-y: auto; line-height: 1.4;">${logContent}</pre>
-                        <button id="copy-error-btn" class="btn btn-small btn-neutral" style="margin-bottom: 10px; font-size: 12px; padding: 6px 12px; width: 100%; display: flex; justify-content: center; background: #eee; color: #555; border: none;">
+                        <pre id="error-log-content" style="font-family: 'Menlo', 'Monaco', 'Courier New', monospace; font-size: 11px; color: var(--ovo-night-text, #444); white-space: pre-wrap; word-break: break-all; margin: 10px 0; background: var(--ovo-night-surface, #fff); padding: 10px; border: 1px solid var(--ovo-night-line, #eee); border-radius: 4px; max-height: 200px; overflow-y: auto; line-height: 1.4;">${logContent}</pre>
+                        <button id="copy-error-btn" class="btn btn-small btn-neutral" style="margin-bottom: 10px; font-size: 12px; padding: 6px 12px; width: 100%; display: flex; justify-content: center; background: var(--ovo-night-surface, #eee); color: var(--ovo-night-text, #555); border: none;">
                             <svg style="width: 14px; height: 14px; margin-right: 5px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
                             复制完整日志
                         </button>
                     </div>
                 </div>
             </div>
-            <div style="padding: 15px 20px 20px; border-top: none; text-align: center; background: #fff; flex-shrink: 0;">
+            <div style="padding: 15px 20px 20px; border-top: none; text-align: center; background: var(--ovo-night-surface, #fff); flex-shrink: 0;">
                 <button class="btn btn-primary" style="width: 100%; border-radius: 12px; font-weight: 600; font-size: 16px; padding: 12px;" onclick="document.getElementById('error-modal-overlay').remove()">知道了</button>
             </div>
         </div>
@@ -618,12 +617,12 @@ function showErrorModal(friendlyMessage, fullError) {
     document.getElementById('copy-error-btn').addEventListener('click', function() {
         navigator.clipboard.writeText(logContent).then(() => {
             this.innerHTML = `<svg style="width: 14px; height: 14px; margin-right: 5px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"></path></svg>已复制`;
-            this.style.background = '#e8f5e9';
-            this.style.color = '#2e7d32';
+            this.style.background = 'var(--ovo-night-surface, #e8f5e9)';
+            this.style.color = 'var(--ovo-night-success, #2e7d32)';
             setTimeout(() => {
                 this.innerHTML = `<svg style="width: 14px; height: 14px; margin-right: 5px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>复制完整日志`;
-                this.style.background = '#eee';
-                this.style.color = '#555';
+                this.style.background = 'var(--ovo-night-surface, #eee)';
+                this.style.color = 'var(--ovo-night-text, #555)';
             }, 2000);
         });
     });
@@ -688,13 +687,13 @@ function calculateVoiceDuration(text) {
 }
 
 // 模板处理函数：替换头像、名字等变量
-function processTemplate(html, char, { css = false, domValue = false } = {}) {
+function processTemplate(html, char, { css = false, domValue = false, chatType } = {}) {
     if (!html || !char) return html;
     let processed = html;
     
-    // 获取当前上下文中的头像和名字
-    // 注意：currentChatType 和 db 是全局变量，确保在此处可用
-    const isPrivate = (typeof currentChatType !== 'undefined' && currentChatType === 'private');
+    const isPrivate = chatType === undefined
+        ? typeof currentChatType !== 'undefined' && currentChatType === 'private'
+        : chatType === 'private';
     
     let userAvatar, charAvatar, userName, charName, charRemark;
 
@@ -744,129 +743,11 @@ function processTemplate(html, char, { css = false, domValue = false } = {}) {
 
 // 解析混合内容 (文本+HTML)
 function findClosingSquareBracket(text, start) {
-    let depth = 0;
-    for (let index = start; index < text.length; index++) {
-        if (text[index] === '[') depth++;
-        else if (text[index] === ']' && --depth === 0) return index;
-    }
-    return -1;
+    return window.OvoNotificationPolicy.findClosingSquareBracket(text, start);
 }
 
 function getMixedContent(responseData) {
-    const results = [];
-    let i = 0;
-
-    while (i < responseData.length) {
-        const nextTagStart = responseData.indexOf('<', i);
-        const nextBracketStart = responseData.indexOf('[', i);
-
-        let firstSpecialIndex = -1;
-        if (nextTagStart !== -1 && nextBracketStart !== -1) {
-            firstSpecialIndex = Math.min(nextTagStart, nextBracketStart);
-        } else {
-            firstSpecialIndex = Math.max(nextTagStart, nextBracketStart);
-        }
-
-        if (firstSpecialIndex === -1) {
-            const text = responseData.substring(i).trim();
-            if (text) results.push({ type: 'text', content: `[unknown的消息：${text}]` });
-            break;
-        }
-
-        if (firstSpecialIndex > i) {
-            const text = responseData.substring(i, firstSpecialIndex).trim();
-            if (text) results.push({ type: 'text', content: `[unknown的消息：${text}]` });
-        }
-
-        i = firstSpecialIndex;
-
-        if (responseData[i] === '<') {
-            const interactiveBlock = window.InteractiveMessages?.readBlock(responseData, i);
-            if (interactiveBlock) {
-                results.push({ type: 'html', char: interactiveBlock.char, content: interactiveBlock.content });
-                i = interactiveBlock.end;
-                continue;
-            }
-            const tagMatch = responseData.substring(i).match(/^<([a-zA-Z0-9]+)/);
-            if (tagMatch) {
-                const tagName = tagMatch[1];
-                let openCount = 0;
-                let searchIndex = i;
-                let blockEnd = -1;
-
-                while (searchIndex < responseData.length) {
-                    const openTagPos = responseData.indexOf('<' + tagName, searchIndex);
-                    const closeTagPos = responseData.indexOf('</' + tagName, searchIndex);
-
-                    if (openTagPos !== -1 && (closeTagPos === -1 || openTagPos < closeTagPos)) {
-                        openCount++;
-                        searchIndex = openTagPos + 1;
-                    } else if (closeTagPos !== -1) {
-                        openCount--;
-                        searchIndex = closeTagPos + 1;
-                        if (openCount === 0) {
-                            blockEnd = closeTagPos + `</${tagName}>`.length;
-                            break;
-                        }
-                    } else {
-                        break; 
-                    }
-                }
-
-                if (blockEnd !== -1) {
-                    const htmlBlock = responseData.substring(i, blockEnd);
-                    const charMatch = htmlBlock.match(/<[a-z][a-z0-9]*\s+char="([^"]*)"/i);
-                    const char = charMatch ? charMatch[1] : null;
-                    results.push({ type: 'html', char: char, content: htmlBlock });
-                    i = blockEnd;
-                    continue;
-                }
-            }
-        }
-        
-        if (responseData[i] === '[') {
-            const endBracket = findClosingSquareBracket(responseData, i);
-
-            if (endBracket !== -1) {
-                let text = responseData.substring(i, endBracket + 1);
-                
-                // 兼容：过滤掉嵌套在消息中的表情包的 (画面:xxx) 后缀，避免后续渲染找不到匹配的表情包名称
-                const stickerRegex = /(\[(?:.*?的)?表情包[：:])(.+?)(\])/g;
-                text = text.replace(stickerRegex, (match, prefix, stickerName, suffix) => {
-                    let cleanName = stickerName;
-                    const suffixIndex1 = cleanName.indexOf('(画面:');
-                    if (suffixIndex1 !== -1) cleanName = cleanName.substring(0, suffixIndex1).trim();
-                    const suffixIndex2 = cleanName.indexOf('（画面:');
-                    if (suffixIndex2 !== -1) cleanName = cleanName.substring(0, suffixIndex2).trim();
-                    const suffixIndex3 = cleanName.indexOf('（画面：');
-                    if (suffixIndex3 !== -1) cleanName = cleanName.substring(0, suffixIndex3).trim();
-                    const suffixIndex4 = cleanName.indexOf('(画面：');
-                    if (suffixIndex4 !== -1) cleanName = cleanName.substring(0, suffixIndex4).trim();
-                    return prefix + cleanName + suffix;
-                });
-
-                results.push({ type: 'text', content: text });
-                i = endBracket + 1;
-                continue;
-            }
-        }
-
-        const nextSpecial1 = responseData.indexOf('<', i + 1);
-        const nextSpecial2 = responseData.indexOf('[', i + 1);
-        let endOfText = -1;
-        if (nextSpecial1 !== -1 && nextSpecial2 !== -1) {
-            endOfText = Math.min(nextSpecial1, nextSpecial2);
-        } else {
-            endOfText = Math.max(nextSpecial1, nextSpecial2);
-        }
-        if (endOfText === -1) {
-            endOfText = responseData.length;
-        }
-        const text = responseData.substring(i, endOfText).trim();
-        if (text) results.push({ type: 'text', content: `[unknown的消息：${text}]` });
-        i = endOfText;
-    }
-    return results;
+    return window.OvoNotificationPolicy.splitReplyParts(responseData, (text, index) => window.InteractiveMessages?.readBlock(text, index));
 }
 
 // 过滤聊天记录用于 AI 上下文 (包含状态栏剔除和双语格式化)
@@ -874,18 +755,45 @@ function isChatStatusUpdate(content) {
     return typeof content === 'string' && /^\[[^\[\]\r\n]+更新状态为[：:][^\[\]]*\]$/.test(content.trim());
 }
 
+function isNodeArchiveNotice(message) {
+    return message?.type === 'node_archive_notice' ||
+        (message?.role === 'system' && /^\[system-display:[\s\S]+ 节点已收纳\]$/.test(message.content || ''));
+}
+
+function filterArchivedNodeMessages(chat, history = chat.history || []) {
+    const archived = new Set((chat.nodes || []).filter(node => node.status === 'archived').map(node => node.id));
+    if (!archived.size) return history;
+    const ranges = new Set();
+    return history.filter(message => {
+        if (!message) return false;
+        if (message.isNodeBoundary && archived.has(message.nodeId)) {
+            if (message.nodeAction === 'start') ranges.add(message.nodeId);
+            if (message.nodeAction === 'end') ranges.delete(message.nodeId);
+            return false;
+        }
+        if (isNodeArchiveNotice(message)) return true;
+        if (message.chatView && !message.nodeId) return true;
+        return !ranges.size && !archived.has(message.nodeId);
+    });
+}
+
 function filterHistoryForAI(chat, historySlice, ignoreContextDisabled = false) {
     // 网名旁白仅用于本地展示，角色只收到当前设置生成的旁白。
-    historySlice = (historySlice || chat.history || []).filter(message => !message.isUserNicknameNotice);
+    historySlice = (historySlice || chat.history || []).filter(message => !message.isUserNicknameNotice && !message.isMomentsActivity && !isNodeArchiveNotice(message));
+    // Poll state (including anonymous or sealed ballots) is never serialized verbatim.
+    if (window.PollSystem) historySlice = window.PollSystem.contextHistory(chat, historySlice).filter(message => message.type !== 'poll_action').map(message => {
+        const summary = window.PollSystem.contextText(message, chat);
+        return summary ? { ...message, content: summary, parts: [{ type: 'text', text: summary }], poll: undefined, pollNotice: undefined } : message;
+    });
     // Only concise page summaries enter model context; executable source stays local.
     if (window.InteractiveMessages) historySlice = (historySlice || chat.history || []).map(message => {
         const summary = window.InteractiveMessages.contextText(message);
         return summary ? { ...message, content: summary, parts: [{ type: 'text', text: summary }], interactive: undefined } : message;
     });
-    const includeMomentsActivity = window.Moments?.isChatLinked?.(chat.id) !== false;
     // 仅复制下方过滤逻辑会改动的消息及 part；图片数据字符串保持引用，避免每次请求复制整份 Base64。
-    let filteredHistory = (historySlice || chat.history || []).filter(message => includeMomentsActivity || !message.isMomentsActivity).map(message => ({
+    let filteredHistory = (historySlice || chat.history || []).map(message => ({
         ...message,
+        ...(message.location ? { location: undefined } : {}),
         parts: Array.isArray(message.parts) ? message.parts.map(part => ({ ...part })) : message.parts
     }));
     if (!ignoreContextDisabled) {
@@ -897,8 +805,19 @@ function filterHistoryForAI(chat, historySlice, ignoreContextDisabled = false) {
             || (chat.onlineStatusPromptEnabled !== false && message.timestamp > chat.onlineStatusResetAt));
     }
 
-    // 头像操作消息：转换为 system 格式供 AI 理解
+    // 为 AI 整理事件文案，聊天中的原始提示保持原样。
     filteredHistory.forEach(msg => {
+        const forwarded = window.OvoChatForward?.contextText(msg);
+        if (forwarded) {
+            msg.content = forwarded;
+            msg.parts = [{ type: 'text', text: forwarded }];
+            delete msg.forwardedChat;
+        }
+        const pokeText = window.PokeSystem?.contextText?.(msg, chat);
+        if (pokeText) {
+            msg.content = pokeText;
+            msg.parts = [{ type: 'text', text: pokeText }];
+        }
         if (msg.isAvatarAction && msg.content) {
             const actionMatch = msg.content.match(/^\[avatar-action:([\s\S]+?)\]$/);
             if (actionMatch) {
@@ -1119,6 +1038,7 @@ function mergeAdjacentCompatMessages(messages) {
         const prev = merged[merged.length - 1];
         const canMerge = prev &&
             prev.role === msg.role &&
+            !prev.__ovoReplyPrefill && !msg.__ovoReplyPrefill &&
             typeof prev.content === 'string' &&
             typeof msg.content === 'string';
         if (canMerge) {
@@ -1161,7 +1081,7 @@ function normalizeMessagesForProvider(messages, provider) {
 
 const API_NODE_FEATURES = Object.freeze({
     chat: '私聊回复', groupChat: '群聊回复', background: '后台主动消息', call: '通话回复',
-    summary: '对话总结', journal: '日记', forum: '论坛', moments: '动态', theater: '小剧场', peek: '查手机',
+    summary: '对话总结', journal: '日记', forum: '论坛', theater: '小剧场', peek: '查手机',
     shop: '商店内容', pomodoro: '番茄钟互动', battery: '电量互动', imageChat: '聊天图片理解',
     stickerVision: '表情包理解', avatarVision: '头像理解', callVision: '通话画面理解',
     memorySummary: '记忆总结', webSearch: '联网搜索'
@@ -1176,10 +1096,7 @@ const API_GENERATION_PARAMETER_DEFINITIONS = Object.freeze({
     frequencyPenalty: { label: '频率惩罚', apiName: 'Frequency Penalty', type: 'number', min: -2, max: 2, step: 0.1, defaultValue: 0, support: ['openai_chat', 'deepseek', 'gemini', 'custom'] },
     presencePenalty: { label: '存在惩罚', apiName: 'Presence Penalty', type: 'number', min: -2, max: 2, step: 0.1, defaultValue: 0, support: ['openai_chat', 'deepseek', 'gemini', 'custom'] },
     repetitionPenalty: { label: '重复惩罚', apiName: 'Repetition Penalty', type: 'number', min: 0, max: 2, step: 0.05, defaultValue: 1, support: ['ollama', 'custom'] },
-    seed: { label: '随机种子', apiName: 'Seed', type: 'integer', min: 0, max: 2147483647, step: 1, defaultValue: 0, support: ['openai_chat', 'deepseek', 'gemini', 'ollama', 'custom'] },
-    stopSequences: { label: '停止序列', apiName: 'Stop', type: 'text', defaultValue: '', support: ['openai_chat', 'deepseek', 'anthropic', 'gemini', 'ollama', 'custom'] },
-    candidateCount: { label: '候选回复数量', apiName: 'Candidate Count', type: 'integer', min: 1, max: 8, step: 1, defaultValue: 1, support: ['openai_chat', 'deepseek', 'gemini', 'custom'] },
-    responseFormat: { label: '输出格式', apiName: 'Response Format', type: 'select', defaultValue: 'text', options: [['text', '普通文本'], ['json_object', 'JSON 对象']], support: ['openai_chat', 'deepseek', 'gemini', 'custom'] }
+    seed: { label: '随机种子', apiName: 'Seed', type: 'integer', min: 0, max: 2147483647, step: 1, defaultValue: 0, support: ['openai_chat', 'deepseek', 'gemini', 'ollama', 'custom'] }
 });
 
 function cloneApiGenerationValue(value) {
@@ -1261,18 +1178,24 @@ function applyApiNodeRouteParameterMode(config, route) {
     return config;
 }
 
-function getApiConfigForFeature(feature, legacyConfig, ownerContext) {
+function getApiConfigForFeature(feature, legacyConfig, ownerContext, { selectedOnly = false } = {}) {
     if (ownerContext && typeof window !== 'undefined' && window.RoleApiBindings) {
-        const bound = window.RoleApiBindings.resolve(feature, legacyConfig, ownerContext);
+        const bound = window.RoleApiBindings.resolve(feature, legacyConfig, ownerContext, { selectedOnly });
         if (bound) return bound;
     }
     if (feature === 'followUp') feature = 'background';
+    const route = typeof db !== 'undefined' ? db.apiNodeRoutes?.[feature] : null;
     const nodes = (typeof db !== 'undefined' && Array.isArray(db.apiNodes))
-        ? db.apiNodes.filter(node => node && !node.ownerCharacterId && node.enabled !== false && Array.isArray(node.features) && node.features.includes(feature))
+        ? db.apiNodes.filter(node => node && !node.ownerCharacterId && (selectedOnly ? node.enabled === true : node.enabled !== false)
+            && Array.isArray(node.features) && node.features.includes(feature))
         : [];
-    if (nodes.length === 1) return applyApiNodeRouteParameterMode(apiNodeToConfig(nodes[0]), db.apiNodeRoutes?.[feature]);
+    if (selectedOnly && route?.primaryNodeId) {
+        const selected = nodes.find(node => node.id === route.primaryNodeId);
+        if (!selected) return { _bindingError: '所选 API 节点已暂停或不可用，请检查多节点路由' };
+        return applyApiNodeRouteParameterMode(apiNodeToConfig(selected), route);
+    }
+    if (nodes.length === 1) return applyApiNodeRouteParameterMode(apiNodeToConfig(nodes[0]), route);
     if (nodes.length > 1) {
-        const route = db.apiNodeRoutes && db.apiNodeRoutes[feature];
         const selected = route && route.primaryNodeId && nodes.find(node => node.id === route.primaryNodeId);
         if (selected) {
             return applyApiNodeRouteParameterMode(apiNodeToConfig(selected), route);

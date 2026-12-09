@@ -248,9 +248,10 @@
         <!-- 新建世界书菜单 -->
         <div id="add-world-book-actionsheet" class="action-sheet-overlay">
             <div class="action-sheet">
-                <div class="action-sheet-title">新建世界书</div>
-                <button class="action-sheet-button" id="wb-method-manual-btn">手动</button>
-                <button class="action-sheet-button" id="wb-method-import-btn">导入</button>
+                <div class="action-sheet-title">新建 / 导入</div>
+                <button class="action-sheet-button" id="wb-method-group-btn">新建分组</button>
+                <button class="action-sheet-button" id="wb-method-manual-btn">新建世界书</button>
+                <button class="action-sheet-button" id="wb-method-import-btn">从文件导入</button>
                 <button class="action-sheet-button danger" id="wb-method-cancel-btn">取消</button>
             </div>
         </div>
@@ -271,9 +272,9 @@
                 <h3 style="margin-bottom: 15px;">自定义导出</h3>
                 <div style="display:flex; justify-content:space-between; margin-bottom: 10px; align-items:center;">
                     <label style="font-size: 14px; display:flex; align-items:center; gap:5px;"><input type="checkbox" id="wb-custom-export-select-all"> 全选</label>
-                    <span style="font-size: 13px; color: #666;" id="wb-custom-export-count">已选 0 项</span>
+                    <span style="font-size: 13px; color: var(--ovo-night-text, #666);" id="wb-custom-export-count">已选 0 项</span>
                 </div>
-                <div id="wb-custom-export-list" style="border: 1px solid #eee; border-radius: 8px; padding: 10px; flex: 1; overflow-y: auto; margin-bottom: 15px;">
+                <div id="wb-custom-export-list" style="border: 1px solid var(--ovo-night-line, #eee); border-radius: 8px; padding: 10px; flex: 1; overflow-y: auto; margin-bottom: 15px;">
                     <!-- JS populated list -->
                 </div>
                 <div style="display: flex; gap: 10px;">

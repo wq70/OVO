@@ -5,7 +5,7 @@
 #theater-detail-screen,
 #theater-html-detail-screen {
     /* 仿 iOS 的柔和浅色渐变背景 */
-    background: linear-gradient(180deg, #f7f8fc 0%, #f2f3f7 40%, #eff1f5 100%);
+    background: linear-gradient(180deg, var(--ovo-night-page, #f7f8fc) 0%, var(--ovo-night-page, #f2f3f7) 40%, var(--ovo-night-page, #eff1f5) 100%);
 }
 
 #theater-screen .app-header,
@@ -13,10 +13,10 @@
 #theater-detail-screen .app-header,
 #theater-html-detail-screen .app-header {
     /* 顶部导航做成 iOS 风格的毛玻璃栏 */
-    background-color: rgba(255, 255, 255, 0.92);
+    background-color: var(--ovo-night-raised, rgba(255, 255, 255, 0.92));
     backdrop-filter: blur(18px);
     -webkit-backdrop-filter: blur(18px);
-    box-shadow: 0 0.5px 0 rgba(15, 23, 42, 0.12);
+    box-shadow: 0 0.5px 0 var(--ovo-night-shadow, rgba(15, 23, 42, 0.12));
 }
 
 .theater-content {
@@ -33,20 +33,20 @@
 .theater-filter-select {
     width: 100%;
     padding: 10px 15px;
-    border: 1px solid rgba(148, 163, 184, 0.35);
-    background-color: rgba(255, 255, 255, 0.9);
+    border: 1px solid var(--ovo-night-line, rgba(148, 163, 184, 0.35));
+    background-color: var(--ovo-night-input, rgba(255, 255, 255, 0.9));
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
     border-radius: 999px;
     font-size: 15px;
-    color: #333;
+    color: var(--ovo-night-text, #333);
     outline: none;
     transition: all 0.3s ease;
 }
 
 .theater-filter-select:focus {
-    border-color: rgba(255, 128, 171, 0.5);
-    box-shadow: 0 0 0 3px rgba(255, 128, 171, 0.1), 0 1px 3px rgba(0, 0, 0, 0.04);
+    border-color: var(--ovo-night-control, rgba(255, 128, 171, 0.5));
+    box-shadow: 0 0 0 3px var(--ovo-night-shadow, rgba(255, 128, 171, 0.1)), 0 1px 3px var(--ovo-night-shadow, rgba(0, 0, 0, 0.04));
 }
 
 .theater-scenarios-list {
@@ -56,11 +56,11 @@
 }
 
 .theater-scenario-card {
-    background-color: rgba(255, 255, 255, 0.96);
+    background-color: var(--ovo-night-surface, rgba(255, 255, 255, 0.96));
     border-radius: 18px;
     padding: 18px 16px;
-    border: 0.5px solid rgba(148, 163, 184, 0.25);
-    box-shadow: 0 10px 30px rgba(15, 23, 42, 0.10);
+    border: 0.5px solid var(--ovo-night-line, rgba(148, 163, 184, 0.25));
+    box-shadow: 0 10px 30px var(--ovo-night-shadow, rgba(15, 23, 42, 0.10));
     backdrop-filter: blur(18px);
     -webkit-backdrop-filter: blur(18px);
     transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
@@ -69,9 +69,9 @@
 
 .theater-scenario-card:hover {
     transform: translateY(-2px);
-    box-shadow: 0 14px 34px rgba(15, 23, 42, 0.16);
-    border-color: rgba(148, 163, 184, 0.4);
-    background-color: rgba(255, 255, 255, 0.98);
+    box-shadow: 0 14px 34px var(--ovo-night-shadow, rgba(15, 23, 42, 0.16));
+    border-color: var(--ovo-night-line, rgba(148, 163, 184, 0.4));
+    background-color: var(--ovo-night-hover, rgba(255, 255, 255, 0.98));
 }
 
 .theater-scenario-header {
@@ -84,7 +84,7 @@
 .theater-scenario-title {
     font-size: 16px;
     font-weight: 600;
-    color: #333;
+    color: var(--ovo-night-text, #333);
     flex: 1;
     letter-spacing: 0.01em;
 }
@@ -93,7 +93,7 @@
     font-size: 12px;
     padding: 4px 10px;
     background: rgba(148, 163, 184, 0.18);
-    color: #475569;
+    color: var(--ovo-night-text, #475569);
     border-radius: 999px;
     font-weight: 500;
 }
@@ -102,13 +102,13 @@
     display: flex;
     gap: 15px;
     font-size: 12px;
-    color: #999;
+    color: var(--ovo-night-muted, #999);
     margin-bottom: 12px;
 }
 
 .theater-scenario-content {
     font-size: 14px;
-    color: #666;
+    color: var(--ovo-night-text, #666);
     line-height: 1.6;
     white-space: pre-wrap;
     max-height: 150px;
@@ -125,10 +125,10 @@
     align-items: center;
     justify-content: space-between;
     padding: 10px 15px;
-    background: rgba(255, 255, 255, 0.94);
+    background: var(--ovo-night-input, rgba(255, 255, 255, 0.94));
     backdrop-filter: blur(18px);
     -webkit-backdrop-filter: blur(18px);
-    border-bottom: 0.5px solid rgba(148, 163, 184, 0.35);
+    border-bottom: 0.5px solid var(--ovo-night-line, rgba(148, 163, 184, 0.35));
     gap: 10px;
     position: sticky;
     top: 0;
@@ -141,7 +141,7 @@
 
 .theater-multi-select-bar #theater-selected-count {
     font-size: 14px;
-    color: #666;
+    color: var(--ovo-night-selected-text, #666);
 }
 
 .theater-multi-select-actions {
@@ -158,40 +158,40 @@
     border-radius: 8px;
     border: none;
     transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
+    box-shadow: 0 2px 6px var(--ovo-night-shadow, rgba(0, 0, 0, 0.1));
 }
 
 .theater-multi-select-actions .btn-primary {
-    background: linear-gradient(135deg, #ff80ab 0%, #ffb3d1 100%);
-    color: #ffffff;
+    background: linear-gradient(135deg, var(--ovo-night-accent, #ff80ab) 0%, var(--ovo-night-accent, #ffb3d1) 100%);
+    color: var(--ovo-night-on-accent, #ffffff);
 }
 
 .theater-multi-select-actions .btn-primary:hover {
-    background: linear-gradient(135deg, #ff6b9d 0%, #ff9fbf 100%);
-    box-shadow: 0 3px 10px rgba(255, 128, 171, 0.25);
+    background: linear-gradient(135deg, var(--ovo-night-accent-hover, #ff6b9d) 0%, var(--ovo-night-accent-hover, #ff9fbf) 100%);
+    box-shadow: 0 3px 10px var(--ovo-night-shadow, rgba(255, 128, 171, 0.25));
     transform: translateY(-1px);
 }
 
 .theater-multi-select-actions .btn-primary:active {
     transform: translateY(0);
-    box-shadow: 0 1px 4px rgba(255, 128, 171, 0.2);
+    box-shadow: 0 1px 4px var(--ovo-night-shadow, rgba(255, 128, 171, 0.2));
 }
 
 .theater-multi-select-actions .btn-secondary {
-    background: rgba(255, 240, 245, 0.8);
-    color: #d63384;
-    border: 1px solid rgba(255, 182, 193, 0.4);
+    background: var(--ovo-night-input, rgba(255, 240, 245, 0.8));
+    color: var(--ovo-night-danger, #d63384);
+    border: 1px solid var(--ovo-night-control, rgba(255, 182, 193, 0.4));
 }
 
 .theater-multi-select-actions .btn-secondary:hover {
-    background: rgba(255, 240, 245, 1);
-    box-shadow: 0 3px 10px rgba(255, 128, 171, 0.15);
+    background: var(--ovo-night-hover, rgba(255, 240, 245, 1));
+    box-shadow: 0 3px 10px var(--ovo-night-shadow, rgba(255, 128, 171, 0.15));
     transform: translateY(-1px);
 }
 
 .theater-multi-select-actions .btn-secondary:active {
     transform: translateY(0);
-    box-shadow: 0 1px 4px rgba(255, 128, 171, 0.1);
+    box-shadow: 0 1px 4px var(--ovo-night-shadow, rgba(255, 128, 171, 0.1));
 }
 
 /* 列表项多选态 */
@@ -207,8 +207,8 @@
     height: 22px;
     margin-top: 2px;
     border-radius: 6px;
-    border: 2px solid rgba(255, 128, 171, 0.5);
-    background: #fff;
+    border: 2px solid var(--ovo-night-line, rgba(255, 128, 171, 0.5));
+    background: var(--ovo-night-surface, #fff);
     cursor: pointer;
     display: flex;
     align-items: center;
@@ -217,9 +217,9 @@
 }
 
 .theater-scenario-card .theater-card-checkbox.checked {
-    background: linear-gradient(135deg, #ff80ab 0%, #ffb3d1 100%);
-    border-color: #ff80ab;
-    color: #fff;
+    background: linear-gradient(135deg, var(--ovo-night-danger-bg, #ff80ab) 0%, var(--ovo-night-danger-bg, #ffb3d1) 100%);
+    border-color: var(--ovo-night-line, #ff80ab);
+    color: var(--ovo-night-selected-text, #fff);
 }
 
 .theater-scenario-card .theater-card-checkbox.checked::after {
@@ -239,7 +239,7 @@
     border-radius: 12px;
     overflow: hidden;
     border: 0.5px solid rgba(0, 0, 0, 0.06);
-    background: #ffffff;
+    background: var(--ovo-night-surface, #ffffff);
     height: 180px;
     position: relative;
 }
@@ -255,7 +255,7 @@
 .theater-empty-state {
     text-align: center;
     padding: 40px 20px;
-    color: #999;
+    color: var(--ovo-night-muted, #999);
     font-size: 14px;
 }
 
@@ -267,15 +267,15 @@
     gap: 6px;
     padding: 10px 12px;
     border-radius: 12px;
-    background: linear-gradient(135deg, rgba(255, 192, 203, 0.12), rgba(255, 255, 255, 0.9));
-    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.06);
+    background: linear-gradient(135deg, var(--ovo-night-danger-bg, rgba(255, 192, 203, 0.12)), var(--ovo-night-surface, rgba(255, 255, 255, 0.9)));
+    box-shadow: 0 4px 10px var(--ovo-night-shadow, rgba(0, 0, 0, 0.06));
     cursor: pointer;
     max-width: 260px;
 }
 
 .theater-share-card-bubble:hover {
     transform: translateY(-1px);
-    box-shadow: 0 6px 14px rgba(0, 0, 0, 0.08);
+    box-shadow: 0 6px 14px var(--ovo-night-shadow, rgba(0, 0, 0, 0.08));
 }
 
 .theater-share-card-header {
@@ -283,14 +283,14 @@
     justify-content: space-between;
     align-items: center;
     font-size: 11px;
-    color: #999;
+    color: var(--ovo-night-muted, #999);
 }
 
 .theater-share-tag {
     padding: 2px 8px;
     border-radius: 999px;
     background: rgba(255, 128, 171, 0.1);
-    color: #ff4f8b;
+    color: var(--ovo-night-danger, #ff4f8b);
     font-weight: 600;
 }
 
@@ -303,13 +303,13 @@
 .theater-share-title {
     font-size: 14px;
     font-weight: 600;
-    color: #333;
+    color: var(--ovo-night-text, #333);
     margin-top: 2px;
 }
 
 .theater-share-preview {
     font-size: 13px;
-    color: #666;
+    color: var(--ovo-night-text, #666);
     max-height: 38px;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -323,7 +323,7 @@
     justify-content: space-between;
     align-items: center;
     font-size: 11px;
-    color: #999;
+    color: var(--ovo-night-muted, #999);
     margin-top: 2px;
 }
 
@@ -350,51 +350,51 @@
 .theater-control-group label {
     font-size: 14px;
     font-weight: 600;
-    color: #333;
+    color: var(--ovo-night-secondary, #333);
 }
 
 .theater-select,
 .theater-input {
     width: 100%;
     padding: 14px 16px;
-    border: 0.5px solid rgba(0, 0, 0, 0.1);
-    background-color: #ffffff;
+    border: 0.5px solid var(--ovo-night-line, rgba(0, 0, 0, 0.1));
+    background-color: var(--ovo-night-input, #ffffff);
     border-radius: 12px;
     font-size: 15px;
-    color: #1d1d1f;
+    color: var(--ovo-night-text, #1d1d1f);
     outline: none;
     transition: all 0.2s ease;
     box-sizing: border-box;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+    box-shadow: 0 1px 3px var(--ovo-night-shadow, rgba(0, 0, 0, 0.04));
 }
 
 .theater-select:focus,
 .theater-input:focus {
-    border-color: rgba(255, 128, 171, 0.5);
-    box-shadow: 0 0 0 3px rgba(255, 128, 171, 0.1), 0 1px 3px rgba(0, 0, 0, 0.04);
+    border-color: var(--ovo-night-control, rgba(255, 128, 171, 0.5));
+    box-shadow: 0 0 0 3px var(--ovo-night-shadow, rgba(255, 128, 171, 0.1)), 0 1px 3px var(--ovo-night-shadow, rgba(0, 0, 0, 0.04));
 }
 
 .theater-textarea {
     width: 100%;
     min-height: 140px;
     padding: 14px 16px;
-    border: 0.5px solid rgba(0, 0, 0, 0.1);
-    background-color: #ffffff;
+    border: 0.5px solid var(--ovo-night-line, rgba(0, 0, 0, 0.1));
+    background-color: var(--ovo-night-input, #ffffff);
     border-radius: 12px;
     font-size: 15px;
-    color: #1d1d1f;
+    color: var(--ovo-night-text, #1d1d1f);
     outline: none;
     resize: vertical;
     font-family: inherit;
     transition: all 0.2s ease;
     box-sizing: border-box;
     line-height: 1.6;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+    box-shadow: 0 1px 3px var(--ovo-night-shadow, rgba(0, 0, 0, 0.04));
 }
 
 .theater-textarea:focus {
-    border-color: rgba(255, 128, 171, 0.5);
-    box-shadow: 0 0 0 3px rgba(255, 128, 171, 0.1), 0 1px 3px rgba(0, 0, 0, 0.04);
+    border-color: var(--ovo-night-control, rgba(255, 128, 171, 0.5));
+    box-shadow: 0 0 0 3px var(--ovo-night-shadow, rgba(255, 128, 171, 0.1)), 0 1px 3px var(--ovo-night-shadow, rgba(0, 0, 0, 0.04));
 }
 
 /* 世界书多选下拉列表 */
@@ -406,11 +406,11 @@
 .theater-multiselect-display {
     width: 100%;
     padding: 14px 16px;
-    border: 0.5px solid rgba(0, 0, 0, 0.1);
-    background-color: #ffffff;
+    border: 0.5px solid var(--ovo-night-line, rgba(0, 0, 0, 0.1));
+    background-color: var(--ovo-night-surface, #ffffff);
     border-radius: 12px;
     font-size: 15px;
-    color: #1d1d1f;
+    color: var(--ovo-night-text, #1d1d1f);
     cursor: pointer;
     display: flex;
     justify-content: space-between;
@@ -418,12 +418,12 @@
     transition: all 0.2s ease;
     box-sizing: border-box;
     min-height: 48px;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+    box-shadow: 0 1px 3px var(--ovo-night-shadow, rgba(0, 0, 0, 0.04));
 }
 
 .theater-multiselect-display:active {
-    border-color: rgba(255, 128, 171, 0.5);
-    box-shadow: 0 0 0 3px rgba(255, 128, 171, 0.1), 0 1px 3px rgba(0, 0, 0, 0.04);
+    border-color: var(--ovo-night-line, rgba(255, 128, 171, 0.5));
+    box-shadow: 0 0 0 3px var(--ovo-night-shadow, rgba(255, 128, 171, 0.1)), 0 1px 3px var(--ovo-night-shadow, rgba(0, 0, 0, 0.04));
     background-color: rgba(255, 240, 245, 0.5);
 }
 
@@ -432,17 +432,17 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    color: #999;
+    color: var(--ovo-night-muted, #999);
 }
 
 .theater-multiselect-display.has-selection .theater-multiselect-placeholder {
-    color: #333;
+    color: var(--ovo-night-muted, #333);
 }
 
 .theater-multiselect-arrow {
     margin-left: 10px;
     font-size: 12px;
-    color: #999;
+    color: var(--ovo-night-muted, #999);
     transition: transform 0.3s ease;
     flex-shrink: 0;
 }
@@ -456,11 +456,11 @@
     top: calc(100% + 5px);
     left: 0;
     right: 0;
-    background-color: rgba(255, 255, 255, 0.95);
+    background-color: var(--ovo-night-overlay, rgba(255, 255, 255, 0.95));
     backdrop-filter: blur(12px);
-    border: 1px solid rgba(255, 192, 203, 0.3);
+    border: 1px solid var(--ovo-night-line, rgba(255, 192, 203, 0.3));
     border-radius: 12px;
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
+    box-shadow: 0 4px 20px var(--ovo-night-shadow, rgba(0, 0, 0, 0.1));
     max-height: 250px;
     overflow-y: auto;
     z-index: 1000;
@@ -489,7 +489,7 @@
     padding: 6px 8px;
     font-size: 12px;
     font-weight: 600;
-    color: #999;
+    color: var(--ovo-night-muted, #999);
     cursor: pointer;
     user-select: none;
 }
@@ -500,7 +500,7 @@
 
 .theater-multiselect-group-arrow {
     font-size: 10px;
-    color: #c4c4c4;
+    color: var(--ovo-night-secondary, #c4c4c4);
     transition: transform 0.2s ease;
 }
 
@@ -535,23 +535,23 @@
     width: 18px;
     height: 18px;
     border-radius: 4px;
-    border: 1px solid rgba(255, 192, 203, 0.6);
+    border: 1px solid var(--ovo-night-line, rgba(255, 192, 203, 0.6));
     display: flex;
     align-items: center;
     justify-content: center;
     font-size: 12px;
-    color: #ff80ab;
-    background-color: #fff;
+    color: var(--ovo-night-danger, #ff80ab);
+    background-color: var(--ovo-night-surface, #fff);
 }
 
 .theater-multiselect-option.selected .theater-multiselect-checkbox {
-    background-color: #ff80ab;
-    color: #fff;
+    background-color: var(--ovo-night-danger-bg, #ff80ab);
+    color: var(--ovo-night-selected-text, #fff);
 }
 
 .theater-multiselect-label {
     font-size: 14px;
-    color: #333;
+    color: var(--ovo-night-secondary, #333);
     flex: 1;
 }
 
@@ -571,7 +571,7 @@
 .theater-detail-title {
     font-size: 18px;
     font-weight: 600;
-    color: #333;
+    color: var(--ovo-night-text, #333);
     margin: 0;
 }
 
@@ -580,7 +580,7 @@
     flex-wrap: wrap;
     gap: 8px;
     font-size: 12px;
-    color: #999;
+    color: var(--ovo-night-muted, #999);
 }
 
 .theater-detail-badge {
@@ -588,33 +588,33 @@
     background: rgba(255, 192, 203, 0.2);
     border-radius: 999px;
     font-size: 12px;
-    color: #ff80ab;
+    color: var(--ovo-night-danger, #ff80ab);
 }
 
 .theater-detail-body {
     font-size: 15px;
-    color: #1d1d1f;
+    color: var(--ovo-night-text, #1d1d1f);
     line-height: 1.75;
     white-space: pre-wrap;
     word-wrap: break-word;
     padding: 20px;
-    background: #ffffff;
+    background: var(--ovo-night-surface, #ffffff);
     border-radius: 16px;
     margin: 16px 0;
     border: 0.5px solid rgba(0, 0, 0, 0.06);
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+    box-shadow: 0 1px 3px var(--ovo-night-shadow, rgba(0, 0, 0, 0.04));
 }
 
 .theater-detail-body strong,
 .theater-detail-body b {
     font-weight: 600;
-    color: #000000;
+    color: var(--ovo-night-text, #000000);
 }
 
 .theater-detail-body em,
 .theater-detail-body i {
     font-style: italic;
-    color: #3a3a3c;
+    color: var(--ovo-night-text, #3a3a3c);
 }
 
 .theater-detail-actions {
@@ -623,7 +623,7 @@
     gap: 8px;
     margin-top: 24px;
     padding-top: 20px;
-    border-top: 0.5px solid rgba(0, 0, 0, 0.08);
+    border-top: 0.5px solid var(--ovo-night-line, rgba(0, 0, 0, 0.08));
 }
 
 .theater-action-row-first {
@@ -653,7 +653,7 @@
 .theater-font-size-label {
     font-size: 13px;
     font-weight: 600;
-    color: #666;
+    color: var(--ovo-night-secondary, #666);
     white-space: nowrap;
 }
 
@@ -673,65 +673,65 @@
     width: 18px;
     height: 18px;
     border-radius: 50%;
-    background: linear-gradient(135deg, #ff80ab 0%, #ffb3d1 100%);
+    background: linear-gradient(135deg, var(--ovo-night-surface, #ff80ab) 0%, var(--ovo-night-danger-bg, #ffb3d1) 100%);
     cursor: pointer;
-    box-shadow: 0 2px 6px rgba(255, 128, 171, 0.3);
+    box-shadow: 0 2px 6px var(--ovo-night-shadow, rgba(255, 128, 171, 0.3));
     transition: all 0.2s ease;
 }
 
 .theater-font-size-slider::-webkit-slider-thumb:hover {
     transform: scale(1.1);
-    box-shadow: 0 3px 8px rgba(255, 128, 171, 0.4);
+    box-shadow: 0 3px 8px var(--ovo-night-shadow, rgba(255, 128, 171, 0.4));
 }
 
 .theater-font-size-slider::-moz-range-thumb {
     width: 18px;
     height: 18px;
     border-radius: 50%;
-    background: linear-gradient(135deg, #ff80ab 0%, #ffb3d1 100%);
+    background: linear-gradient(135deg, var(--ovo-night-surface, #ff80ab) 0%, var(--ovo-night-danger-bg, #ffb3d1) 100%);
     cursor: pointer;
     border: none;
-    box-shadow: 0 2px 6px rgba(255, 128, 171, 0.3);
+    box-shadow: 0 2px 6px var(--ovo-night-shadow, rgba(255, 128, 171, 0.3));
     transition: all 0.2s ease;
 }
 
 .theater-font-size-slider::-moz-range-thumb:hover {
     transform: scale(1.1);
-    box-shadow: 0 3px 8px rgba(255, 128, 171, 0.4);
+    box-shadow: 0 3px 8px var(--ovo-night-shadow, rgba(255, 128, 171, 0.4));
 }
 
 .theater-font-size-value {
     font-size: 13px;
     font-weight: 600;
-    color: #ff80ab;
+    color: var(--ovo-night-danger, #ff80ab);
     min-width: 45px;
     text-align: center;
 }
 
 .theater-save-font-size-btn {
     padding: 8px 16px;
-    background: linear-gradient(135deg, rgba(255, 182, 193, 0.6) 0%, rgba(255, 192, 203, 0.5) 100%);
-    color: #c2185b;
-    border: 1px solid rgba(255, 128, 171, 0.4);
+    background: linear-gradient(135deg, var(--ovo-night-danger-bg, rgba(255, 182, 193, 0.6)) 0%, rgba(255, 192, 203, 0.5) 100%);
+    color: var(--ovo-night-danger, #c2185b);
+    border: 1px solid var(--ovo-night-line, rgba(255, 128, 171, 0.4));
     border-radius: 8px;
     font-size: 12px;
     font-weight: 600;
     cursor: pointer;
     transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
     white-space: nowrap;
-    box-shadow: 0 2px 6px rgba(255, 128, 171, 0.2);
+    box-shadow: 0 2px 6px var(--ovo-night-shadow, rgba(255, 128, 171, 0.2));
     flex-shrink: 0;
 }
 
 .theater-save-font-size-btn:hover {
-    background: linear-gradient(135deg, rgba(255, 182, 193, 0.75) 0%, rgba(255, 192, 203, 0.65) 100%);
-    box-shadow: 0 3px 10px rgba(255, 128, 171, 0.3);
+    background: linear-gradient(135deg, var(--ovo-night-danger-bg, rgba(255, 182, 193, 0.75)) 0%, var(--ovo-night-danger-bg, rgba(255, 192, 203, 0.65)) 100%);
+    box-shadow: 0 3px 10px var(--ovo-night-shadow, rgba(255, 128, 171, 0.3));
     transform: translateY(-1px);
 }
 
 .theater-save-font-size-btn:active {
     transform: translateY(0);
-    box-shadow: 0 1px 4px rgba(255, 128, 171, 0.2);
+    box-shadow: 0 1px 4px var(--ovo-night-shadow, rgba(255, 128, 171, 0.2));
 }
 
 .theater-action-row-font-preset {
@@ -745,19 +745,19 @@
 .theater-font-preset-select {
     flex: 1;
     padding: 8px 12px;
-    border: 0.5px solid rgba(0, 0, 0, 0.1);
-    background-color: #ffffff;
+    border: 0.5px solid var(--ovo-night-line, rgba(0, 0, 0, 0.1));
+    background-color: var(--ovo-night-input, #ffffff);
     border-radius: 8px;
     font-size: 13px;
-    color: #1d1d1f;
+    color: var(--ovo-night-text, #1d1d1f);
     outline: none;
     transition: all 0.2s ease;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+    box-shadow: 0 1px 3px var(--ovo-night-shadow, rgba(0, 0, 0, 0.04));
 }
 
 .theater-font-preset-select:focus {
-    border-color: rgba(255, 128, 171, 0.5);
-    box-shadow: 0 0 0 3px rgba(255, 128, 171, 0.1), 0 1px 3px rgba(0, 0, 0, 0.04);
+    border-color: var(--ovo-night-control, rgba(255, 128, 171, 0.5));
+    box-shadow: 0 0 0 3px var(--ovo-night-shadow, rgba(255, 128, 171, 0.1)), 0 1px 3px var(--ovo-night-shadow, rgba(0, 0, 0, 0.04));
 }
 
 /* 详情页操作按钮统一样式 - iOS风格，与正文明显区分 */
@@ -772,7 +772,7 @@
     white-space: nowrap;
     flex: 1;
     min-width: 0;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+    box-shadow: 0 2px 8px var(--ovo-night-shadow, rgba(0, 0, 0, 0.1));
     position: relative;
     overflow: hidden;
     text-align: center;
@@ -816,80 +816,80 @@
 
 /* 编辑、分享：浅粉色风格按钮 */
 .theater-share-btn {
-    background: rgba(255, 240, 245, 0.8);
-    color: #d63384;
-    border: 1px solid rgba(255, 182, 193, 0.4);
-    box-shadow: 0 2px 8px rgba(255, 128, 171, 0.15);
+    background: var(--ovo-night-surface, rgba(255, 240, 245, 0.8));
+    color: var(--ovo-night-danger, #d63384);
+    border: 1px solid var(--ovo-night-line, rgba(255, 182, 193, 0.4));
+    box-shadow: 0 2px 8px var(--ovo-night-shadow, rgba(255, 128, 171, 0.15));
 }
 
 .theater-share-btn:hover {
-    background: rgba(255, 240, 245, 1);
-    box-shadow: 0 4px 12px rgba(255, 128, 171, 0.2);
+    background: var(--ovo-night-hover, rgba(255, 240, 245, 1));
+    box-shadow: 0 4px 12px var(--ovo-night-shadow, rgba(255, 128, 171, 0.2));
     transform: translateY(-1px);
 }
 
 .theater-share-btn:active {
     transform: translateY(0);
-    box-shadow: 0 1px 4px rgba(255, 128, 171, 0.15);
+    box-shadow: 0 1px 4px var(--ovo-night-shadow, rgba(255, 128, 171, 0.15));
 }
 
 /* 删除：危险操作 - 浅粉色风格 */
 .theater-delete-btn {
-    background: rgba(255, 235, 238, 0.95);
-    color: #c62828;
-    border: 1px solid rgba(244, 67, 54, 0.3);
-    box-shadow: 0 2px 8px rgba(244, 67, 54, 0.15);
+    background: var(--ovo-night-surface, rgba(255, 235, 238, 0.95));
+    color: var(--ovo-night-danger, #c62828);
+    border: 1px solid var(--ovo-night-line, rgba(244, 67, 54, 0.3));
+    box-shadow: 0 2px 8px var(--ovo-night-shadow, rgba(244, 67, 54, 0.15));
 }
 
 .theater-delete-btn:hover {
-    background: rgba(255, 205, 210, 0.9);
-    box-shadow: 0 4px 12px rgba(244, 67, 54, 0.2);
+    background: var(--ovo-night-danger-bg, rgba(255, 205, 210, 0.9));
+    box-shadow: 0 4px 12px var(--ovo-night-shadow, rgba(244, 67, 54, 0.2));
     transform: translateY(-1px);
 }
 
 .theater-delete-btn:active {
     transform: translateY(0);
-    box-shadow: 0 1px 4px rgba(244, 67, 54, 0.15);
+    box-shadow: 0 1px 4px var(--ovo-night-shadow, rgba(244, 67, 54, 0.15));
 }
 
 .theater-edit-textarea {
     width: 100%;
     min-height: 200px;
     padding: 16px;
-    border: 0.5px solid rgba(0, 0, 0, 0.1);
-    background-color: #ffffff;
+    border: 0.5px solid var(--ovo-night-line, rgba(0, 0, 0, 0.1));
+    background-color: var(--ovo-night-input, #ffffff);
     border-radius: 12px;
     font-size: 15px;
-    color: #1d1d1f;
+    color: var(--ovo-night-text, #1d1d1f);
     outline: none;
     resize: vertical;
     font-family: inherit;
     line-height: 1.6;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+    box-shadow: 0 1px 3px var(--ovo-night-shadow, rgba(0, 0, 0, 0.04));
     transition: all 0.2s ease;
 }
 
 .theater-edit-textarea:focus {
-    border-color: rgba(255, 128, 171, 0.5);
-    box-shadow: 0 0 0 3px rgba(255, 128, 171, 0.1);
+    border-color: var(--ovo-night-control, rgba(255, 128, 171, 0.5));
+    box-shadow: 0 0 0 3px var(--ovo-night-shadow, rgba(255, 128, 171, 0.1));
 }
 
 .theater-edit-title-input {
     padding: 6px 12px;
-    border: 0.5px solid rgba(0, 0, 0, 0.1);
+    border: 0.5px solid var(--ovo-night-line, rgba(0, 0, 0, 0.1));
     border-radius: 8px;
     font-size: 18px;
     font-weight: 600;
-    color: #1d1d1f;
+    color: var(--ovo-night-text, #1d1d1f);
     outline: none;
     min-width: 120px;
-    background: #ffffff;
+    background: var(--ovo-night-input, #ffffff);
     transition: all 0.2s ease;
 }
 
 .theater-edit-title-input:focus {
-    border-color: rgba(255, 128, 171, 0.5);
-    box-shadow: 0 0 0 3px rgba(255, 128, 171, 0.1);
+    border-color: var(--ovo-night-control, rgba(255, 128, 171, 0.5));
+    box-shadow: 0 0 0 3px var(--ovo-night-shadow, rgba(255, 128, 171, 0.1));
 }
 
 .theater-edit-title-btn {
@@ -897,24 +897,24 @@
     padding: 6px 14px;
     font-size: 13px;
     font-weight: 600;
-    background: rgba(255, 240, 245, 0.8);
-    border: 1px solid rgba(255, 182, 193, 0.4);
+    background: var(--ovo-night-surface, rgba(255, 240, 245, 0.8));
+    border: 1px solid var(--ovo-night-line, rgba(255, 182, 193, 0.4));
     border-radius: 8px;
     cursor: pointer;
-    color: #d63384;
+    color: var(--ovo-night-danger, #d63384);
     transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-    box-shadow: 0 1px 4px rgba(255, 128, 171, 0.15);
+    box-shadow: 0 1px 4px var(--ovo-night-shadow, rgba(255, 128, 171, 0.15));
 }
 
 .theater-edit-title-btn:hover {
-    background: rgba(255, 240, 245, 1);
-    box-shadow: 0 2px 6px rgba(255, 128, 171, 0.2);
+    background: var(--ovo-night-hover, rgba(255, 240, 245, 1));
+    box-shadow: 0 2px 6px var(--ovo-night-shadow, rgba(255, 128, 171, 0.2));
     transform: translateY(-1px);
 }
 
 .theater-edit-title-btn:active {
     transform: translateY(0);
-    box-shadow: 0 1px 3px rgba(255, 128, 171, 0.15);
+    box-shadow: 0 1px 3px var(--ovo-night-shadow, rgba(255, 128, 171, 0.15));
 }
 
 /* 分享弹窗样式 */
@@ -972,18 +972,18 @@
 
 .theater-share-name {
     font-size: 14px;
-    color: #333;
+    color: var(--ovo-night-text, #333);
 }
 
 .theater-share-meta {
     font-size: 12px;
-    color: #999;
+    color: var(--ovo-night-muted, #999);
 }
 
 .theater-share-section-title {
     padding: 4px 2px;
     font-size: 12px;
-    color: #999;
+    color: var(--ovo-night-muted, #999);
 }
 /* 提示词预设管理弹窗 */
 .theater-preset-manager-modal {
@@ -1002,19 +1002,19 @@
 }
 
 .theater-preset-manager-dialog {
-    background: #fff;
+    background: var(--ovo-night-overlay, #fff);
     border-radius: 16px;
     width: 90%;
     max-width: 420px;
     max-height: 80vh;
-    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.18);
+    box-shadow: 0 10px 40px var(--ovo-night-shadow, rgba(0, 0, 0, 0.18));
     display: flex;
     flex-direction: column;
 }
 
 .theater-preset-manager-header {
     padding: 16px 20px;
-    border-bottom: 1px solid #f0f0f0;
+    border-bottom: 1px solid var(--ovo-night-line, #f0f0f0);
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -1024,7 +1024,7 @@
     margin: 0;
     font-size: 16px;
     font-weight: 600;
-    color: #333;
+    color: var(--ovo-night-text, #333);
 }
 
 .theater-preset-manager-close {
@@ -1032,7 +1032,7 @@
     background: transparent;
     font-size: 20px;
     cursor: pointer;
-    color: #999;
+    color: var(--ovo-night-muted, #999);
 }
 
 .theater-preset-manager-body {
@@ -1051,25 +1051,25 @@
     padding: 4px 10px;
     font-size: 12px;
     border-radius: 999px;
-    border: 1px solid rgba(255, 192, 203, 0.5);
-    background: rgba(255, 192, 203, 0.12);
-    color: #666;
+    border: 1px solid var(--ovo-night-line, rgba(255, 192, 203, 0.5));
+    background: var(--ovo-night-danger-bg, rgba(255, 192, 203, 0.12));
+    color: var(--ovo-night-text, #666);
     cursor: pointer;
     transition: all 0.2s ease;
 }
 
 .theater-preset-toolbar-btn:hover {
-    background: rgba(255, 192, 203, 0.22);
+    background: var(--ovo-night-danger-bg, rgba(255, 192, 203, 0.22));
 }
 
 .theater-preset-toolbar-btn.danger {
-    border-color: rgba(244, 67, 54, 0.45);
-    background: rgba(244, 67, 54, 0.04);
-    color: #c62828;
+    border-color: var(--ovo-night-line, rgba(244, 67, 54, 0.45));
+    background: var(--ovo-night-danger-bg, rgba(244, 67, 54, 0.04));
+    color: var(--ovo-night-danger, #c62828);
 }
 
 .theater-preset-toolbar-btn.danger:hover {
-    background: rgba(244, 67, 54, 0.12);
+    background: var(--ovo-night-danger-bg, rgba(244, 67, 54, 0.12));
 }
 .theater-preset-manager-list {
     display: flex;
@@ -1083,7 +1083,7 @@
     justify-content: space-between;
     gap: 10px;
     padding: 10px 0;
-    border-bottom: 1px solid #f5f5f5;
+    border-bottom: 1px solid var(--ovo-night-line, #f5f5f5);
 }
 
 .theater-preset-manager-item:last-child {
@@ -1112,19 +1112,19 @@
     width: 18px;
     height: 18px;
     border-radius: 5px;
-    border: 1px solid rgba(255, 192, 203, 0.7);
+    border: 1px solid var(--ovo-night-line, rgba(255, 192, 203, 0.7));
     display: flex;
     align-items: center;
     justify-content: center;
     font-size: 12px;
-    color: #fff;
-    background: #fff;
+    color: var(--ovo-night-text, #fff);
+    background: var(--ovo-night-surface, #fff);
     box-sizing: border-box;
 }
 
 .theater-preset-manager-checkbox:checked + .theater-preset-manager-checkbox-mark {
-    background: linear-gradient(135deg, #ff80ab 0%, #ffb3d1 100%);
-    border-color: #ff80ab;
+    background: linear-gradient(135deg, var(--ovo-night-danger-bg, #ff80ab) 0%, var(--ovo-night-danger-bg, #ffb3d1) 100%);
+    border-color: var(--ovo-night-line, #ff80ab);
 }
 
 .theater-preset-manager-checkbox:checked + .theater-preset-manager-checkbox-mark::after {
@@ -1134,13 +1134,13 @@
 .theater-preset-manager-item-name {
     font-size: 14px;
     font-weight: 600;
-    color: #333;
+    color: var(--ovo-night-text, #333);
     margin-bottom: 4px;
 }
 
 .theater-preset-manager-item-preview {
     font-size: 12px;
-    color: #888;
+    color: var(--ovo-night-muted, #888);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1150,9 +1150,9 @@
     padding: 6px 10px;
     font-size: 12px;
     border-radius: 999px;
-    border: 1px solid rgba(244, 67, 54, 0.35);
+    border: 1px solid var(--ovo-night-line, rgba(244, 67, 54, 0.35));
     background: rgba(244, 67, 54, 0.06);
-    color: #c62828;
+    color: var(--ovo-night-danger, #c62828);
     cursor: pointer;
     flex-shrink: 0;
     transition: all 0.2s ease;
@@ -1165,64 +1165,64 @@
 .theater-preset-manager-empty {
     padding: 16px 4px;
     font-size: 13px;
-    color: #999;
+    color: var(--ovo-night-muted, #999);
     text-align: center;
 }
 
 /* 详情页与编辑态按钮样式 - 浅粉色风格 */
 .theater-favorite-btn {
     background: linear-gradient(135deg, rgba(255, 215, 0, 0.25) 0%, rgba(255, 193, 7, 0.2) 100%);
-    color: #e65100;
-    border: 1px solid rgba(255, 193, 7, 0.4);
-    box-shadow: 0 2px 8px rgba(255, 152, 0, 0.1);
+    color: var(--ovo-night-danger, #e65100);
+    border: 1px solid var(--ovo-night-line, rgba(255, 193, 7, 0.4));
+    box-shadow: 0 2px 8px var(--ovo-night-shadow, rgba(255, 152, 0, 0.1));
 }
 
 .theater-favorite-btn:hover {
     background: linear-gradient(135deg, rgba(255, 215, 0, 0.35) 0%, rgba(255, 193, 7, 0.3) 100%);
-    border-color: rgba(255, 193, 7, 0.5);
-    box-shadow: 0 4px 12px rgba(255, 152, 0, 0.15);
+    border-color: var(--ovo-night-line, rgba(255, 193, 7, 0.5));
+    box-shadow: 0 4px 12px var(--ovo-night-shadow, rgba(255, 152, 0, 0.15));
     transform: translateY(-1px);
 }
 
 .theater-favorite-btn:active {
     transform: translateY(0);
-    box-shadow: 0 1px 4px rgba(255, 152, 0, 0.1);
+    box-shadow: 0 1px 4px var(--ovo-night-shadow, rgba(255, 152, 0, 0.1));
 }
 
 .theater-save-edit-btn {
-    background: linear-gradient(135deg, rgba(255, 182, 193, 0.6) 0%, rgba(255, 192, 203, 0.5) 100%);
-    color: #c2185b;
-    border: 1px solid rgba(255, 128, 171, 0.4);
-    box-shadow: 0 2px 8px rgba(255, 128, 171, 0.2);
+    background: linear-gradient(135deg, var(--ovo-night-danger-bg, rgba(255, 182, 193, 0.6)) 0%, rgba(255, 192, 203, 0.5) 100%);
+    color: var(--ovo-night-danger, #c2185b);
+    border: 1px solid var(--ovo-night-line, rgba(255, 128, 171, 0.4));
+    box-shadow: 0 2px 8px var(--ovo-night-shadow, rgba(255, 128, 171, 0.2));
 }
 
 .theater-save-edit-btn:hover {
-    background: linear-gradient(135deg, rgba(255, 182, 193, 0.75) 0%, rgba(255, 192, 203, 0.65) 100%);
-    box-shadow: 0 4px 12px rgba(255, 128, 171, 0.3);
+    background: linear-gradient(135deg, var(--ovo-night-danger-bg, rgba(255, 182, 193, 0.75)) 0%, var(--ovo-night-danger-bg, rgba(255, 192, 203, 0.65)) 100%);
+    box-shadow: 0 4px 12px var(--ovo-night-shadow, rgba(255, 128, 171, 0.3));
     transform: translateY(-1px);
 }
 
 .theater-save-edit-btn:active {
     transform: translateY(0);
-    box-shadow: 0 1px 4px rgba(255, 128, 171, 0.2);
+    box-shadow: 0 1px 4px var(--ovo-night-shadow, rgba(255, 128, 171, 0.2));
 }
 
 .theater-edit-category-btn {
-    background: rgba(255, 240, 245, 0.8);
-    color: #d63384;
-    border: 1px solid rgba(255, 182, 193, 0.4);
-    box-shadow: 0 2px 8px rgba(255, 128, 171, 0.15);
+    background: var(--ovo-night-surface, rgba(255, 240, 245, 0.8));
+    color: var(--ovo-night-danger, #d63384);
+    border: 1px solid var(--ovo-night-line, rgba(255, 182, 193, 0.4));
+    box-shadow: 0 2px 8px var(--ovo-night-shadow, rgba(255, 128, 171, 0.15));
 }
 
 .theater-edit-category-btn:hover {
-    background: rgba(255, 240, 245, 1);
-    box-shadow: 0 4px 12px rgba(255, 128, 171, 0.2);
+    background: var(--ovo-night-hover, rgba(255, 240, 245, 1));
+    box-shadow: 0 4px 12px var(--ovo-night-shadow, rgba(255, 128, 171, 0.2));
     transform: translateY(-1px);
 }
 
 .theater-edit-category-btn:active {
     transform: translateY(0);
-    box-shadow: 0 1px 4px rgba(255, 128, 171, 0.15);
+    box-shadow: 0 1px 4px var(--ovo-night-shadow, rgba(255, 128, 171, 0.15));
 }
 
 /* 聊天记录 & 日记总结读取开关 */
@@ -1236,7 +1236,7 @@
 .theater-context-toggle-row > label {
     font-size: 14px;
     font-weight: 600;
-    color: #333;
+    color: var(--ovo-night-secondary, #333);
     flex: 1;
 }
 
@@ -1252,7 +1252,7 @@
 }
 
 .theater-toggle-switch[aria-checked="true"] {
-    background: linear-gradient(135deg, #ff80ab 0%, #ffb3d1 100%);
+    background: linear-gradient(135deg, var(--ovo-night-accent, #ff80ab) 0%, var(--ovo-night-accent, #ffb3d1) 100%);
 }
 
 .theater-toggle-slider {
@@ -1261,9 +1261,9 @@
     left: 2px;
     width: 24px;
     height: 24px;
-    background: #fff;
+    background: var(--ovo-night-control, #fff);
     border-radius: 50%;
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
+    box-shadow: 0 1px 4px var(--ovo-night-shadow, rgba(0, 0, 0, 0.15));
     transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
@@ -1274,8 +1274,8 @@
 .theater-context-options {
     margin-top: 12px;
     padding: 14px 16px;
-    background: rgba(255, 255, 255, 0.9);
-    border: 0.5px solid rgba(255, 192, 203, 0.3);
+    background: var(--ovo-night-surface, rgba(255, 255, 255, 0.9));
+    border: 0.5px solid var(--ovo-night-line, rgba(255, 192, 203, 0.3));
     border-radius: 12px;
     display: flex;
     flex-direction: column;
@@ -1298,22 +1298,22 @@
 .theater-context-option-row label {
     font-size: 13px;
     font-weight: 500;
-    color: #555;
+    color: var(--ovo-night-secondary, #555);
     flex: 1;
 }
 
 .theater-number-input {
     width: 80px;
     padding: 8px 12px;
-    border: 0.5px solid rgba(0, 0, 0, 0.1);
-    background-color: #ffffff;
+    border: 0.5px solid var(--ovo-night-line, rgba(0, 0, 0, 0.1));
+    background-color: var(--ovo-night-input, #ffffff);
     border-radius: 10px;
     font-size: 14px;
-    color: #1d1d1f;
+    color: var(--ovo-night-text, #1d1d1f);
     outline: none;
     text-align: center;
     transition: all 0.2s ease;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+    box-shadow: 0 1px 3px var(--ovo-night-shadow, rgba(0, 0, 0, 0.04));
     -moz-appearance: textfield;
 }
 
@@ -1324,13 +1324,13 @@
 }
 
 .theater-number-input:focus {
-    border-color: rgba(255, 128, 171, 0.5);
-    box-shadow: 0 0 0 3px rgba(255, 128, 171, 0.1), 0 1px 3px rgba(0, 0, 0, 0.04);
+    border-color: var(--ovo-night-control, rgba(255, 128, 171, 0.5));
+    box-shadow: 0 0 0 3px var(--ovo-night-shadow, rgba(255, 128, 171, 0.1)), 0 1px 3px var(--ovo-night-shadow, rgba(0, 0, 0, 0.04));
 }
 
 .theater-context-hint {
     font-size: 12px;
-    color: #999;
+    color: var(--ovo-night-muted, #999);
     line-height: 1.5;
     padding: 2px 0;
 }
@@ -1351,59 +1351,59 @@
 .theater-prompt-select {
     flex: 1;
     padding: 10px 15px;
-    border: 1px solid rgba(255, 192, 203, 0.3);
-    background-color: rgba(255, 255, 255, 0.7);
+    border: 1px solid var(--ovo-night-line, rgba(255, 192, 203, 0.3));
+    background-color: var(--ovo-night-input, rgba(255, 255, 255, 0.7));
     backdrop-filter: blur(8px);
     border-radius: 12px;
     font-size: 14px;
-    color: #333;
+    color: var(--ovo-night-text, #333);
     outline: none;
     transition: all 0.3s ease;
 }
 
 .theater-prompt-select:focus {
-    border-color: rgba(255, 128, 171, 0.5);
-    box-shadow: 0 3px 15px rgba(255, 128, 171, 0.15);
+    border-color: var(--ovo-night-control, rgba(255, 128, 171, 0.5));
+    box-shadow: 0 3px 15px var(--ovo-night-shadow, rgba(255, 128, 171, 0.15));
 }
 
 .theater-save-prompt-btn {
     padding: 10px 20px;
-    background: rgba(255, 240, 245, 0.8);
-    color: #d63384;
-    border: 1px solid rgba(255, 182, 193, 0.4);
+    background: var(--ovo-night-surface, rgba(255, 240, 245, 0.8));
+    color: var(--ovo-night-danger, #d63384);
+    border: 1px solid var(--ovo-night-line, rgba(255, 182, 193, 0.4));
     border-radius: 10px;
     font-size: 14px;
     font-weight: 600;
     cursor: pointer;
     transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
     white-space: nowrap;
-    box-shadow: 0 2px 6px rgba(255, 128, 171, 0.15);
+    box-shadow: 0 2px 6px var(--ovo-night-shadow, rgba(255, 128, 171, 0.15));
 }
 
 .theater-save-prompt-btn:hover {
-    background: rgba(255, 240, 245, 1);
-    box-shadow: 0 3px 10px rgba(255, 128, 171, 0.2);
+    background: var(--ovo-night-hover, rgba(255, 240, 245, 1));
+    box-shadow: 0 3px 10px var(--ovo-night-shadow, rgba(255, 128, 171, 0.2));
     transform: translateY(-1px);
 }
 
 .theater-save-prompt-btn:active {
     transform: translateY(0);
-    box-shadow: 0 1px 4px rgba(255, 128, 171, 0.15);
+    box-shadow: 0 1px 4px var(--ovo-night-shadow, rgba(255, 128, 171, 0.15));
 }
 
 /* 生成按钮样式 - 浅粉色风格，与表单内容明显区分 */
 .theater-generate-btn {
     width: 100%;
     padding: 16px;
-    background: linear-gradient(135deg, #ff80ab 0%, #ffb3d1 100%);
-    color: #ffffff;
+    background: linear-gradient(135deg, var(--ovo-night-danger-bg, #ff80ab) 0%, var(--ovo-night-danger-bg, #ffb3d1) 100%);
+    color: var(--ovo-night-text, #ffffff);
     border: none;
     border-radius: 12px;
     font-size: 17px;
     font-weight: 600;
     cursor: pointer;
     transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-    box-shadow: 0 4px 14px rgba(255, 128, 171, 0.35);
+    box-shadow: 0 4px 14px var(--ovo-night-shadow, rgba(255, 128, 171, 0.35));
     margin-top: 20px;
     position: relative;
     overflow: hidden;
@@ -1422,8 +1422,8 @@
 }
 
 .theater-generate-btn:hover {
-    background: linear-gradient(135deg, #ff6b9d 0%, #ff9fbf 100%);
-    box-shadow: 0 6px 20px rgba(255, 128, 171, 0.4);
+    background: linear-gradient(135deg, var(--ovo-night-hover, #ff6b9d) 0%, var(--ovo-night-danger-bg, #ff9fbf) 100%);
+    box-shadow: 0 6px 20px var(--ovo-night-shadow, rgba(255, 128, 171, 0.4));
     transform: translateY(-2px);
 }
 
@@ -1433,14 +1433,14 @@
 
 .theater-generate-btn:active {
     transform: translateY(0);
-    box-shadow: 0 2px 8px rgba(255, 128, 171, 0.3);
+    box-shadow: 0 2px 8px var(--ovo-night-shadow, rgba(255, 128, 171, 0.3));
 }
 
 .theater-generate-btn:disabled {
     opacity: 0.5;
     cursor: not-allowed;
     transform: none;
-    background: #bdbdbd;
+    background: var(--ovo-night-surface, #bdbdbd);
     box-shadow: none;
 }
 
@@ -1460,7 +1460,7 @@
     background: rgba(148, 163, 184, 0.15);
     border-radius: 999px;
     overflow: hidden;
-    border: 0.5px solid rgba(148, 163, 184, 0.25);
+    border: 0.5px solid var(--ovo-night-line, rgba(148, 163, 184, 0.25));
 }
 
 .theater-mode-option {
@@ -1470,7 +1470,7 @@
     justify-content: center;
     font-size: 13px;
     font-weight: 600;
-    color: #888;
+    color: var(--ovo-night-muted, #888);
     cursor: pointer;
     z-index: 1;
     transition: color 0.3s ease;
@@ -1478,7 +1478,7 @@
 }
 
 .theater-mode-option.active {
-    color: #fff;
+    color: var(--ovo-night-selected-text, #fff);
 }
 
 .theater-mode-slider {
@@ -1487,10 +1487,10 @@
     left: 2px;
     width: calc(50% - 2px);
     height: calc(100% - 4px);
-    background: linear-gradient(135deg, #ff80ab 0%, #ffb3d1 100%);
+    background: linear-gradient(135deg, var(--ovo-night-surface, #ff80ab) 0%, var(--ovo-night-danger-bg, #ffb3d1) 100%);
     border-radius: 999px;
     transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-    box-shadow: 0 2px 8px rgba(255, 128, 171, 0.35);
+    box-shadow: 0 2px 8px var(--ovo-night-shadow, rgba(255, 128, 171, 0.35));
 }
 
 .theater-mode-switch[data-mode="html"] .theater-mode-slider {
@@ -1503,8 +1503,8 @@
     min-height: 200px;
     border: none;
     border-radius: 16px;
-    background: #ffffff;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+    background: var(--ovo-night-surface, #ffffff);
+    box-shadow: 0 1px 3px var(--ovo-night-shadow, rgba(0, 0, 0, 0.04));
     overflow: hidden;
     /* 高度由 JS 动态设置，过渡更丝滑 */
     transition: height 0.3s ease;
@@ -1516,14 +1516,14 @@
     border-radius: 16px;
     overflow: hidden;
     border: 0.5px solid rgba(0, 0, 0, 0.06);
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
-    background: #ffffff;
+    box-shadow: 0 1px 3px var(--ovo-night-shadow, rgba(0, 0, 0, 0.04));
+    background: var(--ovo-night-surface, #ffffff);
 }
 
 .theater-html-detail-body .theater-html-rendered {
     padding: 20px;
     font-size: 15px;
-    color: #1d1d1f;
+    color: var(--ovo-night-text, #1d1d1f);
     line-height: 1.75;
     word-wrap: break-word;
 }
@@ -1532,8 +1532,8 @@
 .theater-api-config {
     margin-top: 12px;
     padding: 14px 16px;
-    background: rgba(255, 255, 255, 0.9);
-    border: 0.5px solid rgba(255, 192, 203, 0.3);
+    background: var(--ovo-night-surface, rgba(255, 255, 255, 0.9));
+    border: 0.5px solid var(--ovo-night-line, rgba(255, 192, 203, 0.3));
     border-radius: 12px;
     display: flex;
     flex-direction: column;
@@ -1552,5 +1552,5 @@
 .theater-api-field-row label {
     font-size: 13px;
     font-weight: 500;
-    color: #555;
+    color: var(--ovo-night-secondary, #555);
 }

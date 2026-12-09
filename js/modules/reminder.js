@@ -379,6 +379,7 @@ function checkReminders() {
 
         char.reminders.forEach(r => {
             if (r.done || r.triggered) return;
+            if (window.OvoServerBackground?.ownsReminder?.(char.id, r.id)) return;
             if (r.date !== todayStr) return;
             if (!r.time) return;
             if (r.time > nowTime) return;
@@ -416,29 +417,30 @@ function getNextRepeatDate(dateStr, repeat) {
     return formatDateStr(d);
 }
 
-function triggerReminder(char, reminder) {
-    const typeLabels = { toUser: '提醒你', toSelf: '的待办到期', remindChar: '被提醒' };
+function triggerReminder(char, reminder, options = {}) {
 
     // Toast 通知
-    if (reminder.type === 'toUser' || reminder.type === 'toSelf') {
+    if (options.notify !== false && (reminder.type === 'toUser' || reminder.type === 'toSelf')) {
         showToast({
             name: char.remarkName || char.name || char.realName,
             avatar: char.avatar,
             message: reminder.type === 'toUser'
-                ? `提醒你：${reminder.title}`
+                ? `提醒到期：${reminder.title}`
                 : `待办到期：${reminder.title}`
         });
     }
 
     // 聊天内系统消息
-    if (char.showReminderMsg !== false) {
+    if (char.showReminderMsg !== false && options.showMessage !== false) {
         let msgContent = '';
+        const roleName = String(char.realName || '').trim();
+        const myName = String(char.myName || '').trim();
         if (reminder.type === 'toUser') {
-            msgContent = `[${char.realName}提醒你：${reminder.title}]`;
+            msgContent = `[${roleName && myName ? roleName + '提醒' + myName : '提醒到期'}：${reminder.title}]`;
         } else if (reminder.type === 'toSelf') {
-            msgContent = `[${char.realName}的待办到期：${reminder.title}]`;
+            msgContent = `[${roleName ? roleName + '的待办到期' : '待办到期'}：${reminder.title}]`;
         } else if (reminder.type === 'remindChar') {
-            msgContent = `[你提醒${char.realName}：${reminder.title}]`;
+            msgContent = `[${myName && roleName ? myName + '提醒' + roleName : '提醒到期'}：${reminder.title}]`;
         }
 
         if (msgContent) {
@@ -446,7 +448,8 @@ function triggerReminder(char, reminder) {
                 id: `msg_${Date.now()}_${Math.random()}`,
                 role: reminder.type === 'remindChar' ? 'user' : 'assistant',
                 content: msgContent,
-                timestamp: Date.now(),
+                timestamp: options.timestamp || Date.now(),
+                ...(options.serverJobId && { replyRequestId: options.serverJobId }),
                 isReminderMsg: true
             };
             char.history.push(message);
@@ -458,25 +461,53 @@ function triggerReminder(char, reminder) {
         }
     }
 
-    // 如果是提醒TA类型，触发角色回复
-    if (reminder.type === 'remindChar' && currentChatType === 'private' && currentChatId === char.id) {
+    const speaksOnReminder = reminder.type === 'remindChar' || reminder.type === 'toUser';
+    if (!options.serverJobId && speaksOnReminder && char.charReminderEnabled === true && currentChatType === 'private' && currentChatId === char.id) {
         setTimeout(() => {
-            getAiReply(char.id, 'private', true);
-        }, 1500);
-    }
-
-    // 如果是提醒用户类型且角色有提醒功能，触发角色用自己语气发消息
-    if (reminder.type === 'toUser' && char.charReminderEnabled) {
-        if (currentChatType === 'private' && currentChatId === char.id) {
-            setTimeout(() => {
-                getAiReply(char.id, 'private', true);
-            }, 2000);
-        }
+            const liveChat = db.characters.find(character => character.id === char.id);
+            if (liveChat !== char || liveChat.charReminderEnabled !== true || currentChatType !== 'private' || currentChatId !== char.id) return;
+            if (!liveChat.reminders?.includes(reminder) || reminder.done || !reminder.triggered) return;
+            void getAiReply(char.id, 'private', true, false, false, false, { backgroundReason: 'reminder' });
+        }, reminder.type === 'remindChar' ? 1500 : 2000);
     }
 
     // 更新聊天列表
     if (typeof renderChatList === 'function') renderChatList();
 }
+
+window.OvoReminderTasks = {
+    items: chat => (chat.reminders || []).filter(item => !item.done && !item.triggered && item.time)
+        .map(({ id, date, time, title, type, repeat }) => ({ id, date, time, title, type, repeat })),
+    importCreated(chat, items, serverJobId, timestamp) {
+        if (!chat.charReminderEnabled) return null;
+        const ids = new Set();
+        chat.reminders ||= [];
+        for (const item of items) {
+            if (chat.reminders.some(reminder => reminder.id === item.id)) continue;
+            const { id, title, date, time, type } = item;
+            ids.add(id);
+            chat.reminders.push({ id, title, date, time, type, repeat: 'none', createdBy: 'char',
+                done: false, triggered: false, createdAt: timestamp });
+            if (item.showMessage && chat.showReminderMsg !== false) {
+                const action = type === 'toUser' ? '创建了提醒' : '添加了待办';
+                chat.history.push({ id: 'msg_' + id, replyRequestId: serverJobId, role: 'assistant',
+                    content: '[' + String(chat.realName || '').trim() + action + '：' + time + ' ' + title + ']',
+                    timestamp, isReminderMsg: true });
+            }
+        }
+        return () => { chat.reminders = chat.reminders.filter(item => !ids.has(item.id)); };
+    },
+    apply(chat, item, serverJobId, timestamp, notify) {
+        const live = chat.reminders?.find(reminder => reminder.id === item.id);
+        const title = String(live?.title || '').trim().slice(0, 250).replace(/[\[\]<>\u0000-\u001f]/g, ' ').trim();
+        if (!live || live.done || live.triggered || live.date !== item.date || live.time !== item.time || live.type !== item.type || title !== item.title) return null;
+        const previous = { date: live.date, triggered: live.triggered };
+        if (item.nextDate) live.date = item.nextDate;
+        else live.triggered = true;
+        triggerReminder(chat, live, { serverJobId, timestamp, showMessage: item.showMessage, notify });
+        return () => { Object.assign(live, previous); };
+    }
+};
 
 // --- AI 标签解析：从角色回复中提取提醒指令 ---
 function parseReminderTags(content, charId) {

@@ -196,11 +196,12 @@ function setupChatAppearancePresets() {
     function renderManageList() {
         const list = byId('chat-appearance-manage-list');
         list.replaceChildren();
-        const presets = getChatAppearancePresets();
+        const query = byId('chat-appearance-manage-search')?.value.trim().toLowerCase() || '';
+        const presets = getChatAppearancePresets().filter(preset => !query || String(preset.name || '').toLowerCase().includes(query));
         if (!presets.length) {
             const empty = document.createElement('p');
             empty.className = 'chat-appearance-modal-note';
-            empty.textContent = '暂无美化预设';
+            empty.textContent = query ? '没有找到匹配的美化预设' : '暂无美化预设';
             list.appendChild(empty);
         }
         for (const preset of presets) {
@@ -256,7 +257,7 @@ function setupChatAppearancePresets() {
         let visible = 0;
         for (const char of db.characters) {
             const name = char.remarkName || char.realName || char.name || '未命名角色';
-            if (query && !name.toLocaleLowerCase().includes(query)) continue;
+            if (query && ![name, char.remarkName, char.realName, char.name].some(value => String(value || '').toLocaleLowerCase().includes(query))) continue;
             visible++;
             const row = document.createElement('label');
             row.className = 'chat-appearance-target-row';
@@ -295,6 +296,7 @@ function setupChatAppearancePresets() {
 
     byId('chat-appearance-preset-save').addEventListener('click', () => openNameModal('save'));
     byId('chat-appearance-preset-manage').addEventListener('click', () => { renderManageList(); show(manageModal); });
+    byId('chat-appearance-manage-search')?.addEventListener('input', renderManageList);
     byId('chat-appearance-preset-apply-current').addEventListener('click', async () => {
         const preset = selectedPreset();
         if (preset && currentChatType === 'private') await applyChatAppearancePresetToCharacters(preset, [currentChatId]);

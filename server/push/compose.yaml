@@ -1,0 +1,19 @@
+services:
+  ovo-background:
+    build: .
+    env_file: .env
+    environment:
+      HOST: 0.0.0.0
+      PORT: 8787
+      PUSH_DATA_FILE: /data/subscriptions.json
+      OVO_BACKGROUND_JOBS_FILE: /data/background-jobs.enc
+      OVO_PUBLIC_SESSIONS_FILE: /data/public-sessions.enc
+      OVO_PUBLIC_JOBS_FILE: /data/public-jobs.enc
+    ports:
+      - '127.0.0.1:8787:8787'
+    volumes:
+      - background-data:/data
+    restart: unless-stopped
+
+volumes:
+  background-data:

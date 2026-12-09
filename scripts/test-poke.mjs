@@ -13,7 +13,9 @@ const context = {
     db: { characters: [], groups: [] }
 };
 vm.createContext(context);
-vm.runInContext(fs.readFileSync(new URL('../js/modules/poke.js', import.meta.url), 'utf8'), context);
+for (const file of ['js/modules/poke.js', 'js/core/ui-and-content-utils.js', 'js/modules/chat-ai/request-and-stream.js']) {
+    vm.runInContext(fs.readFileSync(new URL('../' + file, import.meta.url), 'utf8'), context, { filename: file });
+}
 
 const PokeSystem = context.window.PokeSystem;
 assert.ok(PokeSystem, '拍一拍模块应挂载到 window');
@@ -21,7 +23,7 @@ assert.ok(PokeSystem, '拍一拍模块应挂载到 window');
 const privateChat = {
     id: 'char_1',
     realName: '陆沉',
-    remarkName: '陆沉',
+    remarkName: '旧备注',
     myName: '小鹿',
     history: [],
     pokeEnabled: true,
@@ -32,7 +34,7 @@ context.db.characters.push(privateChat);
 PokeSystem.ensureSettings(privateChat);
 const userPoke = PokeSystem.createEvent(privateChat, 'private', 'user_me', 'char_1', 'double_tap');
 assert.equal(userPoke.type, 'poke');
-assert.equal(userPoke.displayText, '你拍了拍陆沉的肩膀💣');
+assert.equal(userPoke.displayText, '你拍了拍旧备注的肩膀💣');
 assert.equal(userPoke.effect, 'bomb');
 assert.equal(userPoke.suffixSnapshot, '的肩膀💣');
 
@@ -43,6 +45,16 @@ const aiResult = PokeSystem.consumeAiCommands('[POKE:actor=陆沉|target=用户]
 assert.equal(aiResult.messages.length, 1);
 assert.equal(aiResult.messages[0].targetId, 'user_me');
 assert.equal(aiResult.cleaned, '[陆沉的消息：怎么了？]');
+
+const selfPoke = PokeSystem.createEvent(privateChat, 'private', 'char_1', 'char_1', 'ai');
+const privateHistory = context.getChatRequestHistory(privateChat);
+assert.equal(privateHistory[0].content, '[拍一拍事件：小鹿拍了拍陆沉的肩膀💣]');
+assert.equal(privateHistory[0].parts[0].text, privateHistory[0].content);
+assert.equal(userPoke.content, '[拍一拍事件：你拍了拍旧备注的肩膀💣]');
+assert.equal(privateHistory[1].content, '[拍一拍事件：陆沉拍了拍小鹿的猫耳朵]');
+assert.equal(privateHistory[2].content, '[拍一拍事件：陆沉拍了拍自己的袖口]');
+selfPoke.isContextDisabled = true;
+assert.equal(context.getChatRequestHistory(privateChat).length, 2);
 
 const disabledChat = { id: 'char_2', history: [], pokeEnabled: false };
 const disabledResult = PokeSystem.consumeAiCommands('[POKE:actor=某人|target=用户]\n正常内容', disabledChat, 'private');
@@ -68,6 +80,7 @@ assert.equal(blockedMemberPoke.messages.length, 0, '关闭成员互拍时必须�
 const groupUserPoke = PokeSystem.consumeAiCommands('[POKE:actor=林夏|target=用户]', group, 'group');
 assert.equal(groupUserPoke.messages.length, 1);
 assert.equal(groupUserPoke.messages[0].actorId, 'm1');
+assert.equal(context.getChatRequestHistory(group, 'group')[0].content, '[拍一拍事件：夏夏拍了拍你]');
 
 assert.equal(PokeSystem.cleanSuffix('  的脑袋\n✨  '), '的脑袋 ✨');
 

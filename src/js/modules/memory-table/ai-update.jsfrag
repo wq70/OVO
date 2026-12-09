@@ -15,7 +15,7 @@
         return apiConfig;
     }
 
-    async function requestSummaryContent(prompt, temperature = 0.2, chat) {
+    async function requestSummaryContent(prompt, temperature = 0.2, chat, requestMeta) {
         const apiConfig = getSummaryApiConfig(chat);
         let { url, key, model } = apiConfig;
         if (url.endsWith('/')) url = url.slice(0, -1);
@@ -29,7 +29,7 @@
             temperature,
             messages: [{ role: 'user', content: prompt }]
         };
-        return fetchAiResponse(apiConfig, requestBody, headers, endpoint);
+        return fetchAiResponse(apiConfig, requestBody, headers, endpoint, false, { requestMeta });
     }
 
     function getJournalCandidates(chat) {
@@ -87,13 +87,13 @@
                 </div>
                 <div class="form-group">
                     <label>选择要读取的日记</label>
-                    <div style="max-height:180px; overflow:auto; border:1px solid #ececec; border-radius:12px; padding:10px; background:#fafafa;">
-                        ${journals.length === 0 ? '<div style="font-size:13px; color:#999;">没有可用日记</div>' : journals.map(item => `
-                            <label style="display:flex; gap:8px; align-items:flex-start; padding:8px 0; border-bottom:1px dashed #eee;">
+                    <div style="max-height:180px; overflow:auto; border:1px solid var(--ovo-night-line, #ececec); border-radius:12px; padding:10px; background:var(--ovo-night-surface, #fafafa);">
+                        ${journals.length === 0 ? '<div style="font-size:13px; color:var(--ovo-night-muted, #999);">没有可用日记</div>' : journals.map(item => `
+                            <label style="display:flex; gap:8px; align-items:flex-start; padding:8px 0; border-bottom:1px dashed var(--ovo-night-line, #eee);">
                                 <input type="checkbox" data-conversion-role="journal-toggle" value="${item.id}" ${state.selectedJournalIds.includes(item.id) ? 'checked' : ''}>
-                                <span style="font-size:13px; color:#444;">
+                                <span style="font-size:13px; color:var(--ovo-night-text, #444);">
                                     <strong>${escapeHtml(item.title || '无标题')}</strong>
-                                    <span style="display:block; color:#999; margin-top:2px;">${item.isFavorited ? '已收藏' : '未收藏'} · ${formatDateTime(item.createdAt || Date.now())}</span>
+                                    <span style="display:block; color:var(--ovo-night-muted, #999); margin-top:2px;">${item.isFavorited ? '已收藏' : '未收藏'} · ${formatDateTime(item.createdAt || Date.now())}</span>
                                 </span>
                             </label>
                         `).join('')}
@@ -117,13 +117,13 @@
                         <option value="fill_empty" ${state.strategy === 'fill_empty' ? 'selected' : ''}>只填空字段</option>
                     </select>
                 </div>
-                <div style="background:#fafafa; border:1px solid #ececec; border-radius:12px; padding:12px;">
-                    <div style="font-size:13px; font-weight:700; color:#444;">转换预览</div>
-                    <div style="font-size:12px; color:#777; margin-top:8px; line-height:1.6;">
+                <div style="background:var(--ovo-night-surface, #fafafa); border:1px solid var(--ovo-night-line, #ececec); border-radius:12px; padding:12px;">
+                    <div style="font-size:13px; font-weight:700; color:var(--ovo-night-text, #444);">转换预览</div>
+                    <div style="font-size:12px; color:var(--ovo-night-muted, #777); margin-top:8px; line-height:1.6;">
                         将读取 <strong>${selectedJournals.length}</strong> 篇日记，写入 <strong>${selectedTemplates.length}</strong> 个模板。<br>
                         当前策略：${state.strategy === 'fill_empty' ? '只填空字段' : '覆盖所有未锁定字段'}。
                     </div>
-                    ${selectedJournals.length > 0 ? `<div style="margin-top:10px; font-size:12px; color:#666;">样本：${selectedJournals.slice(0, 3).map(item => escapeHtml(item.title)).join('、')}${selectedJournals.length > 3 ? '...' : ''}</div>` : ''}
+                    ${selectedJournals.length > 0 ? `<div style="margin-top:10px; font-size:12px; color:var(--ovo-night-text, #666);">样本：${selectedJournals.slice(0, 3).map(item => escapeHtml(item.title)).join('、')}${selectedJournals.length > 3 ? '...' : ''}</div>` : ''}
                 </div>
             `;
         } else {
@@ -159,20 +159,20 @@
                         <input type="text" data-conversion-role="title-prefix" value="${escapeAttribute(state.titlePrefix || '')}" placeholder="可选，例如：结构记忆·">
                     </div>
                 </div>
-                <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; padding: 10px 12px; border: 1px solid #ececec; border-radius: 12px; background: #fff;">
-                    <span style="font-size:14px; color:#444; font-weight:bold;">生成后自动收藏</span>
+                <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; padding: 10px 12px; border: 1px solid var(--ovo-night-line, #ececec); border-radius: 12px; background: var(--ovo-night-surface, #fff);">
+                    <span style="font-size:14px; color:var(--ovo-night-text, #444); font-weight:bold;">生成后自动收藏</span>
                     <label class="kkt-switch">
                         <input type="checkbox" data-conversion-role="auto-favorite" ${state.autoFavorite ? 'checked' : ''}>
                         <span class="kkt-slider"></span>
                     </label>
                 </div>
-                <div style="background:#fafafa; border:1px solid #ececec; border-radius:12px; padding:12px;">
-                    <div style="font-size:13px; font-weight:700; color:#444;">转换预览</div>
-                    <div style="font-size:12px; color:#777; margin-top:8px; line-height:1.6;">
+                <div style="background:var(--ovo-night-surface, #fafafa); border:1px solid var(--ovo-night-line, #ececec); border-radius:12px; padding:12px;">
+                    <div style="font-size:13px; font-weight:700; color:var(--ovo-night-text, #444);">转换预览</div>
+                    <div style="font-size:12px; color:var(--ovo-night-muted, #777); margin-top:8px; line-height:1.6;">
                         将读取 <strong>${selectedTemplates.length}</strong> 个模板，并生成一篇新的记忆日记。<br>
                         风格：${state.journalStyle === 'timeline' ? '时间线整理' : state.journalStyle === 'archive' ? '档案总结' : '客观回忆'}。
                     </div>
-                    <pre style="white-space:pre-wrap; margin:10px 0 0; font-size:12px; color:#555; max-height:180px; overflow:auto;">${escapeHtml(previewBlock || '暂无可用表格内容')}</pre>
+                    <pre style="white-space:pre-wrap; margin:10px 0 0; font-size:12px; color:var(--ovo-night-text, #555); max-height:180px; overflow:auto;">${escapeHtml(previewBlock || '暂无可用表格内容')}</pre>
                 </div>
             `;
         }
@@ -316,7 +316,11 @@ ${templateText}
 ${historyText}`;
 
         try {
-            const rawContent = await requestSummaryContent(prompt, 0.2, chat);
+            const chatType = db.groups?.includes(chat) ? 'group' : 'private';
+            const rawContent = await requestSummaryContent(prompt, 0.2, chat, {
+                chat, chatType, scope: 'memoryTable', roundId: options.requestRoundId
+            });
+            if (options.isCurrent && !options.isCurrent()) return { status: 'stale', changedFields: [] };
             const changedFields = applyMemoryUpdatesFromXml(chat, rawContent, { source: options.source || 'api' });
             if (!options.isAutoUpdate && !options.skipCursorSync) {
                 const endIndex = options.end || (Array.isArray(chat.history) ? chat.history.length : 0);
@@ -325,7 +329,7 @@ ${historyText}`;
                     chat.memoryTables.autoUpdatePending = false;
                 }
             }
-            await saveCharacter(chat.id);
+            if (!options.isAutoUpdate) await saveCharacter(chat.id);
             if (!options.skipRender) {
                 renderMemoryTableScreen();
             }
@@ -344,15 +348,60 @@ ${historyText}`;
         }
     }
 
+    async function withMemoryTableUpdate(chat, automatic, run) {
+        if (activeMemoryTableUpdates.has(chat.id)) return { status: 'running', updatedCount: 0 };
+        const group = db.groups?.includes(chat);
+        const isCurrent = () => (group ? db.groups : db.characters).find(item => item.id === chat.id) === chat;
+        const task = { automatic, cancelled: false };
+        const save = async () => {
+            const saved = await (group ? saveGroup(chat.id) : saveCharacter(chat.id));
+            if (saved === false) throw new Error('表格更新结果尚未保存，请先重试存储');
+        };
+        const execute = async () => {
+            if (!isCurrent()) return { status: 'stale', updatedCount: 0 };
+            const store = typeof dexieDB === 'undefined' ? null : group ? dexieDB?.groups : dexieDB?.characters;
+            const persisted = await store?.get?.(chat.id);
+            if (!isCurrent()) return { status: 'stale', updatedCount: 0 };
+            const storedCursor = persisted?.memoryTables?.lastUpdateMsgId;
+            if (storedCursor && storedCursor !== chat.memoryTables.lastUpdateMsgId) {
+                const cursorIndex = id => chat.history.findIndex(message => message.id === id);
+                if (cursorIndex(storedCursor) > cursorIndex(chat.memoryTables.lastUpdateMsgId)) {
+                    const { data, history, lastChangedFieldPaths, lastUpdateMsgId, lastUpdateMsgTimestamp } = persisted.memoryTables;
+                    Object.assign(chat.memoryTables, { data, history, lastChangedFieldPaths, lastUpdateMsgId, lastUpdateMsgTimestamp });
+                    ensureMemoryTableState(chat);
+                }
+            }
+            return run({ task, isCurrent, save });
+        };
+        activeMemoryTableUpdates.set(chat.id, task);
+        try {
+            const locks = typeof navigator === 'undefined' ? null : navigator.locks;
+            if (!locks?.request) return await execute();
+            return await locks.request('ovo-memory-table-' + chat.id, { ifAvailable: true }, lock =>
+                lock ? execute() : { status: 'running', updatedCount: 0 });
+        } catch (error) {
+            console.error('[MemoryTable] update could not start:', error);
+            if (isCurrent()) showToast('暂时无法核对表格更新进度');
+            return { status: 'failed', updatedCount: 0, error };
+        } finally {
+            activeMemoryTableUpdates.delete(chat.id);
+            if (isCurrent()) refreshMemoryTableAutoUpdateControls(chat, getBoundTemplates(chat).length > 0);
+        }
+    }
+
     async function processMemoryTableAutoUpdate(chat, options = {}) {
         if (!chat) return { status: 'noop', updatedCount: 0 };
         ensureMemoryTableAutoUpdateState(chat);
+        return withMemoryTableUpdate(chat, !options.force, operation => runMemoryTableAutoUpdate(chat, options, operation));
+    }
+
+    async function runMemoryTableAutoUpdate(chat, options, { task, isCurrent, save }) {
         if (getBoundTemplates(chat).length === 0) {
             refreshMemoryTableAutoUpdateControls(chat, false);
             return { status: 'noop', updatedCount: 0 };
         }
 
-        if (!options.force && !chat.memoryTables.autoUpdateEnabled) {
+        if (!options.force && (task.cancelled || chat.memoryTables.autoUpdateEnabled !== true)) {
             refreshMemoryTableAutoUpdateControls(chat, getBoundTemplates(chat).length > 0);
             return { status: 'disabled', updatedCount: 0 };
         }
@@ -360,10 +409,6 @@ ${historyText}`;
         if (chat.memoryTables.autoUpdateState === 'failed' && !options.ignoreFailedState) {
             refreshMemoryTableAutoUpdateControls(chat, getBoundTemplates(chat).length > 0);
             return { status: 'failed', updatedCount: 0 };
-        }
-
-        if (chat.memoryTables.autoUpdateState === 'running') {
-            return { status: 'running', updatedCount: 0 };
         }
 
         const nextRange = getNextMemoryTableAutoUpdateRange(chat);
@@ -383,28 +428,34 @@ ${historyText}`;
         refreshMemoryTableAutoUpdateControls(chat, getBoundTemplates(chat).length > 0);
 
         try {
-            do {
+            while (isCurrent() && (options.force || (!task.cancelled && chat.memoryTables.autoUpdateEnabled === true))) {
                 const currentRange = getNextMemoryTableAutoUpdateRange(chat);
                 if (!currentRange) break;
+                const endMessage = chat.history[currentRange.end - 1];
                 await updateMemoryTablesFromApi({
                     chat,
                     start: currentRange.start,
                     end: currentRange.end,
                     source: 'auto',
+                    isCurrent,
+                    requestRoundId: options.requestRoundId,
                     isAutoUpdate: true,
                     silent: true,
                     skipRender: true,
                     suppressSuccessToast: true,
                     propagateError: true
                 });
-                setMemoryTableAutoUpdateCursorByEndIndex(chat, currentRange.end);
+                if (!isCurrent()) return { status: 'stale', updatedCount };
+                setMemoryTableAutoUpdateCursorByMessage(chat, endMessage);
                 updatedCount++;
-                await saveCharacter(chat.id);
-            } while (options.processAllAvailable && getNextMemoryTableAutoUpdateRange(chat));
+                await save();
+                if (!options.processAllAvailable) break;
+            }
 
+            if (!isCurrent()) return { status: 'stale', updatedCount };
             chat.memoryTables.autoUpdateState = 'idle';
             chat.memoryTables.autoUpdatePending = false;
-            await saveCharacter(chat.id);
+            if (updatedCount > 0) await save();
             renderMemoryTableScreen();
             refreshMemoryTableAutoUpdateControls(chat, getBoundTemplates(chat).length > 0);
             if (options.showSuccessToast && updatedCount > 0) {
@@ -412,10 +463,11 @@ ${historyText}`;
             }
             return { status: 'success', updatedCount };
         } catch (error) {
+            if (!isCurrent()) return { status: 'stale', updatedCount };
             console.error('[MemoryTable] auto update failed:', error);
             chat.memoryTables.autoUpdateState = 'failed';
             chat.memoryTables.autoUpdatePending = false;
-            await saveCharacter(chat.id);
+            try { await save(); } catch (_) { /* Keep the failure state in memory. */ }
             refreshMemoryTableAutoUpdateControls(chat, getBoundTemplates(chat).length > 0);
             if (typeof showApiError === 'function') showApiError(error);
             else showToast(error.message || '表格自动更新失败');
@@ -426,7 +478,6 @@ ${historyText}`;
     async function retryMemoryTableAutoUpdate(chat) {
         if (!chat) return { status: 'noop', updatedCount: 0 };
         ensureMemoryTableAutoUpdateState(chat);
-        chat.memoryTables.autoUpdateState = 'idle';
         return processMemoryTableAutoUpdate(chat, {
             force: true,
             processAllAvailable: true,
@@ -443,11 +494,12 @@ ${historyText}`;
             showToast('请先绑定至少一个模板');
             return { status: 'noop', changedFields: [] };
         }
-        if (chat.memoryTables.autoUpdateState === 'running') {
-            showToast('表格自动更新进行中，请稍候...');
-            return { status: 'running', changedFields: [] };
-        }
+        return withMemoryTableUpdate(chat, false, operation => runMemoryTableToLatest(chat, operation));
+    }
+
+    async function runMemoryTableToLatest(chat, { isCurrent, save }) {
         const info = getMemoryTableAutoUpdateCursorInfo(chat);
+        const endMessage = info.history.at(-1);
         if (info.unsyncedCount <= 0) {
             showToast('当前没有新增消息需要更新表格');
             return { status: 'noop', changedFields: [] };
@@ -463,25 +515,28 @@ ${historyText}`;
                 start: info.nextStartIndex + 1,
                 end: info.history.length,
                 source: 'auto_latest',
+                isCurrent,
                 isAutoUpdate: true,
                 silent: true,
                 skipRender: true,
                 suppressSuccessToast: true,
                 propagateError: true
             });
-            setMemoryTableAutoUpdateCursorByEndIndex(chat, info.history.length);
+            if (!isCurrent()) return result;
+            setMemoryTableAutoUpdateCursorByMessage(chat, endMessage);
             chat.memoryTables.autoUpdateState = 'idle';
             chat.memoryTables.autoUpdatePending = false;
-            await saveCharacter(chat.id);
+            await save();
             renderMemoryTableScreen();
             refreshMemoryTableAutoUpdateControls(chat, getBoundTemplates(chat).length > 0);
             showToast(`表格已更新到最新（处理 ${info.unsyncedCount} 条新消息）`);
             return result;
         } catch (error) {
+            if (!isCurrent()) return { status: 'stale', changedFields: [] };
             console.error('[MemoryTable] update latest failed:', error);
             chat.memoryTables.autoUpdateState = 'failed';
             chat.memoryTables.autoUpdatePending = false;
-            await saveCharacter(chat.id);
+            try { await save(); } catch (_) { /* Keep the failure state in memory. */ }
             refreshMemoryTableAutoUpdateControls(chat, getBoundTemplates(chat).length > 0);
             if (typeof showApiError === 'function') showApiError(error);
             else showToast(error.message || '更新到最新失败');
@@ -489,15 +544,15 @@ ${historyText}`;
         }
     }
 
-    async function checkAndTriggerAutoTableUpdate(chat) {
-        if (!chat || !chat.memoryTables || !chat.memoryTables.autoUpdateEnabled) return;
+    async function checkAndTriggerAutoTableUpdate(chat, requestRoundId) {
+        if (chat?.memoryTables?.autoUpdateEnabled !== true) return;
         ensureMemoryTableAutoUpdateState(chat);
         if (chat.memoryTables.autoUpdateState === 'failed') {
             refreshMemoryTableAutoUpdateControls(chat, getBoundTemplates(chat).length > 0);
             return;
         }
         await processMemoryTableAutoUpdate(chat, {
-            force: false,
+            requestRoundId,
             processAllAvailable: true,
             showNoPendingToast: true
         });

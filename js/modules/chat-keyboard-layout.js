@@ -97,14 +97,14 @@
                 <label class="kkt-switch"><input type="checkbox" id="chat-keyboard-enabled" aria-label="聊天输入框避让"><span class="kkt-slider"></span></label>
             </div>
             <div id="chat-keyboard-options" hidden>
-                <div class="cust-field-item-row"><label for="chat-keyboard-automatic">自动避开键盘</label>
+                <div class="cust-field-item-row"><label class="cust-field-label" for="chat-keyboard-automatic">自动避开键盘</label>
                     <label class="kkt-switch"><input type="checkbox" id="chat-keyboard-automatic"><span class="kkt-slider"></span></label></div>
                 <div id="chat-keyboard-auto-options" class="cust-field-item">
-                    <label for="chat-keyboard-extra">额外上移距离：<output id="chat-keyboard-extra-value">0</output> px</label>
+                    <label class="cust-field-label" for="chat-keyboard-extra">额外上移距离：<output id="chat-keyboard-extra-value">0</output> px</label>
                     <input type="range" id="chat-keyboard-extra" min="0" max="160" step="1">
                 </div>
                 <div id="chat-keyboard-manual-options" class="cust-field-item" hidden>
-                    <label for="chat-keyboard-manual">手动上移距离：<output id="chat-keyboard-manual-value">300</output> px</label>
+                    <label class="cust-field-label" for="chat-keyboard-manual">手动上移距离：<output id="chat-keyboard-manual-value">300</output> px</label>
                     <input type="range" id="chat-keyboard-manual" min="0" max="500" step="1">
                 </div>
                 <p class="cust-card-subtitle">自动模式下可微调输入框与键盘的间距；若仍被遮挡，关闭自动避让，手动设置上移距离。设置后回到聊天试打，不改变系统键盘的位置。</p>

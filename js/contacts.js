@@ -2,6 +2,9 @@
 
 let currentPersonaIndex = 0;
 let currentEditingBindingCharId = null;
+const personaBindingDrafts = new WeakMap();
+let activeProfileOverlay;
+let returningFromProfileOverlay = false;
 
 // 联系人屏幕初始化
 function setupContactsScreen() {
@@ -12,10 +15,15 @@ function setupContactsScreen() {
     const myProfileSection = document.getElementById('my-profile-section');
     if (myProfileSection) {
         myProfileSection.addEventListener('click', () => {
-            setupMyProfileScreen(); 
-            switchScreen('my-profile-screen');
+            openMyProfileScreen('contacts-screen');
         });
     }
+    document.querySelector('#my-profile-screen .back-btn')?.addEventListener('click', event => {
+        if (event.currentTarget.dataset.target !== 'moments-screen') return;
+        event.stopPropagation();
+        openMomentsHome();
+        document.getElementById('moments-avatar-btn').focus({ preventScroll: true });
+    });
 
     // 点击遮罩关闭 Profile Card
     const profileCardModal = document.getElementById('profile-card-modal');
@@ -103,20 +111,20 @@ function setupContactsScreen() {
     if (mpAvatarUpload) {
         mpAvatarUpload.addEventListener('change', async (e) => {
             const file = e.target.files[0];
-            if (file) {
+            const preset = db.myPersonaPresets?.[currentPersonaIndex];
+            if (file && preset) {
                 try {
                     const compressedUrl = await compressImage(file, {quality: 0.8, maxWidth: 300, maxHeight: 300});
-                    // 更新当前显示的人设头像
-                    if (db.myPersonaPresets && db.myPersonaPresets[currentPersonaIndex]) {
-                        db.myPersonaPresets[currentPersonaIndex].avatar = compressedUrl;
-                        // 重新渲染当前 active 的图片
-                        // 找到当前居中的 img
-                        const activeImg = document.querySelector('.mp-carousel-item.active img');
-                        if (activeImg) activeImg.src = compressedUrl;
-                        updateBgBlur(compressedUrl);
-                    }
+                    const index = db.myPersonaPresets.indexOf(preset);
+                    if (index < 0) return;
+                    preset.avatar = compressedUrl;
+                    const image = document.getElementById('mp-carousel').children[index]?.querySelector('img');
+                    if (image) image.src = compressedUrl;
+                    if (index === currentPersonaIndex) updateBgBlur(compressedUrl);
                 } catch (err) {
                     showToast('头像处理失败');
+                } finally {
+                    e.target.value = '';
                 }
             }
         });
@@ -124,18 +132,19 @@ function setupContactsScreen() {
 
     // Exclusive Panel Buttons
     document.getElementById('mp-panel-close-btn')?.addEventListener('click', closeExclusivePanel);
-    document.getElementById('mp-exclusive-sheet')?.addEventListener('click', (e) => {
-        if (e.target === document.getElementById('mp-exclusive-sheet')) closeExclusivePanel();
-    });
+    setupProfileOverlay('mp-exclusive-sheet', closeExclusivePanel);
     
     document.getElementById('mp-panel-confirm-btn')?.addEventListener('click', confirmExclusiveSetting);
     document.getElementById('mp-panel-unbind-btn')?.addEventListener('click', unbindCharacter);
 
     // Char Select Modal Buttons
-    document.getElementById('mp-char-select-cancel')?.addEventListener('click', () => {
-        document.getElementById('mp-char-select-modal').classList.remove('visible');
-    });
+    document.getElementById('mp-char-select-cancel')?.addEventListener('click', closeProfileOverlay);
     document.getElementById('mp-char-select-confirm')?.addEventListener('click', confirmCharSelection);
+    setupProfileOverlay('mp-char-select-modal', closeProfileOverlay);
+    window.addEventListener('popstate', event => {
+        returningFromProfileOverlay = false;
+        if (activeProfileOverlay && !event.state?.ovoProfileOverlay) activeProfileOverlay.onClose();
+    });
     
     // 监听输入框变化，实时更新内存数据 (name, persona)
     document.getElementById('mp-name-input')?.addEventListener('input', (e) => {
@@ -421,7 +430,7 @@ function renderTokenDistributionModal(charId, data) {
 
     if (!data || data.total === 0) {
         totalEl.textContent = '0';
-        listEl.innerHTML = '<div style="text-align:center;color:#999;padding:16px;">暂无 Token 数据</div>';
+        listEl.innerHTML = '<div style="text-align:center;color:var(--ovo-night-muted, #999);padding:16px;">暂无 Token 数据</div>';
         if (descEl) descEl.textContent = '';
         if (typeof echarts !== 'undefined' && window.__tokenDistChart) {
             window.__tokenDistChart.dispose();
@@ -499,7 +508,16 @@ function renderTokenDistributionModal(charId, data) {
 
 // --- NEW My Profile Logic (Cover Flow) ---
 
-function setupMyProfileScreen() {
+function openMyProfileScreen(returnScreen, preset) {
+    const back = document.querySelector('#my-profile-screen .back-btn');
+    back.dataset.target = returnScreen;
+    back.setAttribute('aria-label', returnScreen === 'moments-screen' ? '返回动态' : '返回联系人');
+    switchScreen('my-profile-screen');
+    setupMyProfileScreen(preset);
+    back.focus({ preventScroll: true });
+}
+
+function setupMyProfileScreen(preset) {
     // 1. 数据检查与初始化
     if (!db.myPersonaPresets) {
         db.myPersonaPresets = [];
@@ -534,14 +552,14 @@ function setupMyProfileScreen() {
         if (!p.bindings) p.bindings = {};
     });
 
-    currentPersonaIndex = 0; // 重置到第一个
+    currentPersonaIndex = Math.max(0, db.myPersonaPresets.indexOf(preset));
     renderPersonaCarousel();
-    
-    // 初始化时更新一下视觉效果 (需要等待DOM渲染)
-    setTimeout(() => {
+    requestAnimationFrame(() => {
+        const carousel = document.getElementById('mp-carousel');
+        carousel.children[currentPersonaIndex]?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'instant' });
         updateCarouselVisuals();
-        updatePersonaInfoArea(0);
-    }, 50);
+        updatePersonaInfoArea(currentPersonaIndex);
+    });
 }
 
 function renderPersonaCarousel() {
@@ -730,28 +748,27 @@ function updateBgBlur(url) {
 function renderBindingTags(preset) {
     const container = document.getElementById('mp-tags-container');
     const addBtn = document.getElementById('mp-add-binding-btn');
-    container.innerHTML = ''; 
-    
-    if (preset.bindings) {
-        Object.keys(preset.bindings).forEach(charId => {
-            const char = db.characters.find(c => c.id === charId);
-            if (!char) return; 
+    container.replaceChildren();
+    const bindings = getProfileBindings(preset);
+    for (const [charId, binding] of Object.entries(bindings)) {
+        const char = db.characters.find(c => c.id === charId);
+        if (!char) continue;
 
-            const binding = preset.bindings[charId];
-            const hasExtra = binding.extraPersona && binding.extraPersona.trim().length > 0;
-            
-            const tag = document.createElement('div');
-            tag.className = `mp-tag ${hasExtra ? 'has-extra' : ''}`;
-            tag.innerHTML = `
-                <img src="${char.avatar}" class="mp-tag-avatar">
-                <span>${char.remarkName}</span>
-            `;
-            tag.onclick = () => openExclusivePanel(charId);
-            
-            container.appendChild(tag);
-        });
+        const tag = document.createElement('button');
+        tag.type = 'button';
+        tag.className = 'mp-tag';
+        tag.classList.toggle('has-extra', Boolean(binding.extraPersona?.trim()));
+        tag.dataset.charId = charId;
+        const avatar = document.createElement('img');
+        avatar.className = 'mp-tag-avatar';
+        avatar.alt = '';
+        if (char.avatar) avatar.src = char.avatar;
+        const label = document.createElement('span');
+        label.textContent = char.remarkName || char.realName || '未命名角色';
+        tag.append(avatar, label);
+        tag.addEventListener('click', () => openExclusivePanel(charId));
+        container.appendChild(tag);
     }
-    
     container.appendChild(addBtn);
 }
 
@@ -802,13 +819,84 @@ function deleteCurrentPersona() {
 
 // --- Tag & Binding Logic ---
 
+function getProfileBindings(preset) {
+    return personaBindingDrafts.get(preset) || preset.bindings || {};
+}
+
+function editProfileBindings(preset) {
+    const draft = { ...getProfileBindings(preset) };
+    personaBindingDrafts.set(preset, draft);
+    return draft;
+}
+
+function setupProfileOverlay(id, onClose) {
+    const overlay = document.getElementById(id);
+    if (!overlay) return;
+    const panel = overlay.firstElementChild;
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-modal', 'true');
+    panel.setAttribute('aria-label', id === 'mp-char-select-modal' ? '选择要绑定的角色' : '角色专属设定');
+    let pressedBackdrop = false;
+    overlay.addEventListener('pointerdown', event => { pressedBackdrop = event.target === overlay; });
+    overlay.addEventListener('click', event => {
+        if (event.target === overlay) {
+            event.stopPropagation();
+            if (pressedBackdrop) onClose();
+        }
+        pressedBackdrop = false;
+    });
+    overlay.addEventListener('keydown', event => {
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            event.stopPropagation();
+            onClose();
+        }
+        if (event.key === 'Tab') {
+            const controls = panel.querySelectorAll('input:not([disabled]), textarea:not([disabled]), button:not([disabled])');
+            const first = controls[0];
+            const last = controls[controls.length - 1];
+            if (event.shiftKey && event.target === first) {
+                event.preventDefault();
+                last.focus();
+            } else if (!event.shiftKey && event.target === last) {
+                event.preventDefault();
+                first.focus();
+            }
+        }
+    });
+}
+
+function openProfileOverlay(id, focusId, onClose) {
+    const overlay = document.getElementById(id);
+    const siblings = Array.from(overlay.parentElement.children).filter(element => element !== overlay && !element.inert);
+    activeProfileOverlay = { overlay, siblings, onClose };
+    for (const element of siblings) element.inert = true;
+    overlay.classList.add('visible');
+    document.getElementById(focusId).focus({ preventScroll: true });
+    if (!history.state?.ovoProfileOverlay) history.pushState({ ...history.state, ovoProfileOverlay: true }, '');
+}
+
+function closeProfileOverlay() {
+    if (!activeProfileOverlay) return;
+    const { overlay, siblings } = activeProfileOverlay;
+    activeProfileOverlay = null;
+    overlay.classList.remove('visible');
+    for (const element of siblings) element.inert = false;
+    document.getElementById('mp-add-binding-btn').focus({ preventScroll: true });
+    if (history.state?.ovoProfileOverlay) {
+        returningFromProfileOverlay = true;
+        history.back();
+    }
+}
+
 function openExclusivePanel(charId) {
-    currentEditingBindingCharId = charId;
+    if (activeProfileOverlay || returningFromProfileOverlay) return;
     const p = db.myPersonaPresets[currentPersonaIndex];
-    const binding = p.bindings[charId];
+    const binding = getProfileBindings(p)[charId];
     const char = db.characters.find(c => c.id === charId);
     
     if (!binding || !char) return;
+    currentEditingBindingCharId = charId;
 
     document.getElementById('mp-panel-char-avatar').src = char.avatar;
     document.getElementById('mp-panel-char-name').textContent = char.remarkName;
@@ -816,12 +904,15 @@ function openExclusivePanel(charId) {
     document.getElementById('mp-panel-input').value = binding.extraPersona || '';
     document.getElementById('mp-panel-override-check').checked = binding.override || false;
 
-    document.getElementById('mp-exclusive-sheet').classList.add('visible');
+    openProfileOverlay('mp-exclusive-sheet', 'mp-panel-close-btn', closeExclusivePanel);
 }
 
 function closeExclusivePanel() {
-    document.getElementById('mp-exclusive-sheet').classList.remove('visible');
+    closeProfileOverlay();
+    const trigger = Array.from(document.querySelectorAll('#mp-tags-container .mp-tag'))
+        .find(tag => tag.dataset.charId === currentEditingBindingCharId) || document.getElementById('mp-add-binding-btn');
     currentEditingBindingCharId = null;
+    trigger.focus({ preventScroll: true });
 }
 
 function confirmExclusiveSetting() {
@@ -831,9 +922,9 @@ function confirmExclusiveSetting() {
     const override = document.getElementById('mp-panel-override-check').checked;
     
     const p = db.myPersonaPresets[currentPersonaIndex];
-    if (p.bindings[currentEditingBindingCharId]) {
-        p.bindings[currentEditingBindingCharId].extraPersona = extra;
-        p.bindings[currentEditingBindingCharId].override = override;
+    const binding = getProfileBindings(p)[currentEditingBindingCharId];
+    if (binding) {
+        editProfileBindings(p)[currentEditingBindingCharId] = { ...binding, extraPersona: extra, override };
     }
     
     renderBindingTags(p);
@@ -845,7 +936,7 @@ function unbindCharacter() {
     
     if (confirm('确定解除绑定？')) {
         const p = db.myPersonaPresets[currentPersonaIndex];
-        delete p.bindings[currentEditingBindingCharId];
+        delete editProfileBindings(p)[currentEditingBindingCharId];
         renderBindingTags(p);
         closeExclusivePanel();
     }
@@ -854,100 +945,146 @@ function unbindCharacter() {
 // --- Char Selection Modal ---
 
 function openCharSelectModal() {
+    if (activeProfileOverlay || returningFromProfileOverlay) return;
     const list = document.getElementById('mp-char-select-list');
-    list.innerHTML = '';
+    list.replaceChildren();
     
     const p = db.myPersonaPresets[currentPersonaIndex];
-    const existingIds = Object.keys(p.bindings || {});
-    
-    const availableChars = db.characters.filter(c => !existingIds.includes(c.id));
+    const bindings = getProfileBindings(p);
+    const availableChars = db.characters.filter(c => !Object.hasOwn(bindings, c.id));
     
     if (availableChars.length === 0) {
-        list.innerHTML = '<div style="padding:20px;text-align:center;color:#999;">所有角色都已绑定</div>';
+        list.innerHTML = '<div style="padding:20px;text-align:center;color:var(--ovo-night-muted, #999);">所有角色都已绑定</div>';
     } else {
         availableChars.forEach(char => {
-            const item = document.createElement('div');
+            const item = document.createElement('label');
             item.className = 'mp-select-item';
-            item.innerHTML = `
-                <input type="checkbox" class="mp-select-checkbox" value="${char.id}">
-                <img src="${char.avatar}" class="mp-select-avatar">
-                <span class="mp-select-name">${char.remarkName}</span>
-            `;
-            item.onclick = (e) => {
-                if (e.target.tagName !== 'INPUT') {
-                    const cb = item.querySelector('input');
-                    cb.checked = !cb.checked;
-                }
-            };
+            const checkbox = document.createElement('input');
+            checkbox.type = 'checkbox';
+            checkbox.className = 'mp-select-checkbox';
+            checkbox.value = char.id;
+            const avatar = document.createElement('img');
+            avatar.className = 'mp-select-avatar';
+            avatar.alt = '';
+            if (char.avatar) avatar.src = char.avatar;
+            const name = document.createElement('span');
+            name.className = 'mp-select-name';
+            const previous = getOtherPersonaBindings(p, char.id);
+            name.textContent = (char.remarkName || char.realName || '未命名角色')
+                + (previous.length ? `（当前绑定：${previous.map(item => item.name || '未命名人设').join('、')}）` : '');
+            item.append(checkbox, avatar, name);
             list.appendChild(item);
         });
     }
-    
-    document.getElementById('mp-char-select-modal').classList.add('visible');
+
+    openProfileOverlay('mp-char-select-modal', 'mp-char-select-cancel', closeProfileOverlay);
+}
+
+function getOtherPersonaBindings(preset, charId) {
+    return db.myPersonaPresets.filter(other => other !== preset && Object.hasOwn(other.bindings || {}, charId));
 }
 
 function confirmCharSelection() {
     const checkboxes = document.querySelectorAll('#mp-char-select-list input:checked');
     const p = db.myPersonaPresets[currentPersonaIndex];
-    if (!p.bindings) p.bindings = {};
-    
-    checkboxes.forEach(cb => {
-        const charId = cb.value;
-        p.bindings[charId] = {
-            extraPersona: '',
-            override: false
-        };
-    });
-    
-    renderBindingTags(p);
-    document.getElementById('mp-char-select-modal').classList.remove('visible');
+    if (checkboxes.length) {
+        const bindings = editProfileBindings(p);
+        for (const checkbox of checkboxes) {
+            bindings[checkbox.value] = { extraPersona: '', override: false };
+        }
+        renderBindingTags(p);
+    }
+    closeProfileOverlay();
 }
 
 // --- Save & Sync Logic ---
 
 async function saveCurrentPersona() {
     const p = db.myPersonaPresets[currentPersonaIndex];
-    if (!p) return;
+    const button = document.getElementById('mp-save-btn');
+    if (!p || button.disabled) return;
 
-    p.name = document.getElementById('mp-name-input').value;
-    p.persona = document.getElementById('mp-persona-input').value;
-
-    let syncCount = 0;
-    if (p.bindings) {
-        for (const charId of Object.keys(p.bindings)) {
-            const char = db.characters.find(c => c.id === charId);
-            if (!char) continue;
-            const binding = p.bindings[charId];
-            char.myName = p.name;
-            if (p.avatar && p.avatar !== char.myAvatar && window.AvatarSystem && char.charSenseAvatarChangeEnabled) {
-                try {
-                    await window.AvatarSystem.recognizeAndNotifyUserAvatarChange(char.id, char.myAvatar, p.avatar);
-                } catch (err) {
-                    console.warn('Avatar recognize/notify failed for char', charId, err);
-                }
-            }
-            if (window.AvatarSystem && typeof window.AvatarSystem.syncManualAvatarChange === 'function') {
-                window.AvatarSystem.syncManualAvatarChange(char.id, p.avatar, undefined);
-            }
-            char.myAvatar = p.avatar;
-            let finalPersona = '';
-            if (binding.override) {
-                finalPersona = binding.extraPersona || '';
-            } else {
-                const base = p.persona || '';
-                const extra = binding.extraPersona || '';
-                finalPersona = base + (base && extra ? '\n' : '') + extra;
-            }
-            char.myPersona = finalPersona;
-            await saveCharacter(charId);
-            syncCount++;
+    const name = p.name = document.getElementById('mp-name-input').value;
+    const persona = p.persona = document.getElementById('mp-persona-input').value;
+    const avatar = p.avatar;
+    const bindings = getProfileBindings(p);
+    const priorBindings = new Map([[p, p.bindings]]);
+    const replacements = [];
+    const chats = [];
+    for (const [charId, binding] of Object.entries(bindings)) {
+        const char = db.characters.find(item => item.id === charId);
+        if (!char) continue;
+        chats.push({ char, binding });
+        if (Object.hasOwn(p.bindings || {}, charId)) continue;
+        const previous = getOtherPersonaBindings(p, charId);
+        if (previous.length) {
+            replacements.push({ char, previous });
+            for (const preset of previous) priorBindings.set(preset, preset.bindings);
         }
     }
+    if (replacements.length) {
+        const details = replacements.map(({ char, previous }) => {
+            const oldNames = previous.map(preset => `「${preset.name || '未命名人设'}」`).join('、');
+            return `${char.remarkName || char.realName || '未命名角色'}：${oldNames} → 「${name || '未命名人设'}」`;
+        });
+        if (!confirm(`保存后将替换以下聊天绑定。\n\n${details.join('\n')}\n\n确定改绑？`)) return;
+    }
 
-    await saveGlobalSettings();
+    button.disabled = true;
+    const changedChats = [];
+    try {
+        for (const { char, binding } of chats) {
+            const previous = { myName: char.myName, myAvatar: char.myAvatar, myPersona: char.myPersona };
+            const extra = binding.extraPersona || '';
+            const next = { myName: name, myAvatar: avatar, myPersona: binding.override ? extra : [persona, extra].filter(Boolean).join('\n') };
+            changedChats.push({ char, previous, next });
+            Object.assign(char, next);
+            if (await saveCharacter(char.id) === false) throw new Error('Could not save bound chat');
+        }
+        p.bindings = bindings;
+        for (const { char, previous } of replacements) {
+            for (const preset of previous) {
+                const remaining = { ...preset.bindings };
+                delete remaining[char.id];
+                preset.bindings = remaining;
+            }
+        }
+        if (await saveGlobalSettings(['myPersonaPresets']) === false) throw new Error('Could not save persona bindings');
+    } catch (error) {
+        for (const [preset, previous] of priorBindings) preset.bindings = previous;
+        for (const { char, previous, next } of changedChats) {
+            for (const key of Object.keys(previous)) {
+                if (char[key] === next[key]) char[key] = previous[key];
+            }
+        }
+        await Promise.all(changedChats.map(({ char }) => saveCharacter(char.id)));
+        console.warn('Could not save persona:', error);
+        showToast('人设保存失败，请重试。');
+        button.disabled = false;
+        return;
+    }
+
+    if (personaBindingDrafts.get(p) === bindings) personaBindingDrafts.delete(p);
+    try {
+        for (const { char, previous } of changedChats) {
+            if (char.myAvatar !== avatar || !window.AvatarSystem) continue;
+            if (avatar && avatar !== previous.myAvatar && char.charSenseAvatarChangeEnabled) {
+                try {
+                    await window.AvatarSystem.recognizeAndNotifyUserAvatarChange(char.id, previous.myAvatar, avatar);
+                } catch (error) {
+                    console.warn('Avatar recognize/notify failed for char', char.id, error);
+                }
+            }
+            if (char.myAvatar === avatar && window.AvatarSystem.syncManualAvatarChange?.(char.id, avatar, undefined)) {
+                await saveCharacter(char.id);
+            }
+        }
+    } finally {
+        button.disabled = false;
+    }
     renderMyProfile();
-    if (typeof currentChatId !== 'undefined' && currentChatType === 'private' && p.bindings && p.bindings[currentChatId] && typeof renderMessages === 'function') {
+    if (typeof currentChatId !== 'undefined' && currentChatType === 'private' && Object.hasOwn(bindings, currentChatId) && typeof renderMessages === 'function') {
         renderMessages(false, true);
     }
-    showToast(`已保存并同步到 ${syncCount} 个角色`);
+    showToast(`已保存并同步到 ${chats.length} 个角色`);
 }

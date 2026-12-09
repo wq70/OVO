@@ -33,7 +33,10 @@
         });
 
         const updateBtn = document.getElementById('memory-table-update-btn');
-        if (updateBtn) updateBtn.addEventListener('click', updateMemoryTablesFromApi);
+        if (updateBtn) updateBtn.addEventListener('click', async () => {
+            const chat = getCurrentMemoryTableChat();
+            if (chat) await withMemoryTableUpdate(chat, false, ({ isCurrent }) => updateMemoryTablesFromApi({ chat, isCurrent }));
+        });
 
         const autoUpdateToggle = document.getElementById('memory-table-auto-update-toggle');
         if (autoUpdateToggle) {
@@ -43,7 +46,6 @@
                 const intervalInput = document.getElementById('memory-table-auto-update-interval');
                 const interval = parseInt(intervalInput?.value, 10);
                 chat.memoryTables.autoUpdateInterval = (isNaN(interval) || interval < 10) ? 100 : interval;
-                await saveCharacter(chat.id);
                 await applyMemoryTableAutoUpdateToggle(chat, autoUpdateToggle.checked);
                 await saveCharacter(chat.id);
                 renderMemoryTableScreen();

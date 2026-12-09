@@ -217,7 +217,7 @@ function forumLoadSettings() {
             charAltList.appendChild(li);
         });
         if (mainChars.length === 0) {
-            charAltList.innerHTML = '<li style="padding:8px;color:#999;">暂无主角色（仅非论坛来源角色可设小号）</li>';
+            charAltList.innerHTML = '<li style="padding:8px;color:var(--ovo-night-muted, #999);">暂无主角色（仅非论坛来源角色可设小号）</li>';
         }
     }
 }

@@ -14,13 +14,7 @@ function renderPeekScreen() {
     const peekSettings = character?.peekScreenSettings || { wallpaper: '', customIcons: {} };
 
     const wallpaper = peekSettings.wallpaper;
-    if (wallpaper) {
-        peekScreen.style.backgroundImage = `url(${wallpaper})`;
-    } else {
-        peekScreen.style.backgroundImage = `url(${db.wallpaper})`; 
-    }
-    peekScreen.style.backgroundSize = 'cover';
-    peekScreen.style.backgroundPosition = 'center';
+    setWallpaperBackground(peekScreen, wallpaper || db.wallpaper, wallpaper ? undefined : 'wallpaper');
 
     const appGrid = contentArea.querySelector('.app-grid');
     Object.keys(peekScreenApps).forEach(id => {
@@ -215,7 +209,7 @@ function renderPeekCart(items) {
 
         if (input && sendBtn) {
             // 1. 发送系统提示
-            input.value = `[system-display:${myName}帮${realName}清空了ta的购物车]`;
+            input.value = `[system-display:${myName || '用户'}清空了${realName || '角色'}的购物车]`;
             sendBtn.click();
 
             // 2. 延迟发送订单消息
@@ -235,8 +229,14 @@ function renderPeekWallet(data) {
     const walletTheme = (char?.peekScreenSettings?.walletTheme === 'default') ? 'default' : 'ins';
 
     const ledger = char?.walletLedger && typeof char.walletLedger === 'object' ? char.walletLedger : { balance: null, transactions: [] };
-    const realTransactions = Array.isArray(ledger.transactions) ? ledger.transactions : [];
-    const hasRealWalletData = realTransactions.length > 0 || typeof ledger.balance === 'number';
+    const realTransactions = Array.isArray(ledger.transactions) ? [...ledger.transactions] : [];
+    const recordedOrders = new Set(realTransactions.map(item => item.eventId));
+    for (const order of char?.walletOrderHistory || []) {
+        if (order.status === 'paid' && order.paymentSource !== 'user_family_card' && !recordedOrders.has(order.id)) {
+            realTransactions.push({ type: 'expense', amount: order.amount, time: order.time, eventId: order.id, remark: `商城订单：${order.items}` });
+        }
+    }
+    const hasRealWalletData = realTransactions.length > 0 || typeof ledger.balance === 'number' || !!char?.walletFamilyCardHistory;
     const hasWalletData = !!data || hasRealWalletData;
     const summary = data?.summary || {};
     const generatedIncome = Array.isArray(data?.income) ? data.income : [];
@@ -293,7 +293,7 @@ function renderPeekWallet(data) {
             }).join('') + '</ul>';
         };
         const familyCard = (db.piggyBank && db.piggyBank.familyCards) ? db.piggyBank.familyCards.find(c => c.targetCharId === currentChatId && c.status === 'active') : null;
-        const fcTx = familyCard && familyCard.transactions ? familyCard.transactions : [];
+        const fcTx = [...(familyCard?.transactions || []), ...(char?.walletFamilyCardHistory?.transactions || [])];
         const fcListHtml = fcTx.length === 0 ? '<p class="wallet-empty-hint">暂无消费记录</p>' : '<ul class="wallet-list">' + fcTx.map(t => {
             const amt = t.amount != null ? t.amount : '';
             const remark = peekEscapeHtml((t.scene || '') + (t.detail ? ' ' + t.detail : ''));
@@ -308,7 +308,7 @@ function renderPeekWallet(data) {
             </div>
             <div class="wallet-tab-panel" data-panel="income">${renderList(income, 'income')}</div>
             <div class="wallet-tab-panel" data-panel="expense" style="display:none;">${renderList(expense, 'expense')}</div>
-            <div class="wallet-tab-panel" data-panel="familycard" style="display:none;">${familyCard ? ('<p class="wallet-summary-label" style="margin-bottom:8px;">' + peekEscapeHtml(familyCard.bankName || '亲属卡') + ' 剩余 ' + Math.max(0, familyCard.limit - (familyCard.usedAmount || 0)) + '</p>' + fcListHtml) : '<p class="wallet-empty-hint">暂无亲属卡</p>'}</div>
+                <div class="wallet-tab-panel" data-panel="familycard" style="display:none;">${familyCard ? ('<p class="wallet-summary-label" style="margin-bottom:8px;">' + peekEscapeHtml(familyCard.bankName || '亲属卡') + ' 剩余 ' + Math.max(0, familyCard.limit - (familyCard.usedAmount || 0)) + '</p>' + fcListHtml) : char?.walletFamilyCardHistory ? '<p class="wallet-summary-label">亲属卡历史记录</p>' + fcListHtml : '<p class="wallet-empty-hint">暂无亲属卡</p>'}</div>
         `;
     }
 
@@ -384,7 +384,7 @@ function renderPeekTransferStation(entries) {
             messagesHtml += `
                 <div class="message-wrapper sent">
                     <div class="message-bubble-row">
-                        <div class="message-bubble sent" style="background-color: #98E165; color: #000;">${peekBilingualText(entry, entry)}</div>
+                        <div class="message-bubble sent" style="background-color: var(--ovo-night-success-bg, #98E165); color: var(--ovo-night-text, #000);">${peekBilingualText(entry, entry)}</div>
                     </div>
                 </div>
             `;

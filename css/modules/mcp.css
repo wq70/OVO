@@ -35,29 +35,29 @@
 }
 
 body.night-mode-active {
-  --mcp-primary: #f8fafc;
-  --mcp-accent: #3b82f6;
-  --mcp-accent-subtle: rgba(59, 130, 246, 0.15);
-  --mcp-accent-glow: rgba(59, 130, 246, 0.2);
-  --mcp-bg: #090a0f;
-  --mcp-card: #13151b;
-  --mcp-card-elevated: #1a1d26;
-  --mcp-card-border: #222634;
-  --mcp-border: #1a1d26;
-  --mcp-text-main: #f1f5f9;
-  --mcp-text-muted: #94a3b8;
-  --mcp-text-sub: #64748b;
-  --mcp-control-bg: #1e222d;
-  --mcp-control-hover: #282e3d;
-  --mcp-success: #34d399;
-  --mcp-success-bg: rgba(52, 211, 153, 0.12);
-  --mcp-warning: #fbbf24;
-  --mcp-warning-bg: rgba(251, 191, 36, 0.12);
-  --mcp-danger: #f87171;
-  --mcp-danger-bg: rgba(248, 113, 113, 0.12);
-  --mcp-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.3);
-  --mcp-shadow-md: 0 4px 16px -2px rgba(0, 0, 0, 0.4);
-  --mcp-shadow-lg: 0 20px 25px -5px rgba(0, 0, 0, 0.6);
+  --mcp-primary: var(--ovo-night-accent);
+  --mcp-accent: var(--ovo-night-link);
+  --mcp-accent-subtle: var(--ovo-night-info-bg);
+  --mcp-accent-glow: color-mix(in srgb, var(--ovo-night-focus) 22%, transparent);
+  --mcp-bg: var(--ovo-night-page);
+  --mcp-card: var(--ovo-night-surface);
+  --mcp-card-elevated: var(--ovo-night-overlay);
+  --mcp-card-border: var(--ovo-night-line);
+  --mcp-border: var(--ovo-night-line);
+  --mcp-text-main: var(--ovo-night-text);
+  --mcp-text-muted: var(--ovo-night-secondary);
+  --mcp-text-sub: var(--ovo-night-muted);
+  --mcp-control-bg: var(--ovo-night-raised);
+  --mcp-control-hover: var(--ovo-night-hover);
+  --mcp-success: var(--ovo-night-success);
+  --mcp-success-bg: var(--ovo-night-success-bg);
+  --mcp-warning: var(--ovo-night-warning);
+  --mcp-warning-bg: var(--ovo-night-warning-bg);
+  --mcp-danger: var(--ovo-night-danger);
+  --mcp-danger-bg: var(--ovo-night-danger-bg);
+  --mcp-shadow-sm: 0 1px 3px var(--ovo-night-shadow);
+  --mcp-shadow-md: 0 4px 16px -2px var(--ovo-night-shadow);
+  --mcp-shadow-lg: 0 20px 25px -5px var(--ovo-night-shadow);
 }
 
 /* 屏幕骨架 */
@@ -140,7 +140,7 @@ body.night-mode-active {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: #cbd5e1;
+  background: var(--ovo-night-surface, #cbd5e1);
   position: relative;
   z-index: 2;
   transition: background-color 0.3s ease;
@@ -148,7 +148,7 @@ body.night-mode-active {
 
 .mcp-summary-dot.online {
   background: var(--mcp-success);
-  box-shadow: 0 0 10px rgba(16, 185, 129, 0.6);
+  box-shadow: 0 0 10px var(--ovo-night-shadow, rgba(16, 185, 129, 0.6));
 }
 
 .mcp-summary-dot.warning {
@@ -269,7 +269,7 @@ body.night-mode-active {
   background: var(--mcp-card);
   color: var(--mcp-text-main);
   font-weight: 600;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
+  box-shadow: 0 1px 4px var(--ovo-night-shadow, rgba(0, 0, 0, 0.06));
 }
 
 .mcp-tabs button svg,
@@ -300,7 +300,7 @@ body.night-mode-active {
 
 .mcp-onboarding-banner {
   background: linear-gradient(135deg, rgba(37, 99, 235, 0.08) 0%, rgba(16, 185, 129, 0.05) 100%);
-  border: 1px dashed rgba(37, 99, 235, 0.3);
+  border: 1px dashed var(--ovo-night-line, rgba(37, 99, 235, 0.3));
   border-radius: var(--mcp-radius-lg);
   padding: 20px;
   text-align: center;
@@ -554,7 +554,7 @@ body.night-mode-active {
 
 .mcp-pill-btn.primary {
   background: var(--mcp-primary);
-  color: #fff;
+  color: var(--ovo-night-on-accent, #fff);
   border-color: var(--mcp-primary);
 }
 
@@ -770,9 +770,9 @@ body.night-mode-active {
   width: 18px;
   left: 3px;
   bottom: 3px;
-  background-color: white;
+  background-color: var(--ovo-night-surface, white);
   border-radius: 50%;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
+  box-shadow: 0 1px 3px var(--ovo-night-shadow, rgba(0, 0, 0, 0.15));
   transition: 0.25s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -793,7 +793,7 @@ body.night-mode-active {
   align-items: center;
   justify-content: center;
   padding: 20px 16px;
-  background: rgba(15, 23, 42, 0.55);
+  background: var(--ovo-night-scrim, rgba(15, 23, 42, 0.55));
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   opacity: 0;
@@ -817,7 +817,7 @@ body.night-mode-active {
   background: var(--mcp-card);
   border-radius: 20px;
   border: 1px solid var(--mcp-card-border);
-  box-shadow: var(--mcp-shadow-lg), 0 0 0 1px rgba(255, 255, 255, 0.05);
+  box-shadow: var(--mcp-shadow-lg), 0 0 0 1px var(--ovo-night-shadow, rgba(255, 255, 255, 0.05));
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -923,7 +923,7 @@ body.night-mode-active {
 
 .mcp-sheet-actions .mcp-primary-btn {
   background: var(--mcp-primary);
-  color: #fff;
+  color: var(--ovo-night-on-accent, #fff);
 }
 
 .mcp-sheet-actions .mcp-danger-btn {
@@ -980,10 +980,10 @@ body.night-mode-active {
 }
 
 .mcp-message-card {
-  --mcp-chat-surface: #f8fbfd;
-  --mcp-chat-border: #dce8ef;
-  --mcp-chat-text: #2a3032;
-  --mcp-chat-muted: #70818c;
+  --mcp-chat-surface: var(--ovo-night-surface, #f8fbfd);
+  --mcp-chat-border: var(--ovo-night-line, #dce8ef);
+  --mcp-chat-text: var(--ovo-night-text, #2a3032);
+  --mcp-chat-muted: var(--ovo-night-muted, #70818c);
   --mcp-chat-blue: #52768e;
   --mcp-chat-detail: #f0f5f8;
   width: fit-content;
@@ -1029,8 +1029,8 @@ body.night-mode-active {
 }
 
 .mcp-message-head .mcp-status-tag.running { color: var(--mcp-chat-blue); }
-.mcp-message-head .mcp-status-tag.success { color: #627f80; }
-.mcp-message-head .mcp-status-tag.failed { color: #ad5660; }
+.mcp-message-head .mcp-status-tag.success { color: var(--ovo-night-success, #627f80); }
+.mcp-message-head .mcp-status-tag.failed { color: var(--ovo-night-danger, #ad5660); }
 .mcp-message-head .mcp-status-tag.cancelled { color: var(--mcp-chat-muted); }
 
 .mcp-message-body {

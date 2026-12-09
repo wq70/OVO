@@ -1,0 +1,57 @@
+        <div class="screen" id="character-relationships-screen">
+            <header class="app-header rel-header">
+                <button type="button" class="rel-back" data-rel-action="back" aria-label="返回聊天设置">‹</button>
+                <div class="title-container"><h1 class="title">角色关系</h1></div>
+                <div class="placeholder"></div>
+            </header>
+            <main class="rel-body">
+                <section class="rel-profile" aria-label="当前角色">
+                    <span id="rel-owner-avatar" class="rel-avatar rel-owner" aria-hidden="true"></span>
+                    <div class="rel-owner-info"><div class="rel-owner-name" id="rel-owner-name"></div><p id="rel-count"></p></div>
+                    <button type="button" class="rel-setting-button" id="rel-settings-button" data-rel-action="settings" aria-haspopup="dialog"><span class="rel-indicator"></span>关系设置<span class="rel-chevron" aria-hidden="true">›</span></button>
+                </section>
+                <section class="rel-section" aria-labelledby="rel-map-title">
+                    <div class="rel-section-head">
+                        <h2 id="rel-map-title">人脉网</h2>
+                        <div class="rel-segments" role="group" aria-label="人脉查看方式">
+                            <button type="button" data-rel-action="map" aria-pressed="true">网图</button>
+                            <button type="button" data-rel-action="list" aria-pressed="false">列表</button>
+                        </div>
+                    </div>
+                    <div class="rel-surface" id="rel-content"></div>
+                    <div class="rel-actions">
+                        <button type="button" class="rel-btn" data-rel-action="add" aria-haspopup="dialog">添加人脉</button>
+                        <button type="button" class="rel-btn rel-primary" data-rel-action="generate" aria-haspopup="dialog">一键生成人脉</button>
+                    </div>
+                </section>
+                <section class="rel-section" aria-labelledby="rel-history-title">
+                    <div class="rel-section-head"><h2 id="rel-history-title">最近变化</h2><button type="button" class="rel-inline" data-rel-action="history" aria-haspopup="dialog">全部记录 <span aria-hidden="true">›</span></button></div>
+                    <div class="rel-surface rel-history" id="rel-recent"></div>
+                </section>
+                <p class="rel-copy rel-page-status" id="rel-status" role="status" hidden></p>
+            </main>
+            <dialog class="rel-sheet" id="rel-detail" aria-labelledby="rel-detail-title">
+                <div class="rel-sheet-head"><h2 id="rel-detail-title">关系详情</h2><button type="button" class="rel-close" data-rel-action="close" aria-label="关闭" autofocus>×</button></div>
+                <div class="rel-sheet-body" id="rel-detail-body"></div>
+            </dialog>
+            <dialog class="rel-sheet" id="rel-edit" aria-labelledby="rel-edit-title">
+                <div class="rel-sheet-head"><h2 id="rel-edit-title">添加人脉</h2><button type="button" class="rel-close" data-rel-action="close" aria-label="关闭" autofocus>×</button></div>
+                <div class="rel-sheet-body" id="rel-edit-body"></div>
+            </dialog>
+            <dialog class="rel-sheet" id="rel-generate" aria-labelledby="rel-generate-title">
+                <div class="rel-sheet-head"><h2 id="rel-generate-title">一键生成人脉</h2><button type="button" class="rel-close" data-rel-action="close" aria-label="关闭" autofocus>×</button></div>
+                <div class="rel-sheet-body" id="rel-generate-body"></div>
+            </dialog>
+            <dialog class="rel-sheet" id="rel-settings" aria-labelledby="rel-settings-title">
+                <div class="rel-sheet-head"><h2 id="rel-settings-title">关系设置</h2><button type="button" class="rel-close" data-rel-action="close" aria-label="关闭" autofocus>×</button></div>
+                <div class="rel-sheet-body" id="rel-settings-body"></div>
+            </dialog>
+            <dialog class="rel-sheet" id="rel-history" aria-labelledby="rel-log-title">
+                <div class="rel-sheet-head"><h2 id="rel-log-title">关系记录</h2><button type="button" class="rel-close" data-rel-action="close" aria-label="关闭" autofocus>×</button></div>
+                <div class="rel-sheet-body" id="rel-history-body"></div>
+            </dialog>
+            <dialog class="rel-sheet rel-confirm" id="rel-confirm" aria-labelledby="rel-confirm-title">
+                <div class="rel-sheet-head"><h2 id="rel-confirm-title"></h2><button type="button" class="rel-close" data-rel-action="close" aria-label="关闭">×</button></div>
+                <form class="rel-sheet-body" id="rel-confirm-body" data-rel-form="confirm"></form>
+            </dialog>
+        </div>

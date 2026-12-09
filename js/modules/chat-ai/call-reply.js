@@ -161,18 +161,17 @@ async function getCallReply(chat, callType, callContext, onStreamUpdate, options
 
     // 1. 构建 System Prompt
     const now = new Date();
-    let currentTime = `${now.getFullYear()}年${pad(now.getMonth() + 1)}月${pad(now.getDate())}日 ${pad(now.getHours())}:${pad(now.getMinutes())}`;
-    if (chat.enableDynamicTimezone && chat.charTimezone) {
-        const tzTime = getLocalTimeInTimezone(chat.charTimezone);
-        if (tzTime) currentTime = tzTime;
-    }
+    const roleTime = chat.enableDynamicTimezone && chat.charTimezone ? getLocalTimeInTimezone(chat.charTimezone) : '';
+    const deviceTime = `${now.getFullYear()}年${pad(now.getMonth() + 1)}月${pad(now.getDate())}日 ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+    const timeSentence = chat.enableDynamicTimezone && !roleTime
+        ? '当地时间按人设与剧情判断。' : `现在是 ${roleTime || deviceTime}。`;
     
     // 获取世界书（包含全局）
     const { before: worldBooksBefore, middle: worldBooksMiddle, after: worldBooksAfter } = getActiveWorldBooksContents(chat);
 
     let systemPrompt = `你正在一个名为“404”的线上聊天软件中扮演一个角色，正在与${chat.myName}进行${callType === 'video' ? '视频' : '语音'}通话。请严格遵守以下规则：\n`;
     systemPrompt += `核心规则：\n`;
-    systemPrompt += `A. 当前时间：现在是 ${currentTime}。你应知晓当前时间，但除非对话内容明确相关，否则不要主动提及或评论时间（例如，不要催促我睡觉）。\n`;
+    systemPrompt += `A. 当前时间：${timeSentence}你应知晓当前时间，但除非对话内容明确相关，否则不要主动提及或评论时间（例如，不要催促我睡觉）。\n`;
     if (!db.apiSettings || db.apiSettings.onlineRoleEnabled !== false) {
         systemPrompt += `B. 纯线上互动：这是一个完全虚拟的线上聊天。你扮演的角色和我之间没有任何线下关系。严禁提出任何关于线下见面、现实世界互动或转为其他非本平台联系方式的建议。你必须始终保持在线角色的身份。\n\n`;
     } else {
@@ -205,6 +204,8 @@ async function getCallReply(chat, callType, callContext, onStreamUpdate, options
     systemPrompt += `</user_settings>\n`
     const nicknameNarration = window.CharacterProfile?.nicknamePrompt(chat);
     if (nicknameNarration) systemPrompt += `${nicknameNarration}\n`;
+    const tavernStory = window.OvoTavernBridge?.active(chat, 'private');
+    if (tavernStory) systemPrompt += `${window.OvoTavernBridge.prompt(tavernStory, true)}\n`;
     
     if (window.WeatherService) {
         const charWeather = await window.WeatherService.getCharacterWeatherPrompt(chat);
@@ -241,7 +242,8 @@ async function getCallReply(chat, callType, callContext, onStreamUpdate, options
 
     // --- 注入最近聊天记录 ---
     const maxMemory = chat.maxMemory || 20;
-    let recentHistory = chat.history.filter(message => !message.isUserNicknameNotice).slice(-maxMemory);
+    const callHistory = window.OvoTavernBridge?.filterHistory(chat, chat.history, tavernStory) || chat.history;
+    let recentHistory = callHistory.filter(message => !message.isUserNicknameNotice).slice(-maxMemory);
     
     // 使用通用过滤函数
     if (typeof filterHistoryForAI === 'function') {
@@ -287,11 +289,7 @@ async function getCallReply(chat, callType, callContext, onStreamUpdate, options
     }
 
     // === 视频通话生图模式 ===
-    const _vcNaiEnabled = chat.vcNovelAiEnabled && db.novelAiSettings && db.novelAiSettings.enabled && (db.novelAiSettings.token || db.novelAiSettings.authMode === 'none') && callType === 'video';
-    const _vcGptDrawEnabled = chat.vcGptDrawEnabled && db.gptImageSettings && db.gptImageSettings.enabled && db.gptImageSettings.url && db.gptImageSettings.key && callType === 'video';
-    const _vcGoogleEnabled = chat.vcGoogleImageEnabled && db.googleImageSettings?.enabled && db.googleImageSettings?.key && callType === 'video';
-    const _vcStabilityEnabled = chat.vcStabilityImageEnabled && db.stabilityImageSettings?.enabled && db.stabilityImageSettings?.key && callType === 'video';
-    const _vcImageEnabled = _vcNaiEnabled || _vcGptDrawEnabled || _vcGoogleEnabled || _vcStabilityEnabled;
+    const _vcImageEnabled = callType === 'video' && getVideoCallImageProviders(chat).length > 0;
     if (_vcImageEnabled) {
         systemPrompt += `\n【视频通话生图模式】\n`;
         systemPrompt += `你正在视频通话中，每次回复时你必须额外输出一条 [${chat.realName}的画面生图：{{english, danbooru, tags}}] 来描述当前视频画面中你的样子。\n`;
@@ -385,12 +383,7 @@ async function getCallReply(chat, callType, callContext, onStreamUpdate, options
 
             // 3. 插入 Prefill (预填/强塞)
             const quickReply = db.apiSettings && db.apiSettings.quickReplyEnabled;
-            messages.push({
-                role: 'assistant',
-                content: quickReply
-                    ? '<thinking>\n跳过cot，专注回复\n</thinking>\n[finire]'
-                    : '<thinking>'
-            });
+            messages.push(buildCotReplyPrefill(quickReply));
         }
     }
     // ===============================
@@ -444,15 +437,20 @@ async function getCallReply(chat, callType, callContext, onStreamUpdate, options
     });
 
     try {
-        const sendPrepared = (targetEndpoint, targetHeaders, targetBody) => fetch(targetEndpoint, {
+        const sendPrepared = ({ endpoint: targetEndpoint, headers: targetHeaders, body: targetBody }) => fetch(targetEndpoint, {
             method: 'POST',
             headers: targetHeaders,
             body: JSON.stringify(targetBody),
             signal: options.signal
         });
+        const sendCandidate = (prepared, settings, stream) => typeof sendWithReplyPrefillRetry === 'function'
+            ? sendWithReplyPrefillRetry(prepared, sendPrepared,
+                mode => prepareAiProviderRequest(settings, unpreparedRequestBody, prepared.headers, prepared.endpoint, stream,
+                    { mode, simulatedText: activeCotRuntime?.simulatedPrefillContent }), activeCotRuntime)
+            : sendPrepared(prepared);
         let response;
         const triedRoleFallbacks = new Set();
-        try { response = await sendPrepared(endpoint, headers, requestBody); }
+        try { response = await sendCandidate(preparedRequest, apiConfig, streamEnabled); }
         catch (error) {
             if (!apiConfig._roleBinding || options.signal?.aborted) throw error;
             let lastError = error;
@@ -461,7 +459,7 @@ async function getCallReply(chat, callType, callContext, onStreamUpdate, options
                 try {
                     const fallbackStream = fallbackConfig.streamEnabled ?? streamEnabled;
                     const next = prepareAiProviderRequest(fallbackConfig, unpreparedRequestBody, getApiConfigHeaders(fallbackConfig), getApiConfigEndpoint(fallbackConfig, fallbackStream), fallbackStream);
-                    response = await sendPrepared(next.endpoint, next.headers, next.body);
+                    response = await sendCandidate(next, fallbackConfig, fallbackStream);
                     if (response.ok) { streamEnabled = fallbackStream; provider = next.provider; apiConfig = { ...fallbackConfig, _roleBinding: { ...fallbackConfig._roleBinding, usedFallback: true } }; break; }
                 } catch (nextError) { lastError = nextError; if (options.signal?.aborted) throw nextError; }
             }
@@ -469,17 +467,6 @@ async function getCallReply(chat, callType, callContext, onStreamUpdate, options
         }
 
         if (!response.ok) {
-            let failureMode = activeCotRuntime?.prefillFailure;
-            if (response.status === 400 && failureMode === 'ask') failureMode = await resolveCotPerRequestChoice('预填不兼容处理', ['retry_without', 'retry_simulated', 'error']);
-            if (response.status === 400 && (failureMode === 'retry_without' || failureMode === 'retry_simulated')) {
-                const retryBody = JSON.parse(JSON.stringify(unpreparedRequestBody));
-                const retryLast = retryBody.messages && retryBody.messages[retryBody.messages.length - 1];
-                if (retryLast?.role === 'assistant') retryBody.messages.pop();
-                if (failureMode === 'retry_simulated') retryBody.messages.push({ role: 'user', content: activeCotRuntime.simulatedPrefillContent });
-                const retryPrepared = prepareAiProviderRequest(apiConfig, retryBody, getApiConfigHeaders(apiConfig), getApiConfigEndpoint(apiConfig, streamEnabled), streamEnabled);
-                response = await sendPrepared(retryPrepared.endpoint, retryPrepared.headers, retryPrepared.body);
-                provider = retryPrepared.provider;
-            }
             if (!response.ok) {
                 const fallbacks = typeof getApiFallbackConfigsForFeature === 'function' ? getApiFallbackConfigsForFeature(callFeature, apiConfig._nodeId || '', apiConfig) : [];
                 for (const fallbackConfig of fallbacks) {
@@ -487,7 +474,7 @@ async function getCallReply(chat, callType, callContext, onStreamUpdate, options
                     try {
                         const fallbackStream = apiConfig._roleBinding ? fallbackConfig.streamEnabled ?? streamEnabled : streamEnabled;
                         const fallbackPrepared = prepareAiProviderRequest(fallbackConfig, unpreparedRequestBody, getApiConfigHeaders(fallbackConfig), getApiConfigEndpoint(fallbackConfig, fallbackStream), fallbackStream);
-                        response = await sendPrepared(fallbackPrepared.endpoint, fallbackPrepared.headers, fallbackPrepared.body);
+                        response = await sendCandidate(fallbackPrepared, fallbackConfig, fallbackStream);
                         if (response.ok) { streamEnabled = fallbackStream; provider = fallbackPrepared.provider; apiConfig = { ...fallbackConfig, _roleBinding: fallbackConfig._roleBinding ? { ...fallbackConfig._roleBinding, usedFallback: true } : undefined }; break; }
                     } catch (nextError) { if (!apiConfig._roleBinding || options.signal?.aborted) throw nextError; }
                 }

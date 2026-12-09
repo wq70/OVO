@@ -1,5 +1,6 @@
 (function () {
     const runs = new Map();
+    const isCurrentGroup = group => currentChatType === 'group' && currentChatId === group.id;
     const clone = value => window.RoleApiBindings.clone(value);
     const lastUser = group => [...(group.history || [])].reverse().find(message => message.role === 'user' && !message.excludeFromContext)?.id || '';
     const name = member => member.groupNickname || member.realName || '成员';
@@ -107,7 +108,10 @@
         if (result.replyTask && group.history.some(message => message.replyRequestId === result.replyTask.id)) return true;
         const before = new Set(group.history.map(message => message.id));
         const responseChat = { ...group, _cotTagStart: result.runtimeChat._cotTagStart, _cotTagEnd: result.runtimeChat._cotTagEnd, _cotDisplayMode: result.runtimeChat._cotDisplayMode, history: group.history };
-        await handleAiReplyContent(result.fullResponse, responseChat, group.id, 'group', background, false, { memberId: member.id, suppressAutoTasks: true, shouldStop: () => active.controller.signal.aborted || active.stopped.has(member.id) });
+        await handleAiReplyContent(result.fullResponse, responseChat, group.id, 'group', background, false, {
+            memberId: member.id, allowRealLocationLookup: result.allowRealLocationLookup, locationSignal: active.controller.signal,
+            suppressAutoTasks: true, shouldStop: () => active.controller.signal.aborted || active.stopped.has(member.id)
+        });
         group.history = responseChat.history;
         const messages = group.history.filter(message => !before.has(message.id));
         if (!messages.length) throw new Error('成员未返回可用发言，请重试');
@@ -116,19 +120,25 @@
             message.apiUsage = result.apiUsage;
             if (result.replyTask) message.replyRequestId = result.replyTask.id;
         });
+        window.OvoTavernBridge?.tagReplies(active.tavernStory, messages, active.tavernFloor);
         task.apiUsage = result.apiUsage; task.tokenUsage = result.runtimeChat._lastTokenUsage;
         if (await saveGroup(group.id) === false) throw new Error('群消息保存失败，已显示的消息不会重新生成');
         if (result.replyTask) await window.ReplyResilience.complete(result.replyTask);
         return true;
     }
     async function reply(group, background = false, options = {}) {
-        if (runs.has(group.id) || (!background && isGenerating)) return false;
+        if (runs.has(group.id) || (!background && isCurrentGroup(group) && isGenerating)) return false;
         if (background && typeof isInQuietHours === 'function' && isInQuietHours(group.id)) return false;
         const settings = { participants: 'natural', execution: 'sequential', maxParticipants: 3, followUpRounds: 0, onError: 'continue', ...clone(group.memberApiSettings || {}) };
         settings.maxParticipants = Math.max(1, Math.min(50, Number(settings.maxParticipants) || 3));
         const active = { id: `member_round_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`, controller: new AbortController(), controllers: new Map(), stopped: new Set() };
+        if (!background) {
+            active.tavernStory = window.OvoTavernBridge?.context(group, 'group', options.tavernLinkId);
+            active.tavernFloor = options.tavernFloor;
+        }
         runs.set(group.id, active);
-        if (!background) { isGenerating = true; getReplyBtn.disabled = true; regenerateBtn.disabled = true; currentReplyAbortController = active.controller; typingIndicator.textContent = '群成员正在回复…'; typingIndicator.style.display = 'block'; }
+        if (!background) active.foreground = { controller: active.controller, indicator: '群成员正在回复…' };
+        if (!background && isCurrentGroup(group)) syncChatReplyControls(group.id, 'group');
         const previous = options.retry ? group.memberApiRun : null;
         const userMessageId = lastUser(group);
         group.memberApiRun = { id: active.id, userMessageId, tasks: previous?.userMessageId === userMessageId ? previous.tasks.filter(task => !options.memberIds?.includes(task.memberId)) : [] };
@@ -136,7 +146,8 @@
         try {
             let members = chooseMembers(group, settings, options);
             if (!options.memberIds) {
-                try { members = await schedule(group, settings, members, active.controller); }
+                const history = window.OvoTavernBridge?.filterHistory(group, group.history || [], active.tavernStory);
+                try { members = await schedule(history ? { ...group, history } : group, settings, members, active.controller); }
                 catch (error) { group.memberApiRun.schedulerError = error.message; throw error; }
             }
             if (!members.length) { showToast('没有可发言成员，请检查群聊 API 与发言设置'); return false; }
@@ -164,6 +175,7 @@
                         await getAiReply(group.id, 'group', background, false, false, false, {
                             memberTask: true, member, workingChat: work, apiConfigSnapshot: snapshots.get(member.id).main, featureConfigSnapshots: snapshots.get(member.id), signal: controller.signal,
                             recoveryTaskId: options.recoveryTaskId || '',
+                            tavernLinkId: active.tavernStory?.id, tavernFloor: active.tavernFloor, tavernSceneTime: options.tavernSceneTime,
                             onResult: value => { result = value; }, onError: error => { task.error = error.message; }
                         });
                         task.state = controller.signal.aborted ? 'stopped' : result ? 'ready' : 'failed';
@@ -199,27 +211,36 @@
             if (typeof checkAndTriggerAutoJournal === 'function') checkAndTriggerAutoJournal(group);
             if (typeof checkAndTriggerAutoTableUpdate === 'function') checkAndTriggerAutoTableUpdate(group);
             if (typeof checkAndTriggerVectorMemory === 'function') checkAndTriggerVectorMemory(group);
-            return group.memberApiRun.tasks.some(task => task.state === 'completed' && (!options.memberIds || options.memberIds.includes(task.memberId)));
+            const completed = group.memberApiRun.tasks.some(task => task.state === 'completed' && (!options.memberIds || options.memberIds.includes(task.memberId)));
+            if (completed && active.tavernStory) await window.OvoTavernBridge.consumeStory(active.tavernStory);
+            return completed;
         } catch (error) { if (error.name !== 'AbortError') showToast(error.message); return false; }
         finally {
             group.memberApiRun.tasks.forEach(task => { if (['waiting', 'generating', 'ready'].includes(task.state)) task.state = 'stopped'; });
-            runs.delete(group.id); await saveGroup(group.id);
-            if (!background && currentReplyAbortController === active.controller) { currentReplyAbortController = null; isGenerating = false; getReplyBtn.disabled = false; regenerateBtn.disabled = false; typingIndicator.style.display = 'none'; }
+            try {
+                await saveGroup(group.id);
+            } finally {
+                runs.delete(group.id);
+                if (!background && (isCurrentGroup(group) || currentReplyAbortController === active.controller)) {
+                    syncChatReplyControls(group.id, 'group', active.controller);
+                }
+            }
             draw(group);
         }
     }
     async function regenerate(group, memberId) {
-        if (runs.has(group.id) || isGenerating) return;
+        if (!isCurrentGroup(group) || runs.has(group.id) || isGenerating) return;
         const candidates = eligible(group);
         if (!memberId) {
             const chosen = await customPrompt(candidates.map((member, index) => `${index + 1}. ${name(member)}`).join('\n'), '1', '输入要重生成的成员序号');
             memberId = candidates[Number(chosen) - 1]?.id;
-            if (!memberId) return;
+            if (!memberId || !isCurrentGroup(group) || runs.has(group.id) || isGenerating) return;
         }
         const latestUserIndex = group.history.findLastIndex(message => message.role === 'user');
         const existing = group.history.slice(latestUserIndex + 1).filter(message => message.senderId === memberId && !message.isThinking);
         const beforeIds = new Set(group.history.map(message => message.id));
-        const snapshot = group.history;
+        const snapshot = clone(group.history);
+        window.PollSystem?.undoActions(group, existing);
         group.history = group.history.filter(message => !existing.some(item => item.id === message.id));
         const successful = await reply(group, false, { memberIds: [memberId], retry: true });
         const replacements = group.history.filter(message => !beforeIds.has(message.id));
@@ -229,7 +250,8 @@
             if (user && existing.length) { user._memberRegenVersions ||= []; user._memberRegenVersions.push({ memberId, at: Date.now(), messages: clone(existing) }); }
             await saveGroup(group.id);
         }
-        renderMessages(false, true); draw(group);
+        if (isCurrentGroup(group)) renderMessages(false, true);
+        draw(group);
     }
     async function restoreVersion(group, memberId) {
         if (runs.has(group.id) || isGenerating) return;
@@ -242,8 +264,10 @@
         const current = group.history.slice(start + 1).filter(message => message.senderId === memberId);
         const snapshot = clone(group.history);
         anchor._memberRegenVersions.push({ memberId, at: Date.now(), messages: clone(current) });
+        window.PollSystem?.undoActions(group, current);
         group.history = group.history.filter((message, position) => position <= start || message.senderId !== memberId);
         group.history.push(...clone(selected.messages));
+        window.PollSystem?.replayActions(group, selected.messages);
         if (await saveGroup(group.id) === false) { group.history = snapshot; return showToast('历史恢复保存失败，已保留当前回复'); }
         renderMessages(false, true); draw(group); showToast('已恢复此成员的历史回复');
     }
@@ -252,5 +276,6 @@
             const group = db.groups?.find(item => item.id === currentChatId); if (group) draw(group);
         } else document.getElementById('member-api-progress')?.setAttribute('hidden', '');
     });
-    window.MemberApiRuntime = { reply, stop, draw, chooseMembers, visibleHistory, allowedItem, guardCommands, regenerate, isIndependent };
+    window.MemberApiRuntime = { reply, stop, draw, chooseMembers, visibleHistory, allowedItem, guardCommands, regenerate, isIndependent,
+        getForegroundReply: groupId => runs.get(groupId)?.foreground };
 })();

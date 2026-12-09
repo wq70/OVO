@@ -125,12 +125,35 @@ await pendingReplies.put({
     state: 'interrupted', isBackground: false, attempt: 1,
     createdAt: Date.now() - 10000, updatedAt: Date.now() - 10000, userMessageId: 'user-1'
 });
+const manualTask = await service.begin({ chatId: 'chat-1', chatType: 'private', allowAutomaticRetry: false, reuseExisting: false });
+service.checkpoint(manualTask, '已收到部分正文', '');
+await service.fail(manualTask, new TypeError('response interrupted'), false);
 await service.recoverPending();
-assert.equal(recoveredCalls.length, 1, 'pending replies should still recover from the home page');
+assert.equal(recoveredCalls.length, 0, 'neither new nor legacy manual replies may resend from the home page');
+assert.equal((await pendingReplies.get(manualTask.id)).rawPartial, '已收到部分正文');
+assert.equal((await pendingReplies.get(manualTask.id)).attempt, 1);
+
+await pendingReplies.put({
+    id: 'background-recovery', chatId: 'chat-1', chatType: 'private', isBackground: true,
+    state: 'interrupted', attempt: 1, createdAt: Date.now() - 10000, updatedAt: Date.now() - 10000, userMessageId: 'user-1'
+});
+await service.recoverPending();
+assert.equal(recoveredCalls.length, 1, 'background replies still use recovery');
 assert.equal(recoveredCalls[0][0], 'chat-1');
-assert.equal(recoveredCalls[0][6].recoveryTaskId, 'refresh-recovery');
+assert.equal(recoveredCalls[0][6].recoveryTaskId, 'background-recovery');
 assert.equal(openedChats, 0, 'neither startup nor reply recovery may open a chat');
 assert.equal(activeScreen, 'home-screen');
+
+context.navigator.locks = {
+    async request(name, options, callback) {
+        const row = await pendingReplies.get('background-recovery');
+        await pendingReplies.put({ ...row, state: 'completed' });
+        await callback({ name });
+    }
+};
+await service.recoverPending();
+assert.equal(recoveredCalls.length, 1, 'a stale recovery snapshot must not restart a completed request');
+delete context.navigator.locks;
 
 context.TextDecoder = TextDecoder;
 context.extractAiProviderResponse = payload => ({

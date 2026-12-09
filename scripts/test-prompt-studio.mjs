@@ -58,6 +58,14 @@ const customResult = studio.compileItems(character, [{
 assert.equal(customResult.unresolved[0], '不存在的变量');
 assert.ok(customResult.prompt.includes('小林/{{不存在的变量}}'));
 
+const legacyResult = studio.compileItems(character, [
+    { id: 'context.moments', content: '旧动态默认条目' },
+    { id: 'legacy-only', condition: 'moments', content: '旧动态专用条目' },
+    { id: 'mixed', content: '{{角色名}}{{ 动态能力与已看内容 }}照常保留' }
+], { preview: true });
+assert.equal(legacyResult.prompt, '小林照常保留');
+assert.equal(legacyResult.unresolved.length, 0);
+
 db.magicRoom.presets = [{ name: '角色专属', mode: 'items', items: [{
     id: 'preset-item', name: '专属', category: 'custom', enabled: true, condition: 'always', content: '专属-{{角色名}}'
 }] }];

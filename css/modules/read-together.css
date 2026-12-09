@@ -378,6 +378,34 @@ body.has-statusbar .reading-top { padding-top: calc(30px + env(safe-area-inset-t
 .reading-dialog-list a { color: inherit; }
 .reading-dialog-list small { display: block; margin-top: 3px; color: var(--reading-muted); }
 
+.reading-dialog.reading-import-dialog[open] {
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+}
+.reading-import-panel { display: flex; flex-direction: column; min-height: 0; }
+.reading-import-toolbar { display: grid; justify-items: start; gap: 8px; }
+.reading-import-toolbar > .reading-status { overflow-wrap: anywhere; }
+.reading-import-list { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.reading-import-list > label { cursor: pointer; }
+.reading-import-list input[type="checkbox"] { flex: 0 0 auto; width: 18px; height: 18px; accent-color: var(--reading-ink); }
+.reading-import-name { min-width: 0; }
+.reading-import-list > .reading-import-error {
+    padding: 9px 0;
+    border-top: 1px solid var(--reading-line);
+    overflow-wrap: anywhere;
+}
+.reading-import-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding-top: 12px;
+    margin-top: 8px;
+    border-top: 1px solid var(--reading-line);
+}
+.reading-import-footer > .reading-status { flex: 1 0 auto; font-size: 13px; }
+
 @media (max-width: 960px) { .reading-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (max-width: 720px) { .reading-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 520px) {

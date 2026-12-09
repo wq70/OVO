@@ -2,7 +2,7 @@
 
 /* 让主背景保持清爽的高级灰 */
 #reminder-screen {
-    background: #f5f5f7; 
+    background: var(--ovo-night-page, #f5f5f7);
 }
 
 #reminder-screen .reminder-content-wrapper {
@@ -12,10 +12,10 @@
 }
 
 #reminder-screen .app-header {
-    background: rgba(255,255,255,0.85);
+    background: var(--ovo-night-raised, rgba(255,255,255,0.85));
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
-    border-bottom: 1px solid #eee;
+    border-bottom: 1px solid var(--ovo-night-line, #eee);
     padding: 10px 16px;
     padding-top: max(10px, env(safe-area-inset-top));
     flex-shrink: 0;
@@ -28,11 +28,11 @@
 
 /* === 1. 横向滑动日历带 === */
 .compact-calendar {
-    background: #fff;
+    background: var(--ovo-night-surface, #fff);
     padding: 10px 0 16px;
     border-bottom-left-radius: 24px;
     border-bottom-right-radius: 24px;
-    box-shadow: 0 4px 20px rgba(0,0,0,0.03); /* 柔和的底部阴影 */
+    box-shadow: 0 4px 20px var(--ovo-night-shadow, rgba(0,0,0,0.03)); /* 柔和的底部阴影 */
     z-index: 10;
 }
 
@@ -46,7 +46,7 @@
 .calendar-header-mini .month-title {
     font-size: 16px;
     font-weight: 600;
-    color: #1c1c1e;
+    color: var(--ovo-night-text, #1c1c1e);
 }
 
 .calendar-header-mini .cal-nav-btn {
@@ -59,12 +59,12 @@
     align-items: center;
     justify-content: center;
     cursor: pointer;
-    color: #666;
+    color: var(--ovo-night-text, #666);
     transition: background 0.2s;
 }
 
 .calendar-header-mini .cal-nav-btn:hover {
-    background: #f0f0f0;
+    background: var(--ovo-night-hover, #f0f0f0);
 }
 
 .calendar-header-mini .cal-nav-btn svg {
@@ -96,8 +96,8 @@
     align-items: center;
     justify-content: center;
     border-radius: 16px;
-    background: #f5f5f7;
-    color: #8e8e93;
+    background: var(--ovo-night-surface, #f5f5f7);
+    color: var(--ovo-night-muted, #8e8e93);
     font-size: 16px;
     transition: 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
     cursor: pointer;
@@ -105,13 +105,13 @@
     gap: 2px;
 }
 
-.calendar-day:hover { background: #eaeaec; }
+.calendar-day:hover { background: var(--ovo-night-hover, #eaeaec); }
 
 /* 选中的日期突出显示 (OVO 蓝) */
 .calendar-day.selected {
     background: var(--primary-color); 
-    color: var(--white-color, #fff);
-    box-shadow: 0 4px 14px rgba(206, 228, 241, 0.4);
+    color: var(--white-color, var(--ovo-night-selected-text, #fff));
+    box-shadow: 0 4px 14px var(--ovo-night-shadow, rgba(206, 228, 241, 0.4));
     transform: scale(1.05); /* 点击时轻微放大 */
     font-weight: 600;
 }
@@ -122,7 +122,7 @@
 }
 
 .calendar-day.selected.today {
-    color: #fff;
+    color: var(--ovo-night-selected-text, #fff);
 }
 
 .calendar-day .day-dots {
@@ -140,28 +140,28 @@
 }
 
 .calendar-day .day-dot.dot-user {
-    background: #007aff;
+    background: var(--ovo-night-surface, #007aff);
 }
 
 .calendar-day .day-dot.dot-char {
-    background: #ff6b6b;
+    background: var(--ovo-night-surface, #ff6b6b);
 }
 
 .calendar-day .day-dot.dot-self {
-    background: #ffa726;
+    background: var(--ovo-night-surface, #ffa726);
 }
 
 .calendar-day.selected .day-dot.dot-user,
 .calendar-day.selected .day-dot.dot-char,
 .calendar-day.selected .day-dot.dot-self {
-    background: rgba(255,255,255,0.8);
+    background: var(--ovo-night-selected, rgba(255,255,255,0.8));
 }
 
 /* === 2. 分类 Tabs === */
 .reminder-tabs {
     position: relative; /* 作为绝对定位的参照物 */
     display: flex;
-    background: rgba(227, 227, 232, 0.6); /* 稍微透明一点，增加层次 */
+    background: var(--ovo-night-surface, rgba(227, 227, 232, 0.6)); /* 稍微透明一点，增加层次 */
     border-radius: 12px;
     margin: 20px 20px 10px;
     padding: 4px;
@@ -175,9 +175,9 @@
     top: 4px;
     bottom: 4px;
     width: calc(50% - 4px); /* 两个tab，每个占一半减去padding */
-    background: #fff;
+    background: var(--ovo-night-surface, #fff);
     border-radius: 8px;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+    box-shadow: 0 2px 8px var(--ovo-night-shadow, rgba(0,0,0,0.08));
     transition: transform 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
     z-index: -1; /* 放在文字下方 */
     left: 4px; /* 初始位置 */
@@ -189,14 +189,14 @@
     padding: 8px 0;
     font-size: 14px;
     font-weight: 500;
-    color: #8e8e93;
+    color: var(--ovo-night-muted, #8e8e93);
     border-radius: 8px;
     transition: color 0.3s;
     cursor: pointer;
 }
 
 .reminder-tab.active {
-    color: #1c1c1e;
+    color: var(--ovo-night-selected-text, #1c1c1e);
 }
 
 /* 根据当前激活的 tab 移动滑块位置 */
@@ -213,27 +213,27 @@
 
 .reminder-date-label {
     font-size: 13px;
-    color: #999;
+    color: var(--ovo-night-muted, #999);
     font-weight: 500;
     padding: 12px 6px 6px;
 }
 
 .reminder-empty {
     text-align: center;
-    color: #bbb;
+    color: var(--ovo-night-muted, #bbb);
     font-size: 14px;
     padding: 40px 20px;
     line-height: 1.6;
 }
 
 .reminder-item {
-    background: #fff;
+    background: var(--ovo-night-surface, #fff);
     border-radius: 16px;
     padding: 16px;
     margin-bottom: 12px;
     display: flex;
     align-items: center; /* Changed from flex-start to center for better vertical alignment */
-    box-shadow: 0 2px 10px rgba(0,0,0,0.02);
+    box-shadow: 0 2px 10px var(--ovo-night-shadow, rgba(0,0,0,0.02));
     position: relative;
     overflow: hidden;
     transition: all 0.2s;
@@ -250,9 +250,9 @@
     width: 4px;
 }
 /* JS 渲染时可以根据类型加 class: 'type-user' 或 'type-char' */
-.reminder-item.type-char::before { background: #ff6b6b; } 
-.reminder-item.type-user::before { background: #007aff; }
-.reminder-item.type-self::before { background: #ffa726; }
+.reminder-item.type-char::before { background: var(--ovo-night-surface, #ff6b6b); }
+.reminder-item.type-user::before { background: var(--ovo-night-surface, #007aff); }
+.reminder-item.type-self::before { background: var(--ovo-night-surface, #ffa726); }
 
 .reminder-item.done {
     opacity: 0.5;
@@ -261,7 +261,7 @@
 .reminder-check {
     width: 22px;
     height: 22px;
-    border: 2px solid #ddd;
+    border: 2px solid var(--ovo-night-line, #ddd);
     border-radius: 50%;
     flex-shrink: 0;
     cursor: pointer;
@@ -273,19 +273,19 @@
 }
 
 .reminder-check:hover {
-    border-color: #007aff;
+    border-color: var(--ovo-night-line, #007aff);
 }
 
 .reminder-item.done .reminder-check {
-    background: #007aff;
-    border-color: #007aff;
+    background: var(--ovo-night-surface, #007aff);
+    border-color: var(--ovo-night-line, #007aff);
 }
 
 .reminder-item.done .reminder-check::after {
     content: '';
     width: 6px;
     height: 10px;
-    border: solid #fff;
+    border: solid var(--ovo-night-line, #fff);
     border-width: 0 2px 2px 0;
     transform: rotate(45deg);
     margin-top: -2px;
@@ -298,7 +298,7 @@
 
 .reminder-title {
     font-size: 15px;
-    color: #333;
+    color: var(--ovo-night-text, #333);
     font-weight: 500;
     line-height: 1.4;
     word-break: break-word;
@@ -306,7 +306,7 @@
 
 .reminder-item.done .reminder-title {
     text-decoration: line-through;
-    color: #999;
+    color: var(--ovo-night-muted, #999);
 }
 
 .reminder-meta {
@@ -319,7 +319,7 @@
 
 .reminder-time-tag {
     font-size: 12px;
-    color: #007aff;
+    color: var(--ovo-night-link, #007aff);
     background: rgba(0,122,255,0.08);
     padding: 2px 8px;
     border-radius: 6px;
@@ -334,28 +334,28 @@
 }
 
 .reminder-type-tag.tag-toUser {
-    color: #007aff;
+    color: var(--ovo-night-link, #007aff);
     background: rgba(0,122,255,0.08);
 }
 
 .reminder-type-tag.tag-toSelf {
-    color: #ffa726;
+    color: var(--ovo-night-warning, #ffa726);
     background: rgba(255,167,38,0.1);
 }
 
 .reminder-type-tag.tag-remindChar {
-    color: #66bb6a;
+    color: var(--ovo-night-success, #66bb6a);
     background: rgba(102,187,106,0.1);
 }
 
 .reminder-creator-tag {
     font-size: 11px;
-    color: #999;
+    color: var(--ovo-night-muted, #999);
 }
 
 .reminder-repeat-tag {
     font-size: 11px;
-    color: #ab47bc;
+    color: var(--ovo-night-violet, #ab47bc);
     background: rgba(171,71,188,0.08);
     padding: 2px 8px;
     border-radius: 6px;
@@ -367,7 +367,7 @@
     right: 12px;
     background: none;
     border: none;
-    color: #ccc;
+    color: var(--ovo-night-text, #ccc);
     cursor: pointer;
     padding: 4px;
     border-radius: 50%;
@@ -378,7 +378,7 @@
 }
 
 .reminder-delete-btn:hover {
-    color: #ff5252;
+    color: var(--ovo-night-danger, #ff5252);
 }
 
 .reminder-delete-btn svg {
@@ -395,12 +395,12 @@
     width: 56px;
     height: 56px;
     border-radius: 28px;
-    background: var(--primary-color, #cee4f1);
-    color: #333; /* 保证在浅蓝色背景上可见 */
+    background: var(--primary-color, var(--ovo-night-surface, #cee4f1));
+    color: var(--ovo-night-text, #333); /* 保证在浅蓝色背景上可见 */
     display: flex;
     align-items: center;
     justify-content: center;
-    box-shadow: 0 8px 24px rgba(206, 228, 241, 0.6);
+    box-shadow: 0 8px 24px var(--ovo-night-shadow, rgba(206, 228, 241, 0.6));
     border: none;
     transition: transform 0.3s, box-shadow 0.3s;
     z-index: 10;
@@ -408,7 +408,7 @@
 
 .reminder-fab:hover {
     transform: translateY(-4px) scale(1.05);
-    box-shadow: 0 12px 28px rgba(206, 228, 241, 0.8);
+    box-shadow: 0 12px 28px var(--ovo-night-shadow, rgba(206, 228, 241, 0.8));
 }
 
 .reminder-fab svg {
@@ -428,7 +428,7 @@
 }
 
 .reminder-form-sheet {
-    background: #fff;
+    background: var(--ovo-night-surface, #fff);
     width: 100%;
     border-radius: 20px 20px 0 0;
     padding: 20px 20px 30px;
@@ -446,7 +446,7 @@
     margin: 0 0 18px;
     font-size: 17px;
     font-weight: 600;
-    color: #333;
+    color: var(--ovo-night-text, #333);
     text-align: center;
 }
 
@@ -457,7 +457,7 @@
 .reminder-form-group label {
     display: block;
     font-size: 13px;
-    color: #888;
+    color: var(--ovo-night-muted, #888);
     margin-bottom: 6px;
     font-weight: 500;
 }
@@ -466,20 +466,20 @@
 .reminder-form-group select {
     width: 100%;
     padding: 11px 14px;
-    border: 1.5px solid #e8e8e8;
+    border: 1.5px solid var(--ovo-night-control, #e8e8e8);
     border-radius: 12px;
     font-size: 15px;
-    background: #fafafa;
+    background: var(--ovo-night-input, #fafafa);
     transition: border-color 0.2s;
     font-family: var(--font-family);
-    color: #333;
+    color: var(--ovo-night-text, #333);
 }
 
 .reminder-form-group input:focus,
 .reminder-form-group select:focus {
     outline: none;
-    border-color: #007aff;
-    background: #fff;
+    border-color: var(--ovo-night-accent, #007aff);
+    background: var(--ovo-night-input, #fff);
 }
 
 .reminder-type-selector {
@@ -490,21 +490,21 @@
 .reminder-type-option {
     flex: 1;
     padding: 10px 8px;
-    border: 1.5px solid #e8e8e8;
+    border: 1.5px solid var(--ovo-night-line, #e8e8e8);
     border-radius: 12px;
     text-align: center;
     font-size: 13px;
-    color: #666;
+    color: var(--ovo-night-text, #666);
     cursor: pointer;
     transition: all 0.2s;
-    background: #fafafa;
+    background: var(--ovo-night-surface, #fafafa);
     font-weight: 500;
 }
 
 .reminder-type-option.active {
-    border-color: #007aff;
-    background: rgba(0,122,255,0.06);
-    color: #007aff;
+    border-color: var(--ovo-night-accent, #007aff);
+    background: var(--ovo-night-info-bg, rgba(0,122,255,0.06));
+    color: var(--ovo-night-link, #007aff);
 }
 
 .reminder-form-actions {
@@ -525,15 +525,15 @@
 }
 
 .reminder-btn-cancel {
-    background: #f0f0f0;
-    color: #666;
+    background: var(--ovo-night-surface, #f0f0f0);
+    color: var(--ovo-night-text, #666);
 }
 
 .reminder-btn-save {
-    background: #007aff;
-    color: #fff;
+    background: var(--ovo-night-info-bg, #007aff);
+    color: var(--ovo-night-text, #fff);
 }
 
 .reminder-btn-save:hover {
-    background: #0066dd;
+    background: var(--ovo-night-hover, #0066dd);
 }

@@ -105,20 +105,24 @@
         return task || null;
     }
 
+    function canRetryAutomatically(task) {
+        return task.allowAutomaticRetry ?? (!!task.isBackground || !!task.memberId);
+    }
+
     async function findRecoverable(chatId, chatType, userMessageId, isBackground, memberId = '') {
         const store = table();
         if (!store) return null;
         const candidates = await store.where('chatId').equals(chatId).toArray();
         return candidates
             .filter(task => task.chatType === chatType && !!task.isBackground === !!isBackground && PENDING_STATES.has(task.state)
-                && (task.memberId || '') === memberId
+                && canRetryAutomatically(task) && (task.memberId || '') === memberId
                 && (!userMessageId || !task.userMessageId || task.userMessageId === userMessageId))
             .sort((left, right) => (right.updatedAt || 0) - (left.updatedAt || 0))[0] || null;
     }
 
     async function begin(details) {
         const chat = getChat(details.chatId, details.chatType);
-        const userMessageId = details.userMessageId || getLatestUserMessageId(chat);
+        const userMessageId = details.chatViewScope ? details.userMessageId : details.userMessageId || getLatestUserMessageId(chat);
         let task = details.recoveryTaskId ? await getTask(details.recoveryTaskId) : null;
         if (!task && details.reuseExisting !== false) {
             task = await findRecoverable(details.chatId, details.chatType, userMessageId, details.isBackground, details.memberId || '');
@@ -134,6 +138,7 @@
             task.model = details.model || task.model || '';
             task.streamEnabled = !!details.streamEnabled;
             task.isBackground = details.isBackground !== undefined ? !!details.isBackground : !!task.isBackground;
+            if (details.allowAutomaticRetry !== undefined) task.allowAutomaticRetry = details.allowAutomaticRetry;
             task.rawPartial = '';
             task.reasoningPartial = '';
             task.receivedBytes = 0;
@@ -152,6 +157,7 @@
                 model: details.model || '',
                 streamEnabled: !!details.streamEnabled,
                 isBackground: !!details.isBackground,
+                allowAutomaticRetry: details.allowAutomaticRetry,
                 rawPartial: '',
                 reasoningPartial: '',
                 receivedBytes: 0,
@@ -165,6 +171,7 @@
                 error: null
             };
         }
+        if (details.chatViewScope) task.chatViewScope = details.chatViewScope;
         await putTask(task);
         holdTaskLock(task);
         if (window.KeepAliveModule && typeof window.KeepAliveModule.notifyTaskStart === 'function') {
@@ -375,6 +382,7 @@
             const userMessageIndex = (chat.history || []).findIndex(message => message && message.id === task.userMessageId);
             const completedMessages = userMessageIndex >= 0
                 ? chat.history.slice(userMessageIndex + 1).filter(message => message && message.role === 'assistant' && !message.isThinking && (!task.memberId || message.senderId === task.memberId)
+                    && (!task.chatViewScope || (message.chatView === task.chatViewScope.view && (message.nodeId || null) === task.chatViewScope.nodeId))
                     && Number(message.timestamp || 0) >= Number(task.createdAt || 0))
                 : [];
             if (completedMessages.length) {
@@ -386,6 +394,8 @@
                 await complete(task);
                 continue;
             }
+            // A manual reply may already have been processed by the API, including tasks from older versions.
+            if (!canRetryAutomatically(task)) continue;
             if (now - (task.updatedAt || task.createdAt || now) > AUTO_RECOVER_MAX_AGE || (task.attempt || 1) >= MAX_AUTO_ATTEMPTS) {
                 task.state = 'abandoned';
                 if (!task.userNotifiedAt) {
@@ -426,14 +436,16 @@
             }
             const runRecovery = () => task.memberId && window.MemberApiRuntime
                 ? window.MemberApiRuntime.reply(chat, !!task.isBackground, { memberIds: [task.memberId], retry: true, recoveryTaskId: task.id })
-                : getAiReply(task.chatId, task.chatType, !!task.isBackground, false, false, false, { recoveryTaskId: task.id });
+                : getAiReply(task.chatId, task.chatType, !!task.isBackground, false, false, false, { recoveryTaskId: task.id, chatViewScope: task.chatViewScope });
             logEvent('recovery-attempt', task);
             if (navigator.locks && typeof navigator.locks.request === 'function') {
                 let acquired = false;
                 await navigator.locks.request(taskLockName(task.id), { ifAvailable: true }, async lock => {
                     if (lock) {
                         acquired = true;
-                        await runRecovery();
+                        const latest = await store.get(task.id);
+                        if (latest && PENDING_STATES.has(latest.state) && canRetryAutomatically(latest)
+                            && latest.attempt === task.attempt && latest.updatedAt === task.updatedAt) await runRecovery();
                     }
                 });
                 if (!acquired && indicator) indicator.textContent = '回复仍在另一页面处理中…';

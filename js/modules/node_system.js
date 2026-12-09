@@ -23,6 +23,7 @@ const NodeSystem = {
 
         // 2. 入口选择弹窗
         const entryModal = document.getElementById('node-system-entry-modal');
+        let configTrigger;
         if (entryModal) {
             document.getElementById('node-entry-open-btn').addEventListener('click', () => {
                 const char = db.characters.find(c => c.id === currentChatId);
@@ -62,6 +63,7 @@ const NodeSystem = {
                 const type = btn.dataset.type;
                 const tplId = btn.dataset.tplId;
                 
+                configTrigger = btn;
                 entryModal.classList.remove('visible');
                 this.openConfigModal(type, tplId);
             });
@@ -70,9 +72,46 @@ const NodeSystem = {
         // 3. 开启节点配置弹窗
         const configForm = document.getElementById('node-config-form');
         if (configForm) {
-            document.getElementById('node-config-cancel-btn').addEventListener('click', () => {
-                document.getElementById('node-config-modal').classList.remove('visible');
+            const configModal = document.getElementById('node-config-modal');
+            const styleDisplay = document.getElementById('node-config-style-wb-display');
+            const cancelConfig = () => {
+                if (this.startingNode) return;
+                configModal.classList.remove('visible');
+                entryModal.classList.add('visible');
+                configTrigger?.focus({ preventScroll: true });
+            };
+            document.getElementById('node-config-cancel-btn').addEventListener('click', cancelConfig);
+            configModal.addEventListener('click', event => {
+                if (event.target === configModal) cancelConfig();
             });
+            configModal.addEventListener('keydown', event => {
+                if (event.key === 'Escape') {
+                    event.preventDefault();
+                    cancelConfig();
+                } else if (event.target === styleDisplay && ['Enter', ' '].includes(event.key)) {
+                    event.preventDefault();
+                    styleDisplay.click();
+                } else if (event.key === 'Tab') {
+                    const controls = Array.from(configForm.querySelectorAll('button, input, textarea, [tabindex="0"]'))
+                        .filter(control => !control.matches(':disabled') && control.getClientRects().length);
+                    const first = controls[0];
+                    const last = controls.at(-1);
+                    if (event.shiftKey && (event.target === first || event.target.tabIndex < 0)) {
+                        event.preventDefault();
+                        last.focus();
+                    } else if (!event.shiftKey && event.target === last) {
+                        event.preventDefault();
+                        first.focus();
+                    }
+                }
+            });
+            const { minReplyWords, maxReplyWords } = configForm.elements;
+            const clearWordCountErrors = () => {
+                minReplyWords.setCustomValidity('');
+                maxReplyWords.setCustomValidity('');
+            };
+            minReplyWords.addEventListener('input', clearWordCountErrors);
+            maxReplyWords.addEventListener('input', clearWordCountErrors);
 
             configForm.addEventListener('submit', async (e) => {
                 e.preventDefault();
@@ -303,6 +342,16 @@ const NodeSystem = {
         const spinoffModeGroup = document.getElementById('node-config-spinoff-mode-group');
         const spinoffBgGroup = document.getElementById('node-config-spinoff-bg-group');
         const spinoffBgInput = document.getElementById('node-config-spinoff-bg');
+        const { replyWordCount, minReplyWords, maxReplyWords } = document.getElementById('node-config-form').elements;
+        for (const field of [minReplyWords, maxReplyWords]) {
+            field.value = '';
+            field.setCustomValidity('');
+        }
+        const setWordCountVisible = visible => {
+            replyWordCount.hidden = !visible;
+            replyWordCount.disabled = !visible;
+        };
+        setWordCountVisible(type === 'offline');
 
         typeInput.value = type;
         tplIdInput.value = tplId || '';
@@ -323,7 +372,7 @@ const NodeSystem = {
             styleWbOptions.innerHTML = '';
             const worldBooks = db.worldBooks || [];
             if (worldBooks.length === 0) {
-                styleWbOptions.innerHTML = '<div style="padding: 8px; color: #999; text-align: center;">暂无世界书</div>';
+                styleWbOptions.innerHTML = '<div style="padding: 8px; color: var(--ovo-night-muted, #999); text-align: center;">暂无世界书</div>';
             } else {
                 worldBooks.forEach(wb => {
                     const label = document.createElement('label');
@@ -358,11 +407,11 @@ const NodeSystem = {
             const placeholder = styleWbDisplay.querySelector('.theater-multiselect-placeholder');
             if (checked.length === 0) {
                 placeholder.textContent = '请选择文风世界书（可选）';
-                placeholder.style.color = '#999';
+                placeholder.style.color = 'var(--ovo-night-muted, #999)';
             } else {
                 const names = Array.from(checked).map(cb => cb.nextElementSibling.textContent);
                 placeholder.textContent = names.join(', ');
-                placeholder.style.color = '#333';
+                placeholder.style.color = 'var(--ovo-night-muted, #333)';
             }
         };
 
@@ -371,22 +420,16 @@ const NodeSystem = {
             styleWbOptions.dataset.bound = 'true';
         }
 
-        // 监听番外模式切换，控制文风选择的显示
-        const updateSpinoffStyleWbState = () => {
-            if (type === 'spinoff') {
-                const modeRadio = document.querySelector('input[name="node-spinoff-mode"]:checked');
-                if (styleWbContainer) {
-                    styleWbContainer.style.display = (modeRadio && modeRadio.value === 'offline') ? 'block' : 'none';
-                }
+        // 番外的文风和字数设置随交互模式切换。
+        const updateSpinoffMode = () => {
+            const offline = document.getElementById('spinoff-mode-offline').checked;
+            if (styleWbContainer) {
+                styleWbContainer.style.display = offline ? 'block' : 'none';
             }
+            setWordCountVisible(offline);
         };
-
         if (spinoffModeGroup) {
-            const radios = spinoffModeGroup.querySelectorAll('input[name="node-spinoff-mode"]');
-            radios.forEach(r => {
-                r.removeEventListener('change', updateSpinoffStyleWbState);
-                r.addEventListener('change', updateSpinoffStyleWbState);
-            });
+            spinoffModeGroup.onchange = type === 'spinoff' ? updateSpinoffMode : null;
         }
 
         if (type === 'offline') {
@@ -402,7 +445,7 @@ const NodeSystem = {
             memoryHint.style.display = 'block';
             if (spinoffModeGroup) spinoffModeGroup.style.display = 'block';
             if (spinoffBgGroup) spinoffBgGroup.style.display = 'block';
-            updateSpinoffStyleWbState();
+            updateSpinoffMode();
         } else if (type === 'custom' && tplId) {
             const tpl = db.nodeTemplates.find(t => t.id === tplId);
             if (tpl) {
@@ -410,18 +453,21 @@ const NodeSystem = {
                 nameInput.value = tpl.title;
                 summaryCheck.checked = tpl.enableSummary;
                 memoryCheck.checked = tpl.readMemory;
+                setWordCountVisible(!tpl.customConfig || tpl.customConfig.baseMode === 'offline');
                 memoryGroup.style.display = 'flex';
                 memoryHint.style.display = 'block';
             }
         }
 
         modal.classList.add('visible');
+        titleEl.focus();
     },
 
     // --- 核心逻辑：开启节点 ---
     async startNode() {
+        if (this.startingNode || this.endingNode) return;
         const char = db.characters.find(c => c.id === currentChatId);
-        if (!char) return;
+        if (!char || char.activeNodeId) return;
 
         const type = document.getElementById('node-config-type').value;
         const tplId = document.getElementById('node-config-template-id').value;
@@ -470,6 +516,24 @@ const NodeSystem = {
             }
         }
 
+        if (customConfig.baseMode === 'offline') {
+            const { minReplyWords, maxReplyWords } = document.getElementById('node-config-form').elements;
+            for (const field of [minReplyWords, maxReplyWords]) {
+                if (field.value && !Number.isSafeInteger(field.valueAsNumber)) {
+                    field.setCustomValidity('请输入有效的整数字数。');
+                }
+                if (!field.reportValidity()) return;
+            }
+            const min = minReplyWords.valueAsNumber || 0;
+            const max = maxReplyWords.valueAsNumber || 0;
+            if (max && min > max) {
+                maxReplyWords.setCustomValidity('最多字数不能小于最少字数。');
+                maxReplyWords.reportValidity();
+                return;
+            }
+            if (min || max) customConfig.replyWordCount = { min, max };
+        }
+
         if (enableSummary) {
             prompt += `\n\n[强制要求：在本次回复的最末尾，必须新起一行，严格按照以下格式输出本轮剧情的简要摘要：\n<summary>x年x月x日/yy:mm/本轮的简要剧情概述（要求客观平实叙述事实、禁止强烈的情感倾向、禁止升华价值。严禁包含任何主观评价、感悟或总结性评价。）</summary>]`;
         }
@@ -491,9 +555,17 @@ const NodeSystem = {
             newNode.spinoffMode = spinoffMode;
         }
 
+        const previousNarration = char.narrationSettings;
+        const separated = char.chatDisplayMode === 'separate';
+        const turnOffNarration = !separated && customConfig.baseMode === 'offline' && previousNarration?.enabled === true;
+        if ((turnOffNarration || separated) && (isChatReplyBusy(char.id, 'private') || window.OvoServerBackground?.hasPending?.(char.id))) {
+            showToast('请等当前回复结束再开启线下。');
+            return;
+        }
         if (!char.nodes) char.nodes = [];
         char.nodes.push(newNode);
         char.activeNodeId = nodeId;
+        if (turnOffNarration) char.narrationSettings = { ...previousNarration, enabled: false };
 
         // 插入边界消息
         const boundaryMsg = {
@@ -509,25 +581,57 @@ const NodeSystem = {
         if (!char.history) char.history = [];
         char.history.push(boundaryMsg);
 
-        await saveData();
+        if (turnOffNarration || separated) {
+            let saved = false;
+            this.startingNode = true;
+            try {
+                saved = await saveCharacter(char.id);
+            } catch (error) {
+                console.error('Failed to start an offline node:', error);
+            } finally {
+                this.startingNode = false;
+            }
+            if (!saved) {
+                char.nodes = char.nodes.filter(node => node !== newNode);
+                char.history = char.history.filter(message => message !== boundaryMsg);
+                if (char.activeNodeId === nodeId) char.activeNodeId = null;
+                char.narrationSettings = previousNarration;
+                showToast(turnOffNarration ? '线下剧情开启失败，旁白仍然开启。' : '剧情未保存，请重试。');
+                return;
+            }
+        } else {
+            await saveData();
+        }
         
+        if (currentChatType !== 'private' || currentChatId !== char.id) return;
         document.getElementById('node-config-modal').classList.remove('visible');
+        const views = window.OvoChatViews;
+        const switchedPage = separated && customConfig.baseMode === 'offline' && views?.selectTab(char, 'offline', true);
+        if (!switchedPage) {
+            if (views?.view(char) === 'offline') currentPage = 1;
+            renderMessages(false, true);
+        }
+        document.getElementById('toggle-expansion-btn')?.focus({ preventScroll: true });
         showToast(`已开启节点：${name}`);
-        
         this.checkActiveNodeUI();
-        renderMessages(false, true);
     },
 
     // --- 核心逻辑：结束节点 ---
     async endNode(action) {
+        if (this.endingNode) return;
         const char = db.characters.find(c => c.id === currentChatId);
         if (!char || !char.activeNodeId) return;
+        if (char.chatDisplayMode === 'separate' && (isChatReplyBusy(char.id, 'private') || window.OvoServerBackground?.hasPending?.(char.id))) {
+            showToast('请等当前回复完成后再结束剧情。');
+            return;
+        }
 
         const nodeId = char.activeNodeId;
         const nodeIndex = char.nodes.findIndex(n => n.id === nodeId);
         if (nodeIndex === -1) return;
 
         const node = char.nodes[nodeIndex];
+        const previousNode = { ...node };
         
         // 获取并更新节点名称
         const nameInput = document.getElementById('node-end-name-input');
@@ -537,10 +641,11 @@ const NodeSystem = {
 
         // 检查是否已经有结束边界消息
         let endIndex = char.history.findIndex(m => m.isNodeBoundary && m.nodeAction === 'end' && m.nodeId === nodeId);
+        let boundaryMsg;
         
         if (endIndex === -1) {
             // 插入结束边界消息
-            const boundaryMsg = {
+            boundaryMsg = {
                 id: 'msg_node_end_' + Date.now(),
                 role: 'system',
                 content: `[节点结束：${node.name}]`,
@@ -572,42 +677,51 @@ const NodeSystem = {
             } else {
                 showToast('无法生成总结：未找到节点消息或总结函数缺失');
             }
-        } else if (action === 'archive') {
-            node.status = 'archived'; // 收纳，在聊天流中隐藏
+        } else if (action === 'archive' || action === 'summarize_and_archive') {
+            node.status = 'archived';
             node.closedAt = Date.now();
-            
-            // 插入一条不加入上下文的系统消息，提示已收纳
-            char.history.push({
-                id: 'msg_system_' + Date.now(),
+            const notice = {
+                id: 'msg_node_archive_' + nodeId,
+                type: 'node_archive_notice',
                 role: 'system',
-                content: `[system-display:${node.name} 节点已收纳]`,
-                timestamp: Date.now() + 1
-            });
+                nodeArchiveId: nodeId,
+                content: `「${node.name}」已收纳`,
+                timestamp: node.closedAt + 1,
+                excludeFromContext: true
+            };
+            char.history.push(notice);
+            char.activeNodeId = null;
+            this.endingNode = true;
+            let saved;
+            try {
+                saved = await saveCharacter(char.id);
+            } finally {
+                this.endingNode = false;
+            }
+            if (!saved) {
+                char.nodes[nodeIndex] = previousNode;
+                char.history = char.history.filter(message => message !== notice && message !== boundaryMsg);
+                char.activeNodeId = nodeId;
+                return;
+            }
+            if (currentChatType === 'private' && currentChatId === char.id) {
+                document.getElementById('node-end-modal').classList.remove('visible');
+                this.checkActiveNodeUI();
+                renderMessages(false, true);
+            }
             showToast('节点已收纳');
-        } else if (action === 'summarize_and_archive') {
-            node.status = 'archived'; // 收纳，在聊天流中隐藏
-            node.closedAt = Date.now();
-            
-            if (startIndex !== -1 && typeof generateJournal === 'function') {
+            if (action === 'summarize_and_archive' && startIndex !== -1 && typeof generateJournal === 'function') {
                 generateJournal(startIndex + 1, endIndex + 1, false, false, {
                     isNodeSummary: true,
                     nodeId: nodeId,
                     nodeName: node.name
-                });
+                }, { targetChatId: char.id, targetChatType: 'private' });
             }
-            
-            // 插入一条不加入上下文的系统消息，提示已收纳
-            char.history.push({
-                id: 'msg_system_' + Date.now(),
-                role: 'system',
-                content: `[system-display:${node.name} 节点已收纳]`,
-                timestamp: Date.now() + 1
-            });
-            showToast('节点已总结并收纳');
+            return;
         } else if (action === 'delete') {
             // 找到 start 和 end 之间的所有消息并删除
             if (startIndex !== -1) {
-                char.history.splice(startIndex, endIndex - startIndex + 1);
+                this.removeNodeRange(char, node, startIndex, endIndex);
             }
             // 从 nodes 中移除
             char.nodes.splice(nodeIndex, 1);
@@ -628,6 +742,12 @@ const NodeSystem = {
         if (floatBtn) {
             floatBtn.remove();
         }
+    },
+
+    removeNodeRange(chat, node, startIndex, endIndex) {
+        const range = chat.history.slice(startIndex, endIndex + 1);
+        const otherMessages = range.filter(message => window.OvoChatViews?.matchesNode(node, message) === false);
+        chat.history.splice(startIndex, range.length, ...otherMessages);
     },
 
     // --- 节点大厅 ---
@@ -714,7 +834,7 @@ const NodeSystem = {
                         const endIndex = char.history.findIndex(m => m.isNodeBoundary && m.nodeAction === 'end' && m.nodeId === nodeId);
                         
                         if (startIndex !== -1 && endIndex !== -1 && endIndex >= startIndex) {
-                            char.history.splice(startIndex, endIndex - startIndex + 1);
+                            this.removeNodeRange(char, char.nodes[nodeIndex], startIndex, endIndex);
                         }
                         char.nodes.splice(nodeIndex, 1);
                         deletedCount++;
@@ -808,15 +928,16 @@ const NodeSystem = {
                 ${node.summaryContent ? `<div class="node-card-summary">${DOMPurify.sanitize(node.summaryContent)}</div>` : ''}
                 <div class="node-card-actions">
                     <button class="btn btn-small btn-secondary view-record-btn" data-id="${node.id}">查看记录</button>
-                    <button class="btn btn-small btn-neutral delete-node-btn" data-id="${node.id}" style="color: #ff4d4f; background: transparent; border: 1px solid #ffccc7;">删除</button>
+                    <button class="btn btn-small btn-neutral delete-node-btn" data-id="${node.id}" style="color: var(--ovo-night-danger, #ff4d4f); background: transparent; border: 1px solid var(--ovo-night-line, #ffccc7);">删除</button>
                 </div>
             `;
 
-            // 多选点击逻辑
-            card.addEventListener('click', (e) => {
+            card.addEventListener('click', () => {
                 if (document.getElementById('node-system-screen').classList.contains('node-system-multi-select')) {
                     card.classList.toggle('selected');
                     this.updateMultiSelectCount();
+                } else {
+                    this.viewNodeRecord(node.id);
                 }
             });
 
@@ -847,7 +968,7 @@ const NodeSystem = {
         const endIndex = char.history.findIndex(m => m.isNodeBoundary && m.nodeAction === 'end' && m.nodeId === nodeId);
         
         if (startIndex !== -1 && endIndex !== -1 && endIndex >= startIndex) {
-            char.history.splice(startIndex, endIndex - startIndex + 1);
+            this.removeNodeRange(char, char.nodes[nodeIndex], startIndex, endIndex);
         }
 
         char.nodes.splice(nodeIndex, 1);
@@ -856,7 +977,31 @@ const NodeSystem = {
         this.renderArchiveList();
     },
 
-    viewNodeRecord(nodeId) {
+    renderArchiveNotice(message, char) {
+        const legacyName = message.type === 'node_archive_notice' ? null
+            : message.content.slice('[system-display:'.length, -' 节点已收纳]'.length);
+        const nodes = (char.nodes || []).filter(node => node.status === 'archived');
+        const node = message.nodeArchiveId
+            ? nodes.find(item => item.id === message.nodeArchiveId)
+            : nodes.filter(item => item.name === legacyName && (!item.closedAt || !message.timestamp || item.closedAt <= message.timestamp))
+                .sort((a, b) => (b.closedAt || 0) - (a.closedAt || 0))[0];
+        const wrapper = document.createElement('div');
+        wrapper.className = 'message-wrapper system-notification';
+        wrapper.dataset.id = message.id;
+        const bubble = document.createElement(node ? 'button' : 'div');
+        bubble.className = 'system-notification-bubble';
+        bubble.textContent = node || legacyName ? `「${node?.name || legacyName}」已收纳` : message.content;
+        if (node) {
+            bubble.type = 'button';
+            bubble.classList.add('node-archive-notice-link');
+            bubble.textContent += ' · 查看记录 ›';
+            bubble.addEventListener('click', () => this.viewNodeRecord(node.id, 'chat-room-screen'));
+        }
+        wrapper.appendChild(bubble);
+        return wrapper;
+    },
+
+    viewNodeRecord(nodeId, returnScreen = 'node-system-screen') {
         const char = db.characters.find(c => c.id === currentChatId);
         if (!char) return;
 
@@ -864,6 +1009,7 @@ const NodeSystem = {
         if (!node) return;
 
         document.getElementById('node-record-title').textContent = node.name;
+        document.querySelector('#node-record-screen .back-btn').dataset.target = returnScreen;
         
         const area = document.getElementById('node-record-message-area');
         area.innerHTML = '';
@@ -872,43 +1018,36 @@ const NodeSystem = {
         let inNode = false;
         const fragment = document.createDocumentFragment();
 
-        // 简单复用 createMessageBubbleElement，但需要注意上下文
-        // 这里为了安全，我们自己构建简单的气泡，或者临时修改 currentChatId
         char.history.forEach(msg => {
+            if (!msg) return;
             if (msg.isNodeBoundary && msg.nodeId === nodeId) {
                 if (msg.nodeAction === 'start') inNode = true;
                 if (msg.nodeAction === 'end') inNode = false;
                 return;
             }
-            if (inNode) {
-                // 简单渲染
-                const wrapper = document.createElement('div');
-                wrapper.className = `message-wrapper ${msg.role === 'user' ? 'sent' : 'received'}`;
-                wrapper.style.marginBottom = '15px';
-                
-                let content = msg.content;
-                const summaryText = db.nodeSummaryText || '摘要';
-
-                wrapper.innerHTML = `
-                    <div class="message-bubble-row">
-                        <div class="message-bubble ${msg.role === 'user' ? 'sent' : 'received'}" style="max-width:85%;">
-                            <span class="bubble-content">${DOMPurify.sanitize(content).replace(/\n/g, '<br>')}</span>
-                        </div>
-                    </div>
-                `;
-                fragment.appendChild(wrapper);
-                
+            if ((inNode || msg.nodeId === nodeId) && window.OvoChatViews?.matchesNode(node, msg) !== false) {
+                const interactive = window.InteractiveMessages?.sourceOf(msg);
+                const summary = interactive && (window.InteractiveMessages.contextText(msg) || '互动页面');
+                const recordMessage = summary
+                    ? { ...msg, content: summary, parts: [{ type: 'text', text: summary }], interactive: { mode: 'text' } }
+                    : { ...msg, content: typeof msg.content === 'string' ? msg.content : '' };
+                const bubble = createMessageBubbleElement(recordMessage);
+                if (bubble) {
+                    bubble.querySelectorAll('.receipt-actions, [data-poll-action]:not([data-poll-action="details"])').forEach(control => control.remove());
+                    fragment.appendChild(bubble);
+                }
                 if (msg.nodeSummary) {
+                    const summaryText = db.nodeSummaryText || '摘要';
                     const summaryWrapper = document.createElement('div');
                     summaryWrapper.style.cssText = 'text-align: center; margin: 10px 0;';
-                    summaryWrapper.innerHTML = `<div style="display: inline-block; color:#888; font-size:12px; background:rgba(0,0,0,0.05); padding:8px 12px; border-radius:8px; max-width: 90%; text-align: left;">★${DOMPurify.sanitize(summaryText)}：${DOMPurify.sanitize(msg.nodeSummary)}</div>`;
+                    summaryWrapper.innerHTML = `<div style="display: inline-block; color:var(--ovo-night-muted, #888); font-size:12px; background:rgba(0,0,0,0.05); padding:8px 12px; border-radius:8px; max-width: 90%; text-align: left;">★${DOMPurify.sanitize(summaryText)}：${DOMPurify.sanitize(msg.nodeSummary)}</div>`;
                     fragment.appendChild(summaryWrapper);
                 }
             }
         });
 
         if (fragment.childNodes.length === 0) {
-            area.innerHTML = '<div style="text-align:center;color:#999;margin-top:50px;">该节点内没有消息记录</div>';
+            area.innerHTML = '<div style="text-align:center;color:var(--ovo-night-muted, #999);margin-top:50px;">该节点内没有消息记录</div>';
         } else {
             area.appendChild(fragment);
         }
@@ -1043,14 +1182,14 @@ const NodeSystem = {
                         <h4 class="node-card-title">${DOMPurify.sanitize(tpl.title)}</h4>
                     </div>
                 </div>
-                <div class="node-card-summary" style="-webkit-line-clamp: 2; border-left-color: #a8b8e0;">${DOMPurify.sanitize(tpl.prompt)}</div>
+                <div class="node-card-summary" style="-webkit-line-clamp: 2; border-left-color: var(--ovo-night-line, #a8b8e0);">${DOMPurify.sanitize(tpl.prompt)}</div>
                 <div class="node-tpl-tags">
                     <span class="node-tpl-tag ${tpl.enableSummary ? 'active' : ''}">${tpl.enableSummary ? '✓ 开启摘要' : '✗ 关闭摘要'}</span>
                     <span class="node-tpl-tag ${tpl.readMemory ? 'active' : ''}">${tpl.readMemory ? '✓ 读取记忆' : '✗ 隔离记忆'}</span>
                 </div>
                 <div class="node-card-actions">
                     <button class="btn btn-small btn-secondary edit-tpl-btn" data-id="${tpl.id}">编辑</button>
-                    <button class="btn btn-small btn-neutral delete-tpl-btn" data-id="${tpl.id}" style="color: #ff4d4f; background: transparent; border: 1px solid #ffccc7;">删除</button>
+                    <button class="btn btn-small btn-neutral delete-tpl-btn" data-id="${tpl.id}" style="color: var(--ovo-night-danger, #ff4d4f); background: transparent; border: 1px solid var(--ovo-night-line, #ffccc7);">删除</button>
                 </div>
             `;
 
@@ -1088,7 +1227,7 @@ const NodeSystem = {
             styleWbOptions.innerHTML = '';
             const worldBooks = db.worldBooks || [];
             if (worldBooks.length === 0) {
-                styleWbOptions.innerHTML = '<div style="padding: 8px; color: #999; text-align: center;">暂无世界书</div>';
+                styleWbOptions.innerHTML = '<div style="padding: 8px; color: var(--ovo-night-muted, #999); text-align: center;">暂无世界书</div>';
             } else {
                 worldBooks.forEach(wb => {
                     const label = document.createElement('label');
@@ -1123,11 +1262,11 @@ const NodeSystem = {
             const placeholder = styleWbDisplay.querySelector('.theater-multiselect-placeholder');
             if (checked.length === 0) {
                 placeholder.textContent = '请选择文风世界书（可选）';
-                placeholder.style.color = '#999';
+                placeholder.style.color = 'var(--ovo-night-muted, #999)';
             } else {
                 const names = Array.from(checked).map(cb => cb.nextElementSibling.textContent);
                 placeholder.textContent = names.join(', ');
-                placeholder.style.color = '#333';
+                placeholder.style.color = 'var(--ovo-night-muted, #333)';
             }
         };
 
@@ -1169,7 +1308,7 @@ const NodeSystem = {
             delBtn.className = 'btn btn-neutral btn-small';
             delBtn.textContent = '×';
             delBtn.style.padding = '4px 8px';
-            delBtn.style.color = '#ff4d4f';
+            delBtn.style.color = 'var(--ovo-night-danger, #ff4d4f)';
             delBtn.onclick = () => wrapper.remove();
             
             wrapper.appendChild(input);

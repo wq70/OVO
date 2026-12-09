@@ -2,6 +2,7 @@
                         <div id="setting-tab-func" class="settings-tab-content">
                             <!-- 聊天增强 -->
                             <div class="kkt-group">
+                                <button type="button" class="kkt-item role-api-entry" data-role-api-open="role"><span class="kkt-item-label">角色单独 API绑定</span><span class="kkt-item-control"><span class="kkt-arrow">›</span></span></button>
                                 <div class="kkt-item">
                                     <div class="kkt-item-label">最大记忆轮数</div>
                                     <div class="kkt-item-control">
@@ -9,11 +10,39 @@
                                             style="width:50px; text-align:right; border:none;">
                                     </div>
                                 </div>
+                                <div class="kkt-item" id="chat-view-layout-row" hidden>
+                                    <label class="kkt-item-label" for="chat-view-layout">线下单独显示</label>
+                                    <div class="kkt-item-control">
+                                        <label class="kkt-switch">
+                                            <input type="checkbox" role="switch" id="chat-view-layout" aria-controls="chat-view-page-row">
+                                            <span class="kkt-slider"></span>
+                                        </label>
+                                    </div>
+                                </div>
+                                <div class="kkt-item" id="chat-view-page-row" hidden>
+                                    <label class="kkt-item-label" for="chat-view-page">当前页面</label>
+                                    <div class="kkt-item-control">
+                                        <select id="chat-view-page" data-commit-current>
+                                            <option value="online">线上</option>
+                                            <option value="offline">线下</option>
+                                        </select>
+                                        <span class="kkt-arrow" aria-hidden="true">›</span>
+                                    </div>
+                                </div>
                                 <div class="kkt-item">
                                     <div class="kkt-item-label">显示调试内容</div>
                                     <div class="kkt-item-control">
                                         <label class="kkt-switch">
                                             <input type="checkbox" id="setting-show-debug-content">
+                                            <span class="kkt-slider"></span>
+                                        </label>
+                                    </div>
+                                </div>
+                                <div class="kkt-item">
+                                    <label class="kkt-item-label" for="setting-chat-forward-enabled">允许角色转发聊天记录</label>
+                                    <div class="kkt-item-control">
+                                        <label class="kkt-switch">
+                                            <input type="checkbox" id="setting-chat-forward-enabled">
                                             <span class="kkt-slider"></span>
                                         </label>
                                     </div>
@@ -28,7 +57,7 @@
                                     </div>
                                 </div>
                                 <div id="setting-sync-group-list"
-                                    style="display:none; padding: 10px 15px; background-color: #f9f9f9; border-top: 1px solid #f0f0f0; border-bottom: 1px solid #f0f0f0;"></div>
+                                    style="display:none; padding: 10px 15px; background-color: var(--ovo-night-surface, #f9f9f9); border-top: 1px solid var(--ovo-night-line, #f0f0f0); border-bottom: 1px solid var(--ovo-night-line, #f0f0f0);"></div>
                                 <div class="kkt-item" id="setting-group-memory-container" style="display: none;">
                                     <div class="kkt-item-label">群聊聊天记录条数</div>
                                     <div class="kkt-item-control">
@@ -54,56 +83,50 @@
                                         </label>
                                     </div>
                                 </div>
-                                <div class="kkt-item">
-                                    <div class="kkt-item-label">角色常用语言</div>
-                                    <div class="kkt-item-control"><input id="setting-bilingual-language" type="text" maxlength="40" placeholder="按人设判断" style="width:112px;text-align:right;border:none;background:transparent;color:inherit;font:inherit;"></div>
-                                </div>
-                                <div class="kkt-item" id="setting-bilingual-style-container">
-                                    <div class="kkt-item-label">翻译显示样式</div>
-                                    <div class="kkt-item-control">
-                                        <select id="setting-bilingual-style"
-                                            style="border:none; background:transparent; text-align:right;">
-                                            <option value="under">气泡外 (默认)</option>
-                                            <option value="inner">气泡内</option>
-                                            <option value="inner-no-line">气泡内 (无分割线)</option>
-                                        </select>
-                                        <span class="kkt-arrow">›</span>
+                                <button type="button" class="kkt-item settings-entry" id="bilingual-settings-open" aria-haspopup="dialog">
+                                    <span class="kkt-item-label">翻译设置</span><span class="kkt-item-control">语言与显示 <span class="kkt-arrow" aria-hidden="true">›</span></span>
+                                </button>
+                                <dialog id="bilingual-settings-dialog" class="settings-dialog" aria-labelledby="bilingual-settings-title">
+                                    <div class="settings-dialog-frame">
+                                        <header class="settings-dialog-header"><h2 id="bilingual-settings-title">翻译设置</h2></header>
+                                        <div class="settings-dialog-body">
+                                            <section class="settings-subsection">
+                                                <h3>当前聊天</h3>
+                                                <p class="settings-note">与聊天设置一起保存。</p>
+                                                <label class="settings-field" for="setting-bilingual-language"><span>角色常用语言</span><input id="setting-bilingual-language" type="text" maxlength="40" placeholder="按人设判断"></label>
+                                                <label class="settings-field" for="setting-bilingual-style"><span>翻译显示样式</span><select id="setting-bilingual-style"><option value="under">气泡外（默认）</option><option value="inner">气泡内</option><option value="inner-no-line">气泡内（无分割线）</option></select></label>
+                                                <div class="settings-switch-row" id="bilingual-auto-expand-row"><label for="setting-auto-expand-translation">自动展开气泡外译文</label><label class="kkt-switch"><input type="checkbox" id="setting-auto-expand-translation"><span class="kkt-slider"></span></label></div>
+                                            </section>
+                                            <section class="settings-subsection">
+                                                <h3>全局生效位置</h3>
+                                                <p class="settings-note">以下选项即时保存，适用于所有已开启双语聊天的角色。首次翻译使用对应场景 API，结果会缓存。</p>
+                                                <div class="bilingual-scope-grid">
+                                                    <label><input type="checkbox" data-bilingual-scope="peek">查手机与时光想说</label>
+                                                    <label><input type="checkbox" data-bilingual-scope="journal">角色日记</label>
+                                                    <label><input type="checkbox" data-bilingual-scope="forum">角色论坛小号</label>
+                                                    <label><input type="checkbox" data-bilingual-scope="battery">电量心声</label>
+                                                    <label><input type="checkbox" data-bilingual-scope="pomodoro">番茄钟回复</label>
+                                                    <label><input type="checkbox" data-bilingual-scope="theater">角色小剧场</label>
+                                                    <label><input type="checkbox" data-bilingual-scope="friendRequest">角色好友申请</label>
+                                                </div>
+                                                <label class="settings-field" for="setting-bilingual-global-display">
+                                                    <span>其他位置的译文显示</span>
+                                                    <select id="setting-bilingual-global-display"><option value="click">点击查看翻译</option><option value="both">默认同时显示</option></select>
+                                                </label>
+                                                <label class="settings-field" for="setting-bilingual-peek-conversation-display">
+                                                    <span>查手机对话的译文显示</span>
+                                                    <select id="setting-bilingual-peek-conversation-display">
+                                                        <option value="inherit">跟随其他位置</option>
+                                                        <option value="click">点击查看翻译</option>
+                                                        <option value="both">默认同时显示</option>
+                                                        <option value="inline">外语「中文翻译」</option>
+                                                    </select>
+                                                </label>
+                                            </section>
+                                        </div>
+                                        <footer class="settings-dialog-footer"><button type="button" class="btn btn-primary" id="bilingual-settings-done">完成</button></footer>
                                     </div>
-                                </div>
-                                <div class="kkt-item">
-                                    <div class="kkt-item-label">翻译气泡自动展开</div>
-                                    <div class="kkt-item-control">
-                                        <label class="kkt-switch">
-                                            <input type="checkbox" id="setting-auto-expand-translation">
-                                            <span class="kkt-slider"></span>
-                                        </label>
-                                    </div>
-                                </div>
-                                <div class="bilingual-global-settings">
-                                    <div class="bilingual-global-heading">全局双语生效位置</div>
-                                    <p>对已开启双语聊天的角色生效；聊天气泡仍用上面的设置。首次查看译文会调用对应场景 API，结果会缓存。</p>
-                                    <div class="bilingual-scope-grid">
-                                        <label><input type="checkbox" data-bilingual-scope="moments">动态、Story 与评论</label>
-                                        <label><input type="checkbox" data-bilingual-scope="peek">查手机与时光想说</label>
-                                        <label><input type="checkbox" data-bilingual-scope="journal">角色日记</label>
-                                        <label><input type="checkbox" data-bilingual-scope="forum">角色论坛小号</label>
-                                        <label><input type="checkbox" data-bilingual-scope="battery">电量心声</label>
-                                        <label><input type="checkbox" data-bilingual-scope="pomodoro">番茄钟回复</label>
-                                        <label><input type="checkbox" data-bilingual-scope="theater">角色小剧场</label>
-                                        <label><input type="checkbox" data-bilingual-scope="friendRequest">角色好友申请</label>
-                                    </div>
-                                    <label class="bilingual-display-row">其他位置的译文显示
-                                        <select id="setting-bilingual-global-display"><option value="click">点击查看翻译</option><option value="both">默认同时显示</option></select>
-                                    </label>
-                                    <label class="bilingual-display-row">查手机对话的译文显示
-                                        <select id="setting-bilingual-peek-conversation-display">
-                                            <option value="inherit">跟随其他位置</option>
-                                            <option value="click">点击查看翻译</option>
-                                            <option value="both">默认同时显示</option>
-                                            <option value="inline">外语「中文翻译」</option>
-                                        </select>
-                                    </label>
-                                </div>
+                                </dialog>
                                 <div class="kkt-item">
                                     <div class="kkt-item-label">自定义回复条数</div>
                                     <div class="kkt-item-control">
@@ -127,7 +150,7 @@
                                     <div class="kkt-item-control" style="gap: 5px;">
                                         <input type="number" id="setting-reply-count-min" value="3" min="1"
                                             style="width:30px; text-align:center; border:none; background: rgba(0,0,0,0.05); border-radius: 4px;">
-                                        <span style="color:#999;">-</span>
+                                        <span style="color:var(--ovo-night-muted, #999);">-</span>
                                         <input type="number" id="setting-reply-count-max" value="8" min="1"
                                             style="width:30px; text-align:center; border:none; background: rgba(0,0,0,0.05); border-radius: 4px;">
                                     </div>
@@ -138,6 +161,25 @@
                                     <div class="kkt-item-control">
                                         <label class="kkt-switch">
                                             <input type="checkbox" id="setting-auto-journal-enabled">
+                                            <span class="kkt-slider"></span>
+                                        </label>
+                                    </div>
+                                </div>
+                                <div class="kkt-item" id="setting-auto-journal-interval-container" style="display: none;">
+                                    <div class="kkt-item-label">自动总结间隔(条)</div>
+                                    <div class="kkt-item-control">
+                                        <input type="number" id="setting-auto-journal-interval" value="100" min="10"
+                                            style="width:60px; text-align:right; border:none; background: rgba(0,0,0,0.05); border-radius: 4px;">
+                                    </div>
+                                </div>
+                                <div class="kkt-item">
+                                    <div class="kkt-item-label">
+                                        <label for="setting-journal-auto-favorite">生成日记后自动收藏</label>
+                                        <p class="kkt-item-hint" id="setting-journal-auto-favorite-hint">日记模式会在后续聊天中读取已收藏的日记</p>
+                                    </div>
+                                    <div class="kkt-item-control">
+                                        <label class="kkt-switch">
+                                            <input type="checkbox" id="setting-journal-auto-favorite" aria-describedby="setting-journal-auto-favorite-hint">
                                             <span class="kkt-slider"></span>
                                         </label>
                                     </div>
@@ -165,11 +207,13 @@
                                         <button type="button" id="setting-open-memory-table-btn" class="btn btn-small btn-secondary" style="min-width: 132px;">打开结构记忆</button>
                                     </div>
                                 </div>
-                                <div class="kkt-item" id="setting-auto-journal-interval-container" style="display: none;">
-                                    <div class="kkt-item-label">自动总结间隔(条)</div>
+                                <div class="kkt-item">
+                                    <label class="kkt-item-label" for="setting-character-message-reactions">允许角色给消息表态<span class="kkt-item-hint">开启后，角色可以在正常回复时给消息加表情。</span></label>
                                     <div class="kkt-item-control">
-                                        <input type="number" id="setting-auto-journal-interval" value="100" min="10"
-                                            style="width:60px; text-align:right; border:none; background: rgba(0,0,0,0.05); border-radius: 4px;">
+                                        <label class="kkt-switch">
+                                            <input type="checkbox" id="setting-character-message-reactions">
+                                            <span class="kkt-slider"></span>
+                                        </label>
                                     </div>
                                 </div>
                                 <div class="kkt-item">
@@ -278,7 +322,7 @@
                                     </div>
                                 </div>
                                 <div class="kkt-item" style="padding-top: 0;">
-                                    <p class="kkt-item-hint" style="font-size: 12px; color: #999; margin: 0;">
+                                    <p class="kkt-item-hint" style="font-size: 12px; color: var(--ovo-night-muted, #999); margin: 0;">
                                         开启后，该角色可自主收藏认为重要的用户消息，可在「收藏」→「角色收藏」中查看</p>
                                 </div>
                                 <div class="kkt-item">
@@ -290,14 +334,14 @@
                                         </label>
                                     </div>
                                 </div>
-                                <div id="setting-aware-favorite-scope-container" style="display: none; padding: 12px 15px; margin: 0 15px 15px; background: #f9f9f9; border-radius: 8px; border: 1px solid #f0f0f0;">
+                                <div id="setting-aware-favorite-scope-container" style="display: none; padding: 12px 15px; margin: 0 15px 15px; background: var(--ovo-night-surface, #f9f9f9); border-radius: 8px; border: 1px solid var(--ovo-night-line, #f0f0f0);">
                                     <div class="radio-group-pills" style="margin-bottom: 8px;">
                                         <input type="radio" name="setting-aware-favorite-scope" id="setting-aware-favorite-scope-current" value="current" checked>
                                         <label for="setting-aware-favorite-scope-current" style="font-size: 13px; padding: 6px 16px;">仅当前角色</label>
                                         <input type="radio" name="setting-aware-favorite-scope" id="setting-aware-favorite-scope-all" value="all">
                                         <label for="setting-aware-favorite-scope-all" style="font-size: 13px; padding: 6px 16px;">所有角色的收藏</label>
                                     </div>
-                                    <p style="font-size: 12px; color: #999; margin: 0; line-height: 1.4;">开启后角色能看到你收藏的内容，借此了解你的喜好</p>
+                                    <p style="font-size: 12px; color: var(--ovo-night-muted, #999); margin: 0; line-height: 1.4;">开启后角色能看到你收藏的内容，借此了解你的喜好</p>
                                 </div>
                             </div>
 
@@ -313,24 +357,24 @@
                                             </label>
                                         </div>
                                     </div>
-                                    <p style="font-size:12px; color:#999; margin:4px 0 0 0;">开启后，本角色的思维链配置将独立于全局设置</p>
+                                    <p style="font-size:12px; color:var(--ovo-night-muted, #999); margin:4px 0 0 0;">开启后，本角色的思维链配置将独立于全局设置</p>
                                 </div>
                                 <div id="setting-char-cot-options" style="display:none;">
                                     
                                     <!-- 聊天模式卡片 -->
-                                    <div style="background:#f9f9f9; padding:10px 15px; border-radius:8px; margin: 10px 15px; border: 1px solid #f0f0f0;">
+                                    <div style="background:var(--ovo-night-surface, #f9f9f9); padding:10px 15px; border-radius:8px; margin: 10px 15px; border: 1px solid var(--ovo-night-line, #f0f0f0);">
                                         <div style="display:flex; justify-content:space-between; align-items:center;">
-                                            <div class="kkt-item-label" style="font-weight:600; color:#555;">聊天模式</div>
+                                            <div class="kkt-item-label" style="font-weight:600; color:var(--ovo-night-secondary, #555);">聊天模式</div>
                                             <label class="kkt-switch kkt-switch-small">
                                                 <input type="checkbox" id="setting-char-cot-chat-enabled">
                                                 <span class="kkt-slider"></span>
                                             </label>
                                         </div>
-                                        <div id="setting-char-cot-chat-preset-container" style="display:none; margin-top:10px; padding-top:10px; border-top:1px dashed #e0e0e0;">
+                                        <div id="setting-char-cot-chat-preset-container" style="display:none; margin-top:10px; padding-top:10px; border-top:1px dashed var(--ovo-night-line, #e0e0e0);">
                                             <div style="display:flex; justify-content:space-between; align-items:center;">
-                                                <span style="font-size:13px; color:#666;">聊天预设</span>
+                                                <span style="font-size:13px; color:var(--ovo-night-text, #666);">聊天预设</span>
                                                 <div class="kkt-item-control">
-                                                    <select id="setting-char-cot-chat-preset" style="border:none; background:transparent; text-align:right; direction: rtl; appearance: none; padding-right: 15px; max-width: 150px; font-size:13px; color:#333;">
+                                                    <select id="setting-char-cot-chat-preset" style="border:none; background:transparent; text-align:right; direction: rtl; appearance: none; padding-right: 15px; max-width: 150px; font-size:13px; color:var(--ovo-night-text, #333);">
                                                         <option value="">默认预设</option>
                                                     </select>
                                                     <span class="kkt-arrow">›</span>
@@ -340,19 +384,19 @@
                                     </div>
 
                                     <!-- 通话模式卡片 -->
-                                    <div style="background:#f9f9f9; padding:10px 15px; border-radius:8px; margin: 10px 15px; border: 1px solid #f0f0f0;">
+                                    <div style="background:var(--ovo-night-surface, #f9f9f9); padding:10px 15px; border-radius:8px; margin: 10px 15px; border: 1px solid var(--ovo-night-line, #f0f0f0);">
                                         <div style="display:flex; justify-content:space-between; align-items:center;">
-                                            <div class="kkt-item-label" style="font-weight:600; color:#555;">通话模式</div>
+                                            <div class="kkt-item-label" style="font-weight:600; color:var(--ovo-night-secondary, #555);">通话模式</div>
                                             <label class="kkt-switch kkt-switch-small">
                                                 <input type="checkbox" id="setting-char-cot-call-enabled">
                                                 <span class="kkt-slider"></span>
                                             </label>
                                         </div>
-                                        <div id="setting-char-cot-call-preset-container" style="display:none; margin-top:10px; padding-top:10px; border-top:1px dashed #e0e0e0;">
+                                        <div id="setting-char-cot-call-preset-container" style="display:none; margin-top:10px; padding-top:10px; border-top:1px dashed var(--ovo-night-line, #e0e0e0);">
                                             <div style="display:flex; justify-content:space-between; align-items:center;">
-                                                <span style="font-size:13px; color:#666;">通话预设</span>
+                                                <span style="font-size:13px; color:var(--ovo-night-text, #666);">通话预设</span>
                                                 <div class="kkt-item-control">
-                                                    <select id="setting-char-cot-call-preset" style="border:none; background:transparent; text-align:right; direction: rtl; appearance: none; padding-right: 15px; max-width: 150px; font-size:13px; color:#333;">
+                                                    <select id="setting-char-cot-call-preset" style="border:none; background:transparent; text-align:right; direction: rtl; appearance: none; padding-right: 15px; max-width: 150px; font-size:13px; color:var(--ovo-night-text, #333);">
                                                         <option value="">默认通话预设</option>
                                                     </select>
                                                     <span class="kkt-arrow">›</span>
@@ -362,19 +406,19 @@
                                     </div>
 
                                     <!-- 线下模式卡片 -->
-                                    <div style="background:#f9f9f9; padding:10px 15px; border-radius:8px; margin: 10px 15px 15px 15px; border: 1px solid #f0f0f0;">
+                                    <div style="background:var(--ovo-night-surface, #f9f9f9); padding:10px 15px; border-radius:8px; margin: 10px 15px 15px 15px; border: 1px solid var(--ovo-night-line, #f0f0f0);">
                                         <div style="display:flex; justify-content:space-between; align-items:center;">
-                                            <div class="kkt-item-label" style="font-weight:600; color:#555;">线下模式</div>
+                                            <div class="kkt-item-label" style="font-weight:600; color:var(--ovo-night-secondary, #555);">线下模式</div>
                                             <label class="kkt-switch kkt-switch-small">
                                                 <input type="checkbox" id="setting-char-cot-offline-enabled">
                                                 <span class="kkt-slider"></span>
                                             </label>
                                         </div>
-                                        <div id="setting-char-cot-offline-preset-container" style="display:none; margin-top:10px; padding-top:10px; border-top:1px dashed #e0e0e0;">
+                                        <div id="setting-char-cot-offline-preset-container" style="display:none; margin-top:10px; padding-top:10px; border-top:1px dashed var(--ovo-night-line, #e0e0e0);">
                                             <div style="display:flex; justify-content:space-between; align-items:center;">
-                                                <span style="font-size:13px; color:#666;">线下预设</span>
+                                                <span style="font-size:13px; color:var(--ovo-night-text, #666);">线下预设</span>
                                                 <div class="kkt-item-control">
-                                                    <select id="setting-char-cot-offline-preset" style="border:none; background:transparent; text-align:right; direction: rtl; appearance: none; padding-right: 15px; max-width: 150px; font-size:13px; color:#333;">
+                                                    <select id="setting-char-cot-offline-preset" style="border:none; background:transparent; text-align:right; direction: rtl; appearance: none; padding-right: 15px; max-width: 150px; font-size:13px; color:var(--ovo-night-text, #333);">
                                                         <option value="">默认线下预设</option>
                                                     </select>
                                                     <span class="kkt-arrow">›</span>
@@ -428,118 +472,97 @@
                             <!-- 角色自主购物：保留原商城互动能力，以下权限仅约束真实扣款行为 -->
                             <div class="kkt-group" style="margin-top:15px;">
                                 <div class="kkt-item">
-                                    <div class="kkt-item-label">允许角色自主购物</div>
+                                    <label class="kkt-item-label" for="setting-autonomous-shopping-enabled">允许角色自主购物</label>
                                     <div class="kkt-item-control">
                                         <label class="kkt-switch">
-                                            <input type="checkbox" id="setting-autonomous-shopping-enabled">
+                                            <input type="checkbox" id="setting-autonomous-shopping-enabled" aria-controls="chat-settings-shopping-options" data-chat-settings-disclosure>
                                             <span class="kkt-slider"></span>
                                         </label>
                                     </div>
                                 </div>
-                                <div class="kkt-item">
-                                    <div class="kkt-item-label">使用角色自己的钱包</div>
-                                    <div class="kkt-item-control">
-                                        <label class="kkt-switch">
-                                            <input type="checkbox" id="setting-character-own-wallet-shopping-enabled" checked>
-                                            <span class="kkt-slider"></span>
-                                        </label>
+                                <div id="chat-settings-shopping-options" class="chat-settings-dependent">
+                                    <div class="kkt-item">
+                                        <div class="kkt-item-label">使用角色自己的钱包</div>
+                                        <div class="kkt-item-control">
+                                            <label class="kkt-switch">
+                                                <input type="checkbox" id="setting-character-own-wallet-shopping-enabled" checked>
+                                                <span class="kkt-slider"></span>
+                                            </label>
+                                        </div>
                                     </div>
-                                </div>
-                                <div class="kkt-item">
-                                    <div class="kkt-item-label">允许角色使用我的亲属卡</div>
-                                    <div class="kkt-item-control">
-                                        <label class="kkt-switch">
-                                            <input type="checkbox" id="setting-character-family-card-spending-enabled">
-                                            <span class="kkt-slider"></span>
-                                        </label>
+                                    <div class="kkt-item">
+                                        <div class="kkt-item-label">允许角色使用我的亲属卡</div>
+                                        <div class="kkt-item-control">
+                                            <label class="kkt-switch">
+                                                <input type="checkbox" id="setting-character-family-card-spending-enabled">
+                                                <span class="kkt-slider"></span>
+                                            </label>
+                                        </div>
                                     </div>
-                                </div>
-                                <div class="kkt-item">
-                                    <div class="kkt-item-label">允许给自己买东西</div>
-                                    <div class="kkt-item-control">
-                                        <label class="kkt-switch">
-                                            <input type="checkbox" id="setting-character-self-shopping-enabled" checked>
-                                            <span class="kkt-slider"></span>
-                                        </label>
+                                    <div class="kkt-item">
+                                        <div class="kkt-item-label">允许给自己买东西</div>
+                                        <div class="kkt-item-control">
+                                            <label class="kkt-switch">
+                                                <input type="checkbox" id="setting-character-self-shopping-enabled" checked>
+                                                <span class="kkt-slider"></span>
+                                            </label>
+                                        </div>
                                     </div>
-                                </div>
-                                <div class="kkt-item">
-                                    <div class="kkt-item-label">允许给我买东西</div>
-                                    <div class="kkt-item-control">
-                                        <label class="kkt-switch">
-                                            <input type="checkbox" id="setting-character-gift-shopping-enabled" checked>
-                                            <span class="kkt-slider"></span>
-                                        </label>
+                                    <div class="kkt-item">
+                                        <div class="kkt-item-label">允许给我买东西</div>
+                                        <div class="kkt-item-control">
+                                            <label class="kkt-switch">
+                                                <input type="checkbox" id="setting-character-gift-shopping-enabled" checked>
+                                                <span class="kkt-slider"></span>
+                                            </label>
+                                        </div>
                                     </div>
-                                </div>
-                                <div class="kkt-item">
-                                    <div class="kkt-item-label">允许向我发起代付</div>
-                                    <div class="kkt-item-control">
-                                        <label class="kkt-switch">
-                                            <input type="checkbox" id="setting-character-pay-request-enabled" checked>
-                                            <span class="kkt-slider"></span>
-                                        </label>
+                                    <div class="kkt-item">
+                                        <div class="kkt-item-label">允许向我发起代付</div>
+                                        <div class="kkt-item-control">
+                                            <label class="kkt-switch">
+                                                <input type="checkbox" id="setting-character-pay-request-enabled" checked>
+                                                <span class="kkt-slider"></span>
+                                            </label>
+                                        </div>
                                     </div>
-                                </div>
-                                <div class="kkt-item">
-                                    <div class="kkt-item-label">单笔消费上限</div>
-                                    <div class="kkt-item-control" style="gap:4px;">
-                                        <input type="number" id="setting-character-shopping-single-limit" value="200" min="0" step="1" style="width:66px;text-align:right;border:none;background:rgba(0,0,0,0.05);border-radius:4px;padding:4px 6px;">
-                                        <span style="font-size:12px;color:#999;">元</span>
+                                    <div class="kkt-item">
+                                        <div class="kkt-item-label">单笔消费上限</div>
+                                        <div class="kkt-item-control" style="gap:4px;">
+                                            <input type="number" id="setting-character-shopping-single-limit" value="200" min="0" step="1" style="width:66px;text-align:right;border:none;background:rgba(0,0,0,0.05);border-radius:4px;padding:4px 6px;">
+                                            <span style="font-size:12px;color:var(--ovo-night-muted, #999);">元</span>
+                                        </div>
                                     </div>
-                                </div>
-                                <div class="kkt-item">
-                                    <div class="kkt-item-label">周期消费预算</div>
-                                    <div class="kkt-item-control" style="gap:4px;">
-                                        <input type="number" id="setting-character-shopping-period-budget" value="1000" min="0" step="1" style="width:66px;text-align:right;border:none;background:rgba(0,0,0,0.05);border-radius:4px;padding:4px 6px;">
-                                        <span style="font-size:12px;color:#999;">元</span>
+                                    <div class="kkt-item">
+                                        <div class="kkt-item-label">周期消费预算</div>
+                                        <div class="kkt-item-control" style="gap:4px;">
+                                            <input type="number" id="setting-character-shopping-period-budget" value="1000" min="0" step="1" style="width:66px;text-align:right;border:none;background:rgba(0,0,0,0.05);border-radius:4px;padding:4px 6px;">
+                                            <span style="font-size:12px;color:var(--ovo-night-muted, #999);">元</span>
+                                        </div>
                                     </div>
-                                </div>
-                                <div class="kkt-item">
-                                    <div class="kkt-item-label">自主购物频率</div>
-                                    <div class="kkt-item-control">
-                                        <select id="setting-character-shopping-frequency" style="border:none;background:transparent;text-align:right;font-size:13px;color:#555;">
-                                            <option value="rare">偶尔</option>
-                                            <option value="normal">适中</option>
-                                            <option value="active">活跃</option>
-                                        </select>
+                                    <div class="kkt-item">
+                                        <div class="kkt-item-label">自主购物频率</div>
+                                        <div class="kkt-item-control">
+                                            <select id="setting-character-shopping-frequency" style="border:none;background:transparent;text-align:right;font-size:13px;color:var(--ovo-night-text, #555);">
+                                                <option value="rare">偶尔</option>
+                                                <option value="normal">适中</option>
+                                                <option value="active">活跃</option>
+                                            </select>
+                                        </div>
                                     </div>
-                                </div>
-                                <div class="kkt-item">
-                                    <div class="kkt-item-label">允许购买类型</div>
-                                    <div class="kkt-item-control" style="flex:1;justify-content:flex-end;min-width:0;">
-                                        <input type="text" id="setting-character-shopping-categories" placeholder="留空不限制" style="width:132px;max-width:100%;min-width:0;text-align:right;border:none;background:rgba(0,0,0,0.05);border-radius:4px;padding:4px 6px;font-size:12px;">
+                                    <div class="kkt-item">
+                                        <div class="kkt-item-label">允许购买类型</div>
+                                        <div class="kkt-item-control" style="flex:1;justify-content:flex-end;min-width:0;">
+                                            <input type="text" id="setting-character-shopping-categories" placeholder="留空不限制" style="width:132px;max-width:100%;min-width:0;text-align:right;border:none;background:rgba(0,0,0,0.05);border-radius:4px;padding:4px 6px;font-size:12px;">
+                                        </div>
                                     </div>
-                                </div>
-                                <div class="kkt-item" style="padding-top:0;">
-                                    <p class="kkt-item-hint" style="font-size:11px;color:#aaa;margin:0;line-height:1.5;">角色只会在正常聊天或原本触发的后台消息中购物，不会因消费额外触发后台回复。使用你的亲属卡默认关闭。</p>
+                                    <div class="kkt-item" style="padding-top:0;">
+                                        <p class="kkt-item-hint" style="font-size:11px;color:var(--ovo-night-muted, #aaa);margin:0;line-height:1.5;">角色只会在正常聊天或原本触发的后台消息中购物，不会因消费额外触发后台回复。使用你的亲属卡默认关闭。</p>
+                                    </div>
                                 </div>
                             </div>
 
                             <!-- 单个角色只在聊天设置覆盖全局 -->
-                            <div class="kkt-group" style="margin-top:15px;">
-                                <div class="kkt-item"><div class="kkt-item-label">动态与人脉<p class="kkt-item-hint">默认跟随全局。只修改需要单独设置的项目，其他项目继续跟随。</p></div></div>
-                                <div class="kkt-item"><div class="kkt-item-label">聊天关联动态</div><div class="kkt-item-control"><select id="setting-moments-chat-linked" aria-label="聊天关联动态" aria-describedby="setting-moments-chat-link-hint"><option value="inherit">跟随全局</option><option value="on">开启</option><option value="off">关闭</option></select></div></div>
-                                <div class="kkt-item" style="padding-top:0;"><p class="kkt-item-hint" id="setting-moments-chat-link-hint" style="margin:0;">关闭后，聊天不再自动注入动态内容与能力提示词；动态仍会参考聊天记录。</p></div>
-                                <div class="kkt-item"><div class="kkt-item-label">角色发动态</div><div class="kkt-item-control"><select id="setting-moments-post-enabled"><option value="inherit">跟随全局</option><option value="on">允许</option><option value="off">不发动态</option></select></div></div>
-                                <div class="kkt-item"><div class="kkt-item-label">角色发 Story</div><div class="kkt-item-control"><select id="setting-moments-story-enabled"><option value="inherit">跟随全局</option><option value="on">允许</option><option value="off">不发 Story</option></select></div></div>
-                                <div class="kkt-item"><div class="kkt-item-label">发布后观看</div><div class="kkt-item-control"><select id="setting-moments-watch-enabled"><option value="inherit">跟随全局</option><option value="on">允许</option><option value="off">不观看</option></select></div></div>
-                                <div class="kkt-item"><div class="kkt-item-label">自主浏览动态</div><div class="kkt-item-control"><select id="setting-moments-browse-enabled"><option value="inherit">跟随全局</option><option value="on">允许</option><option value="off">不自主浏览</option></select></div></div>
-                                <div class="kkt-item"><div class="kkt-item-label">点赞</div><div class="kkt-item-control"><select id="setting-moments-like-enabled"><option value="inherit">跟随全局</option><option value="on">允许</option><option value="off">不点赞</option></select></div></div>
-                                <div class="kkt-item"><div class="kkt-item-label">发表评论</div><div class="kkt-item-control"><select id="setting-moments-comment-enabled"><option value="inherit">跟随全局</option><option value="on">允许</option><option value="off">不发表评论</option></select></div></div>
-                                <div class="kkt-item"><div class="kkt-item-label">回复评论</div><div class="kkt-item-control"><select id="setting-moments-reply-enabled"><option value="inherit">跟随全局</option><option value="on">允许</option><option value="off">不回复评论</option></select></div></div>
-                                <div class="kkt-item"><div class="kkt-item-label">人脉参与</div><div class="kkt-item-control"><select id="setting-moments-contacts-enabled"><option value="inherit">跟随全局</option><option value="on">允许</option><option value="off">不让人脉参与</option></select></div></div>
-                                <div class="kkt-item"><div class="kkt-item-label">认识我的身份<p class="kkt-item-hint">用于动态身份与双方关系关联</p></div><div class="kkt-item-control"><select id="setting-moments-user-persona"><option value="">按已有身份绑定</option></select></div></div>
-                                <div id="setting-moments-tempo" class="moments-role-tempo"></div>
-                                <div class="kkt-item"><div class="kkt-item-label">显示动态操作旁白<p class="kkt-item-hint">默认隐藏，角色仍能记住</p></div><div class="kkt-item-control"><label class="kkt-switch"><input type="checkbox" id="setting-moments-show-activity-narration"><span class="kkt-slider"></span></label></div></div>
-                                <div class="kkt-item"><div class="kkt-item-label">感知动态网名</div><div class="kkt-item-control"><select id="setting-moments-nickname-awareness"><option value="inherit">跟随动态设置</option><option value="on">允许</option><option value="off">禁止</option></select></div></div>
-                                <div class="kkt-item"><div class="kkt-item-label">自主修改动态网名</div><div class="kkt-item-control"><select id="setting-moments-self-rename"><option value="inherit">跟随动态设置</option><option value="on">允许</option><option value="off">禁止</option></select></div></div>
-                                <div class="kkt-item"><div class="kkt-item-label">动态图片</div><div class="kkt-item-control"><select id="setting-moments-image-mode"><option value="off">不生成</option><option value="manual">按需生成</option><option value="auto">自动生成</option><option value="ai">AI 决定</option></select></div></div>
-                                <div class="kkt-item"><div class="kkt-item-label">动态语音</div><div class="kkt-item-control"><select id="setting-moments-voice-mode"><option value="off">不生成</option><option value="manual">按需生成</option><option value="auto">自动生成</option><option value="ai">AI 决定</option></select></div></div>
-                                <div class="kkt-item"><div class="kkt-item-label">角色人脉</div><div class="kkt-item-control"><button type="button" id="setting-moments-contacts-btn" class="btn btn-small btn-secondary">管理人脉</button></div></div>
-                                <div class="kkt-item"><div class="kkt-item-label">生成一条角色动态</div><div class="kkt-item-control"><button type="button" id="setting-moments-generate-btn" class="btn btn-small btn-secondary">现在生成</button></div></div>
-                            </div>
-
                             <!-- 提醒事项设置 -->
                             <div class="kkt-group" style="margin-top:15px;">
                                 <div class="kkt-item">
@@ -573,7 +596,7 @@
                                         </label>
                                     </div>
                                 </div>
-                                <div class="kkt-item-hint" id="real-camera-hint" style="padding: 0 16px 12px; font-size: 12px; color: #8e8e93; line-height: 1.4;">
+                                <div class="kkt-item-hint" id="real-camera-hint" style="padding: 0 16px 12px; font-size: 12px; color: var(--ovo-night-muted, #8e8e93); line-height: 1.4;">
                                     开启后，视频通话时会在右上角显示你的真实摄像头画面，角色可以通过API识别你的画面内容。
                                 </div>
                                 <div class="kkt-item">
@@ -585,7 +608,7 @@
                                         </label>
                                     </div>
                                 </div>
-                                <div class="kkt-item-hint" style="padding: 0 16px 12px; font-size: 12px; color: #8e8e93; line-height: 1.4;">
+                                <div class="kkt-item-hint" style="padding: 0 16px 12px; font-size: 12px; color: var(--ovo-night-muted, #8e8e93); line-height: 1.4;">
                                     开启后，视频通话中角色每轮回复会生成 NovelAI 图片作为通话画面背景。需先在 API 设置中配置 NovelAI。
                                 </div>
                                 <div class="kkt-item">
@@ -597,21 +620,21 @@
                                         </label>
                                     </div>
                                 </div>
-                                <div class="kkt-item-hint" style="padding: 0 16px 12px; font-size: 12px; color: #8e8e93; line-height: 1.4;">
+                                <div class="kkt-item-hint" style="padding: 0 16px 12px; font-size: 12px; color: var(--ovo-night-muted, #8e8e93); line-height: 1.4;">
                                     开启后，视频通话中角色每轮回复会生成 GPT 图片作为通话画面背景（独立于 NovelAI）。
                                 </div>
                                 <div class="kkt-item">
                                     <div class="kkt-item-label">视频通话 Google 生图</div>
                                     <div class="kkt-item-control"><label class="kkt-switch"><input type="checkbox" id="setting-vc-google-image-enabled"><span class="kkt-slider"></span></label></div>
                                 </div>
-                                <div class="kkt-item-hint" style="padding:0 16px 12px;font-size:12px;color:#8e8e93;line-height:1.4;">
+                                <div class="kkt-item-hint" style="padding:0 16px 12px;font-size:12px;color:var(--ovo-night-muted, #8e8e93);line-height:1.4;">
                                     使用已配置并启用的 Google Gemini 图片模型生成通话背景。
                                 </div>
                                 <div class="kkt-item">
                                     <div class="kkt-item-label">视频通话 Stability 生图</div>
                                     <div class="kkt-item-control"><label class="kkt-switch"><input type="checkbox" id="setting-vc-stability-image-enabled"><span class="kkt-slider"></span></label></div>
                                 </div>
-                                <div class="kkt-item-hint" style="padding:0 16px 12px;font-size:12px;color:#8e8e93;line-height:1.4;">
+                                <div class="kkt-item-hint" style="padding:0 16px 12px;font-size:12px;color:var(--ovo-night-muted, #8e8e93);line-height:1.4;">
                                     使用已配置并启用的 Stability 服务生成通话背景。
                                 </div>
                                 <div class="kkt-item">
@@ -623,7 +646,7 @@
                                         </label>
                                     </div>
                                 </div>
-                                <div class="kkt-item-hint" style="padding: 0 16px 12px; font-size: 12px; color: #8e8e93; line-height: 1.4;">
+                                <div class="kkt-item-hint" style="padding: 0 16px 12px; font-size: 12px; color: var(--ovo-night-muted, #8e8e93); line-height: 1.4;">
                                     开启后，通话因闪退、退后台或刷新等非正常挂断中断时，仍会自动保存通话记录并生成总结。
                                 </div>
                             </div>

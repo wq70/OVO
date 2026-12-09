@@ -1353,7 +1353,7 @@
             summary.textContent = '请先进入一个私聊角色。';
             modePill.textContent = '未选择角色';
             modePill.style.background = 'rgba(160,160,160,0.12)';
-            modePill.style.color = '#666';
+            modePill.style.color = 'var(--ovo-night-text, #666)';
             if (healthEl) healthEl.textContent = '向量状态：未选择角色';
             return;
         }

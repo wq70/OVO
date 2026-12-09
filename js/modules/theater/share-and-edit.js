@@ -155,7 +155,7 @@ function showShareTheaterModal() {
             : groups;
 
         if (filteredContacts.length === 0 && filteredGroups.length === 0) {
-            list.innerHTML = '<div style="padding: 10px; font-size: 13px; color: #999;">没有找到匹配的联系人或群聊</div>';
+            list.innerHTML = '<div style="padding: 10px; font-size: 13px; color: var(--ovo-night-muted, #999);">没有找到匹配的联系人或群聊</div>';
             return;
         }
 

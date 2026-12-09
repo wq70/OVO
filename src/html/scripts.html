@@ -6,10 +6,16 @@
     <!-- [1. 基础层] -->
     <script src="js/core/file-download.js"></script>
     <script src="js/core/ui-and-content-utils.js"></script>
+    <script src="js/core/avatar-frames.js"></script>
+    <script src="js/generated/notification-policy.js"></script>
+    <script src="js/core/notification-runtime.js"></script>
     <script src="js/core/push-notifications.js"></script>
+    <script src="js/core/background-service-config.js"></script>
+    <script src="js/core/server-background.js"></script>
     <script src="js/modules/interactive-messages.js"></script>
     <script src="js/modules/interactive-message-examples.js"></script>
     <script src="js/core/centered-select.js"></script> <!-- 统一居中选择弹窗：接管原生 select 展开交互 -->
+    <script src="js/core/expanded-text-editor.js"></script>
     <script src="js/core/novelai-compat.js"></script> <!-- NovelAI 请求格式、预设与参考图适配 -->
     <script src="js/core/face-lock.js"></script> <!-- 角色人物参考与生图任务上下文 -->
     <script src="js/core/api-and-image-utils.js"></script> <!-- 工具函数：图片压缩、Toast提示、随机数等 -->
@@ -28,9 +34,14 @@
     <script src="js/modules/free-home.js"></script> <!-- 自由主屏幕布局与触屏编辑 -->
     <!-- Chat Modules -->
     <script src="js/modules/chat_list.js"></script>
+    <script src="js/modules/chat-map-browser.js"></script>
+    <script src="js/modules/chat-location-search.js"></script>
+    <script src="js/modules/chat-location.js"></script>
     <script src="js/modules/character_import.js"></script>
+    <script src="js/modules/chat-views.js"></script>
     <script src="js/modules/chat-render/message-list.js"></script>
     <script src="js/modules/chat-render/message-bubble.js"></script>
+    <script src="js/modules/chat-render/message-reactions.js"></script>
     <script src="js/modules/chat-render/message-actions.js"></script>
     <script src="js/modules/chat-render/image-generation.js"></script>
     <script src="js/modules/chat-ai/context-and-image.js"></script>
@@ -48,6 +59,9 @@
     <script src="js/modules/chat-ai/call-reply.js"></script>
     <script src="js/modules/chat_features.js"></script>
     <script src="js/modules/poke.js"></script> <!-- 拍一拍：单聊/群聊轻互动 -->
+    <script src="js/modules/polls.js"></script> <!-- 投票：原生卡片与按需角色互动 -->
+    <script src="js/modules/chat-files.js"></script>
+    <script src="js/modules/chat-forward.js"></script>
     <script src="js/modules/character-profile.js"></script>
     <script src="js/modules/avatar_recognition.js"></script>
     <script src="js/modules/chat_ops.js"></script>
@@ -57,6 +71,7 @@
     <script src="js/contacts.js"></script> <!-- 联系人：好友列表、名片 -->
     <script src="js/settings/chat-settings.js"></script>
     <script src="js/settings/prompt-studio-settings.js"></script>
+    <script src="js/settings/notification-settings.js"></script>
     <script src="js/settings/magic-room-settings.js"></script>
     <script src="js/modules/vector-memory-core.js"></script>
     <script src="js/settings/api-settings.js"></script>
@@ -65,8 +80,13 @@
     <script src="js/settings/api-presets.js"></script>
     <script src="js/settings/image-api-settings.js"></script>
     <script src="js/settings/style-presets.js"></script>
+    <script src="js/settings/beauty-room-art.js"></script>
+    <script src="js/settings/beauty-room-style.js"></script>
+    <script src="js/settings/beauty-room.js"></script>
     <script src="js/settings/chat-appearance-presets.js"></script>
     <script src="js/settings/general-presets.js"></script>
+    <script src="js/settings/wallpaper.js"></script>
+    <script src="js/settings/wallpaper-scene-preview.js"></script>
     <script src="js/settings/widget-presets.js"></script>
     <script src="js/settings/customize-settings.js"></script>
     <script src="js/settings/appearance-status-settings.js"></script>
@@ -83,8 +103,6 @@
     <script src="js/modules/forum/settings-and-profile.js"></script>
     <script src="js/modules/forum/direct-messages.js"></script>
     <script src="js/modules/forum/ai-interactions.js"></script> <!-- 虚拟论坛功能 -->
-    <script src="js/modules/moments-controls.js"></script> <!-- 用户自定义动态调用与接话 -->
-    <script src="js/modules/moments.js"></script> <!-- 熟人动态与限时动态 -->
     <script src="js/modules/theater/data-and-render.js"></script>
     <script src="js/modules/theater/editor-and-generation.js"></script>
     <script src="js/modules/theater/share-and-edit.js"></script>
@@ -115,7 +133,16 @@
     <script src="js/modules/feedback.js"></script> <!-- UWU 反馈与许愿 -->
     <script src="js/modules/tutorial/backup-and-restore.js"></script>
     <script src="js/modules/tutorial/github-backup.js"></script> <!-- 教程、更新日志、GitHub备份 -->
+    <script src="js/modules/tutorial/self-hosted-backup-format.js"></script>
+    <script src="js/modules/tutorial/self-hosted-backup.js"></script>
+    <script src="js/modules/tutorial/self-hosted-backup-ui.js"></script>
+    <script src="js/modules/moments-publishing.js"></script> <!-- 动态发布 -->
+    <script src="js/modules/character-relationships.js"></script>
+    <script src="js/modules/character-group-invites.js"></script>
+    <script src="js/modules/character-relationships-ui.js"></script>
     <script src="js/modules/more_menu.js"></script> <!-- 更多菜单与状态栏管理 -->
+    <script src="tavern-extension/transport.js"></script>
+    <script src="js/modules/tavern-bridge.js"></script>
     <script src="js/modules/regex_filter.js"></script> <!-- 正则过滤模块 -->
     <script src="js/modules/favorites.js"></script> <!-- 消息收藏 -->
     <script src="js/modules/search.js"></script> <!-- 聊天记录搜索模块 -->
@@ -137,11 +164,13 @@
     <script src="js/modules/picture-in-picture-media.js"></script>
     <script src="js/modules/picture-in-picture.js"></script>
     <script src="js/modules/music/core.js"></script>
+    <script src="js/modules/music/together-chat.js"></script>
     <script src="js/modules/music/providers.js"></script>
     <script src="js/modules/music/library.js"></script>
     <script src="js/modules/music/player.js"></script>
     <script src="js/modules/music/ui.js"></script>
     <script src="js/modules/read-together/entry.js"></script>
+    <script src="js/modules/couple-space.js"></script>
     <script src="js/modules/follow_up_reply.js"></script> <!-- 角色回复后追发消息 -->
 
     <!-- [4. 程序入口] -->

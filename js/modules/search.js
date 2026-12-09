@@ -394,7 +394,7 @@ const SearchSystem = {
         
         let iconHtml = '';
         if (id === 'all') {
-            iconHtml = `<div class="scope-avatar" style="background:#ddd; display:flex; align-items:center; justify-content:center; color:#fff;">ALL</div>`;
+            iconHtml = `<div class="scope-avatar" style="background:var(--ovo-night-surface, #ddd); display:flex; align-items:center; justify-content:center; color:var(--ovo-night-text, #fff);">ALL</div>`;
         } else {
             iconHtml = `<img src="${avatar}" class="scope-avatar" alt="avatar">`;
         }

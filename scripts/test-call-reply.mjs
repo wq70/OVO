@@ -119,6 +119,30 @@ assert.equal(
 );
 assert.equal(streamedText, '[角色的声音：兼容流式]');
 
+replyContext.showErrorModal = () => {};
+replyContext.showToast = () => {};
+replyContext.formatTimeGap = () => '';
+replyContext.filterHistoryForAI = (_, history) => history;
+replyContext.showAppConfirmDialog = async () => true;
+replyContext.writeOvoPngMetadata = value => value;
+replyContext.readOvoPngMetadata = () => null;
+vm.runInContext(fs.readFileSync(new URL('../js/core/api-and-image-utils.js', import.meta.url), 'utf8'), replyContext);
+vm.runInContext(fs.readFileSync(new URL('../js/modules/cot_settings.js', import.meta.url), 'utf8'), replyContext);
+replyContext.db.apiSettings = {
+    url: 'https://example.invalid', key: 'test-key', model: 'gemini-4-argon', provider: 'gemini',
+    streamEnabled: false, quickReplyEnabled: true
+};
+replyContext.db.cotSettings = { callEnabled: true };
+replyContext.db.cotPresets = [{ id: 'default_call', items: [{ enabled: true, content: '通话规则' }] }];
+replyContext.fetch = async (url, options) => {
+    capturedRequest = { url, body: JSON.parse(options.body) };
+    return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: '[角色的声音：通话]' }] } }] }));
+};
+assert.equal(await getCallReply(testChat, 'voice', [{ role: 'user', type: 'voice', content: '你好' }], () => {}), '[角色的声音：通话]');
+assert.equal(capturedRequest.body.contents.at(-1).role, 'user');
+assert.equal(capturedRequest.body.generationConfig.thinkingConfig.thinkingLevel, 'LOW');
+assert.doesNotMatch(JSON.stringify(capturedRequest.body), /__ovoReplyPrefill|thinkingBudget|\[finire\]/);
+
 const videoSource = [
     '../src/js/modules/video-call/part-01.jsfrag',
     '../src/js/modules/video-call/part-02.jsfrag',

@@ -1,0 +1,109 @@
+        <section id="couple-space-app" class="screen" aria-labelledby="couple-space-title">
+            <svg class="couple-symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                <symbol id="couple-icon-back" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+                <symbol id="couple-icon-next" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+                <symbol id="couple-icon-heart" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 21 3.8 13a5.5 5.5 0 0 1 7.8-7.8l.4.5.4-.5a5.5 5.5 0 0 1 7.8 7.8Z"/></symbol>
+                <symbol id="couple-icon-sparkles" viewBox="0 0 24 24"><path d="m4 20 12-12 3 3L7 23m2-9 3 3M6 3v6M3 6h6m11-4v4m-2-2h4m-3 13v5m-2.5-2.5h5"/></symbol>
+                <symbol id="couple-icon-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></symbol>
+                <symbol id="couple-icon-person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20v-1a7 7 0 0 1 14 0v1"/></symbol>
+                <symbol id="couple-icon-book" viewBox="0 0 24 24"><path d="M12 6C9 3 6 3 3 4v15c3-1 6-1 9 2 3-3 6-3 9-2V4c-3-1-6-1-9 2Zm0 0v15"/></symbol>
+                <symbol id="couple-icon-bank" viewBox="0 0 24 24"><path d="M5 16c-2-1-3-2-3-4h2a6 6 0 0 1 4-5l1-4 4 3h3a5 5 0 0 1 5 5v4l-3 1-1 4h-3l-1-2H9l-1 2H5v-4Z"/><path d="M11 9h4m2 3h.01"/></symbol>
+                <symbol id="couple-icon-photo" viewBox="0 0 24 24"><rect x="5" y="3" width="16" height="15" rx="2"/><path d="M2 8v11a2 2 0 0 0 2 2h12M5 15l5-5 4 4 2-2 5 4"/><circle cx="16" cy="7" r="1"/></symbol>
+                <symbol id="couple-icon-save" viewBox="0 0 24 24"><path d="M6 4h12v17l-6-4-6 4V4Z"/><path d="m9 10 2 2 4-4"/></symbol>
+                <symbol id="couple-icon-camera" viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3Z"/><circle cx="12" cy="13" r="4"/></symbol>
+                <symbol id="couple-icon-poll" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 16v-4m4 4V8m4 8v-6"/></symbol>
+                <symbol id="couple-icon-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+                <symbol id="couple-icon-home" viewBox="0 0 24 24"><path d="m3 11 9-8 9 8M5 10v10h14V10m-9 10v-6h4v6m2-14V4h3v5"/></symbol>
+                <symbol id="couple-icon-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m16 8-2 6-6 2 2-6Z"/></symbol>
+                <symbol id="couple-icon-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+                <symbol id="couple-icon-chat" viewBox="0 0 24 24"><path d="M21 11a9 8 0 0 1-9 8H4l2-4a9 8 0 1 1 15-4Z"/><path d="M9 11h.01m3 0h.01m3 0h.01"/></symbol>
+                <symbol id="couple-icon-smile" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 14a5 5 0 0 0 8 0M8.5 9h.01m7 0h.01"/></symbol>
+                <symbol id="couple-icon-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+            </svg>
+            <header class="couple-status-bar">
+                <button type="button" class="back-btn couple-back" data-target="home-screen" aria-label="返回桌面"><svg><use href="#couple-icon-back"/></svg></button>
+                <time data-couple-field="clock"></time>
+                <h1 id="couple-space-title">情侣空间</h1>
+            </header>
+            <main class="couple-scroll">
+                <div class="couple-hero">
+                    <div class="couple-toolbar">
+                        <div>
+                            <div class="couple-day-label"><span>相识</span><span class="couple-badge">首条聊天起算</span></div>
+                            <div class="couple-day-number"><strong data-couple-field="days">—</strong><span>天</span></div>
+                        </div>
+                        <div class="couple-tools">
+                            <button type="button" class="couple-tool" data-couple-action="partners" aria-haspopup="dialog"><svg><use href="#couple-icon-sparkles"/></svg><span>选择对象</span></button>
+                            <button type="button" class="couple-tool couple-tool-icon" data-couple-action="timeline" aria-label="查看手账"><svg><use href="#couple-icon-clock"/></svg></button>
+                        </div>
+                    </div>
+                    <div class="couple-card couple-pair">
+                        <div class="couple-profile">
+                            <div class="couple-avatar" data-couple-field="own-avatar"></div>
+                            <strong data-couple-field="own-name">当前身份</strong>
+                            <span class="couple-profile-tag couple-mint" data-couple-field="own-status">聊天身份</span>
+                        </div>
+                        <div class="couple-connection">
+                            <span class="couple-connection-label"><svg><use href="#couple-icon-heart"/></svg><span data-couple-field="pair-status">等待选择</span></span>
+                            <div class="couple-heart-line">
+                                <button type="button" class="couple-heart" data-couple-action="poke" aria-label="戳一戳"><svg><use href="#couple-icon-heart"/></svg></button>
+                            </div>
+                            <span class="couple-poke-label" data-couple-field="poke" aria-live="polite">点爱心戳一戳</span>
+                        </div>
+                        <div class="couple-profile">
+                            <div class="couple-avatar" data-couple-field="partner-avatar"></div>
+                            <strong data-couple-field="partner-name">还未选择</strong>
+                            <span class="couple-profile-tag couple-amber" data-couple-field="partner-status">小窝对象</span>
+                        </div>
+                        <div class="couple-hearts" aria-hidden="true"></div>
+                    </div>
+                </div>
+                <div class="couple-content">
+                    <div class="couple-card couple-grid" aria-label="常用功能">
+                        <button type="button" data-couple-action="journal"><span class="couple-tile-icon couple-rose"><svg><use href="#couple-icon-book"/></svg></span><strong>回忆日记</strong><small data-couple-field="journal-count">聊天手账</small></button>
+                        <button type="button" data-couple-action="bank"><span class="couple-tile-icon couple-mint"><svg><use href="#couple-icon-bank"/></svg></span><strong>小金库</strong><small data-couple-field="balance">存钱罐</small></button>
+                        <button type="button" data-couple-action="photos" aria-haspopup="dialog"><span class="couple-tile-icon couple-peach"><svg><use href="#couple-icon-photo"/></svg></span><strong>聊天相册</strong><small data-couple-field="photo-count">0 张照片</small></button>
+                        <button type="button" data-couple-action="favorites"><span class="couple-tile-icon couple-lilac"><svg><use href="#couple-icon-save"/></svg></span><strong>消息收藏</strong><small>珍藏片段</small></button>
+                        <button type="button" data-couple-action="reading"><span class="couple-tile-icon couple-rose"><svg><use href="#couple-icon-book"/></svg></span><strong>一起读</strong><small>打开书架</small></button>
+                        <button type="button" data-couple-action="timer"><span class="couple-tile-icon couple-blue"><svg><use href="#couple-icon-clock"/></svg></span><strong>番茄钟</strong><small>专注计时</small></button>
+                        <button type="button" data-couple-action="settings"><span class="couple-tile-icon couple-peach"><svg><use href="#couple-icon-heart"/></svg></span><strong>聊天设置</strong><small>拍一拍等</small></button>
+                        <button type="button" data-couple-action="compose" aria-haspopup="dialog"><span class="couple-tile-icon couple-neutral"><svg><use href="#couple-icon-more"/></svg></span><strong>更多互动</strong><small>图片和投票</small></button>
+                    </div>
+                    <div class="couple-duo">
+                        <section class="couple-card couple-photo-card" aria-labelledby="couple-photo-title">
+                            <div class="couple-card-head"><h2 id="couple-photo-title"><svg><use href="#couple-icon-camera"/></svg>最近照片</h2><time data-couple-field="photo-date"></time></div>
+                            <button type="button" class="couple-polaroid" data-couple-action="photos" aria-haspopup="dialog" aria-label="打开聊天相册">
+                                <span class="couple-photo-preview" data-couple-field="photo"></span>
+                                <span class="couple-photo-caption" data-couple-field="photo-caption">还没有聊天照片</span>
+                            </button>
+                            <button type="button" class="couple-soft-button" data-couple-action="send-photo">发一张照片</button>
+                        </section>
+                        <section class="couple-card couple-poll-card" aria-labelledby="couple-poll-title">
+                            <div>
+                                <div class="couple-card-head"><h2 id="couple-poll-title" class="couple-amber">双人问答</h2><svg class="couple-poll-decoration" aria-hidden="true"><use href="#couple-icon-poll"/></svg></div>
+                                <p class="couple-poll-question" data-couple-field="poll-question">下一次约会，想做什么？</p>
+                                <p class="couple-poll-note" data-couple-field="poll-note">用聊天投票一起做决定</p>
+                            </div>
+                            <div class="couple-poll-footer"><span class="couple-poll-icon couple-amber"><svg><use href="#couple-icon-chat"/></svg></span><span class="couple-poll-description"><strong>聊天投票</strong><small data-couple-field="poll-status">一起选</small></span><button type="button" class="couple-dark-button" data-couple-action="poll" data-couple-field="poll-button">去提问</button></div>
+                        </section>
+                    </div>
+                    <section class="couple-card couple-journal" aria-labelledby="couple-journal-title">
+                        <div class="couple-card-head"><h2 id="couple-journal-title"><svg><use href="#couple-icon-book"/></svg>我们的手账本</h2><button type="button" data-couple-action="journal">查看全部 <svg><use href="#couple-icon-next"/></svg></button></div>
+                        <div class="couple-journal-entries" data-couple-field="journal"></div>
+                    </section>
+                </div>
+            </main>
+            <nav class="couple-dock" aria-label="情侣空间导航">
+                <button type="button" data-couple-action="home" aria-current="page"><svg><use href="#couple-icon-home"/></svg><span>小窝</span></button>
+                <button type="button" data-couple-action="timeline"><svg><use href="#couple-icon-compass"/></svg><span>时光</span></button>
+                <button type="button" class="couple-add" data-couple-action="compose" aria-label="新增互动" aria-haspopup="dialog"><svg><use href="#couple-icon-plus"/></svg></button>
+                <button type="button" data-couple-action="chat"><svg><use href="#couple-icon-chat"/></svg><span>密语</span></button>
+                <button type="button" data-couple-action="partners" aria-haspopup="dialog"><svg><use href="#couple-icon-smile"/></svg><span>我们</span></button>
+            </nav>
+            <dialog class="couple-dialog" id="couple-space-dialog" aria-labelledby="couple-space-dialog-title">
+                <div class="couple-dialog-panel">
+                    <header><h2 id="couple-space-dialog-title"></h2><button type="button" data-couple-action="close" aria-label="关闭"><svg><use href="#couple-icon-close"/></svg></button></header>
+                    <div class="couple-dialog-content"></div>
+                </div>
+            </dialog>
+        </section>

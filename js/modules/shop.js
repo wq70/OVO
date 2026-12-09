@@ -208,15 +208,15 @@ function renderCategoryList() {
     const categories = getCustomCategories();
     
     if (categories.length === 0) {
-        list.innerHTML = '<div style="text-align:center; color:#999; padding:20px;">暂无自定义分类</div>';
+        list.innerHTML = '<div style="text-align:center; color:var(--ovo-night-muted, #999); padding:20px;">暂无自定义分类</div>';
         return;
     }
 
     list.innerHTML = categories.map((cat, index) => `
-        <div style="display:flex; justify-content:space-between; align-items:center; padding:10px; border-bottom:1px solid #eee;">
+        <div style="display:flex; justify-content:space-between; align-items:center; padding:10px; border-bottom:1px solid var(--ovo-night-line, #eee);">
             <div style="flex:1;">
-                <div style="font-weight:bold;">${cat.name} <span style="font-weight:normal; color:#999; font-size:12px;">(${cat.id})</span></div>
-                <div style="font-size:12px; color:#666;">${cat.prompt}</div>
+                <div style="font-weight:bold;">${cat.name} <span style="font-weight:normal; color:var(--ovo-night-muted, #999); font-size:12px;">(${cat.id})</span></div>
+                <div style="font-size:12px; color:var(--ovo-night-text, #666);">${cat.prompt}</div>
             </div>
             <button class="btn btn-danger btn-small" onclick="deleteCategory(${index})" style="margin-left:10px;">删除</button>
         </div>

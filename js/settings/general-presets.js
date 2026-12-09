@@ -11,7 +11,7 @@ function setupPresetFeatures() {
     if (saveBtn) saveBtn.addEventListener('click', saveCurrentApiAsPreset);
     if (manageBtn) manageBtn.addEventListener('click', openApiManageModal);
     if (applyBtn) applyBtn.addEventListener('click', function(){ const v=select.value; if(!v) return showToast('请选择预设'); applyApiPreset(v); });
-    if (modalClose) modalClose.addEventListener('click', function(){ document.getElementById('api-presets-modal').style.display='none'; });
+    if (modalClose) modalClose.addEventListener('click', () => closeApiPresetDialog(document.getElementById('api-presets-modal')));
     if (importBtn) importBtn.addEventListener('click', importApiPresets);
     if (exportBtn) exportBtn.addEventListener('click', exportApiPresets);
     
@@ -27,7 +27,7 @@ function setupPresetFeatures() {
     if (ttsSaveBtn) ttsSaveBtn.addEventListener('click', saveCurrentTTSAsPreset);
     if (ttsManageBtn) ttsManageBtn.addEventListener('click', openTTSManageModal);
     if (ttsApplyBtn) ttsApplyBtn.addEventListener('click', function(){ const v=ttsSelect.value; if(!v) return showToast('请选择预设'); applyTTSPreset(v); });
-    if (ttsModalClose) ttsModalClose.addEventListener('click', function(){ document.getElementById('tts-presets-modal').style.display='none'; });
+    if (ttsModalClose) ttsModalClose.addEventListener('click', () => closeApiPresetDialog(document.getElementById('tts-presets-modal')));
     if (ttsImportBtn) ttsImportBtn.addEventListener('click', importTTSPresets);
     if (ttsExportBtn) ttsExportBtn.addEventListener('click', exportTTSPresets);
     
@@ -171,198 +171,6 @@ function setupPresetFeatures() {
 
 const DEFAULT_WALLPAPER_URL = 'https://i.postimg.cc/W4Z9R9x4/ins-1.jpg';
 
-function setupWallpaperApp() {
-    const e = document.getElementById('wallpaper-upload'), t = document.getElementById('wallpaper-preview');
-    if (t) {
-        t.style.backgroundImage = `url(${db.wallpaper})`;
-        t.textContent = '';
-    }
-    const resetBtn = document.getElementById('wallpaper-reset-btn');
-    if (resetBtn) {
-        resetBtn.addEventListener('click', async () => {
-            db.wallpaper = DEFAULT_WALLPAPER_URL;
-            applyWallpaper(DEFAULT_WALLPAPER_URL);
-            if (t) {
-                t.style.backgroundImage = `url(${DEFAULT_WALLPAPER_URL})`;
-                t.textContent = '';
-            }
-            if (e) e.value = '';
-            await saveData();
-            showToast('已恢复默认壁纸');
-        });
-    }
-    if (e) {
-        e.addEventListener('change', async (a) => {
-            const n = a.target.files[0];
-            if (n) {
-                try {
-                    const r = await compressImage(n, {quality: 0.85, maxWidth: 1080, maxHeight: 1920});
-                    db.wallpaper = r;
-                    applyWallpaper(r);
-                    if (t) t.style.backgroundImage = `url(${r})`;
-                    await saveData();
-                    showToast('壁纸已更新');
-                } catch (error) {
-                    showToast('壁纸压缩失败');
-                }
-            }
-        });
-    }
-    // 全局聊天壁纸（在壁纸APP中管理）
-    setupGlobalChatWallpaperInWallpaperScreen();
-    
-    // 全局通话壁纸（在壁纸APP中管理）
-    setupGlobalCallWallpaperInWallpaperScreen();
-}
-
-function setupGlobalChatWallpaperInWallpaperScreen() {
-    const GLOBAL_CHAT_BG_KEY = 'global_chat_bg';
-    const preview = document.getElementById('global-chat-wallpaper-preview');
-    const previewText = document.getElementById('global-chat-wallpaper-preview-text');
-    const localBtn = document.getElementById('global-chat-wallpaper-local-btn');
-    const urlBtn = document.getElementById('global-chat-wallpaper-url-btn');
-    const resetBtn = document.getElementById('global-chat-wallpaper-reset-btn');
-    const urlRow = document.getElementById('global-chat-wallpaper-url-row');
-    const urlInput = document.getElementById('global-chat-wallpaper-url-input');
-    const urlApply = document.getElementById('global-chat-wallpaper-url-apply');
-    const fileInput = document.getElementById('global-chat-wallpaper-file-input');
-
-    function refreshPreview() {
-        var url = db.globalChatWallpaper || '';
-        if (preview) {
-            if (url) {
-                preview.style.backgroundImage = 'url(' + url + ')';
-                if (previewText) previewText.style.display = 'none';
-            } else {
-                preview.style.backgroundImage = '';
-                if (previewText) previewText.style.display = '';
-            }
-        }
-    }
-
-    refreshPreview();
-
-    if (localBtn && fileInput) {
-        localBtn.addEventListener('click', function () { fileInput.click(); });
-        fileInput.addEventListener('change', async function () {
-            var file = this.files && this.files[0];
-            if (!file) return;
-            try {
-                var dataUrl = await compressImage(file, { quality: 0.85, maxWidth: 1080, maxHeight: 1920 });
-                db.globalChatWallpaper = dataUrl;
-                await saveData();
-                refreshPreview();
-                showToast('全局聊天壁纸已更新');
-            } catch (_) {
-                showToast('图片压缩失败');
-            }
-            this.value = '';
-        });
-    }
-
-    if (urlBtn) {
-        urlBtn.addEventListener('click', function () {
-            if (urlRow) urlRow.style.display = urlRow.style.display === 'none' ? 'flex' : 'none';
-            if (urlRow && urlRow.style.display === 'flex' && urlInput) urlInput.focus();
-        });
-    }
-
-    if (urlApply && urlInput) {
-        urlApply.addEventListener('click', async function () {
-            var url = urlInput.value.trim();
-            if (!url) return;
-            if (!url.startsWith('http')) { showToast('请输入有效的 http/https 链接'); return; }
-            db.globalChatWallpaper = url;
-            await saveData();
-            refreshPreview();
-            if (urlRow) urlRow.style.display = 'none';
-            showToast('全局聊天壁纸已更新');
-        });
-    }
-
-    if (resetBtn) {
-        resetBtn.addEventListener('click', async function () {
-            db.globalChatWallpaper = '';
-            await saveData();
-            refreshPreview();
-            showToast('已恢复默认全局聊天壁纸');
-        });
-    }
-}
-
-function setupGlobalCallWallpaperInWallpaperScreen() {
-    const preview = document.getElementById('global-call-wallpaper-preview');
-    const previewText = document.getElementById('global-call-wallpaper-preview-text');
-    const localBtn = document.getElementById('global-call-wallpaper-local-btn');
-    const urlBtn = document.getElementById('global-call-wallpaper-url-btn');
-    const resetBtn = document.getElementById('global-call-wallpaper-reset-btn');
-    const urlRow = document.getElementById('global-call-wallpaper-url-row');
-    const urlInput = document.getElementById('global-call-wallpaper-url-input');
-    const urlApply = document.getElementById('global-call-wallpaper-url-apply');
-    const fileInput = document.getElementById('global-call-wallpaper-file-input');
-
-    function refreshPreview() {
-        var url = db.globalCallWallpaper || '';
-        if (preview) {
-            if (url) {
-                preview.style.backgroundImage = 'url(' + url + ')';
-                if (previewText) previewText.style.display = 'none';
-            } else {
-                preview.style.backgroundImage = '';
-                if (previewText) previewText.style.display = '';
-            }
-        }
-    }
-
-    refreshPreview();
-
-    if (localBtn && fileInput) {
-        localBtn.addEventListener('click', function () { fileInput.click(); });
-        fileInput.addEventListener('change', async function () {
-            var file = this.files && this.files[0];
-            if (!file) return;
-            try {
-                var dataUrl = await compressImage(file, { quality: 0.85, maxWidth: 1080, maxHeight: 1920 });
-                db.globalCallWallpaper = dataUrl;
-                await saveData();
-                refreshPreview();
-                showToast('全局通话壁纸已更新');
-            } catch (_) {
-                showToast('图片压缩失败');
-            }
-            this.value = '';
-        });
-    }
-
-    if (urlBtn) {
-        urlBtn.addEventListener('click', function () {
-            if (urlRow) urlRow.style.display = urlRow.style.display === 'none' ? 'flex' : 'none';
-            if (urlRow && urlRow.style.display === 'flex' && urlInput) urlInput.focus();
-        });
-    }
-
-    if (urlApply && urlInput) {
-        urlApply.addEventListener('click', async function () {
-            var url = urlInput.value.trim();
-            if (!url) return;
-            if (!url.startsWith('http')) { showToast('请输入有效的 http/https 链接'); return; }
-            db.globalCallWallpaper = url;
-            await saveData();
-            refreshPreview();
-            if (urlRow) urlRow.style.display = 'none';
-            showToast('全局通话壁纸已更新');
-        });
-    }
-
-    if (resetBtn) {
-        resetBtn.addEventListener('click', async function () {
-            db.globalCallWallpaper = '';
-            await saveData();
-            refreshPreview();
-            showToast('已恢复默认全局通话壁纸');
-        });
-    }
-}
 
 function populateGlobalCssPresetSelect() {
     const select = document.getElementById('global-css-preset-select');
@@ -382,7 +190,7 @@ function openGlobalCssManageModal() {
     if (!modal || !list) return;
     list.innerHTML = '';
     const presets = db.globalCssPresets || [];
-    if (!presets.length) list.innerHTML = '<p style="color:#888;margin:6px 0;">暂无预设</p>';
+    if (!presets.length) list.innerHTML = '<p style="color:var(--ovo-night-muted, #888);margin:6px 0;">暂无预设</p>';
     
     presets.forEach((p, idx) => {
         const row = document.createElement('div');
@@ -509,7 +317,7 @@ function openSoundManageModal() {
     
     list.innerHTML = '';
     const presets = _getSoundPresets();
-    if (!presets.length) list.innerHTML = '<p style="color:#888;margin:6px 0;">暂无预设</p>';
+    if (!presets.length) list.innerHTML = '<p style="color:var(--ovo-night-muted, #888);margin:6px 0;">暂无预设</p>';
     
     presets.forEach((p, idx) => {
         const row = document.createElement('div');
@@ -672,7 +480,7 @@ function openVoicePresetManageModal() {
 
     list.innerHTML = '';
     const presets = _getVoicePresets();
-    if (!presets.length) list.innerHTML = '<p style="color:#888;margin:6px 0;">暂无预设</p>';
+    if (!presets.length) list.innerHTML = '<p style="color:var(--ovo-night-muted, #888);margin:6px 0;">暂无预设</p>';
 
     presets.forEach((p, idx) => {
         const row = document.createElement('div');
@@ -689,7 +497,7 @@ function openVoicePresetManageModal() {
         nameDiv.style.textOverflow = 'ellipsis';
         // 显示预设名 + 简要信息
         const voiceLabel = p.customVoiceId || p.voiceId || '未设置';
-        nameDiv.innerHTML = '<div>' + p.name + '</div><div style="font-size:11px;color:#999;">' + voiceLabel + '</div>';
+        nameDiv.innerHTML = '<div>' + p.name + '</div><div style="font-size:11px;color:var(--ovo-night-muted, #999);">' + voiceLabel + '</div>';
         row.appendChild(nameDiv);
 
         const btnWrap = document.createElement('div');
@@ -795,7 +603,7 @@ function openWidgetManageModal() {
     list.innerHTML = '';
     const presets = _getWidgetPresets();
     if (!presets.length) {
-        list.innerHTML = '<p style="color:#888;margin:6px 0;">暂无预设</p>';
+        list.innerHTML = '<p style="color:var(--ovo-night-muted, #888);margin:6px 0;">暂无预设</p>';
     }
     presets.forEach((p, idx) => {
         const row = document.createElement('div');

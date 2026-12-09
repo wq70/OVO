@@ -1,9 +1,27 @@
 const GitHubMgr = {
     config: { token: '', repo: '', auto: false, interval: 48, lastTime: 0, fileName: '' },
+    timerStarted: false,
+    uploading: false,
+
+    readConfig: () => {
+        let saved;
+        try { saved = JSON.parse(localStorage.getItem('gh_config')); } catch (_) { saved = null; }
+        const interval = Number(saved?.interval);
+        return { ...saved, interval: BACKUP_INTERVAL.isValid(interval) ? interval : 48 };
+    },
+
+    updateIntervalFields: (auto, custom, valid = true) => {
+        const input = document.getElementById('gh-interval-hours');
+        const error = document.getElementById('gh-interval-error');
+        document.getElementById('gh-interval-setting').style.display = auto ? 'flex' : 'none';
+        document.getElementById('gh-custom-interval').hidden = !auto || !custom;
+        input.setAttribute('aria-invalid', String(auto && custom && !valid));
+        error.hidden = !auto || !custom || valid;
+        error.textContent = error.hidden ? '' : BACKUP_INTERVAL.inputHint;
+    },
     
     init: () => {
-        const confStr = localStorage.getItem('gh_config');
-        if(confStr) GitHubMgr.config = JSON.parse(confStr);
+        GitHubMgr.config = GitHubMgr.readConfig();
         
         const tokenInput = document.getElementById('gh-token-input');
         const repoInput = document.getElementById('gh-repo-input');
@@ -16,17 +34,28 @@ const GitHubMgr = {
         
         if(autoSwitch) {
             autoSwitch.checked = GitHubMgr.config.auto || false;
-            document.getElementById('gh-interval-setting').style.display = autoSwitch.checked ? 'flex' : 'none';
+            const select = document.getElementById('gh-interval-select');
+            const { interval, customInterval } = GitHubMgr.config;
+            select.value = String(interval);
+            if (customInterval || !select.value) select.value = 'custom';
+            document.getElementById('gh-interval-hours').value = interval;
+            GitHubMgr.updateIntervalFields(autoSwitch.checked, select.value === 'custom');
         }
-        if(document.getElementById('gh-interval-select')) {
-            document.getElementById('gh-interval-select').value = GitHubMgr.config.interval || 48;
+
+        if (!GitHubMgr.timerStarted) {
+            GitHubMgr.timerStarted = true;
+            const check = () => { void GitHubMgr.checkAndBackup(); };
+            setInterval(check, 300_000);
+            window.addEventListener('online', check);
+            window.addEventListener('pageshow', check);
+            document.addEventListener('visibilitychange', check);
         }
         
         if(GitHubMgr.config.auto) GitHubMgr.checkAndBackup();
         GitHubMgr.updateStatusText();
     },
     
-    saveConfig: () => {
+    saveConfig: ({ check = true } = {}) => {
         let token = document.getElementById('gh-token-input').value.trim();
         // 自动清理 Token：移除前缀和空格
         token = token.replace(/^(Bearer|token)\s+/i, '').replace(/\s+/g, '');
@@ -34,20 +63,29 @@ const GitHubMgr = {
         const repo = document.getElementById('gh-repo-input').value.trim();
         const fileName = document.getElementById('gh-filename-input').value.trim();
         const auto = document.getElementById('gh-auto-switch').checked;
-        const interval = parseInt(document.getElementById('gh-interval-select').value);
+        const frequency = document.getElementById('gh-interval-select').value;
+        const customInterval = frequency === 'custom';
+        const input = document.getElementById('gh-interval-hours');
+        const interval = customInterval ? input.valueAsNumber : Number(frequency);
+        const valid = BACKUP_INTERVAL.isValid(interval);
         
+        const saved = GitHubMgr.readConfig();
+        if (saved.repo === repo && saved.token === token) GitHubMgr.config.lastTime = saved.lastTime;
         GitHubMgr.config.token = token;
         GitHubMgr.config.repo = repo;
         GitHubMgr.config.fileName = fileName;
         GitHubMgr.config.auto = auto;
-        GitHubMgr.config.interval = interval;
-        
-        document.getElementById('gh-interval-setting').style.display = auto ? 'flex' : 'none';
+        if (valid) {
+            GitHubMgr.config.interval = interval;
+            GitHubMgr.config.customInterval = customInterval;
+            if (!customInterval) input.value = interval;
+        }
+        GitHubMgr.updateIntervalFields(auto, customInterval, valid);
         
         localStorage.setItem('gh_config', JSON.stringify(GitHubMgr.config));
         GitHubMgr.updateStatusText();
         
-        if(auto) GitHubMgr.checkAndBackup();
+        if (check && auto && valid) void GitHubMgr.checkAndBackup();
     },
     
     updateStatusText: () => {
@@ -56,18 +94,38 @@ const GitHubMgr = {
         if(!GitHubMgr.config.lastTime) el.innerText = '从未备份过';
         else {
             const date = new Date(GitHubMgr.config.lastTime);
-            const nextTime = new Date(GitHubMgr.config.lastTime + (GitHubMgr.config.interval || 48) * 3600000);
+            const nextTime = new Date(GitHubMgr.config.lastTime + GitHubMgr.config.interval * 3600000);
             el.innerText = `上次: ${date.toLocaleString()} (下次约: ${nextTime.toLocaleString()})`;
         }
     },
     
+    withUpload: async task => {
+        if (GitHubMgr.uploading) return false;
+        GitHubMgr.uploading = true;
+        try {
+            if (navigator.locks) {
+                return await navigator.locks.request('ovo-github-backup', { ifAvailable: true }, async lock => {
+                    if (!lock) return false;
+                    await task();
+                    return true;
+                });
+            }
+            await task();
+            return true;
+        } finally {
+            GitHubMgr.uploading = false;
+        }
+    },
+
     checkAndBackup: async () => {
-        if(!GitHubMgr.config.token || !GitHubMgr.config.repo || !GitHubMgr.config.auto) return;
-        const now = Date.now();
-        const interval = GitHubMgr.config.interval || 48;
-        const hours = (now - (GitHubMgr.config.lastTime || 0)) / (1000 * 60 * 60);
-        
-        if(hours >= interval) {
+        if (document.visibilityState === 'hidden' || navigator.onLine === false) return;
+        const due = config => config.token && config.repo && config.auto &&
+            Date.now() - (config.lastTime || 0) >= config.interval * 3600000;
+        if (!due(GitHubMgr.readConfig())) return;
+        await GitHubMgr.withUpload(async () => {
+            const config = GitHubMgr.readConfig();
+            if (!due(config) || document.visibilityState === 'hidden') return;
+            const hours = (Date.now() - (config.lastTime || 0)) / 3600000;
             console.log(`距离上次备份已过 ${hours.toFixed(1)} 小时，触发自动备份...`);
             
             const toast = document.createElement('div');
@@ -76,7 +134,7 @@ const GitHubMgr = {
             document.body.appendChild(toast);
             
             try {
-                await GitHubMgr.performUpload((msg) => { toast.innerText = '自动备份: ' + msg; });
+                await GitHubMgr.performUpload((msg) => { toast.innerText = '自动备份: ' + msg; }, config);
                 toast.innerText = '自动备份成功！';
                 setTimeout(() => toast.remove(), 3000);
             } catch(e) {
@@ -84,26 +142,30 @@ const GitHubMgr = {
                 toast.innerText = '自动备份失败: ' + e.message;
                 setTimeout(() => toast.remove(), 5000);
             }
-        }
+        });
     },
     
-    testUpload: async () => {
-        GitHubMgr.saveConfig(); // 强制保存当前输入框的值
-        if(!GitHubMgr.config.token || !GitHubMgr.config.repo) return alert('请先填写 Token 和 仓库路径');
-        showToast('开始备份...');
-        const btn = event.target;
-        const originalText = btn.innerText;
-        btn.innerText = '备份中...';
-        btn.style.pointerEvents = 'none';
-        
+    testUpload: async btn => {
+        GitHubMgr.saveConfig({ check: false });
+        const config = GitHubMgr.readConfig();
+        if(!config.token || !config.repo) return alert('请先填写 Token 和 仓库路径');
         try {
-            await GitHubMgr.performUpload((msg) => { showToast(msg); });
-            showToast('上传成功！');
+            const started = await GitHubMgr.withUpload(async () => {
+                const originalText = btn.innerText;
+                btn.innerText = '备份中...';
+                btn.style.pointerEvents = 'none';
+                try {
+                    showToast('开始备份...');
+                    await GitHubMgr.performUpload(showToast, config);
+                    showToast('上传成功！');
+                } finally {
+                    btn.innerText = originalText;
+                    btn.style.pointerEvents = 'auto';
+                }
+            });
+            if (!started) showToast('已有仓库备份正在运行，请稍后重试');
         } catch(e) {
             showToast('上传失败: ' + e.message);
-        } finally {
-            btn.innerText = originalText;
-            btn.style.pointerEvents = 'auto';
         }
     },
     
@@ -134,10 +196,10 @@ const GitHubMgr = {
         return Array.from(new Uint8Array(digest)).map(byte => byte.toString(16).padStart(2, '0')).join('');
     },
 
-    _getFileSha: async (repoPath) => {
+    _getFileSha: async (config, repoPath) => {
         try {
-            const response = await fetch(`https://api.github.com/repos/${GitHubMgr.config.repo}/contents/${encodeURIComponent(repoPath)}`, {
-                headers: { 'Authorization': `token ${GitHubMgr.config.token}` }
+            const response = await fetch(`https://api.github.com/repos/${config.repo}/contents/${encodeURIComponent(repoPath)}`, {
+                headers: { 'Authorization': `token ${config.token}` }
             });
             if (!response.ok) return null;
             return (await response.json()).sha || null;
@@ -146,29 +208,29 @@ const GitHubMgr = {
         }
     },
 
-    _uploadJsonFile: async (repoPath, data, message) => {
+    _uploadJsonFile: async (config, repoPath, data, message) => {
         const json = JSON.stringify(data);
         const bytes = new TextEncoder().encode(json);
         const content = GitHubMgr._arrayBufferToBase64(bytes.buffer);
-        const sha = await GitHubMgr._getFileSha(repoPath);
-        return GitHubMgr._uploadOneFile(repoPath, content, message, sha);
+        const sha = await GitHubMgr._getFileSha(config, repoPath);
+        return GitHubMgr._uploadOneFile(config, repoPath, content, message, sha);
     },
 
-    _customPointerPath: () => {
-        const customName = GitHubMgr.config.fileName && GitHubMgr.config.fileName.trim();
+    _customPointerPath: (fileName = GitHubMgr.config.fileName) => {
+        const customName = fileName?.trim();
         if (!customName) return '';
         const safeName = customName.replace(/\.ee$/i, '').replace(/[^a-zA-Z0-9._-]/g, '_');
         return `${GitHubMgr._CHUNKS_DIR}/${safeName}_latest.json`;
     },
 
-    _uploadOneFile: async (repoPath, base64ContentForApi, message, existingSha) => {
-        const url = `https://api.github.com/repos/${GitHubMgr.config.repo}/contents/${encodeURIComponent(repoPath)}`;
+    _uploadOneFile: async (config, repoPath, base64ContentForApi, message, existingSha) => {
+        const url = `https://api.github.com/repos/${config.repo}/contents/${encodeURIComponent(repoPath)}`;
         const body = { message: message || 'Backup', content: base64ContentForApi };
         if (existingSha) body.sha = existingSha;
         const res = await fetch(url, {
             method: 'PUT',
             headers: {
-                'Authorization': `token ${GitHubMgr.config.token}`,
+                'Authorization': `token ${config.token}`,
                 'Content-Type': 'application/json',
                 'Accept': 'application/vnd.github.v3+json'
             },
@@ -181,12 +243,13 @@ const GitHubMgr = {
         return res;
     },
 
-    performUpload: async (onProgress) => {
+    performUpload: async (onProgress, config = GitHubMgr.readConfig()) => {
+        const { repo, token, fileName } = config;
         // 1. 预检权限
         onProgress('正在检查权限...');
-        const checkUrl = `https://api.github.com/repos/${GitHubMgr.config.repo}`;
+        const checkUrl = `https://api.github.com/repos/${repo}`;
         const checkRes = await fetch(checkUrl, {
-            headers: { 'Authorization': `token ${GitHubMgr.config.token}` }
+            headers: { 'Authorization': `token ${token}` }
         });
         
         if (!checkRes.ok) {
@@ -211,8 +274,6 @@ const GitHubMgr = {
         });
 
         const useChunked = compressedBlob.size > GitHubMgr._SINGLE_FILE_MAX_BYTES;
-        const token = GitHubMgr.config.token;
-        const repo = GitHubMgr.config.repo;
 
         if (!useChunked) {
             // 小文件：单文件上传（兼容原有逻辑）
@@ -221,7 +282,7 @@ const GitHubMgr = {
             onProgress('正在上传至 GitHub...');
             let path = '';
             let sha = null;
-            const customName = GitHubMgr.config.fileName;
+            const customName = fileName;
             
             if (customName && customName.trim()) {
                 path = customName.trim();
@@ -242,10 +303,10 @@ const GitHubMgr = {
                 const dateStr = new Date().toISOString().slice(0, 10);
                 path = `AutoBackup_${dateStr}_${Date.now()}.ee`;
             }
-            await GitHubMgr._uploadOneFile(path, base64Content, 'Auto backup', sha);
-            const pointerPath = GitHubMgr._customPointerPath();
+            await GitHubMgr._uploadOneFile(config, path, base64Content, 'Auto backup', sha);
+            const pointerPath = GitHubMgr._customPointerPath(fileName || '');
             if (pointerPath) {
-                await GitHubMgr._uploadJsonFile(pointerPath, {
+                await GitHubMgr._uploadJsonFile(config, pointerPath, {
                     format: 'ovo-backup-pointer',
                     mode: 'single',
                     path,
@@ -272,7 +333,7 @@ const GitHubMgr = {
                 const hash = await GitHubMgr._sha256Hex(chunk);
                 const contentForApi = await GitHubMgr._blobToBase64(chunk);
                 chunkHashes.push(hash);
-                await GitHubMgr._uploadOneFile(chunkPath, contentForApi, `Backup chunk ${i + 1}/${totalChunks}`);
+                await GitHubMgr._uploadOneFile(config, chunkPath, contentForApi, `Backup chunk ${i + 1}/${totalChunks}`);
             }
 
             const manifest = {
@@ -285,16 +346,16 @@ const GitHubMgr = {
                 totalBytes: compressedBlob.size,
                 timestamp: backupId
             };
-            const customName = GitHubMgr.config.fileName && GitHubMgr.config.fileName.trim();
+            const customName = fileName?.trim();
             const manifestName = customName
                 ? `${customName.replace(/\.ee$/i, '').replace(/[^a-zA-Z0-9._-]/g, '_')}_manifest.json`
                 : `BackupChunk_${backupId}_manifest.json`;
             const manifestPath = `${dir}/${manifestName}`;
             onProgress('正在上传清单...');
-            await GitHubMgr._uploadJsonFile(manifestPath, manifest, 'Backup manifest');
-            const pointerPath = GitHubMgr._customPointerPath();
+            await GitHubMgr._uploadJsonFile(config, manifestPath, manifest, 'Backup manifest');
+            const pointerPath = GitHubMgr._customPointerPath(fileName || '');
             if (pointerPath) {
-                await GitHubMgr._uploadJsonFile(pointerPath, {
+                await GitHubMgr._uploadJsonFile(config, pointerPath, {
                     format: 'ovo-backup-pointer',
                     mode: 'chunks',
                     manifestPath,
@@ -303,9 +364,15 @@ const GitHubMgr = {
             }
         }
 
-        GitHubMgr.config.lastTime = Date.now();
-        localStorage.setItem('gh_config', JSON.stringify(GitHubMgr.config));
-        GitHubMgr.updateStatusText();
+        const saved = GitHubMgr.readConfig();
+        if (saved.repo === repo && saved.token === token && saved.fileName === fileName) {
+            saved.lastTime = Date.now();
+            localStorage.setItem('gh_config', JSON.stringify(saved));
+            if (GitHubMgr.config.repo === repo && GitHubMgr.config.token === token && GitHubMgr.config.fileName === fileName) {
+                GitHubMgr.config = saved;
+                GitHubMgr.updateStatusText();
+            }
+        }
     },
     
     checkStatus: async () => {

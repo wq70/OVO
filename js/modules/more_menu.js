@@ -17,6 +17,16 @@ function initMoreMenu() {
 
     const menuGrids = document.querySelectorAll('.menu-grid');
     if (!menuGrids.length) return;
+    const tavernEntry = document.querySelector('.menu-item[data-action="tavern-bridge"]');
+    if (tavernEntry) {
+        tavernEntry.setAttribute('role', 'button');
+        tavernEntry.tabIndex = 0;
+        tavernEntry.addEventListener('keydown', event => {
+            if (!['Enter', ' '].includes(event.key)) return;
+            event.preventDefault();
+            tavernEntry.click();
+        });
+    }
 
     menuGrids.forEach(menuGrid => {
     menuGrid.addEventListener('click', (e) => {
@@ -37,17 +47,18 @@ function initMoreMenu() {
         } else if (action === 'small-account') {
             showToast('小号功能正在开发中…');
         } else if (action === 'moments') {
-            if (window.Moments) window.Moments.open();
+            openMomentsHome();
         } else if (action === 'online') {
             showToast('联机功能正在开发中…');
         } else if (action === 'tavern-bridge') {
-            showToast('互通酒馆功能正在开发中…');
+            window.OvoTavernBridge?.openManager(null, item);
         }
     });
     });
 
     // 绑定状态栏管理界面的按钮事件
     const addStatusPresetBtn = document.getElementById('add-status-preset-btn');
+    document.getElementById('status-bar-preset-search')?.addEventListener('input', renderStatusBarManager);
     if (addStatusPresetBtn) {
         addStatusPresetBtn.addEventListener('click', () => {
             openStatusBarEditor();
@@ -72,6 +83,219 @@ initStatusBarPreview();
 
     // 初始化正则过滤模块
     if (typeof initRegexFilter === 'function') initRegexFilter();
+    setupMomentsPersonaPicker();
+    MomentsPublishing.init();
+}
+
+function openMomentsHome() {
+    renderMomentsIdentity();
+    MomentsPublishing.renderSignature();
+    MomentsPublishing.renderFeed();
+    switchScreen('moments-screen');
+}
+
+function getMomentsPersona() {
+    const presets = db.myPersonaPresets || [];
+    return (db.momentsPersonaId && presets.find(preset => preset.id === db.momentsPersonaId))
+        || (db.activePersonaId && presets.find(preset => preset.id === db.activePersonaId))
+        || presets[0];
+}
+
+function momentsAvatarFrameKey(personaId) {
+    return personaId ? `persona:${personaId}` : 'default';
+}
+
+function getMomentsAvatarFrame(personaId) {
+    return db.moments?.avatarFrames?.[momentsAvatarFrameKey(personaId)];
+}
+
+async function ensureMomentsPersonaId(preset) {
+    if (preset.id) return preset.id;
+    preset.id = generateUUID();
+    let saved;
+    try { saved = await saveGlobalSettings(['myPersonaPresets']); }
+    finally { if (!saved) delete preset.id; }
+    if (!saved) throw new Error('Could not save persona ID');
+    return preset.id;
+}
+
+function setMomentsAvatar(avatar, source) {
+    if (avatar.getAttribute('src') === (source || null)) return;
+    avatar.hidden = true;
+    avatar.onload = () => { avatar.hidden = false; };
+    avatar.onerror = () => { avatar.hidden = true; };
+    if (source) avatar.src = source;
+    else avatar.removeAttribute('src');
+}
+
+function getMomentsIdentity() {
+    const preset = getMomentsPersona();
+    const explicit = preset?.id && preset.id === db.momentsPersonaId;
+    const name = preset?.name?.trim() || (preset && explicit ? '未命名人设' : document.getElementById('more-my-name').textContent.trim()) || '我的动态';
+    const source = preset?.avatar || (!explicit && document.getElementById('more-my-avatar').getAttribute('src'));
+    return { personaId: preset?.id || '', name, avatar: source || '' };
+}
+
+function renderMomentsIdentity() {
+    const { name, avatar, personaId } = getMomentsIdentity();
+    document.getElementById('moments-hero-name').textContent = name;
+    document.getElementById('moments-avatar-fallback').textContent = [...name][0];
+    setMomentsAvatar(document.getElementById('moments-my-avatar'), avatar);
+    const frame = personaId || !getMomentsPersona() ? getMomentsAvatarFrame(personaId) : undefined;
+    window.OvoAvatarFrames?.decorate(document.getElementById('moments-avatar-btn'), frame);
+}
+
+function setupMomentsPersonaPicker() {
+    const trigger = document.getElementById('moments-avatar-btn');
+    const dialog = document.getElementById('moments-persona-dialog');
+    const list = document.getElementById('moments-persona-list');
+    const feedback = document.getElementById('moments-persona-feedback');
+    const frameButton = document.getElementById('moments-avatar-frame-button');
+    if (!trigger || !dialog) return;
+
+    const portraits = new Map();
+    let saving = false;
+    let returningThroughHistory = false;
+    let pressedBackdrop = false;
+
+    function closePicker() {
+        if (!dialog.open) return;
+        dialog.close();
+        if (history.state?.ovoMomentsPersonaPicker) {
+            returningThroughHistory = true;
+            history.back();
+        }
+    }
+
+    async function selectPersona(preset) {
+        if (saving || !db.myPersonaPresets.includes(preset)) return;
+        saving = true;
+        feedback.hidden = true;
+        try {
+            const personaId = await ensureMomentsPersonaId(preset);
+            const previous = db.momentsPersonaId;
+            db.momentsPersonaId = personaId;
+            if (await saveGlobalSettings(['momentsPersonaId']) === false) {
+                db.momentsPersonaId = previous;
+                throw new Error('Could not save moments identity');
+            }
+            renderMomentsIdentity();
+            closePicker();
+        } catch (error) {
+            console.warn('Could not select moments persona:', error);
+            feedback.textContent = '人设切换没有保存，请重试。';
+            feedback.hidden = false;
+        } finally {
+            saving = false;
+        }
+    }
+
+    trigger.addEventListener('click', () => {
+        if (dialog.open || returningThroughHistory || saving) return;
+        list.replaceChildren();
+        portraits.clear();
+        feedback.hidden = true;
+        pressedBackdrop = false;
+        const current = getMomentsPersona();
+        for (const preset of db.myPersonaPresets || []) {
+            const name = preset.name?.trim() || '未命名人设';
+            const option = document.createElement('button');
+            option.type = 'button';
+            option.className = 'moments-persona-option';
+            option.setAttribute('aria-pressed', String(preset === current));
+            const portrait = document.createElement('span');
+            portrait.className = 'moments-persona-avatar';
+            portrait.setAttribute('aria-hidden', 'true');
+            portrait.textContent = [...name][0];
+            const image = document.createElement('img');
+            image.alt = '';
+            image.hidden = true;
+            setMomentsAvatar(image, preset.avatar);
+            portrait.appendChild(image);
+            const label = document.createElement('span');
+            label.textContent = name;
+            const check = document.createElement('span');
+            check.setAttribute('aria-hidden', 'true');
+            check.textContent = preset === current ? '✓' : '';
+            option.append(portrait, label, check);
+            portraits.set(preset, portrait);
+            if (preset.id) window.OvoAvatarFrames?.decorate(portrait, getMomentsAvatarFrame(preset.id), true);
+            option.addEventListener('click', () => selectPersona(preset));
+            list.appendChild(option);
+        }
+        if (!list.children.length) {
+            const empty = document.createElement('p');
+            empty.textContent = '还没有已保存的人设，可以到「我的档案」添加。';
+            list.appendChild(empty);
+        }
+        dialog.showModal();
+        list.scrollTop = 0;
+        const selected = list.querySelector('[aria-pressed="true"]');
+        if (selected) list.scrollTop = Math.max(0, selected.offsetTop - list.offsetTop - list.clientHeight / 2);
+        if (!history.state?.ovoMomentsPersonaPicker) {
+            history.pushState({ ...history.state, ovoMomentsPersonaPicker: true }, '');
+        }
+    });
+
+    frameButton?.addEventListener('click', () => {
+        if (saving) return;
+        const preset = getMomentsPersona();
+        const { name, avatar, personaId } = getMomentsIdentity();
+        window.OvoAvatarFrames?.openPicker({
+            trigger: frameButton,
+            heading: '动态头像框',
+            avatar,
+            initials: [...name][0],
+            radius: '10%',
+            adjustable: true,
+            equipped: personaId || !preset ? getMomentsAvatarFrame(personaId) : undefined,
+            async save(id, size) {
+                const key = momentsAvatarFrameKey(preset ? await ensureMomentsPersonaId(preset) : '');
+                const frame = id ? { id, size } : null;
+                await updateStoredMoments(current => {
+                    const avatarFrames = { ...current.avatarFrames };
+                    if (frame) avatarFrames[key] = frame;
+                    else delete avatarFrames[key];
+                    return { ...current, avatarFrames };
+                });
+                const portrait = portraits.get(preset);
+                if (portrait) {
+                    const scrollTop = list.scrollTop;
+                    window.OvoAvatarFrames?.decorate(portrait, frame, true);
+                    list.scrollTop = scrollTop;
+                }
+                renderMomentsIdentity();
+                MomentsPublishing.refreshAvatarFrames();
+                return true;
+            },
+        });
+    });
+
+    dialog.querySelector('form').addEventListener('submit', event => {
+        event.preventDefault();
+        closePicker();
+    });
+    dialog.addEventListener('cancel', event => {
+        event.preventDefault();
+        closePicker();
+    });
+    dialog.addEventListener('pointerdown', event => { pressedBackdrop = event.target === dialog; });
+    dialog.addEventListener('click', event => {
+        if (pressedBackdrop && event.target === dialog) closePicker();
+        pressedBackdrop = false;
+    });
+    dialog.addEventListener('close', () => {
+        if (trigger.closest('.screen.active')) trigger.focus({ preventScroll: true });
+    });
+    window.addEventListener('popstate', event => {
+        returningThroughHistory = false;
+        if (dialog.open && !event.state?.ovoMomentsPersonaPicker) closePicker();
+    });
+    document.getElementById('moments-manage-personas').addEventListener('click', () => {
+        if (saving) return;
+        closePicker();
+        openMyProfileScreen('moments-screen', getMomentsPersona());
+    });
 }
 
 // 简单的 HTML 转义函数
@@ -98,10 +322,17 @@ function renderStatusBarManager() {
     const listContainer = document.getElementById('status-bar-preset-list');
     listContainer.innerHTML = '';
 
-    const presets = db.statusBarPresets || [];
+    const query = document.getElementById('status-bar-preset-search')?.value.trim().toLowerCase() || '';
+    const presets = (db.statusBarPresets || []).filter(preset => !query ||
+        [preset.name, preset.promptSuffix].some(text => String(text || '').toLowerCase().includes(query)));
 
     if (presets.length === 0) {
-        listContainer.innerHTML = '<div class="placeholder-text" style="grid-column: 1/-1;">暂无预设，点击右上角“+”添加</div>';
+        const empty = document.createElement('div');
+        empty.className = 'placeholder-text';
+        empty.style.gridColumn = '1 / -1';
+        empty.setAttribute('role', 'status');
+        empty.textContent = query ? '没有找到匹配的状态栏预设' : '暂无预设，点击右上角“+”添加';
+        listContainer.appendChild(empty);
         return;
     }
 
@@ -189,7 +420,7 @@ function updateStatusBarPreview() {
     if (!testText || !regexStr) {
         statusTag.textContent = '等待输入';
         statusTag.className = 'status-tag';
-        previewContainer.innerHTML = '<span style="color:#ccc;">请输入测试文本和正则...</span>';
+        previewContainer.innerHTML = '<span style="color:var(--ovo-night-text, #ccc);">请输入测试文本和正则...</span>';
         return;
     }
 
@@ -217,7 +448,7 @@ function updateStatusBarPreview() {
         } else {
             statusTag.textContent = '未匹配';
             statusTag.className = 'status-tag';
-            previewContainer.innerHTML = '<span style="color:#999;">正则未匹配到内容</span>';
+            previewContainer.innerHTML = '<span style="color:var(--ovo-night-muted, #999);">正则未匹配到内容</span>';
         }
     } catch (e) {
         statusTag.textContent = '正则错误';

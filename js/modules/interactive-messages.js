@@ -19,6 +19,7 @@
     }
     let previewRecord = null;
     let editorCleanup = null;
+    let returningFromEditorTool = false;
     const json = value => JSON.stringify(value).replace(/</g, '\\u003c');
     const hash = text => {
         let value = 2166136261;
@@ -541,6 +542,60 @@
             }
         } catch (error) { reply(null, error.message || '互动操作失败'); }
     }
+    function bindEditorTools(editor) {
+        const events = new AbortController();
+        const listen = { signal: events.signal };
+        let activeDialog, activeTrigger;
+        const pushHistory = () => {
+            try {
+                history.pushState({ ...history.state, ovoHtmlEditorTool: activeDialog.id }, '');
+            } catch (error) {
+                if (error.name !== 'SecurityError') throw error;
+            }
+        };
+        const close = () => {
+            if (!activeDialog) return;
+            const { id } = activeDialog;
+            window.closeCenteredSelectInDialog?.(activeDialog);
+            activeDialog.close();
+            activeTrigger.focus({ preventScroll: true });
+            activeDialog = activeTrigger = null;
+            if (history.state?.ovoHtmlEditorTool !== id) return;
+            returningFromEditorTool = true;
+            window.addEventListener('popstate', () => { returningFromEditorTool = false; }, { once: true });
+            history.back();
+        };
+        for (const trigger of editor.querySelectorAll('[data-html-editor-tool]')) {
+            const dialog = document.getElementById(trigger.dataset.htmlEditorTool);
+            let pressedBackdrop = false;
+            trigger.addEventListener('click', () => {
+                if (activeDialog || returningFromEditorTool) return;
+                activeDialog = dialog;
+                activeTrigger = trigger;
+                pressedBackdrop = false;
+                dialog.showModal();
+                pushHistory();
+            }, listen);
+            for (const button of dialog.querySelectorAll('[data-html-tool-close]')) {
+                button.addEventListener('click', close, listen);
+            }
+            dialog.addEventListener('cancel', event => {
+                event.preventDefault();
+                close();
+            }, listen);
+            dialog.addEventListener('pointerdown', event => { pressedBackdrop = event.target === dialog; }, listen);
+            dialog.addEventListener('click', event => {
+                if (pressedBackdrop && event.target === dialog) close();
+                pressedBackdrop = false;
+            }, listen);
+        }
+        window.addEventListener('popstate', event => {
+            if (!activeDialog || event.state?.ovoHtmlEditorTool === activeDialog.id) return;
+            if (window.closeCenteredSelectInDialog?.(activeDialog)) pushHistory();
+            else close();
+        }, listen);
+        return { close, dispose() { close(); events.abort(); } };
+    }
     function setupEditor(message) {
         closeEditor();
         let editorOpen = true;
@@ -548,6 +603,7 @@
         const mode = document.getElementById('message-edit-html-mode');
         const hint = document.getElementById('message-edit-html-hint');
         if (!mode || !textarea) return;
+        const editorTools = bindEditorTools(mode.closest('.ovo-html-editor'));
         mode.value = sourceOf(message) ? 'html' : message.interactive?.mode === 'text' ? 'text' : 'auto';
         const draftKey = `ovo-html-draft:${currentChatType}:${currentChatId}:${message.id}`;
         const draftHint = document.getElementById('message-edit-draft-hint');
@@ -570,6 +626,16 @@
         const example = document.getElementById('message-edit-html-example'); example.value = '';
         const importInput = document.getElementById('message-edit-html-import'); importInput.value = '';
         const exportButton = document.getElementById('message-edit-html-export');
+        let importRequest = 0;
+        const templateStatus = Object.fromEntries(['example', 'import', 'export'].map(key => [
+            key, document.getElementById(`message-edit-html-${key}-status`),
+        ]));
+        const setTemplateStatus = (key, message = '', error = false) => {
+            const status = templateStatus[key];
+            status.textContent = message;
+            status.toggleAttribute('data-error', error);
+        };
+        for (const key of Object.keys(templateStatus)) setTemplateStatus(key);
         const refresh = (saveDraft = true) => {
             const found = mode.value === 'text' ? null : extract(textarea.value, mode.value === 'html');
             hint.textContent = found ? `将显示为互动消息：${titleOf(found.source)}` : '普通文字；完整网页、HTML 代码块或 <uwuxjc> 标记可自动识别';
@@ -593,17 +659,25 @@
         };
         example.onchange = () => {
             const code = window.InteractiveMessageExamples?.[example.value];
+            setTemplateStatus('example');
             if (!code) return;
+            importRequest++;
             textarea.value = code; textarea.ovoImportedState = {}; mode.value = 'html';
             resourceInputs.forEach(input => { input.value = ''; }); refresh();
+            setTemplateStatus('import');
+            setTemplateStatus('export');
+            setTemplateStatus('example', '示例已填入消息编辑框。');
         };
         importInput.onchange = async () => {
             const file = importInput.files?.[0];
             if (!file) return;
+            const request = ++importRequest;
+            importInput.value = '';
+            setTemplateStatus('import');
             try {
                 if (file.size > 2 * 1024 * 1024) throw new Error('模板文件超过 2 MB');
                 const text = await file.text();
-                if (!editorOpen) return;
+                if (!editorOpen || request !== importRequest) return;
                 if (/\.json$/i.test(file.name)) {
                     const data = template(JSON.parse(text));
                     textarea.value = data.source; textarea.ovoImportedState = data.state;
@@ -614,23 +688,45 @@
                     resourceInputs.forEach(input => { input.value = ''; });
                 }
                 mode.value = 'html'; refresh();
-            } catch (error) { showToast(error.message); }
-            importInput.value = '';
+                example.value = '';
+                setTemplateStatus('example');
+                setTemplateStatus('export');
+                setTemplateStatus('import', '文件已导入消息编辑框。');
+            } catch (error) {
+                if (editorOpen && request === importRequest) setTemplateStatus('import', error.message, true);
+            }
         };
         exportButton.onclick = async () => {
+            setTemplateStatus('export');
+            let blob;
             try {
                 const found = extract(textarea.value, mode.value === 'html');
                 if (!found || mode.value === 'text') throw new Error('请先填入互动代码');
                 const data = { format: 'ovo-html-template', source: textarea.value, resources: editorResources() };
                 if (includeState.checked) data.state = textarea.ovoImportedState ?? message.interactive?.state ?? {};
                 template(data);
-                await saveFile(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json;charset=utf-8' }), '互动模板.ovo-html.json');
-            } catch (error) { showToast(error.message); }
+                blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json;charset=utf-8' });
+            } catch (error) {
+                setTemplateStatus('export', error.message, true);
+                return;
+            }
+            // Return to the editor before handing off to the platform-specific file save UI.
+            editorTools.close();
+            try { await saveFile(blob, '互动模板.ovo-html.json'); }
+            catch (error) { showToast(error.message); }
         };
         textarea.addEventListener('input', refresh); mode.addEventListener('change', refresh);
         resourceInputs.forEach(input => input.addEventListener('input', refresh));
         refresh(false);
-        editorCleanup = () => { editorOpen = false; textarea.removeEventListener('input', refresh); mode.removeEventListener('change', refresh); resourceInputs.forEach(input => input.removeEventListener('input', refresh)); previewButton.onclick = null; restore.onclick = null; example.onchange = null; importInput.onchange = null; exportButton.onclick = null; textarea.ovoImportedState = undefined; };
+        editorCleanup = () => {
+            editorOpen = false;
+            editorTools.dispose();
+            textarea.removeEventListener('input', refresh);
+            mode.removeEventListener('change', refresh);
+            resourceInputs.forEach(input => input.removeEventListener('input', refresh));
+            previewButton.onclick = restore.onclick = example.onchange = importInput.onchange = exportButton.onclick = null;
+            textarea.ovoImportedState = undefined;
+        };
     }
     function editorResources() {
         const result = {};
@@ -652,7 +748,7 @@
         window.addEventListener('message', receive);
         document.addEventListener('visibilitychange', () => { for (const record of frames.values()) post(record, 'visibility', record.visible && !document.hidden); });
         document.addEventListener('keydown', event => {
-            if (event.key === 'Escape') for (const record of frames.values()) {
+            if (event.key === 'Escape' && !event.target?.closest?.('.ovo-html-tool-dialog')) for (const record of frames.values()) {
                 record.expanded = false; record.host.classList.remove('ovo-interactive-expanded');
                 record.host.querySelector('.ovo-interactive-toolbar button').textContent = '展开';
                 document.body.classList.remove('ovo-interactive-open');

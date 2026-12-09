@@ -3,7 +3,7 @@ window.sendPayResponse = async function(msgId, action) {
     if (!chat) return;
 
     const msg = chat.history.find(m => m.id === msgId);
-    if (!msg) return;
+    if (!msg || msg.payStatus === 'archived') return;
 
     // 用户同意代付时：从存钱罐扣款并记账
     if (action === 'pay') {
@@ -80,15 +80,30 @@ window.sendPayResponse = async function(msgId, action) {
 };
 
 
-function addMessageBubble(message, targetChatId, targetChatType) {
-    const interactiveOriginal = window.InteractiveMessages?.sourceOf(message) ? message : null;
+function addMessageBubble(message, targetChatId, targetChatType, replyNotices, deferSave = false) {
+    if (message.type === 'poll_action') return;
+    if (window.PollSystem?.isNotice(message)) {
+        const chat = (targetChatType === 'group' ? db.groups : db.characters).find(item => item.id === targetChatId);
+        if (chat && targetChatId === currentChatId && targetChatType === currentChatType && document.getElementById('chat-room-screen')?.classList.contains('active') &&
+            (targetChatType !== 'private' || window.OvoChatViews?.messageIsVisible(chat, message) !== false)) {
+            const element = window.PollSystem.renderNotice(message, chat);
+            if (element) messageArea.appendChild(element);
+        }
+        return;
+    }
+    const interactiveOriginal = window.InteractiveMessages?.sourceOf(message) || window.PollSystem?.isPoll(message) ? message : null;
     // Business-command readers get a neutral view; rendering retains the actual page object.
-    if (interactiveOriginal) message = { ...message, content: '[互动页面]' };
+    if (interactiveOriginal) message = { ...message, content: message.type === 'poll' ? '[投票]' : '[互动页面]' };
     const isChatRoomActive = document.getElementById('chat-room-screen') && document.getElementById('chat-room-screen').classList.contains('active');
     const isViewingTargetChat = !!isChatRoomActive && targetChatId === currentChatId && targetChatType === currentChatType;
     const senderChat = (targetChatType === 'private')
         ? db.characters.find(c => c.id === targetChatId)
         : db.groups.find(g => g.id === targetChatId);
+    const views = targetChatType === 'private' ? window.OvoChatViews : null;
+    if (isViewingTargetChat && senderChat && message.role === 'user' && views?.view(senderChat) !== 'together') {
+        views?.tag(interactiveOriginal || message, views.scope(senderChat, views.view(senderChat)));
+    }
+    if (isViewingTargetChat && senderChat) window.OvoTavernBridge?.tagUser(senderChat, targetChatType, message);
     const isLowDisturbancePoke = message.type === 'profile_update' || message.type === 'poke' && (
         message.targetId !== 'user_me' || !senderChat || senderChat.pokeNotificationMode !== 'normal'
     );
@@ -99,20 +114,24 @@ function addMessageBubble(message, targetChatId, targetChatType) {
     }
     
     // 如果发送方不是自己，则准备组装系统通知
-    let shouldShowSystemNotification = false;
-    let notifTitle, notifBody, notifIcon;
+    let notification;
     const mr = db.magicRoom || {};
+    const notificationRuntime = window.OvoNotificationRuntime;
     
-    if (senderChat && message.senderId !== 'user_me' && message.role !== 'user') {
+    if (senderChat && !isLowDisturbancePoke && message.senderId !== 'user_me' && (message.role === 'assistant' || message.role === 'char')
+        && !message.isThinking && !message.isStatusUpdate && !message.isNodeSummaryMsg && !message.hiddenFromDisplay
+        && !/^\[[^\]\n]+更新状态为[：:]/.test(message.content)) {
         let senderName, senderAvatar;
+        let avatarKey = targetChatId;
         if (targetChatType === 'private') {
-            senderName = senderChat.remarkName;
+            senderName = senderChat.remarkName || senderChat.realName;
             senderAvatar = senderChat.avatar;
         } else { 
             const sender = senderChat.members.find(m => m.id === message.senderId);
             if (sender) {
-                senderName = sender.groupNickname;
+                senderName = sender.groupNickname || sender.realName;
                 senderAvatar = sender.avatar;
+                avatarKey = sender.id;
             } else { 
                 senderName = senderChat.name;
                 senderAvatar = senderChat.avatar;
@@ -120,7 +139,7 @@ function addMessageBubble(message, targetChatId, targetChatType) {
         }
 
         let previewText = message.content;
-        const textMatch = previewText.match(/\[.*?的消息[：:]([\s\S]+?)\]/);
+        const textMatch = previewText.match(/^\[[^\[\]\n]*?的消息[：:]([\s\S]+)\]$/);
         if (textMatch) {
             previewText = textMatch[1];
         } else {
@@ -136,22 +155,31 @@ function addMessageBubble(message, targetChatId, targetChatType) {
         }
 
         if (message.type === 'poke') previewText = message.displayText || '拍一拍';
+        if (message.type === 'poll') previewText = `[投票] ${message.poll.question}`;
 
-        notifTitle = (mr.sysNotifSenderName && mr.sysNotifSenderName.trim()) ? mr.sysNotifSenderName.trim() : senderName;
-        notifBody  = mr.sysNotifShowContent !== false ? previewText.substring(0, 60) : '你有一条新消息';
-        notifIcon  = mr.sysNotifShowAvatar !== false ? senderAvatar : undefined;
-        
-        // 当不在当前聊天，或者（在当前聊天且开启了页内通知）时，触发系统通知
-        if ((!isViewingTargetChat || mr.sysNotifInChatEnabled) && !isLowDisturbancePoke) {
-            shouldShowSystemNotification = true;
+        const mediaText = { '[表情包]': '发来一个表情包', '[语音]': '发来一条语音', '[照片/视频]': '发来照片或视频',
+            '[图片]': '发来一张图片', '[转账]': '发来一笔转账', '[位置]': '分享了位置', '[礼物]': '送来一份礼物' };
+        const text = Object.hasOwn(mediaText, previewText) ? mediaText[previewText] : previewText;
+        const cleanText = window.OvoNotificationPolicy?.messageText(text) ?? text;
+        const modern = notificationRuntime?.current();
+        if (cleanText && (modern || !isViewingTargetChat || mr.sysNotifInChatEnabled)) {
+            const id = message.id ? 'local_' + String(message.id).replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 120) : '';
+            notification = { sender: senderName, room: targetChatType === 'group' ? senderChat.name : senderName,
+                avatar: senderAvatar, avatarKey, chat: targetChatId, type: targetChatType, id, previewText: cleanText };
+            if (!modern) notification.legacy = {
+                title: mr.sysNotifSenderName?.trim() || senderName,
+                body: mr.sysNotifShowContent === false ? '你有一条新消息' : (Object.hasOwn(mediaText, previewText) ? previewText : cleanText).substring(0, 60),
+                icon: mr.sysNotifShowAvatar !== false ? senderAvatar : undefined,
+                chat: targetChatId, type: targetChatType, tag: id || undefined
+            };
         }
     }
     
     // 如果需要发送系统级通知
-    if (shouldShowSystemNotification && mr.sysNotifEnabled && typeof showSystemNotification === 'function') {
-        showSystemNotification({ title: notifTitle, body: notifBody, icon: notifIcon });
-        // Server pushes are sent by server-side tasks to registered devices.
-        // Sending this local notification back through the server would duplicate it.
+    if (notification && mr.sysNotifEnabled && !window.OvoServerBackground?.suppressLocalNotification(targetChatId)) {
+        if (replyNotices) replyNotices.push(notification);
+        else if (notification.legacy && typeof showSystemNotification === 'function') showSystemNotification(notification.legacy);
+        else notificationRuntime?.showChat(notification, isViewingTargetChat && document.visibilityState === 'visible').catch(() => {});
     }
     
     if (!isViewingTargetChat) {
@@ -166,9 +194,11 @@ function addMessageBubble(message, targetChatId, targetChatType) {
             }
             if (!invisibleRegex.test(message.content) && !isLowDisturbancePoke) {
                 senderChat.unreadCount = (senderChat.unreadCount || 0) + 1;
-                if (targetChatType === 'group' && typeof saveGroup === 'function') saveGroup(targetChatId);
-                else if (targetChatType === 'private' && typeof saveCharacter === 'function') saveCharacter(targetChatId);
-                else saveData();
+                if (!deferSave) {
+                    if (targetChatType === 'group' && typeof saveGroup === 'function') saveGroup(targetChatId);
+                    else if (targetChatType === 'private' && typeof saveCharacter === 'function') saveCharacter(targetChatId);
+                    else saveData();
+                }
                 renderChatList(); 
             }
             
@@ -204,6 +234,7 @@ function addMessageBubble(message, targetChatId, targetChatType) {
                 else if (message.parts && message.parts.some(p => p.type === 'html')) previewText = '[互动]';
             }
             if (message.type === 'poke') previewText = message.displayText || '拍一拍';
+            if (message.type === 'poll') previewText = `[投票] ${message.poll.question}`;
             
             // === 后台消息弹窗通知开关检查 ===
             const isToastEnabled = senderChat.bgToastEnabled !== undefined ? senderChat.bgToastEnabled : (db.globalToastEnabled !== false);
@@ -256,7 +287,7 @@ function addMessageBubble(message, targetChatId, targetChatType) {
         
         // 处理 AI 同意/拒绝 用户的请求
         if (message.content.match(payAgreedRegex) && message.role === 'assistant') {
-            const lastPendingPayIndex = character.history.slice().reverse().findIndex(m => m.role === 'user' && /发起了代付请求[：:]/.test(m.content) && m.payStatus !== 'paid' && m.payStatus !== 'rejected');
+            const lastPendingPayIndex = character.history.slice().reverse().findIndex(m => m.role === 'user' && /发起了代付请求[：:]/.test(m.content) && !['paid', 'rejected', 'archived'].includes(m.payStatus));
             if (lastPendingPayIndex !== -1) {
                 const actualIndex = character.history.length - 1 - lastPendingPayIndex;
                 const payMsg = character.history[actualIndex];
@@ -275,7 +306,7 @@ function addMessageBubble(message, targetChatId, targetChatType) {
             return;
         }
         if (message.content.match(payRejectedRegex) && message.role === 'assistant') {
-            const lastPendingPayIndex = character.history.slice().reverse().findIndex(m => m.role === 'user' && /发起了代付请求[：:]/.test(m.content) && m.payStatus !== 'paid' && m.payStatus !== 'rejected');
+            const lastPendingPayIndex = character.history.slice().reverse().findIndex(m => m.role === 'user' && /发起了代付请求[：:]/.test(m.content) && !['paid', 'rejected', 'archived'].includes(m.payStatus));
             if (lastPendingPayIndex !== -1) {
                 const actualIndex = character.history.length - 1 - lastPendingPayIndex;
                 const payMsg = character.history[actualIndex];
@@ -325,6 +356,7 @@ function addMessageBubble(message, targetChatId, targetChatType) {
                 const actualIndex = character.history.length - 1 - lastPendingTransferIndex;
                 const transferMsg = character.history[actualIndex];
                 transferMsg.transferStatus = statusToSet;
+                message.transferResult = createTransferResult(transferMsg, statusToSet);
                 if (statusToSet === 'returned' && typeof addPiggyTransaction === 'function') {
                     const amountMatch = transferMsg.content && transferMsg.content.match(/转账[：:]\s*([\d.,]+)\s*元/);
                     const amount = amountMatch ? parseFloat(amountMatch[1].replace(/,/g, '.')) : 0;
@@ -388,6 +420,7 @@ function addMessageBubble(message, targetChatId, targetChatType) {
             }
             return;
         } else {
+            if (views?.messageIsVisible(character, interactiveOriginal || message) === false) return;
             let isContinuous = false;
             let invisibleRegex;
             if (character.showStatusUpdateMsg) {
@@ -399,11 +432,12 @@ function addMessageBubble(message, targetChatId, targetChatType) {
             }
             const isSystemMsg = /\[system:.*?\]|\[system-display:.*?\]/.test(message.content) || message.type === 'poke';
 
-            if (!isSystemMsg && character.history.length > 1) {
+            const visibleHistory = views?.view(character) === 'together' || !views ? character.history : views.displayHistory(character);
+            if (!isSystemMsg && visibleHistory.length > 1) {
                 let prevMsg = null;
-                for (let i = character.history.length - 2; i >= 0; i--) {
-                    const candidate = character.history[i];
-                    if (candidate.type !== 'poke' && !invisibleRegex.test(candidate.content)) {
+                for (let i = visibleHistory.length - 2; i >= 0; i--) {
+                    const candidate = visibleHistory[i];
+                    if (candidate.type !== 'poke' && (candidate.transferResult || !invisibleRegex.test(candidate.content))) {
                         prevMsg = candidate;
                         break;
                     }
@@ -426,7 +460,7 @@ function addMessageBubble(message, targetChatId, targetChatType) {
             const bubbleElement = createMessageBubbleElement(interactiveOriginal || message, isContinuous);
             if (bubbleElement) {
                 // Check for timestamp display
-                const history = character.history;
+                const history = visibleHistory;
                 let shouldShowTimestamp = false;
                 if (history.length >= 2) {
                     const prevMsg = history[history.length - 2];
@@ -443,7 +477,7 @@ function addMessageBubble(message, targetChatId, targetChatType) {
                     const timeDivider = document.createElement('div');
                     timeDivider.className = 'message-wrapper system-notification time-divider';
                     const timeText = formatTimeDivider(message.timestamp);
-                    timeDivider.innerHTML = `<div class="system-notification-bubble" style="background-color: transparent; color: #999; font-size: 12px; padding: 2px 8px;">${timeText}</div>`;
+                    timeDivider.innerHTML = `<div class="system-notification-bubble" style="background-color: transparent; color: var(--ovo-night-muted, #999); font-size: 12px; padding: 2px 8px;">${timeText}</div>`;
                     messageArea.appendChild(timeDivider);
                 }
 
@@ -534,6 +568,7 @@ function addMessageBubble(message, targetChatId, targetChatType) {
                     const actualIndex = group.history.length - 1 - lastPendingTransferIndex;
                     const transferMsg = group.history[actualIndex];
                     transferMsg.transferStatus = statusToSet;
+                    message.transferResult = createTransferResult(transferMsg, statusToSet);
                     
                     // 如果是退回，需要更新存钱罐（退回给用户）
                     if (statusToSet === 'returned' && typeof addPiggyTransaction === 'function') {
@@ -560,8 +595,7 @@ function addMessageBubble(message, targetChatId, targetChatType) {
                         transferCardOnScreen.style.cursor = 'default';
                     }
                 }
-                // 转账指令消息本身不渲染为可见气泡，直接返回
-                return;
+                if (!message.transferResult) return;
             }
         }
         
@@ -580,7 +614,7 @@ function addMessageBubble(message, targetChatId, targetChatType) {
             let prevMsg = null;
             for (let i = group.history.length - 2; i >= 0; i--) {
                 const candidate = group.history[i];
-            if (candidate.type !== 'poke' && !invisibleRegex.test(candidate.content)) {
+                if (candidate.type !== 'poke' && (candidate.transferResult || !invisibleRegex.test(candidate.content))) {
                     prevMsg = candidate;
                     break;
                 }
@@ -620,7 +654,7 @@ function addMessageBubble(message, targetChatId, targetChatType) {
                 const timeDivider = document.createElement('div');
                 timeDivider.className = 'message-wrapper system-notification time-divider';
                 const timeText = formatTimeDivider(message.timestamp);
-                timeDivider.innerHTML = `<div class="system-notification-bubble" style="background-color: transparent; color: #999; font-size: 12px; padding: 2px 8px;">${timeText}</div>`;
+                timeDivider.innerHTML = `<div class="system-notification-bubble" style="background-color: transparent; color: var(--ovo-night-muted, #999); font-size: 12px; padding: 2px 8px;">${timeText}</div>`;
                 messageArea.appendChild(timeDivider);
             }
 

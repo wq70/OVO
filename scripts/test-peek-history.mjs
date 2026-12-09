@@ -132,7 +132,7 @@ await assert.rejects(memory.editConversation(character, liveForEdit, [{sender:'p
 assert.deepEqual(copy(character), beforeEdit, '回复与同步副本保存失败一起回滚');
 fail = false;
 
-// 实际单聊入口：自定义模板缺省动态能力时仍能同步，已包含时不重复注入。
+// 实际单聊入口：自定义模板中遗漏查手机上下文时仍能同步，已包含时不重复注入。
 const privateSource = fs.readFileSync(new URL('../js/modules/chat-ai/private-prompt.js', import.meta.url), 'utf8');
 vm.runInContext(privateSource.slice(0, privateSource.indexOf('function generatePrivateSystemPromptBase(')), context);
 context.generatePrivateSystemPromptBase = () => '自定义聊天模板';

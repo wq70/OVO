@@ -35,7 +35,10 @@ async function fetchAiResponse(settings, requestBody, headers, endpoint, forceSt
 
     if (requestOptions?.beforeRequest) await requestOptions.beforeRequest();
     // Token records are diagnostics only and do not change request parameters.
-    const tokenRecord = typeof recordAuxiliaryTokenRequest === 'function' ? recordAuxiliaryTokenRequest(settings, requestBody) : null;
+    const requestMeta = requestOptions?.requestMeta;
+    const tokenRecord = requestMeta && typeof recordChatTokenRequest === 'function'
+        ? recordChatTokenRequest(requestMeta.chat, requestMeta.chatType, requestBody, settings, requestMeta)
+        : typeof recordAuxiliaryTokenRequest === 'function' ? recordAuxiliaryTokenRequest(settings, requestBody) : null;
     // 2. 发送请求
     let response;
     try { response = await fetch(endpoint, {
@@ -596,10 +599,11 @@ function toGeminiContents(messages) {
         const parts = Array.isArray(message.content) ? message.content.map(part => normalizeMultimodalPart(part, 'gemini')) : [{ text: message.content || '' }];
         const previous = contents[contents.length - 1];
         const sourceIds = message.__ovoMessageId ? [message.__ovoMessageId] : (message.__ovoMessageIds || []);
-        if (previous?.role === role) {
+        const prefill = message.__ovoReplyPrefill;
+        if (previous?.role === role && !prefill && !previous.__ovoReplyPrefill) {
             previous.parts.push(...parts);
             if (sourceIds.length) previous.__ovoMessageIds = [...(previous.__ovoMessageIds || []), ...sourceIds];
-        } else contents.push({ role, parts, ...(sourceIds.length ? { __ovoMessageIds: sourceIds } : {}) });
+        } else contents.push({ role, parts, ...(prefill ? { __ovoReplyPrefill: prefill } : {}), ...(sourceIds.length ? { __ovoMessageIds: sourceIds } : {}) });
     });
     return { systemInstruction: system.length ? { parts: [{ text: system.join('\n\n') }] } : undefined, contents };
 }
@@ -672,8 +676,11 @@ function stripLatestTurnProtectionMetadata(value) {
     return value;
 }
 
+const GEMINI_4_MODEL = /(?:^|[^a-z0-9])gemini-4(?=$|[^a-z0-9])/i;
+
 function getGeminiThinkingLevels(model) {
     const name = String(model || '').toLowerCase();
+    if (/(?:^|[^a-z0-9])gemini-4-argon(?=$|[^a-z0-9])/.test(name)) return ['low', 'medium', 'high'];
     if (!/gemini-3/.test(name)) return null;
     if (/gemini-3\.(?:7|8)-flash/.test(name) || /gemini-3\.1-pro/.test(name)) return ['low', 'medium', 'high'];
     if (/gemini-3-pro/.test(name)) return ['low', 'high'];
@@ -700,15 +707,15 @@ function applyNativeThinkingConfig(body, protocol, model, thinking) {
         }
     } else if (protocol === 'gemini') {
         body.generationConfig ||= {};
-        const isGemini3 = /gemini-3/i.test(model || '');
-        if (isGemini3) {
+        const isGemini4 = GEMINI_4_MODEL.test(model || '');
+        const supported = getGeminiThinkingLevels(model);
+        if (supported) {
             if (enabled && effort === 'auto') {
                 // "由模型决定" means omitting the level, not forcing high.
                 delete body.generationConfig.thinkingConfig;
                 return;
             }
             let level = enabled ? effort : 'minimal';
-            const supported = getGeminiThinkingLevels(model) || [];
             if (!supported.includes(level)) {
                 const incompatible = thinking.incompatible || 'error';
                 if (incompatible === 'lowest') level = supported[0];
@@ -719,9 +726,9 @@ function applyNativeThinkingConfig(body, protocol, model, thinking) {
                     throw new Error(`${model || '当前 Gemini 模型'} 不支持思考等级“${level}”，请在思维链设置中选择兼容处理方式`);
                 }
             }
-            body.generationConfig.thinkingConfig = { thinkingLevel: level };
+            body.generationConfig.thinkingConfig = { thinkingLevel: isGemini4 ? level.toUpperCase() : level };
         }
-        else {
+        else if (!isGemini4) {
             const budgets = { minimal: 0, low: 1024, medium: 4096, high: 8192, max: 16384 };
             body.generationConfig.thinkingConfig = enabled ? (effort === 'auto' ? { includeThoughts: true } : { thinkingBudget: budgets[effort] ?? 4096, includeThoughts: true }) : { thinkingBudget: 0 };
         }
@@ -729,11 +736,6 @@ function applyNativeThinkingConfig(body, protocol, model, thinking) {
         body.thinking = { type: enabled ? 'enabled' : 'disabled' };
         if (enabled && effort !== 'auto') body.reasoning_effort = effort;
     } else if (enabled && effort !== 'auto') body.reasoning_effort = effort;
-}
-
-function parseApiStopSequences(value) {
-    if (Array.isArray(value)) return value.map(item => String(item).trim()).filter(Boolean);
-    return String(value || '').split(/\r?\n/).map(item => item.trim()).filter(Boolean);
 }
 
 function applyApiGenerationParams(body, settings, protocol) {
@@ -744,30 +746,24 @@ function applyApiGenerationParams(body, settings, protocol) {
     const target = isGemini ? (body.generationConfig ||= {}) : body;
     const mappings = isGemini ? {
         temperature: 'temperature', topP: 'topP', topK: 'topK', maxOutputTokens: 'maxOutputTokens',
-        frequencyPenalty: 'frequencyPenalty', presencePenalty: 'presencePenalty', seed: 'seed',
-        stopSequences: 'stopSequences', candidateCount: 'candidateCount', responseFormat: 'responseMimeType'
+        frequencyPenalty: 'frequencyPenalty', presencePenalty: 'presencePenalty', seed: 'seed'
     } : isAnthropic ? {
-        temperature: 'temperature', topP: 'top_p', topK: 'top_k', maxOutputTokens: 'max_tokens', stopSequences: 'stop_sequences'
+        temperature: 'temperature', topP: 'top_p', topK: 'top_k', maxOutputTokens: 'max_tokens'
     } : {
         temperature: 'temperature', topP: 'top_p', topK: 'top_k', minP: 'min_p', maxOutputTokens: 'max_tokens',
         frequencyPenalty: 'frequency_penalty', presencePenalty: 'presence_penalty', repetitionPenalty: 'repetition_penalty',
-        seed: 'seed', stopSequences: 'stop', candidateCount: 'n', responseFormat: 'response_format'
+        seed: 'seed'
     };
-    const allKnownFields = isGemini
-        ? ['temperature', 'topP', 'topK', 'minP', 'maxOutputTokens', 'frequencyPenalty', 'presencePenalty', 'repetitionPenalty', 'seed', 'stopSequences', 'candidateCount', 'responseMimeType']
-        : ['temperature', 'top_p', 'top_k', 'min_p', 'max_tokens', 'max_completion_tokens', 'frequency_penalty', 'presence_penalty', 'repetition_penalty', 'seed', 'stop', 'stop_sequences', 'n', 'response_format'];
-    allKnownFields.forEach(field => {
+    const managedFields = isGemini
+        ? ['temperature', 'topP', 'topK', 'minP', 'maxOutputTokens', 'frequencyPenalty', 'presencePenalty', 'repetitionPenalty', 'seed']
+        : ['temperature', 'top_p', 'top_k', 'min_p', 'max_tokens', 'max_completion_tokens', 'frequency_penalty', 'presence_penalty', 'repetition_penalty', 'seed'];
+    managedFields.forEach(field => {
         if (!(isAnthropic && field === 'max_tokens')) delete target[field];
     });
     Object.entries(params).forEach(([key, entry]) => {
         const field = mappings[key];
         if (!field || !entry.enabled) return;
-        let value = entry.value;
-        if (key === 'stopSequences') value = parseApiStopSequences(value);
-        if (key === 'responseFormat') {
-            if (value === 'text') return;
-            value = isGemini ? 'application/json' : { type: value };
-        }
+        const value = entry.value;
         if (value === '' || value === null || value === undefined || (Array.isArray(value) && !value.length)) return;
         target[field] = value;
     });
@@ -775,7 +771,104 @@ function applyApiGenerationParams(body, settings, protocol) {
     return body;
 }
 
-function prepareAiProviderRequest(settings = {}, originalBody = {}, originalHeaders = {}, originalEndpoint = '', forceStream = false) {
+function getReplyPrefillSupport(protocol, model) {
+    const name = String(model || '').toLowerCase();
+    if (GEMINI_4_MODEL.test(name) || /(?:^|[^a-z0-9])(?:gemini-3\.[678]-flash|claude-mythos-preview)(?=$|[^a-z0-9])/.test(name)) return 'unsupported';
+    const claude = name.match(/(?:^|[^a-z0-9])claude-(?:(?:opus|sonnet|haiku|fable|mythos)-)?(\d+)(?:[.-](\d{1,2}))?(?=$|[^a-z0-9])(?![.-]\d{1,2}[a-z])/);
+    if (!claude) return 'unknown';
+    const major = Number(claude[1]);
+    const minor = Number(claude[2] || 0);
+    if (major >= 5 || (major === 4 && minor >= 6)) return 'unsupported';
+    return protocol === 'anthropic' && major <= 4 ? 'supported' : 'unknown';
+}
+
+function buildCotReplyPrefill(quick) {
+    return {
+        role: 'assistant',
+        content: quick ? '<thinking>\n跳过cot，专注回复\n</thinking>\n[finire]' : '<thinking>',
+        __ovoReplyPrefill: quick ? 'quick' : 'builtin'
+    };
+}
+
+function resolveReplyPrefill(body, protocol, model, retryMode, simulatedText, anthropicOptions) {
+    const field = Array.isArray(body.messages) ? 'messages' : 'contents';
+    const entries = body[field];
+    if (!Array.isArray(entries) || !entries.some(entry => entry?.__ovoReplyPrefill)) return {};
+    let support = getReplyPrefillSupport(protocol, model);
+    if (support === 'supported' && (anthropicOptions?.output_config?.format || (anthropicOptions?.thinking && anthropicOptions.thinking.type !== 'disabled'))) {
+        support = 'unsupported';
+    }
+    const kept = [];
+    const instructions = [];
+    let sent = false;
+    let simulated = false;
+    let quick = false;
+    for (const entry of entries) {
+        const kind = entry?.__ovoReplyPrefill;
+        if (!kind) { kept.push(entry); continue; }
+        const { __ovoReplyPrefill, ...message } = entry;
+        quick ||= kind === 'quick';
+        if (!retryMode && (support === 'supported' || (kind === 'custom' && support === 'unknown'))) {
+            sent = true;
+            kept.push(message);
+            continue;
+        }
+        if (kind === 'quick') instructions.push('直接给出回复，省略思考过程。');
+        if (retryMode === 'retry_simulated' || (!retryMode && kind === 'custom')) {
+            const parts = message.parts || message.content;
+            const text = Array.isArray(parts) ? parts.map(part => part?.text || '').join('') : parts;
+            const instruction = retryMode && simulatedText?.trim() ? simulatedText : text;
+            if (instruction && (kind === 'custom' || simulatedText?.trim())) {
+                instructions.push(`请按以下开头或格式回复：\n${instruction}`);
+                simulated = true;
+            }
+        }
+    }
+    body[field] = kept;
+    if (!sent) {
+        const lastTurn = kept.findLast(entry => entry && entry.role !== 'system' && entry.role !== 'developer');
+        if (!lastTurn || lastTurn.role === 'assistant' || lastTurn.role === 'model') {
+            const text = '[继续对话。]';
+            kept.push(field === 'messages' ? { role: 'user', content: text } : { role: 'user', parts: [{ text }] });
+        }
+    }
+    if (instructions.length) {
+        const text = instructions.join('\n\n');
+        if (field === 'messages') {
+            kept.unshift({ role: 'system', content: text });
+        } else {
+            const system = body.systemInstruction || body.system_instruction || {};
+            body.systemInstruction = { ...system, parts: [...(system.parts || []), { text }] };
+            delete body.system_instruction;
+        }
+    }
+    return { sent, simulated, quick };
+}
+
+function applyReplyThinkingConfig(body, protocol, model, thinking, prefill) {
+    if (prefill.quick && protocol === 'gemini') {
+        const levels = getGeminiThinkingLevels(model);
+        thinking = levels ? { enabled: true, effort: levels[0] } : null;
+    }
+    applyNativeThinkingConfig(body, protocol, model, thinking);
+}
+
+async function sendWithReplyPrefillRetry(prepared, send, prepareRetry, cotRuntime, notify = true) {
+    if (notify && prepared.prefill?.simulated) showToast('当前模型已改用提示词模拟预填');
+    const response = await send(prepared);
+    let mode = cotRuntime?.prefillFailure || 'auto';
+    if (response.status !== 400 || !prepared.prefill?.sent || mode === 'error' || mode === 'fallback') return response;
+    const error = await response.clone().text();
+    const rejectedPrefill = /does not support (?:assistant message |model )?prefill|prefill[^\n]{0,60}(?:unsupported|not supported)|(?:must|should|ensure[^\n]{0,40})\s+end with (?:an? |the )?['"`\\]*user\b|last (?:message|turn) must (?:be|have(?: the)? role) (?:an? |the )?['"`\\]*user\b/i;
+    if (!rejectedPrefill.test(error)) return response;
+    if (mode === 'ask') mode = await resolveCotPerRequestChoice('预填不兼容处理', ['retry_without', 'retry_simulated', 'error']);
+    if (mode === 'error') return response;
+    const retry = prepareRetry(mode === 'auto' ? 'retry_without' : mode);
+    if (notify && retry.prefill?.simulated) showToast('当前模型已改用提示词模拟预填');
+    return send(retry);
+}
+
+function prepareAiProviderRequest(settings = {}, originalBody = {}, originalHeaders = {}, originalEndpoint = '', forceStream = false, prefillRetry = null) {
     if (settings._roleBinding) {
         if (settings._bindingError) throw new Error(settings._bindingError);
         originalBody = { ...originalBody, model: settings.model };
@@ -787,7 +880,7 @@ function prepareAiProviderRequest(settings = {}, originalBody = {}, originalHead
                     if (part.text !== undefined) return { type: 'text', text: part.text };
                     const inline = part.inlineData || part.inline_data;
                     return inline ? { type: 'image_url', image_url: { url: `data:${inline.mimeType || inline.mime_type};base64,${inline.data}` } } : null;
-                }).filter(Boolean) }))
+                }).filter(Boolean), ...(content.__ovoReplyPrefill ? { __ovoReplyPrefill: content.__ovoReplyPrefill } : {}) }))
             ];
             const temperature = originalBody.generationConfig?.temperature;
             delete originalBody.contents; delete originalBody.systemInstruction; delete originalBody.system_instruction;
@@ -803,6 +896,7 @@ function prepareAiProviderRequest(settings = {}, originalBody = {}, originalHead
     let endpoint = settings.chatEndpoint || originalEndpoint;
     let headers = { ...(originalHeaders || {}), ...(settings.customHeaders || {}) };
     const thinking = body.__ovoThinking; delete body.__ovoThinking;
+    const prefill = resolveReplyPrefill(body, protocol, settings.model, prefillRetry?.mode, prefillRetry?.simulatedText, settings.customBody);
     const messages = applyConfiguredImageMode(Array.isArray(body.messages) ? body.messages : [], settings.imageMode || '');
     if (protocol === 'anthropic') {
         const converted = toAnthropicMessages(messages);
@@ -813,7 +907,7 @@ function prepareAiProviderRequest(settings = {}, originalBody = {}, originalHead
     } else if (protocol === 'gemini') {
         if (messages.length) {
             const converted = toGeminiContents(messages);
-            const { messages: _messages, __ovoThinking: _thinking, ...extras } = originalBody;
+            const { messages: _messages, ...extras } = body;
             body = { ...extras, contents: converted.contents, ...(converted.systemInstruction ? { systemInstruction: converted.systemInstruction } : {}), generationConfig: { ...(originalBody.generationConfig || {}), ...(originalBody.temperature !== undefined ? { temperature: originalBody.temperature } : {}) }, ...(settings.customBody || {}) };
         } else {
             body = { ...body, ...(settings.customBody || {}) };
@@ -856,8 +950,15 @@ function prepareAiProviderRequest(settings = {}, originalBody = {}, originalHead
         endpoint += `${endpoint.includes('?') ? '&' : '?'}key=${encodeURIComponent(getRandomValue(settings.key))}`;
     }
     applyApiGenerationParams(body, settings, protocol);
-    applyNativeThinkingConfig(body, protocol, settings.model, thinking);
-    return { body, headers, endpoint, provider, protocol };
+    applyReplyThinkingConfig(body, protocol, settings.model, thinking, prefill);
+    if (protocol === 'anthropic' && /(?:^|[^a-z0-9])claude-(?:opus-(?:4[-.][78]|5)|sonnet-5|haiku-5|fable-5|mythos)(?=$|[^a-z0-9])/i.test(settings.model || '')) {
+        // These Claude models reject custom sampling values, including the app's defaults.
+        delete body.temperature;
+        delete body.top_p;
+        delete body.top_k;
+    }
+    if (settings.customBody?.[protocol === 'gemini' ? 'contents' : 'messages']) prefill.sent = false;
+    return { body, headers, endpoint, provider, protocol, prefill };
 }
 
 function extractAiProviderResponse(data, provider, delta = false) {
@@ -1101,33 +1202,80 @@ async function generateGptImage(prompt, overrideSettings = {}, signal = null) {
     return { imageUrl, provider: 'gpt', model, size, atmosphere: merged.atmosphere, faceLock: faceReference?.metadata || null };
 }
 
-/**
- * 统一的生图路由分发函数
- * 根据用户在全局设置中选择的引擎，调用对应提供商。
- * @param {string} prompt - 提示词
- * @returns {Promise<{imageUrl: string}>} - 返回生成的图片 DataURL/URL
- */
-async function generateImageDispatch(prompt, signal = null, context = null) {
-    if (context) {
-        const generators = { gpt: generateGptImage, novelai: generateNovelAiImage, google: generateGoogleImage, stability: generateStabilityImage };
-        const generator = generators[context.provider];
-        if (!generator) throw new Error('未开启任何生图引擎，请先在 API 设置中启用一个生图平台');
-        if (context.settings._faceLock && !window.OvoFaceLock.supported(context.provider, context.settings)) throw new Error('当前生图模型不支持锁脸，请选择支持人物参考的模型，或关闭对应的生图锁脸');
-        return generator(prompt, context.settings, signal);
+const IMAGE_PROVIDERS = {
+    gpt: { settingsKey: 'gptImageSettings', label: 'GPT / DALL-E', callSetting: 'vcGptDrawEnabled' },
+    novelai: { settingsKey: 'novelAiSettings', label: 'NovelAI', callSetting: 'vcNovelAiEnabled' },
+    google: { settingsKey: 'googleImageSettings', label: 'Google Gemini', callSetting: 'vcGoogleImageEnabled' },
+    stability: { settingsKey: 'stabilityImageSettings', label: 'Stability AI', callSetting: 'vcStabilityImageEnabled' }
+};
+
+function getImageProviderOrder() {
+    const providers = Object.keys(IMAGE_PROVIDERS);
+    if (Array.isArray(db.imageProviderOrder)) {
+        return [...new Set(db.imageProviderOrder.filter(provider => providers.includes(provider)))];
     }
-    const enabled = {
-        gpt: !!db.gptImageSettings?.enabled,
-        novelai: !!db.novelAiSettings?.enabled,
-        google: !!db.googleImageSettings?.enabled,
-        stability: !!db.stabilityImageSettings?.enabled
-    };
-    let provider = db.activeImageProvider;
-    if (!enabled[provider]) provider = ['gpt', 'novelai', 'google', 'stability'].find(key => enabled[key]);
-    if (provider === 'gpt') return generateGptImage(prompt, {}, signal);
-    if (provider === 'novelai') return generateNovelAiImage(prompt, {}, signal);
-    if (provider === 'google') return generateGoogleImage(prompt, {}, signal);
-    if (provider === 'stability') return generateStabilityImage(prompt, {}, signal);
-    throw new Error('未开启任何生图引擎，请先在 API 设置中启用一个生图平台');
+    // 旧设置按原来的单服务路由选出首选项，空数组则明确表示全部关闭。
+    const enabled = providers.filter(provider => db[IMAGE_PROVIDERS[provider].settingsKey]?.enabled);
+    return enabled.includes(db.activeImageProvider) ? [db.activeImageProvider] : enabled.slice(0, 1);
+}
+
+function isImageProviderConfigured(provider) {
+    const settings = db[IMAGE_PROVIDERS[provider].settingsKey];
+    if (provider === 'novelai') return !!settings?.token || settings?.authMode === 'none';
+    if (provider === 'gpt') return !!(settings?.url && settings?.key);
+    return !!settings?.key;
+}
+
+function getVideoCallImageProviders(chat) {
+    return getImageProviderOrder().filter(provider => chat?.[IMAGE_PROVIDERS[provider].callSetting] && isImageProviderConfigured(provider));
+}
+
+async function generateImageAttempt(generator, prompt, settings, signal, timeoutMs) {
+    if (signal?.aborted) throw signal.reason;
+    if (!(timeoutMs > 0) && !signal) return generator(prompt, settings);
+
+    const controller = new AbortController();
+    const cancel = () => controller.abort(signal.reason);
+    signal?.addEventListener('abort', cancel, { once: true });
+    const timer = timeoutMs > 0 ? setTimeout(() => controller.abort(new Error('生图请求超时')), timeoutMs) : null;
+    const interrupted = new Promise((_, reject) => {
+        controller.signal.addEventListener('abort', () => reject(controller.signal.reason), { once: true });
+    });
+    try {
+        return await Promise.race([interrupted, generator(prompt, settings, controller.signal)]);
+    } finally {
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', cancel);
+    }
+}
+
+async function generateImageDispatch(prompt, signal = null, context = null) {
+    const generators = { gpt: generateGptImage, novelai: generateNovelAiImage, google: generateGoogleImage, stability: generateStabilityImage };
+    const attempts = context == null ? getImageProviderOrder().map(provider => ({ provider, settings: {} }))
+        : Array.isArray(context) ? context : [context];
+    const selected = attempts.filter(({ provider }) => Object.hasOwn(generators, provider));
+    if (!selected.length) throw new Error('未开启任何生图引擎，请先在 API 设置中选择生图服务');
+    if (!prompt?.trim()) throw new Error('提示词不能为空');
+
+    const timeoutMs = Number(db.imageGenTimeout) * 1000;
+    const failures = [];
+    for (const { provider, settings } of selected) {
+        try {
+            if (signal?.aborted) throw signal.reason;
+            if (settings._faceLock && !window.OvoFaceLock.supported(provider, settings)) {
+                throw new Error('当前生图模型不支持锁脸，请选择支持人物参考的模型，或关闭对应的生图锁脸');
+            }
+            const result = await generateImageAttempt(generators[provider], prompt, settings, signal, timeoutMs);
+            if (signal?.aborted) throw signal.reason;
+            if (!result?.imageUrl) throw new Error('生图接口没有返回图片');
+            return result;
+        } catch (error) {
+            if (signal?.aborted) throw signal.reason;
+            if (selected.length === 1) throw error;
+            failures.push(`${IMAGE_PROVIDERS[provider].label}：${error?.message || '生图失败'}`);
+        }
+    }
+    throw new Error(failures.join('\n'));
 }
 
 /**
@@ -1552,7 +1700,7 @@ async function generateStabilityImage(prompt, overrideSettings = {}, signal = nu
  * @returns {Promise<{imageUrl: string}>}
  */
 async function novelAiGenerate(prompt) {
-    if (!db.novelAiSettings || !db.novelAiSettings.enabled) {
+    if (!getImageProviderOrder().includes('novelai')) {
         throw new Error('NovelAI 生图未启用，请在 API 设置中开启');
     }
     return generateNovelAiImage(prompt);

@@ -9,12 +9,17 @@ try {
 const OVO_SW_MANIFEST = self.__OVO_SW_MANIFEST || { version: 'fallback', assets: ['index.html', 'manifest.json'] };
 // CacheStorage is shared by all sites on an origin, including /OVO/, /xinOVO/ and /TUT/.
 const OVO_SCOPE = self.registration.scope;
+try {
+    importScripts('./js/generated/notification-policy.js?v=' + OVO_SW_MANIFEST.version);
+} catch (error) {
+    console.warn('Notification appearance unavailable:', error);
+}
 const OVO_CACHE_PREFIX = `ovo-app-shell-${encodeURIComponent(OVO_SCOPE)}-`;
 const OVO_CACHE_NAME = `${OVO_CACHE_PREFIX}${OVO_SW_MANIFEST.version}`;
 const OVO_STATE_CACHE = `ovo-app-state-${encodeURIComponent(OVO_SCOPE)}`;
 const OVO_ACTIVE_KEY = new URL('__ovo_active_shell__', OVO_SCOPE).href;
 const ovoPulls = new Map();
-let ovoInstalledShell;
+let ovoRefresh;
 
 async function readShell() {
     const response = await (await caches.open(OVO_STATE_CACHE)).match(OVO_ACTIVE_KEY);
@@ -81,8 +86,15 @@ async function fetchFresh(asset, nonce, signal) {
     }
 }
 
-async function downloadShell(manifest, name, nonce, signal, progress = () => {}) {
+async function loadFreshManifest(nonce, signal) {
+    const response = await fetchFresh('sw-assets.js', nonce, signal);
+    const match = (await response.text()).match(/^\s*self\.__OVO_SW_MANIFEST\s*=\s*(\{[\s\S]*\})\s*;?\s*$/);
+    return validateManifest(match && JSON.parse(match[1]));
+}
+
+async function downloadShell(manifest, name, nonce, { signal, progress = () => {}, previous } = {}) {
     const cache = await caches.open(name);
+    const previousCache = previous ? await caches.open(previous.name) : null;
     // Preserve lazy loading for the large tokenizer dictionaries.
     const assets = manifest.assets.filter(asset => !asset.startsWith('js/vendor/tokenizer/'));
     let next = 0;
@@ -94,9 +106,12 @@ async function downloadShell(manifest, name, nonce, signal, progress = () => {})
             const asset = assets[next++];
             try {
                 if (signal && signal.aborted) throw new Error('已取消拉取');
-                const response = await verifyResponse(await fetchFresh(asset, nonce, signal), asset, manifest);
+                const key = new URL(asset, OVO_SCOPE).href;
+                const unchanged = previous?.manifest.integrity?.[asset] === manifest.integrity[asset];
+                const cached = unchanged && previousCache ? await previousCache.match(key) : null;
+                const response = cached || await verifyResponse(await fetchFresh(asset, nonce, signal), asset, manifest);
                 if (signal && signal.aborted) throw new Error('已取消拉取');
-                await cache.put(new URL(asset, OVO_SCOPE).href, response);
+                await cache.put(key, response);
                 progress({ completed: ++completed, total: assets.length });
             } catch (error) {
                 failure = error;
@@ -112,34 +127,70 @@ self.addEventListener('install', (event) => {
         validateManifest(OVO_SW_MANIFEST);
         const current = await readShell();
         const cached = await (await caches.open(current.name)).match(new URL('index.html', OVO_SCOPE).href);
-        if (current.manifest.version === OVO_SW_MANIFEST.version && cached) {
-            ovoInstalledShell = current;
-        } else {
+        if (current.manifest.version !== OVO_SW_MANIFEST.version || !cached) {
             try {
-                await downloadShell(OVO_SW_MANIFEST, OVO_CACHE_NAME, Date.now().toString());
-                ovoInstalledShell = { name: OVO_CACHE_NAME, manifest: OVO_SW_MANIFEST };
+                await downloadShell(OVO_SW_MANIFEST, OVO_CACHE_NAME, Date.now().toString(), { previous: current });
             } catch (error) {
                 await caches.delete(OVO_CACHE_NAME);
+                const windows = await clients.matchAll({ type: 'window', includeUncontrolled: true }).catch(() => []);
+                for (const client of windows) {
+                    if (client.url.startsWith(OVO_SCOPE)) client.postMessage({ type: 'OVO_UPDATE_INSTALL_FAILED', message: error.message });
+                }
                 throw error;
             }
         }
-        await self.skipWaiting();
+        // The browser keeps this release waiting while the current page is open.
     })());
 });
 
 self.addEventListener('activate', (event) => {
     event.waitUntil((async () => {
         const previous = await readShell();
-        const shell = ovoInstalledShell || previous;
+        // The browser can stop a waiting worker and restart it for activation.
+        const reusePrevious = previous.manifest.version === OVO_SW_MANIFEST.version
+            && await (await caches.open(previous.name)).match(new URL('index.html', OVO_SCOPE).href);
+        const shell = reusePrevious ? previous
+            : { name: OVO_CACHE_NAME, manifest: OVO_SW_MANIFEST };
         await writeShell(shell);
         await clients.claim();
-        if (previous.name !== shell.name) await caches.delete(previous.name);
-        // Never delete another repository's caches or an in-progress pull.
+        // Retain the previous complete release and leave other sites' caches alone.
         const names = await caches.keys();
         await Promise.all(names.filter(name => name.startsWith(OVO_CACHE_PREFIX)
-            && name !== shell.name && !name.includes('-pull-')).map(name => caches.delete(name)));
+            && name !== shell.name && name !== previous.name && !name.includes('-pull-')).map(name => caches.delete(name)));
     })());
 });
+
+function refreshOnReload() {
+    if (ovoRefresh) return ovoRefresh;
+    ovoRefresh = (async () => {
+        const previous = await readShell();
+        if (ovoPulls.size || self.registration.installing || self.registration.waiting) return previous;
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 12000);
+        const nonce = crypto.randomUUID();
+        const name = OVO_CACHE_PREFIX + "pull-refresh-" + nonce;
+        let committed = false;
+        try {
+            const manifest = await loadFreshManifest(nonce, controller.signal);
+            if (manifest.version === previous.manifest.version) return previous;
+            await downloadShell(manifest, name, nonce, { signal: controller.signal, previous });
+            const current = await readShell();
+            if (controller.signal.aborted || current.name !== previous.name || ovoPulls.size
+                || self.registration.installing || self.registration.waiting) return current;
+            const shell = { name, manifest };
+            await writeShell(shell);
+            committed = true;
+            await caches.delete(previous.name).catch(() => {});
+            return shell;
+        } catch (_) {
+            return readShell();
+        } finally {
+            clearTimeout(timer);
+            if (!committed) await caches.delete(name).catch(() => {});
+        }
+    })().finally(() => { ovoRefresh = null; });
+    return ovoRefresh;
+}
 
 self.addEventListener('fetch', (event) => {
     const request = event.request;
@@ -152,14 +203,16 @@ self.addEventListener('fetch', (event) => {
     if (request.mode !== 'navigate' && !/\.(?:js|mjs|css)$/.test(relative) && relative !== 'manifest.json'
         && !(relative.startsWith('js/vendor/reading/') && /\.(?:wasm|bcmap|pfb|ttf|icc|metadata|html)$/.test(relative))) return;
     event.respondWith((async () => {
-        const shell = await readShell();
+        const reload = request.mode === 'navigate' && (relative === '' || relative === 'index.html')
+            && url.href.startsWith(OVO_SCOPE) && (request.cache === 'reload' || request.cache === 'no-cache');
+        const shell = reload ? await refreshOnReload() : await readShell();
         const cache = await caches.open(shell.name);
         const readerSupportPage = relative === 'js/vendor/reading/office/engine.html';
         const asset = request.mode === 'navigate' && !readerSupportPage ? 'index.html' : relative;
         if (!shell.manifest.assets.includes(asset)) return fetch(request);
         const key = new URL(asset, OVO_SCOPE).href;
         const cached = await cache.match(key);
-        if (request.mode !== 'navigate' && cached) return cached;
+        if (cached && (request.mode !== 'navigate' || reload)) return cached;
         try {
             // Keep online navigation, but never mix a new HTML entry with an older shell.
             const response = await verifyResponse(await fetch(request), asset, shell.manifest);
@@ -171,7 +224,7 @@ self.addEventListener('fetch', (event) => {
     })());
 });
 
-// A staged pull becomes active only after the page has saved its data.
+// Accept activation from the new update button and finish pulls from older pages.
 self.addEventListener('message', event => {
     const data = event.data;
     const port = event.ports && event.ports[0];
@@ -179,6 +232,16 @@ self.addEventListener('message', event => {
     if (!event.source || !event.source.url || !event.source.url.startsWith(OVO_SCOPE)) return;
     event.waitUntil((async () => {
         try {
+            if (data.type === 'OVO_UPDATE_ACTIVATE') {
+                const windows = await clients.matchAll({ type: 'window', includeUncontrolled: true });
+                const withinScope = windows.filter(client => client.url.startsWith(OVO_SCOPE));
+                if (withinScope.some(client => client.id !== event.source.id)) {
+                    throw new Error('请先关闭这个网站的其他网页或桌面窗口，再刷新更新。');
+                }
+                await self.skipWaiting();
+                port.postMessage({ type: 'done' });
+                return;
+            }
             if (data.type === 'OVO_UPDATE_PING') {
                 port.postMessage({ type: 'done', protocol: 1 });
                 return;
@@ -192,13 +255,12 @@ self.addEventListener('message', event => {
                 const controller = new AbortController();
                 ovoPulls.set(data.token, { controller, owner: event.source.id });
                 try {
-                    const response = await fetchFresh('sw-assets.js', data.token, controller.signal);
-                    if (!response.ok) throw new Error('无法获取最新文件清单，请检查网络');
-                    const match = (await response.text()).match(/^\s*self\.__OVO_SW_MANIFEST\s*=\s*(\{[\s\S]*\})\s*;?\s*$/);
-                    const manifest = validateManifest(match && JSON.parse(match[1]));
+                    const manifest = await loadFreshManifest(data.token, controller.signal);
                     const previous = await readShell();
-                    await downloadShell(manifest, name, data.token, controller.signal,
-                        progress => port.postMessage({ type: 'progress', ...progress }));
+                    await downloadShell(manifest, name, data.token, {
+                        signal: controller.signal,
+                        progress: progress => port.postMessage({ type: 'progress', ...progress })
+                    });
                     if (controller.signal.aborted) throw new Error('已取消拉取');
                     await state.put(key, new Response(JSON.stringify({ name, manifest, previous: previous.name, owner: event.source.id })));
                     if (controller.signal.aborted) throw new Error('已取消拉取');
@@ -241,53 +303,106 @@ self.addEventListener('message', event => {
     })());
 });
 
-// 接收来自页面的消息，直接显示系统通知（无需服务器，应用在前/后台时使用）
-self.addEventListener('message', (event) => {
-    if (event.data && event.data.type === 'SHOW_NOTIFICATION') {
-        const { title, body, icon, badge, tag } = event.data.payload;
-        event.waitUntil(
-            self.registration.showNotification(title, {
-                body: body || '',
-                icon: icon || undefined,
-                badge: badge || undefined,
-                tag: tag || 'ovo-message',
-                renotify: true,
-                vibrate: [200, 100, 200],
-            })
-        );
+const validNotificationId = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(value);
+const validNotificationType = value => value === 'private' || value === 'group';
+let notificationQueue = Promise.resolve();
+
+function queueNotification(task) {
+    const result = notificationQueue.then(task);
+    notificationQueue = result.catch(() => {});
+    return result;
+}
+
+async function showOvoNotification(payload, isPush) {
+    const registration = self.registration;
+    const { appearance, title, body, icon, badge } = payload;
+    const eventId = typeof payload.eventId === 'string' && /^ovo_bg_[a-f0-9-]{36}$/.test(payload.eventId) ? payload.eventId : '';
+    const chat = validNotificationId(payload.chat) ? payload.chat : '';
+    const chatType = validNotificationType(payload.type) ? payload.type : 'private';
+    const route = chat && (!isPush || eventId) ? { chat, chatType } : {};
+    const policy = globalThis.OvoNotificationPolicy;
+    const messageId = validNotificationId(appearance?.id) ? appearance.id : '';
+    if (!appearance || !policy) {
+        await registration.showNotification(title || 'OVO', {
+            body: body || '', icon: icon || undefined, badge: badge || undefined,
+            tag: (eventId && (messageId || eventId)) || payload.tag || (isPush ? 'ovo-push' : 'ovo-message'),
+            ...(route.chat ? { data: route } : {}), renotify: true, vibrate: [200, 100, 200]
+        });
+        return;
+    }
+    const id = messageId || self.crypto.randomUUID();
+    const grouped = !!route.chat && !appearance.test && ['merge', 'latest'].includes(appearance.group);
+    const tag = grouped ? 'ovo-chat:' + chatType + ':' + chat : 'ovo-notice:' + id;
+    const previous = (await registration.getNotifications({ tag }))[0];
+    const oldIds = Array.isArray(previous?.data?.ids) ? previous.data.ids : [];
+    if (oldIds.includes(id)) return;
+    const merge = grouped && appearance.group === 'merge';
+    const suffix = eventId && id.startsWith(eventId + '_') ? id.slice(eventId.length + 1) : '';
+    const order = /^\d{1,5}$/.test(suffix) ? Number(suffix) : null;
+    const lastReply = previous?.data?.lastReply;
+    const older = order !== null && lastReply?.eventId === eventId && order < lastReply.order;
+    if (older && !merge) return;
+    const count = merge ? Math.min(999, (previous?.data?.count || 0) + 1) : 1;
+    const preview = older ? lastReply.preview : body || '有新消息';
+    const latest = grouped && order !== null ? (older ? lastReply : { eventId, order, preview }) : null;
+    const renotify = !previous || (!older && appearance.renotify === true);
+    await registration.showNotification((older ? previous.title : title) || 'OVO', {
+        body: merge ? policy.countBody(preview, count) : preview,
+        icon: (older ? previous.icon : await policy.getIcon(appearance, OVO_SCOPE)) || undefined, tag,
+        data: { ...route, count, ids: [...oldIds, id].slice(-24), ...(latest ? { lastReply: latest } : {}) }, renotify,
+        ...(renotify ? { vibrate: [200, 100, 200] } : {})
+    });
+}
+
+self.addEventListener('message', event => {
+    const message = event.data;
+    if (message?.type === 'SHOW_NOTIFICATION' && message.payload) {
+        const port = event.ports?.[0];
+        event.waitUntil(queueNotification(() => showOvoNotification(message.payload, false))
+            .then(() => port?.postMessage({ shown: true }), error => {
+                if (port) port.postMessage({ shown: false });
+                else throw error;
+            }));
+    }
+    if (message?.type === 'OVO_NOTIFICATION_READ' && validNotificationId(message.chat) && validNotificationType(message.chatType)) {
+        event.waitUntil(queueNotification(async () => {
+            const notices = await self.registration.getNotifications();
+            for (const notice of notices) {
+                if (notice.data?.chat === message.chat && notice.data.chatType === message.chatType) notice.close();
+            }
+        }));
     }
 });
 
-// 接收服务器 Web Push（用户配置了自定义推送服务器时由服务器推送过来）
-self.addEventListener('push', (event) => {
+self.addEventListener('push', event => {
     if (!event.data) return;
-    let data = {};
-    try {
-        data = event.data.json();
-    } catch (e) {
-        data = { title: 'OVO', body: event.data.text() };
-    }
-    event.waitUntil(
-        self.registration.showNotification(data.title || 'OVO', {
-            body: data.body || '',
-            icon: data.icon || undefined,
-            badge: data.badge || undefined,
-            tag: 'ovo-push',
-            renotify: true,
-            vibrate: [200, 100, 200],
-        })
-    );
+    let data;
+    try { data = event.data.json(); }
+    catch (_) { data = { title: 'OVO', body: event.data.text() }; }
+    if (!data || typeof data !== 'object') data = { title: 'OVO', body: '有新消息' };
+    event.waitUntil(queueNotification(() => showOvoNotification(data, true)));
 });
 
-// 点击通知后将应用窗口聚焦到前台
-self.addEventListener('notificationclick', (event) => {
+// Open the conversation for both local and server notifications.
+self.addEventListener('notificationclick', event => {
     event.notification.close();
     event.waitUntil(
-        clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
-            for (const client of clientList) {
-                if ('focus' in client) return client.focus();
+        clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async clientList => {
+            const { chat, chatType } = event.notification.data || {};
+            const client = clientList.find(item => item.url.startsWith(OVO_SCOPE) && 'focus' in item);
+            if (validNotificationId(chat)) {
+                if (client) {
+                    try {
+                        const active = await client.focus();
+                        if (active) { active.postMessage({ type: 'OVO_BACKGROUND_OPEN', chat, chatType }); return; }
+                    } catch (_) { /* The target window may have closed. */ }
+                }
+                const target = new URL('./', OVO_SCOPE);
+                target.hash = (chatType === 'group' ? 'ovoNotificationGroup=' : 'ovoBackgroundChat=') + chat;
+                return clients.openWindow?.(target.href);
             }
-            if (clients.openWindow) return clients.openWindow('./');
+            if (client) return client.focus();
+            return clients.openWindow?.(OVO_SCOPE);
         })
     );
 });

@@ -11,7 +11,7 @@
                     <div class="magic-room-hero">
                         <div>
                             <h2>魔法屋设置</h2>
-                            <p>配置系统提示词、动态能力和运行设置。</p>
+                            <p>配置系统提示词和运行设置。</p>
                         </div>
                         <span class="magic-room-hero-icon" aria-hidden="true">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="m4 20 12-12 3 3L7 23z" transform="translate(0 -3)"></path><path d="m14 5 3 3M5 3v4M3 5h4M20 16v4M18 18h4M20 2v4M18 4h4"></path></svg>
@@ -19,13 +19,16 @@
                     </div>
                     <nav class="magic-room-nav" role="tablist" aria-label="魔法屋设置分类">
                         <button type="button" id="magic-room-tab-prompts" class="magic-room-tab active" role="tab" aria-selected="true" aria-controls="magic-room-panel-prompts" data-magic-room-tab="prompts">系统提示词</button>
-                        <button type="button" id="magic-room-tab-moments" class="magic-room-tab" role="tab" aria-selected="false" aria-controls="magic-room-panel-moments" data-magic-room-tab="moments" tabindex="-1">动态能力</button>
                         <button type="button" id="magic-room-tab-runtime" class="magic-room-tab" role="tab" aria-selected="false" aria-controls="magic-room-panel-runtime" data-magic-room-tab="runtime" tabindex="-1">运行与通知</button>
                     </nav>
                     <section id="magic-room-panel-prompts" class="magic-room-panel" role="tabpanel" aria-labelledby="magic-room-tab-prompts" data-magic-room-panel="prompts">
                         <div class="kkt-group magic-room-card magic-room-enable">
                             <div class="kkt-item">
-                                <div class="kkt-item-label">自定义系统提示词<span class="magic-room-field-hint">开启后，使用下方编排的提示词。</span></div>
+                                <div class="kkt-item-label">单聊、群聊和线下剧情</div>
+                                <button type="button" id="prompt-studio-preview" class="btn btn-small btn-secondary" aria-haspopup="dialog">最终预览</button>
+                            </div>
+                            <div class="kkt-item">
+                                <div class="kkt-item-label">自定义系统提示词<span class="magic-room-field-hint">开启后，单聊使用下方编排的提示词。</span></div>
                                 <div class="kkt-item-control">
                                     <label class="kkt-switch">
                                     <input type="checkbox" id="magic-room-custom-prompt-enabled" aria-label="自定义系统提示词">
@@ -33,6 +36,10 @@
                                 </label>
                                 </div>
                             </div>
+                        </div>
+                        <div class="magic-room-autosave-error" data-prompt-autosave-error hidden>
+                            <span role="status">提示词保存失败，编辑内容已保留。</span>
+                            <button type="button" class="btn btn-small btn-secondary" data-prompt-autosave-retry>重试</button>
                         </div>
                         <div id="magic-room-prompt-editor" style="display: none;">
                             <div class="magic-room-card magic-room-preset">
@@ -62,7 +69,6 @@
                                 <div class="prompt-studio-actions">
                                     <button type="button" id="prompt-studio-add-item" class="btn btn-small btn-secondary">添加条目</button>
                                     <button type="button" id="prompt-studio-open-variables" class="btn btn-small btn-secondary">变量库</button>
-                                    <button type="button" id="prompt-studio-preview" class="btn btn-small btn-secondary">最终预览</button>
                                     <button type="button" id="prompt-studio-reset-items" class="btn btn-small btn-secondary">恢复默认条目</button>
                                 </div>
                                 <div id="prompt-studio-status" class="prompt-studio-status" aria-live="polite"></div>
@@ -83,11 +89,24 @@
                                 <div class="prompt-studio-drawer-head">
                                     <div>
                                         <strong>最终提示词预览</strong>
-                                        <p id="prompt-studio-preview-meta">选择角色后可查看真实变量结果。</p>
+                                        <p id="prompt-studio-preview-meta" role="status"></p>
                                     </div>
                                     <button type="button" class="prompt-studio-icon-btn" id="prompt-studio-close-preview" aria-label="关闭预览">×</button>
                                 </div>
-                                <select id="prompt-studio-preview-character" class="prompt-studio-preview-character" aria-label="预览角色"></select>
+                                <div class="prompt-studio-preview-filters">
+                                    <div class="prompt-studio-field">
+                                        <label for="prompt-studio-preview-scope">聊天类型</label>
+                                        <select id="prompt-studio-preview-scope">
+                                            <option value="private">单聊</option>
+                                            <option value="group">群聊</option>
+                                            <option value="offline">线下剧情</option>
+                                        </select>
+                                    </div>
+                                    <div class="prompt-studio-field">
+                                        <label for="prompt-studio-preview-target">角色</label>
+                                        <select id="prompt-studio-preview-target"></select>
+                                    </div>
+                                </div>
                                 <div id="prompt-studio-preview-warnings" class="prompt-studio-preview-warnings"></div>
                                 <pre id="prompt-studio-preview-content" class="prompt-studio-preview-content"></pre>
                             </div>
@@ -105,32 +124,6 @@
                                 <textarea id="magic-room-custom-prompt" rows="15" aria-label="提示词模板"></textarea>
                             </div>
                         </div>
-                    </section>
-                    <section id="magic-room-panel-moments" class="magic-room-panel" role="tabpanel" aria-labelledby="magic-room-tab-moments" data-magic-room-panel="moments" hidden="">
-                        <details class="kkt-group magic-room-card" id="magic-room-moments-prompts">
-                            <summary class="kkt-item magic-moments-summary">
-                            <span class="kkt-item-label">动态能力提示词<span class="kkt-item-hint">仅注入角色已开启的能力；修改对所有预设生效，兼容旧预设。</span></span>
-                            <span class="magic-moments-toggle" aria-hidden="true"><span class="magic-moments-expand">展开编辑</span><span class="magic-moments-collapse">收起</span><span class="magic-moments-chevron"></span></span>
-                        </summary>
-                            <div class="moments-prompt-editor">
-                                <div class="prompt-studio-actions">
-                                    <button type="button" id="moments-prompt-add-item" class="btn btn-small btn-secondary">添加条目</button>
-                                    <button type="button" id="moments-prompt-preview" class="btn btn-small btn-secondary">私聊注入预览</button>
-                                    <button type="button" id="moments-prompt-reset-items" class="btn btn-small btn-secondary">恢复默认条目</button>
-                                </div>
-                                <div id="moments-prompt-status" class="prompt-studio-status" aria-live="polite"></div>
-                                <div id="moments-prompt-item-list" class="prompt-studio-item-list"></div>
-                                <p class="magic-room-order-hint">用上下箭头调整顺序；仅在所选场景和角色权限均满足时注入。修改对所有预设生效，点击底部保存后应用。</p>
-                                <div id="moments-prompt-preview-panel" class="prompt-studio-drawer" hidden>
-                                    <div class="prompt-studio-drawer-head">
-                                        <div><strong>私聊动态上下文预览</strong><p>使用当前未保存的条目；发帖生成、后台判断等条目在对应任务中生效。</p></div>
-                                        <button type="button" id="moments-prompt-close-preview" class="prompt-studio-icon-btn" aria-label="关闭动态预览">×</button>
-                                    </div>
-                                    <select id="moments-prompt-preview-character" class="prompt-studio-preview-character" aria-label="预览动态角色"></select>
-                                    <pre id="moments-prompt-preview-content" class="prompt-studio-preview-content"></pre>
-                                </div>
-                            </div>
-                        </details>
                     </section>
                     <section id="magic-room-panel-runtime" class="magic-room-panel" role="tabpanel" aria-labelledby="magic-room-tab-runtime" data-magic-room-panel="runtime" hidden="">
                         <div class="kkt-group magic-room-card uwu-pip-card">
@@ -193,7 +186,7 @@
                         <div class="kkt-group magic-room-card">
                             <div class="magic-room-card-heading">
                                 <h2>系统通知</h2>
-                                <p>设置消息通知、内容预览和自定义推送。</p>
+                                <p>OVO 网页运行时，在这台设备上显示系统通知。</p>
                             </div>
                             <div class="kkt-item">
                                 <div class="kkt-item-label">启用系统通知</div>
@@ -205,45 +198,10 @@
                                 </div>
                             </div>
                             <div id="sysnotif-options" style="display: none;">
-                                <div class="kkt-item magic-room-input-row">
-                                    <div class="kkt-item-label">通知显示名称</div>
-                                    <input type="text" id="sysnotif-sender-name" placeholder="留空则使用角色自己的名字" aria-label="通知显示名称">
-                                    <p>例如填入「微信」「QQ」可模拟系统消息来源名称</p>
-                                </div>
-                                <div class="kkt-item">
-                                    <div class="kkt-item-label">显示发送方头像</div>
-                                    <div class="kkt-item-control">
-                                        <label class="kkt-switch">
-                                        <input type="checkbox" id="sysnotif-show-avatar" aria-label="显示发送方头像">
-                                        <span class="kkt-slider"></span>
-                                    </label>
-                                    </div>
-                                </div>
-                                <div class="kkt-item">
-                                    <div class="kkt-item-label">当前聊天页内通知<p>开启后，即使在聊天详情页内也能收到系统通知</p></div>
-                                    <div class="kkt-item-control">
-                                        <label class="kkt-switch">
-                                        <input type="checkbox" id="sysnotif-in-chat-enabled" aria-label="当前聊天页内通知">
-                                        <span class="kkt-slider"></span>
-                                    </label>
-                                    </div>
-                                </div>
-                                <div class="kkt-item">
-                                    <div class="kkt-item-label">显示消息内容预览</div>
-                                    <div class="kkt-item-control">
-                                        <label class="kkt-switch">
-                                        <input type="checkbox" id="sysnotif-show-content" aria-label="显示消息内容预览">
-                                        <span class="kkt-slider"></span>
-                                    </label>
-                                    </div>
-                                </div>
                                 <div class="kkt-item magic-room-permission-row">
                                     <div>
                                         <button type="button" id="sysnotif-request-permission" class="btn btn-secondary">
                                         申请系统通知权限
-                                    </button>
-                                        <button type="button" id="sysnotif-test-btn" class="btn btn-primary">
-                                        测试本机通知
                                     </button>
                                     </div>
                                     <div id="sysnotif-permission-status"></div>
@@ -270,7 +228,7 @@
                                         <input type="password" id="sysnotif-server-key" placeholder="填入配套服务的 PUSH_CLIENT_TOKEN" aria-label="服务器 Key / Token">
                                     </div>
                                     <div class="kkt-item magic-room-input-row">
-                                        <p>服务地址填写根地址，不加 /send。连接会保存推送设置并登记本机；收到服务器推送后，即使网页关闭也可显示通知，实际送达受系统和网络影响。角色离线生成消息需另外部署服务端任务。</p>
+                                        <p>服务地址填写根地址，不加 /send。这里登记本机接收推送。要让角色在关页后继续回复，请配置下方的「服务器后台」。</p>
                                         <div class="magic-room-push-actions">
                                             <button type="button" id="sysnotif-server-connect" class="btn btn-secondary">连接并保存推送设置</button>
                                             <button type="button" id="sysnotif-server-test" class="btn btn-primary">测试服务器推送</button>
@@ -280,18 +238,265 @@
                                     </div>
                                 </div>
                             </div>
+                            <section class="ovo-notify-card" aria-label="通知外观与合并">
+                                <header>
+                                    <div><h3>通知外观与合并</h3><p data-notify-summary></p></div>
+                                    <button type="button" class="btn btn-secondary" data-notify-open aria-haspopup="dialog">自定义</button>
+                                </header>
+                                <p class="ovo-notify-hint">实时预览 · 示例消息</p>
+                                <div class="ovo-notify-preview" data-notify-inline></div>
+                            </section>
                         </div>
+                        <section class="magic-room-card ovo-bg-card" id="ovo-bg-panel" aria-label="服务器后台">
+                            <header class="ovo-bg-heading">
+                                <h2>服务器后台</h2>
+                                <span data-bg-state>已关闭</span>
+                                <p>关页后也能生成回复、发送角色消息和系统通知。</p>
+                            </header>
+                            <div class="ovo-bg-modes" role="group" aria-label="后台方式">
+                                <label><input type="radio" name="ovo-bg-mode" value="off" checked><span>关闭</span></label>
+                                <label><input type="radio" name="ovo-bg-mode" value="public"><span>公共服务</span></label>
+                                <label><input type="radio" name="ovo-bg-mode" value="self"><span>自建服务器</span></label>
+                            </div>
+                            <p class="ovo-bg-caption" data-bg-off>本机后台照常使用。</p>
+                            <div class="ovo-bg-form" data-bg-form hidden>
+                                <div class="ovo-bg-server-fields" data-bg-self>
+                                    <label for="ovo-bg-url">服务器地址<input type="url" id="ovo-bg-url" placeholder="https://push.example.com" autocomplete="off" spellcheck="false"></label>
+                                    <label for="ovo-bg-key">连接令牌<input type="password" id="ovo-bg-key" autocomplete="off"></label>
+                                    <div class="ovo-bg-links">
+                                        <a href="./ovo-background-deployment.tar.gz" download>下载部署包</a>
+                                        <button type="button" class="ovo-bg-guide-trigger" id="ovo-bg-open-guide" aria-haspopup="dialog" aria-controls="ovo-bg-guide">部署说明</button>
+                                    </div>
+                                </div>
+                                <button type="button" class="ovo-bg-choice" id="ovo-bg-chats" aria-haspopup="dialog">
+                                    <span>使用范围</span><span data-bg-count>未选择</span><span class="ovo-bg-chevron" aria-hidden="true"></span>
+                                </button>
+                                <button type="button" class="ovo-bg-choice ovo-notify-background" data-bg-notification-settings data-notify-open aria-haspopup="dialog">
+                                    <span>通知样式</span><span data-notify-summary></span><span class="ovo-bg-chevron" aria-hidden="true"></span>
+                                </button>
+                                <p class="ovo-bg-caption" data-bg-privacy></p>
+                                <div class="ovo-bg-actions">
+                                    <button type="button" id="ovo-bg-connect" class="btn btn-primary">连接并保存</button>
+                                </div>
+                                <section class="ovo-bg-push" data-bg-push-controls aria-label="后台推送" hidden>
+                                    <label class="settings-switch-row"><span>后台推送</span><span class="kkt-switch">
+                                        <input type="checkbox" role="switch" id="ovo-bg-subscribe" aria-label="后台推送">
+                                        <span class="kkt-slider" aria-hidden="true"></span>
+                                    </span></label>
+                                    <p class="ovo-bg-caption" data-bg-push-state role="status" aria-live="polite"></p>
+                                    <div class="ovo-bg-actions">
+                                        <button type="button" data-bg-push-retry class="btn btn-secondary" hidden>重试推送</button>
+                                        <button type="button" id="ovo-bg-test" class="btn btn-secondary" hidden>测试后台推送</button>
+                                    </div>
+                                </section>
+                            </div>
+                            <div class="ovo-bg-feedback">
+                                <p id="ovo-bg-status" role="status" aria-live="polite" hidden></p>
+                                <button type="button" id="ovo-bg-disconnect" class="ovo-bg-text-button" hidden>停用并清除服务器数据</button>
+                            </div>
+                            <dialog class="settings-dialog ovo-bg-picker" data-bg-picker aria-label="选择角色">
+                                <div class="settings-dialog-frame">
+                                    <header class="settings-dialog-header ovo-bg-picker-header"><h2>选择角色</h2><p data-bg-selection aria-live="polite"></p></header>
+                                    <div class="ovo-bg-picker-tools">
+                                        <input type="search" placeholder="搜索昵称或角色名" aria-label="搜索角色">
+                                        <div><button type="button" class="ovo-bg-text-button" data-bg-select-visible>全选当前结果</button><button type="button" class="ovo-bg-text-button" data-bg-clear>清空已选</button></div>
+                                    </div>
+                                    <div class="settings-dialog-body ovo-bg-picker-list" data-bg-options></div>
+                                    <footer class="settings-dialog-footer"><button type="button" class="btn btn-secondary" data-bg-cancel>取消</button><button type="button" class="btn btn-primary" data-bg-confirm>完成</button></footer>
+                                </div>
+                            </dialog>
+                            <dialog id="ovo-bg-guide" class="settings-dialog ovo-bg-guide" aria-labelledby="ovo-bg-guide-title">
+                                <div class="settings-dialog-frame">
+                                    <header class="ovo-bg-guide-header">
+                                        <div>
+                                            <p>自建服务器</p>
+                                            <h2 id="ovo-bg-guide-title" tabindex="-1" autofocus>部署说明</h2>
+                                        </div>
+                                        <button type="button" class="ovo-bg-guide-close" data-bg-guide-close aria-label="关闭部署说明"></button>
+                                    </header>
+                                    <div class="settings-dialog-body ovo-bg-guide-body" role="region" aria-label="部署说明正文" tabindex="0">
+                                        <div id="ovo-bg-guide-deploy" class="ovo-bg-guide-section">
+                                            <details name="ovo-bg-guide-topic">
+                                                <summary id="ovo-bg-guide-termux" class="ovo-bg-guide-note"><strong>安卓 Termux 同机部署</strong></summary>
+                                                <div class="settings-subsection">
+                                                    <p>OVO 和 Termux 在同一台安卓手机上时，可以让手机运行后台，无需云服务器。服务运行期间，手机需要联网。</p>
+                                                    <p><strong>准备环境。</strong>点本弹窗下方的「下载部署包」，把 <code>ovo-background-deployment.tar.gz</code> 保存到手机的「下载」目录。打开 Termux 执行以下命令，按提示允许访问文件。<code>node -v</code> 应显示 v22 或更高版本。</p>
+                                                    <pre><code>pkg update
+pkg install nodejs-lts npm
+node -v
+termux-setup-storage</code></pre>
+                                                    <p><strong>解压和初始化。</strong>先执行前两行，等依赖安装完成。执行最后一行前，把示例网址和邮箱换成实际值。比如 OVO 打开地址是 <code>https://abc.github.io/ovo/</code>，命令中填 <code>https://abc.github.io</code>。初始化只需做一次。</p>
+                                                    <pre><code>cd ~ &amp;&amp; tar -xzf ~/storage/downloads/ovo-background-deployment.tar.gz
+cd ~/ovo-background &amp;&amp; npm ci
+npm run setup -- https://abc.github.io mailto:you@example.com</code></pre>
+                                                    <p><strong>启动和连接。</strong>复制第一行命令显示的令牌。执行第二行，看到「OVO 推送服务已启动」后，保留 Termux 会话并切回 OVO。关闭本说明，在「自建服务器」里将服务器地址填为 <code>http://127.0.0.1:8787</code>，粘贴令牌，点「连接自建后台」。若浏览器询问是否允许访问本机网络，选允许。</p>
+                                                    <pre><code>sed -n 's/^PUSH_CLIENT_TOKEN=//p' .env
+npm start</code></pre>
+                                                    <p>连接失败时，在同一台手机的浏览器打开 <code>http://127.0.0.1:8787/healthz</code>。若看到 <code>{"ok":true}</code>，说明服务已启动，可以继续检查 OVO 网站来源、连接令牌和浏览器的本机网络权限。</p>
+                                                    <p><strong>测试关页回复。</strong>在使用范围内的私聊发一条消息，点「调用 API 回复」，等 OVO 显示「已交给服务器」再关闭网页。想在通知栏收到回复时，先开启「后台推送」并点「测试后台推送」。重新打开私聊也能检查回复是否同步。</p>
+                                                    <p class="ovo-bg-guide-note">服务停止或手机重启后，在 Termux 运行 <code>cd ~/ovo-background &amp;&amp; npm start</code> 即可继续使用原来的令牌。锁屏后的回复和推送取决于 Termux 是否仍在运行并能联网。</p>
+                                                </div>
+                                            </details>
+                                            <details name="ovo-bg-guide-topic">
+                                                <summary class="ovo-bg-guide-note"><strong>普通云主机（Node.js）</strong></summary>
+                                                <div class="settings-subsection">
+                                                    <p>准备 Node.js 22 或更高版本。付费主机、免费主机和常开的家用服务器都可使用。主机休眠时无法按时处理任务。</p>
+                                                    <p>下载并解压部署包，进入 <code>ovo-background</code> 目录。</p>
+                                                    <p>把示例网址和邮箱换成实际值。网站来源只填协议、域名和可选端口。例如 OVO 地址是 <code>https://example.github.io/ovo/</code>，这里填 <code>https://example.github.io</code>。</p>
+                                                    <pre><code>npm ci
+npm run setup -- https://ovo.example.com mailto:you@example.com
+npm start</code></pre>
+                                                    <p>服务默认监听 <code>127.0.0.1:8787</code>，数据保存在 <code>./data</code>。通过 HTTPS 反向代理转发到该地址，可用服务器的服务管理器设置开机自启。</p>
+                                                    <p>在 OVO 的「自建服务器」中填写服务的 HTTPS 根地址和 <code>.env</code> 中的 <code>PUSH_CLIENT_TOKEN</code>，点「连接自建后台」。</p>
+                                                </div>
+                                            </details>
+                                            <details name="ovo-bg-guide-topic">
+                                                <summary class="ovo-bg-guide-note"><strong>Docker Compose</strong></summary>
+                                                <div class="settings-subsection">
+                                                    <p>下载并解压部署包，进入 <code>ovo-background</code> 目录。主机需要安装 Docker 和 Docker Compose。</p>
+                                                    <p>把示例网址和邮箱换成实际值。网站来源只填协议、域名和可选端口。例如 OVO 地址是 <code>https://example.github.io/ovo/</code>，这里填 <code>https://example.github.io</code>。</p>
+                                                    <pre><code>sh deploy.sh https://ovo.example.com mailto:you@example.com</code></pre>
+                                                    <p>脚本会生成 <code>.env</code> 并启动服务。通过 HTTPS 反向代理转发到 <code>127.0.0.1:8787</code>。数据保存在 <code>background-data</code> 持久卷。</p>
+                                                    <p>在 OVO 的「自建服务器」中填写服务的 HTTPS 根地址和 <code>.env</code> 中的 <code>PUSH_CLIENT_TOKEN</code>，点「连接自建后台」。</p>
+                                                </div>
+                                            </details>
+                                            <details name="ovo-bg-guide-topic">
+                                                <summary class="ovo-bg-guide-note"><strong>托管容器平台</strong></summary>
+                                                <div class="settings-subsection">
+                                                    <p>下载并解压部署包。平台需要提供 HTTPS 和持久磁盘。先在有 Node.js 22 或更高版本的机器上进入 <code>ovo-background</code> 目录并生成 <code>.env</code>。</p>
+                                                    <p>把示例网址和邮箱换成实际值。网站来源只填协议、域名和可选端口。例如 OVO 地址是 <code>https://example.github.io/ovo/</code>，这里填 <code>https://example.github.io</code>。</p>
+                                                    <pre><code>npm ci
+npm run setup -- https://ovo.example.com mailto:you@example.com</code></pre>
+                                                    <p>用包内的 <code>Dockerfile</code> 构建应用，把生成的配置设为平台环境变量。设置 <code>HOST=0.0.0.0</code>，按平台要求填写 <code>PORT</code>。</p>
+                                                    <p>挂载持久卷到 <code>/data</code>，并设置下列数据路径。健康检查可使用 <code>GET /healthz</code>。</p>
+                                                    <pre><code>PUSH_DATA_FILE=/data/subscriptions.json
+OVO_BACKGROUND_JOBS_FILE=/data/background-jobs.enc</code></pre>
+                                                    <p>在 OVO 的「自建服务器」中填写服务的 HTTPS 根地址和 <code>.env</code> 中的 <code>PUSH_CLIENT_TOKEN</code>，点「连接自建后台」。</p>
+                                                </div>
+                                            </details>
+                                            <details name="ovo-bg-guide-topic">
+                                                <summary id="ovo-bg-guide-phone" class="ovo-bg-guide-note"><strong>手机连接与推送</strong></summary>
+                                                <div class="settings-subsection">
+                                                    <p>服务器后台关闭时，OVO 在网页里请求角色回复。开启并选择角色后，点聊天里的「调用 API 回复」，等服务器确认接单再关闭网页。服务器会用 OVO 已选的接口、模型和参数生成回复。开启自动消息、追发或到点提醒后，网页会同步执行这些任务需要的设置。</p>
+                                                    <ol>
+                                                        <li>iPhone 将 OVO 添加到主屏幕，再从主屏幕图标打开。安卓使用支持 Web Push 的浏览器或安装 OVO 网页应用。</li>
+                                                        <li>进入「魔法屋 → 运行与通知 → 服务器后台」。自建填写服务 HTTPS 根地址与 <code>.env</code> 中的 <code>PUSH_CLIENT_TOKEN</code>。安卓同机运行 Termux 时，地址可填 <code>http://127.0.0.1:8787</code>。受邀使用公共服务时，点「启用公共后台」，阅读隐私提醒并输入访问密码。选择角色并保存。</li>
+                                                        <li>需要关页后收通知时，在服务器后台单独开启「后台推送」，再按「测试后台推送」确认实际收到。本机通知可在「系统通知」独立开启。</li>
+                                                        <li>在选中的私聊发送文字并点「调用 API 回复」。OVO 提示服务器接单后，关闭网页。通知出现后可直接点进原会话。如果设备暂时无法收到系统通知，再打开 OVO 会同步已生成的回复。</li>
+                                                        <li>在「系统通知 → 通知外观与合并」设置样式、图标、回复内容、同会话合并方式和免打扰，也可以从服务器后台的「通知样式」打开。同一套设置适用于本机和后台回复。测试时用示例消息，结合手机通知栏确认实际效果。</li>
+                                                    </ol>
+                                                    <p class="ovo-bg-guide-note">已有自建实例请使用新版部署包重新构建容器或更新程序文件，保留原有配置和数据卷。保留原来的通知权限和配对，连接后可测试推送。</p>
+                                                    <p>适用于已选中的普通私聊。表情包收藏、文件、地点卡和定时任务的结果会在重开网页时同步。需确认的外部工具会等打开原聊天后再处理。关页前请等服务器确认接单。</p>
+                                                    <p class="ovo-bg-guide-note">默认只接受可从服务器访问的公网 HTTPS API。只有个人自建且信任当前实例的情况下，才可自行配置 <code>OVO_BACKGROUND_TRUST_LOCAL=1</code> 使用私有网络或 HTTP API。公共服务始终使用公网 HTTPS API，并保护服务器内部地址和端口。</p>
+                                                </div>
+                                            </details>
+                                            <details name="ovo-bg-guide-topic">
+                                                <summary id="ovo-bg-guide-public" class="ovo-bg-guide-note"><strong>公共服务与隐私</strong></summary>
+                                                <div class="settings-subsection">
+                                                    <p>公共服务仅限受邀使用。维护者设置 <code>OVO_PUBLIC_BACKGROUND=1</code>，在服务器的私密配置中填写 <code>OVO_PUBLIC_ACCESS_PASSWORD</code>，使用独立的 <code>OVO_PUBLIC_STORAGE_KEY</code>，并用 <code>ALLOWED_ORIGINS</code> 填写正式 OVO 网站来源。未设置访问密码时，公共后台保持关闭。已连接的旧设备也要补验，才能继续使用后台任务和通知。</p>
+                                                    <ul>
+                                                        <li>公共服务使用匿名设备凭据，不要求注册个人账号。仅在点击调用时接收完成这一单所需的 API 地址、请求凭据和请求正文。排队时加密保存在服务器上，任务完成、失败或取消后删除原请求。待同步回复在同步确认后删除。已同步且仍待投递的回复仅保留至通知投递或重试结束。通知订阅加密保存，停用可删除。72 小时没有成功连接会清理整个公共连接。存在经过授权的自动消息任务时保留连接，停用后取消任务并清除授权数据。</li>
+                                                        <li>公共服务和用户已选择的 API 在处理任务时会读取必要明文。服务器使用常规加密存储，并限制请求日志和运行权限。开启「后台推送」后，服务器按通知样式发送回复通知，并在免打扰时段跳过投递。自定义图片和角色头像由设备读取。</li>
+                                                        <li>公共实例有并发、每日任务和登记上限。拒绝内网 API，避免把代理用于公共服务内部网络。反代关闭公共后台访问日志，保留必要的运行状态。</li>
+                                                    </ul>
+                                                    <p>部署后，在测试进程的环境中设置 <code>OVO_PUBLIC_ACCESS_PASSWORD</code> 和测试接口 <code>OVO_SMOKE_API_URL</code>，必要时设置 <code>OVO_SMOKE_API_KEY</code> 和 <code>OVO_SMOKE_MODEL</code>。在 OVO 项目根目录运行：</p>
+                                                    <pre><code>node scripts/activate-public-background.mjs https://push.example.com https://ovo.example.com --configure</code></pre>
+                                                    <p>验收 HTTPS、来源、密码、推送密钥和后台请求。验证成功后写入网页公共地址，再运行 <code>npm run build</code>。最后用实际 iPhone 和安卓设备测试关闭网页后的系统送达。</p>
+                                                </div>
+                                            </details>
+                                        </div>
+                                    </div>
+                                    <footer class="ovo-bg-guide-footer">
+                                        <a href="./ovo-background-deployment.tar.gz" download>下载部署包</a>
+                                        <button type="button" data-bg-guide-close>关闭</button>
+                                    </footer>
+                                </div>
+                            </dialog>
+                        </section>
                     </section>
                 </div>
             </main>
-            <footer class="magic-room-savebar">
-                <div class="magic-room-savebar-inner">
-                    <p>保活开关即时生效，提示词和通知修改后需保存。</p>
-                    <button type="button" class="btn btn-primary" id="magic-room-save-btn">
-                        <span class="btn-text">保存设置</span>
-                    </button>
+            <dialog class="settings-dialog ovo-notify-dialog" data-notify-dialog aria-label="通知外观与合并">
+                <div class="settings-dialog-frame">
+                    <header class="settings-dialog-header"><h2 tabindex="-1">通知外观与合并</h2></header>
+                    <div class="settings-dialog-body ovo-notify-body" role="region" aria-label="通知设置内容" tabindex="0">
+                        <section class="ovo-notify-simulation ovo-notify-group" aria-label="实时预览">
+                            <h3>实时预览</h3>
+                            <div class="ovo-notify-preview" data-notify-preview></div>
+                            <label hidden><span>样式预设</span><select data-notify-style aria-label="样式预设"></select></label>
+                            <div class="ovo-notify-presets" role="group" aria-label="通知样式" data-notify-preset-list></div>
+                            <label class="ovo-notify-control"><span>预览场景</span><span class="ovo-notify-select"><select data-notify-scenario aria-label="预览场景">
+                                <option value="single">单条回复</option><option value="sequence">同一会话连续回复</option>
+                                <option value="multiple">两个会话同时来消息</option><option value="long">长回复</option>
+                                <option value="hidden">隐藏发送者和内容</option><option value="quiet">免打扰期间</option>
+                            </select></span></label>
+                            <p class="ovo-notify-hint">实际图标、正文行数和通知叠放由手机系统决定。</p>
+                            <div class="ovo-notify-tests">
+                                <button type="button" id="sysnotif-test-btn" class="btn btn-secondary" data-notify-local-test>测试本机通知</button>
+                                <button type="button" class="btn btn-secondary" data-notify-push-test hidden>测试后台推送</button>
+                            </div>
+                            <p class="ovo-notify-hint">测试使用一条示例消息，并发到这台设备。</p>
+                        </section>
+                        <section class="ovo-notify-controls" aria-label="设置">
+                            <div class="ovo-notify-group ovo-notify-scope">
+                                <div class="ovo-notify-control"><span id="ovo-notify-scope-label">应用范围</span><span class="ovo-notify-select"><button type="button" data-notify-scope aria-labelledby="ovo-notify-scope-label ovo-notify-scope-value" aria-haspopup="dialog" aria-controls="ovo-notify-scope-picker"><span id="ovo-notify-scope-value">全部会话</span></button></span></div>
+                                <label class="ovo-notify-check" data-notify-role-row hidden>
+                                    <span>为所选会话单独设置</span><span class="kkt-switch"><input type="checkbox" data-notify-role><span class="kkt-slider" aria-hidden="true"></span></span>
+                                </label>
+                                <p class="ovo-notify-hint" data-notify-scope-help hidden>修改的项目会应用到所选会话，预览以首个会话为准。</p>
+                                <p class="ovo-notify-hint" data-notify-migration hidden>保存前，本机通知与后台回复继续沿用各自的设置。</p>
+                            </div>
+                            <fieldset class="ovo-notify-fields" data-notify-fields aria-label="通知设置">
+                                <div class="ovo-notify-group">
+                                    <h3>通知显示</h3>
+                                    <label class="ovo-notify-control"><span>自定义标题</span><input type="text" maxlength="60" placeholder="按预设显示" data-notify-title></label>
+                                    <label class="ovo-notify-control"><span>通知图标</span><span class="ovo-notify-select"><select data-notify-icon aria-label="通知图标"></select></span></label>
+                                    <label class="ovo-notify-control" data-notify-icon-theme-row hidden><span>预设图标</span><span class="ovo-notify-select"><select data-notify-icon-theme aria-label="预设图标"></select></span></label>
+                                    <label class="ovo-notify-control ovo-notify-upload" data-notify-upload-row hidden><span>选择图片</span><input type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp" data-notify-upload><span class="ovo-notify-hint" data-notify-upload-status></span></label>
+                                    <label class="ovo-notify-control"><span>通知内容</span><span class="ovo-notify-select"><select data-notify-content aria-label="通知内容"></select></span></label>
+                                    <p class="ovo-notify-hint" data-notify-content-help></p>
+                                </div>
+                                <div class="ovo-notify-group">
+                                    <h3>消息提醒</h3>
+                                    <label class="ovo-notify-control"><span>多条消息</span><span class="ovo-notify-select"><select data-notify-group aria-label="多条消息"></select></span></label>
+                                    <p class="ovo-notify-hint" data-notify-group-help></p>
+                                    <label class="ovo-notify-check" data-notify-renotify-row>
+                                        <span>更新合并通知时再次提醒</span><span class="kkt-switch"><input type="checkbox" role="switch" data-notify-renotify><span class="kkt-slider" aria-hidden="true"></span></span>
+                                    </label>
+                                    <label class="ovo-notify-check">
+                                        <span>正在看这个聊天时也提醒</span><span class="kkt-switch"><input type="checkbox" role="switch" data-notify-in-chat><span class="kkt-slider" aria-hidden="true"></span></span>
+                                    </label>
+                                    <label class="ovo-notify-control"><span>免打扰</span><span class="ovo-notify-select"><select data-notify-quiet aria-label="免打扰"></select></span></label>
+                                    <div class="ovo-notify-times" data-notify-times hidden>
+                                        <label class="ovo-notify-control"><span>开始</span><input type="time" data-notify-start></label>
+                                        <label class="ovo-notify-control"><span>结束</span><input type="time" data-notify-end></label>
+                                    </div>
+                                    <p class="ovo-notify-hint" data-notify-quiet-help>免打扰期间照常收消息，结束后不补发通知。</p>
+                                </div>
+                            </fieldset>
+                        </section>
+                    </div>
+                    <footer class="settings-dialog-footer ovo-notify-footer">
+                        <p data-notify-status role="status" aria-live="polite" hidden></p>
+                        <div><button type="button" class="btn btn-secondary" data-notify-cancel>取消</button>
+                        <button type="button" class="btn btn-primary" data-notify-save>完成</button></div>
+                    </footer>
                 </div>
-            </footer>
+            </dialog>
+            <dialog id="ovo-notify-scope-picker" class="settings-dialog ovo-notify-picker" aria-labelledby="ovo-notify-picker-title">
+                <div class="settings-dialog-frame">
+                    <header class="settings-dialog-header"><h2 id="ovo-notify-picker-title" tabindex="-1" autofocus>应用范围</h2></header>
+                    <div class="settings-dialog-body ovo-notify-picker-body" role="region" aria-label="会话和分组" tabindex="0">
+                        <label class="ovo-notify-picker-option ovo-notify-picker-all"><input type="checkbox" data-notify-scope-all><span>全部会话</span></label>
+                        <div data-notify-scope-list></div>
+                    </div>
+                    <footer class="settings-dialog-footer">
+                        <span data-notify-scope-count role="status"></span>
+                        <button type="button" class="btn btn-secondary" data-notify-scope-cancel>取消</button>
+                        <button type="button" class="btn btn-primary" data-notify-scope-confirm>完成</button>
+                    </footer>
+                </div>
+            </dialog>
             <div id="magic-room-presets-modal" style="display: none;">
                 <div>
                     <h3>提示词预设管理</h3>
@@ -314,12 +519,19 @@
             </header>
             <main class="content"
                 style="flex-direction: column; justify-content: flex-start; padding: 20px; gap: 20px;">
-                <div id="storage-chart-container" style="width: 100%; height: 300px; flex-shrink: 0;"></div>
+                <div id="storage-chart-panel" class="storage-chart-panel">
+                    <div class="storage-chart-switch" role="group" aria-label="图表类型">
+                        <button type="button" data-storage-chart-type="ring" aria-pressed="true" aria-controls="storage-chart-container">圆环图</button>
+                        <button type="button" data-storage-chart-type="bar" aria-pressed="false" aria-controls="storage-bar-chart">条形图</button>
+                    </div>
+                    <div id="storage-chart-container" class="storage-chart-ring"></div>
+                    <div id="storage-bar-chart" aria-label="存储占比条形图" role="group" hidden></div>
+                </div>
                 <div id="storage-total-size-container"
-                    style="text-align: center; padding: 10px 0; border-bottom: 1px solid #f0f0f0; margin-bottom: 10px;">
-                    <span style="font-size: 14px; color: #888;">数据内容占用</span>
+                    style="text-align: center; padding: 10px 0; border-bottom: 1px solid var(--ovo-night-line, #f0f0f0); margin-bottom: 10px;">
+                    <span style="font-size: 14px; color: var(--ovo-night-muted, #888);">数据内容占用</span>
                     <h2 id="storage-total-size"
-                        style="margin: 4px 0 0 0; font-size: 24px; color: #333; font-weight: 600;">---</h2>
+                        style="margin: 4px 0 0 0; font-size: 24px; color: var(--ovo-night-text, #333); font-weight: 600;">---</h2>
                 </div>
                 <div id="storage-save-status" style="width: 100%; text-align: center; margin-bottom: 20px;">
                     <p role="status" hidden>检测到本地保存失败。请先导出备份，再重试保存。</p>
@@ -328,7 +540,7 @@
                 
                 <div style="text-align: center; margin-bottom: 10px;">
                     <button id="compress-all-images-btn" class="btn btn-secondary" style="width: 100%;">一键压缩聊天图片（生图/原图）</button>
-                    <p style="font-size: 12px; color: #999; margin-top: 5px;">扫描所有聊天记录并压缩Base64图片，大幅释放空间</p>
+                    <p style="font-size: 12px; color: var(--ovo-night-muted, #999); margin-top: 5px;">扫描所有聊天记录并压缩Base64图片，大幅释放空间</p>
                 </div>
                 <button type="button" id="storage-audit-open" class="btn btn-secondary storage-audit-open">重新检测旧数据</button>
                 

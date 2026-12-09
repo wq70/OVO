@@ -2,7 +2,10 @@ const saveMagicRoomSettings = () => saveGlobalSettings(['magicRoom']);
 
 function setupMagicRoomApp() {
     const app = document.getElementById('magic-room-screen');
-    if (!app) return;
+    if (!app || app.dataset.magicRoomReady === 'true') return;
+    app.dataset.magicRoomReady = 'true';
+    window.OvoServerBackground?.setup(app.querySelector('#ovo-bg-panel'));
+    window.OvoNotificationSettings?.setup(app);
 
     // Keep every panel mounted so switching categories never discards unsaved edits.
     const navigation = app.querySelector('.magic-room-nav');
@@ -11,6 +14,7 @@ function setupMagicRoomApp() {
         const tabs = [...navigation.querySelectorAll('[data-magic-room-tab]')];
         const panels = [...app.querySelectorAll('[data-magic-room-panel]')];
         const selectTab = tab => {
+            flushPromptDraft();
             tabs.forEach(button => {
                 const selected = button === tab;
                 button.classList.toggle('active', selected);
@@ -41,15 +45,72 @@ function setupMagicRoomApp() {
     const enabledSwitch = document.getElementById('magic-room-custom-prompt-enabled');
     const editorSection = document.getElementById('magic-room-prompt-editor');
     const promptTextarea = document.getElementById('magic-room-custom-prompt');
-    const saveBtn = document.getElementById('magic-room-save-btn');
+    const saveError = app.querySelector('[data-prompt-autosave-error]');
+    const retrySave = app.querySelector('[data-prompt-autosave-retry]');
     const resetBtn = document.getElementById('magic-room-reset-prompt-btn');
     const importBtn = document.getElementById('magic-room-import-btn');
     const exportBtn = document.getElementById('magic-room-export-btn');
     const importInput = document.getElementById('magic-room-import-input');
-    const promptStudioUi = typeof setupPromptStudioEditor === 'function' ? setupPromptStudioEditor() : null;
+    let promptWriteQueue = null;
+    let latestDraftWrite = null;
+    let promptDraftPending = false;
+    let sourceSaveTimer;
+    let switchRevision = 0;
+    const promptStudioUi = typeof setupPromptStudioEditor === 'function' ? setupPromptStudioEditor(savePromptDraft) : null;
     const promptPresetIdsMigrated = window.PromptStudio ? window.PromptStudio.ensurePresetIds(db.magicRoom) : false;
-    const momentsPromptUi = typeof setupMomentsPromptEditor === 'function' ? setupMomentsPromptEditor() : null;
     if (promptPresetIdsMigrated) saveMagicRoomSettings();
+
+    function persistPromptFields(values) {
+        async function write() {
+            const room = db.magicRoom;
+            const previous = new Map(Object.keys(values).filter(key => Object.hasOwn(room, key)).map(key => [key, room[key]]));
+            Object.assign(room, values);
+            try {
+                if (await saveMagicRoomSettings() !== false) return true;
+            } catch (error) {
+                console.error('Magic Room prompt save failed:', error);
+            }
+            for (const key of Object.keys(values)) {
+                if (previous.has(key)) room[key] = previous.get(key);
+                else delete room[key];
+            }
+            return false;
+        }
+        const pending = promptWriteQueue ? promptWriteQueue.then(write) : write();
+        promptWriteQueue = pending;
+        pending.then(() => {
+            if (promptWriteQueue === pending) promptWriteQueue = null;
+        });
+        return pending;
+    }
+
+    function flushPromptDraft() {
+        clearTimeout(sourceSaveTimer);
+        if (!promptDraftPending) return latestDraftWrite;
+        promptDraftPending = false;
+        const draft = promptStudioUi?.getDraft();
+        const values = { customPromptTemplate: draft?.template ?? promptTextarea.value };
+        if (draft) {
+            values.promptEditMode = draft.mode;
+            values.customPromptItems = draft.items;
+        }
+        const write = persistPromptFields(values);
+        latestDraftWrite = write;
+        write.then(saved => {
+            if (latestDraftWrite !== write || promptDraftPending) return;
+            promptDraftPending = !saved;
+            if (saved && document.activeElement === retrySave) enabledSwitch.focus({ preventScroll: true });
+            saveError.hidden = saved;
+        });
+        return write;
+    }
+
+    function savePromptDraft(debounce = false) {
+        promptDraftPending = true;
+        if (!debounce) return flushPromptDraft();
+        clearTimeout(sourceSaveTimer);
+        sourceSaveTimer = setTimeout(flushPromptDraft, 350);
+    }
 
     // 默认底层提示词模板
     const defaultTemplate = `你正在一个名为“404”的线上聊天软件中扮演一个角色。请严格遵守以下规则：
@@ -86,25 +147,43 @@ B. 纯线上互动：这是一个完全虚拟的线上聊天。你扮演的角�
 {{输出格式}}
 </output_formats>`;
 
-    // Load initial settings
-    if (db.magicRoom) {
-        enabledSwitch.checked = db.magicRoom.customPromptEnabled || false;
-        if (db.magicRoom.customPromptTemplate) {
-            promptTextarea.value = db.magicRoom.customPromptTemplate;
-        } else {
-            promptTextarea.value = defaultTemplate;
-        }
+    const room = db.magicRoom ||= {};
+    enabledSwitch.checked = !!room.customPromptEnabled;
+    promptTextarea.value = room.promptEditMode || room.customPromptTemplate
+        ? room.customPromptTemplate ?? defaultTemplate
+        : defaultTemplate;
+    const updateEditorVisibility = () => {
         editorSection.style.display = enabledSwitch.checked ? 'block' : 'none';
-    }
+    };
+    updateEditorVisibility();
 
-    enabledSwitch.addEventListener('change', () => {
-        editorSection.style.display = enabledSwitch.checked ? 'block' : 'none';
+    enabledSwitch.addEventListener('change', async () => {
+        const revision = ++switchRevision;
+        const enabled = enabledSwitch.checked;
+        updateEditorVisibility();
+        if (!enabled) flushPromptDraft();
+        const saved = await persistPromptFields({ customPromptEnabled: enabled });
+        if (saved || revision !== switchRevision) return;
+        enabledSwitch.checked = !!db.magicRoom.customPromptEnabled;
+        updateEditorVisibility();
+        showToast('提示词开关保存失败，已恢复原状态。请重试。');
     });
 
-    resetBtn.addEventListener('click', () => {
+    if (!promptStudioUi) promptTextarea.addEventListener('input', () => savePromptDraft(true));
+    promptTextarea.addEventListener('change', flushPromptDraft);
+    retrySave.addEventListener('click', flushPromptDraft);
+    new MutationObserver(() => {
+        if (!app.classList.contains('active')) flushPromptDraft();
+    }).observe(app, { attributes: true, attributeFilter: ['class'] });
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) flushPromptDraft();
+    });
+    window.addEventListener('pagehide', flushPromptDraft);
+
+    resetBtn.addEventListener('click', async () => {
         if (confirm('确定要恢复默认模板吗？当前的修改将会丢失。')) {
             promptTextarea.value = defaultTemplate;
-            showToast('已重置为默认模板');
+            if (await savePromptDraft()) showToast('已重置为默认模板');
         }
     });
 
@@ -138,14 +217,14 @@ B. 纯线上互动：这是一个完全虚拟的线上聊天。你扮演的角�
     populateMagicRoomPresets();
 
     if (applyPresetBtn) {
-        applyPresetBtn.addEventListener('click', () => {
+        applyPresetBtn.addEventListener('click', async () => {
             const selected = presetSelect.value;
             if (!selected) return showToast('请先选择预设');
             const preset = (db.magicRoom.presets || []).find(p => p.id === selected || p.name === selected);
             if (preset) {
                 promptTextarea.value = preset.template || '';
-                if (promptStudioUi) promptStudioUi.loadPreset(preset);
-                showToast('已加载预设：' + selected);
+                const saved = await (promptStudioUi ? promptStudioUi.loadPreset(preset) : savePromptDraft());
+                if (saved) showToast('已加载预设：' + preset.name);
             }
         });
     }
@@ -189,7 +268,7 @@ B. 纯线上互动：这是一个完全虚拟的线上聊天。你扮演的角�
             presetsList.innerHTML = '';
             const presets = (db.magicRoom && db.magicRoom.presets) || [];
             if (presets.length === 0) {
-                presetsList.innerHTML = '<p style="text-align:center;color:#999;padding:10px;">暂无预设</p>';
+                presetsList.innerHTML = '<p style="text-align:center;color:var(--ovo-night-muted, #999);padding:10px;">暂无预设</p>';
             } else {
                 presets.forEach((p, idx) => {
                     const row = document.createElement('div');
@@ -262,10 +341,8 @@ B. 纯线上互动：这是一个完全虚拟的线上聊天。你扮演的角�
             // 兼容单个模板导入
             if (data && data.type === 'ovo-system-prompt-template' && (data.template || Array.isArray(data.items))) {
                 promptTextarea.value = data.template || '';
-                if (promptStudioUi) {
-                    promptStudioUi.loadPreset({ name: data.name || '导入模板', template: data.template, mode: data.mode, items: data.items });
-                }
-                showToast('模板导入成功');
+                const saved = await (promptStudioUi ? promptStudioUi.loadPreset(data) : savePromptDraft());
+                if (saved) showToast('模板已导入并应用');
             } 
             // 支持多个预设数组导入
             else if (Array.isArray(data) && data.length > 0 && (data[0].template || Array.isArray(data[0].items))) {
@@ -281,12 +358,24 @@ B. 纯线上互动：这是一个完全虚拟的线上聊天。你扮演的角�
                 populateMagicRoomPresets();
                 showToast(`成功导入 ${data.length} 个预设`);
             } else {
-                showToast('无效的模板文件');
+                const room = db.magicRoom;
+                const imported = window.PromptStudio?.importSillyTavernPreset(data, file.name, room.presets || []);
+                if (!imported) return showToast('无效的模板文件');
+                const preset = { ...imported, mode: 'items' };
+                (room.presets ||= []).push(preset);
+                if (await saveMagicRoomSettings() === false) {
+                    room.presets = room.presets.filter(entry => entry !== preset);
+                    throw new Error('预设保存失败');
+                }
+                populateMagicRoomPresets();
+                presetSelect.value = preset.id;
+                if (await promptStudioUi.loadPreset(preset)) showToast(`已导入并应用 ${preset.items.length} 个酒馆条目`);
             }
         } catch (err) {
             showToast('导入失败：' + err.message);
+        } finally {
+            e.target.value = '';
         }
-        e.target.value = '';
     });
 
     exportBtn.addEventListener('click', async () => {
@@ -315,44 +404,12 @@ B. 纯线上互动：这是一个完全虚拟的线上聊天。你扮演的角�
 
     });
 
-    saveBtn.addEventListener('click', async () => {
-        if (pushBusy) return showToast('推送操作进行中，请稍候');
-        if (!db.magicRoom) db.magicRoom = {};
-        const previous = db.magicRoom;
-        if (previous.sysNotifPushDeviceId && (!sysnotifEnabled.checked || !sysnotifCustomSrv.checked ||
-            previous.sysNotifServerUrl !== sysnotifSrvUrl.value.trim() || previous.sysNotifServerKey !== sysnotifSrvKey.value.trim())) {
-            try {
-                pushBusy = true;
-                const message = await OvoPush.disconnect(savedPushConfig(), previous.sysNotifPushDeviceId);
-                previous.sysNotifPushDeviceId = '';
-                pushStatus.textContent = message + '。如需推送，请重新连接。';
-            } catch (error) { showToast(error.message); return; }
-            finally { pushBusy = false; }
-        }
-        db.magicRoom.customPromptEnabled = enabledSwitch.checked;
-        db.magicRoom.customPromptTemplate = promptTextarea.value;
-        if (momentsPromptUi) momentsPromptUi.saveToDb();
-        if (promptStudioUi) promptStudioUi.saveToDb();
-        // 保存系统通知设置
-        db.magicRoom.sysNotifEnabled      = sysnotifEnabled ? sysnotifEnabled.checked : false;
-        db.magicRoom.sysNotifSenderName   = sysnotifSenderName ? sysnotifSenderName.value.trim() : '';
-        db.magicRoom.sysNotifShowAvatar   = sysnotifShowAvatar ? sysnotifShowAvatar.checked : true;
-        const sysNotifInChatEnabledEl = document.getElementById('sysnotif-in-chat-enabled');
-        db.magicRoom.sysNotifInChatEnabled = sysNotifInChatEnabledEl ? sysNotifInChatEnabledEl.checked : false;
-        db.magicRoom.sysNotifShowContent  = sysnotifShowContent ? sysnotifShowContent.checked : true;
-        db.magicRoom.sysNotifCustomServer = sysnotifCustomSrv ? sysnotifCustomSrv.checked : false;
-        db.magicRoom.sysNotifServerUrl    = sysnotifSrvUrl ? sysnotifSrvUrl.value.trim() : '';
-        db.magicRoom.sysNotifServerKey    = sysnotifSrvKey ? sysnotifSrvKey.value.trim() : '';
-        await saveMagicRoomSettings();
-        showToast('魔法屋设置已保存！');
-    });
+    const feedback = window.OvoServerBackground?.feedback || ((_, detail) => showToast(detail));
+    const report = (title, error, source) => feedback(title, window.OvoServerBackground?.explain(error) || error.message, error, false, source);
 
     // ===== 系统通知设置初始化 =====
     const sysnotifEnabled    = document.getElementById('sysnotif-enabled');
     const sysnotifOptions    = document.getElementById('sysnotif-options');
-    const sysnotifSenderName = document.getElementById('sysnotif-sender-name');
-    const sysnotifShowAvatar = document.getElementById('sysnotif-show-avatar');
-    const sysnotifShowContent= document.getElementById('sysnotif-show-content');
     const sysnotifCustomSrv  = document.getElementById('sysnotif-custom-server');
     const sysnotifSrvOptions = document.getElementById('sysnotif-server-options');
     const sysnotifSrvUrl     = document.getElementById('sysnotif-server-url');
@@ -369,8 +426,8 @@ B. 纯线上互动：这是一个完全虚拟的线上聊天。你扮演的角�
         if (pushBusy) return;
         pushBusy = true;
         pushButtons.forEach(button => { if (button) button.disabled = true; });
-        saveBtn.disabled = true;
         pushStatus.textContent = '正在处理推送请求…';
+        feedback('正在处理推送', '请稍候。', null, true);
         try {
             if (!window.OvoPush) throw new Error('推送组件未加载，请刷新页面后重试');
             if (!db.magicRoom) db.magicRoom = {};
@@ -379,17 +436,22 @@ B. 纯线上互动：这是一个完全虚拟的线上聊天。你扮演的角�
             const changed = mr.sysNotifServerUrl !== values.url || mr.sysNotifServerKey !== values.key;
             if (action !== 'disconnect' && mr.sysNotifPushDeviceId && changed) throw new Error('地址或 Token 已修改，请先断开旧推送连接，再连接新服务');
             if (action === 'connect') {
-                if (!sysnotifEnabled.checked || !sysnotifCustomSrv.checked) throw new Error('请先开启系统通知和自定义推送服务器');
+                if (!sysnotifCustomSrv.checked) throw new Error('请先开启自定义推送服务器。');
+                if (window.Notification?.permission === 'default') await Notification.requestPermission();
                 const deviceId = await OvoPush.connect(values);
                 const previous = { ...mr };
-                Object.assign(mr, { sysNotifEnabled: true, sysNotifCustomServer: true, sysNotifServerUrl: values.url, sysNotifServerKey: values.key, sysNotifPushDeviceId: deviceId });
+                const appearance = window.OvoNotificationRuntime;
+                if (appearance && !appearance.current() && !appearance.legacyActive()) mr.sysNotifAppearance = appearance.editable();
+                Object.assign(mr, { sysNotifCustomServer: true, sysNotifServerUrl: values.url, sysNotifServerKey: values.key, sysNotifPushDeviceId: deviceId });
                 try {
                     if (await saveMagicRoomSettings() === false) throw new Error('推送设置保存失败，请重试连接');
                 } catch (error) {
                     await OvoPush.disconnect(values, deviceId).catch(() => {});
+                    if (!previous.sysNotifAppearance) delete mr.sysNotifAppearance;
                     Object.assign(mr, previous, { sysNotifPushDeviceId: '' });
                     throw error;
                 }
+                appearance?.broadcast();
                 pushStatus.textContent = '设备已登记，推送设置已保存。请测试服务器推送以确认送达。';
             } else if (action === 'test') {
                 await OvoPush.test(savedPushConfig(), mr.sysNotifPushDeviceId);
@@ -400,13 +462,13 @@ B. 纯线上互动：这是一个完全虚拟的线上聊天。你扮演的角�
                 if (await saveMagicRoomSettings() === false) throw new Error('已取消本机订阅，但设置保存失败，请重试保存');
                 pushStatus.textContent = message;
             }
+            feedback('推送操作完成', pushStatus.textContent);
         } catch (error) {
             pushStatus.textContent = error.message || '推送操作失败，请重试';
-            showToast(pushStatus.textContent);
+            report('推送操作失败', error);
         } finally {
             pushBusy = false;
             pushButtons.forEach(button => { if (button) button.disabled = false; });
-            saveBtn.disabled = false;
         }
     }
     pushButtons.forEach((button, index) => button?.addEventListener('click', () => pushAction(['connect', 'test', 'disconnect'][index])));
@@ -416,11 +478,6 @@ B. 纯线上互动：这是一个完全虚拟的线上聊天。你扮演的角�
         // 从 db 回填数据
         sysnotifEnabled.checked             = !!mr.sysNotifEnabled;
         sysnotifOptions.style.display       = mr.sysNotifEnabled ? 'block' : 'none';
-        sysnotifSenderName.value            = mr.sysNotifSenderName || '';
-        sysnotifShowAvatar.checked          = mr.sysNotifShowAvatar !== false;
-        const sysNotifInChatEnabledEl = document.getElementById('sysnotif-in-chat-enabled');
-        if (sysNotifInChatEnabledEl) sysNotifInChatEnabledEl.checked = !!mr.sysNotifInChatEnabled;
-        sysnotifShowContent.checked         = mr.sysNotifShowContent !== false;
         sysnotifCustomSrv.checked           = !!mr.sysNotifCustomServer;
         sysnotifSrvOptions.style.display    = mr.sysNotifCustomServer ? 'block' : 'none';
         sysnotifSrvUrl.value                = mr.sysNotifServerUrl || '';
@@ -441,10 +498,38 @@ B. 纯线上互动：这是一个完全虚拟的线上聊天。你扮演的角�
             sysnotifPermStatus.textContent = map[Notification.permission] || '';
         }
         updateSysNotifPermStatus();
-
-        // 总开关
-        sysnotifEnabled.addEventListener('change', () => {
+        window.addEventListener('ovo-notification-settings', () => {
+            sysnotifEnabled.checked = !!db.magicRoom?.sysNotifEnabled;
             sysnotifOptions.style.display = sysnotifEnabled.checked ? 'block' : 'none';
+            updateSysNotifPermStatus();
+        });
+
+        sysnotifEnabled.addEventListener('change', async () => {
+            const enabled = sysnotifEnabled.checked;
+            const state = db.magicRoom;
+            const saved = { ...state };
+            const appearance = window.OvoNotificationRuntime;
+            sysnotifEnabled.disabled = true;
+            try {
+                if (enabled && !('Notification' in window)) throw new Error('当前环境不支持系统通知。iPhone 请从主屏幕图标打开 OVO。');
+                if (enabled && Notification.permission === 'default') await Notification.requestPermission();
+                if (enabled && Notification.permission !== 'granted') throw new DOMException('Notification permission was not granted', 'NotAllowedError');
+                if (enabled && !appearance?.current() && appearance) state.sysNotifAppearance = appearance.editable();
+                state.sysNotifEnabled = enabled;
+                if (await saveMagicRoomSettings() === false) throw new Error('本机设置写入未完成，请重试。');
+                appearance?.broadcast();
+                feedback(enabled ? '本机通知已启用' : '本机通知已关闭', enabled ? 'OVO 网页仍在运行时，可以接收本机系统通知。' : '打开聊天仍可查看回复。', undefined, false, sysnotifEnabled);
+            } catch (error) {
+                state.sysNotifEnabled = saved.sysNotifEnabled;
+                state.sysNotifAppearance = saved.sysNotifAppearance;
+                await saveMagicRoomSettings();
+                report('通知设置未完成', error, sysnotifEnabled);
+            } finally {
+                sysnotifEnabled.checked = !!state.sysNotifEnabled;
+                sysnotifEnabled.disabled = false;
+                sysnotifOptions.style.display = state.sysNotifEnabled ? 'block' : 'none';
+                updateSysNotifPermStatus();
+            }
         });
 
         // 自定义服务器开关
@@ -455,40 +540,20 @@ B. 纯线上互动：这是一个完全虚拟的线上聊天。你扮演的角�
         // 申请权限按钮
         sysnotifReqPerm.addEventListener('click', async () => {
             if (!('Notification' in window)) {
-                showToast('当前浏览器不支持通知 API');
+                report('无法申请通知权限', new Error('当前浏览器不支持通知 API'));
                 return;
             }
             const result = await Notification.requestPermission();
             updateSysNotifPermStatus();
             if (result === 'granted') {
-                showToast('✅ 通知权限已授权！');
+                feedback('已授权', 'OVO 可以发送系统通知。');
             } else if (result === 'denied') {
-                showToast('❌ 权限被拒绝，请在浏览器设置中手动开启');
+                report('通知未获授权', new DOMException('Notification permission denied', 'NotAllowedError'));
             } else {
-                showToast('未授权，请重试');
+                report('通知未获授权', new Error('通知授权请求未完成'));
             }
         });
 
-        // 发送测试通知按钮
-        const sysnotifTestBtn = document.getElementById('sysnotif-test-btn');
-        if (sysnotifTestBtn) {
-            sysnotifTestBtn.addEventListener('click', async () => {
-                if (!('Notification' in window)) {
-                    showToast('当前浏览器不支持通知 API');
-                    return;
-                }
-                if (Notification.permission !== 'granted') {
-                    showToast('请先申请系统通知权限！');
-                    return;
-                }
-                const name = sysnotifSenderName.value.trim() || '章鱼喷墨机';
-                await showSystemNotification({
-                    title: name,
-                    body: '这是本机通知测试，仅验证本机通知权限，不验证推送服务器。',
-                    icon: 'https://i.postimg.cc/Vk042Snv/5F3BCD91056B989330AE34D11901BD6E.png'
-                });
-            });
-        }
     }
 }
 

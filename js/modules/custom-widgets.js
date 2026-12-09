@@ -264,7 +264,7 @@ window.addEventListener('message', async event => {
         } else if (data.action === 'openApp') {
             if (!FREE_HOME_APPS.includes(data.value)) throw new Error('不支持的应用');
             if (record.preview) throw new Error('预览中不打开应用');
-            freeHomeOpenApp(data.value); reply(true);
+            reply(freeHomeOpenApp(data.value) !== false);
         }
     } catch (error) { reply(null, error.message || '操作失败'); }
 });

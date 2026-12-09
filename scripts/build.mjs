@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
+import { buildBackupPackage, writeDeploymentArchive } from './build-backup-package.mjs';
+import { buildLocalReading } from './build-reading-local.mjs';
 import {
     bodyHtmlChunks,
     loaderInitScript,
@@ -100,17 +102,27 @@ function collectRuntimeAssets(directory, relativePrefix = '') {
     return assets.sort();
 }
 
-const serviceWorkerAssets = collectRuntimeAssets(root);
+await buildLocalReading(root);
+writeIfChanged('js/generated/notification-policy.js', read('server/push/notification-policy.js'));
+const serviceWorkerAssets = [...collectRuntimeAssets(root), 'tavern-extension/transport.js'].sort();
 // Git may normalize Windows CRLF to LF when publishing; both represent the same text asset.
 const runtimeText = asset => read(asset).replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
-const serviceWorkerIntegrity = Object.fromEntries(serviceWorkerAssets.map(asset => [asset,
-    createHash('sha256').update(/\.(?:wasm|bcmap|pfb|ttf|icc)$/i.test(asset)
-        ? fs.readFileSync(path.join(root, asset)) : runtimeText(asset)).digest('hex')]));
+const runtimeDigest = asset => createHash('sha256')
+    .update(/\.(?:wasm|bcmap|pfb|ttf|icc)$/i.test(asset) ? fs.readFileSync(path.join(root, asset)) : runtimeText(asset))
+    .digest('hex');
+const serviceWorkerIntegrity = Object.fromEntries(serviceWorkerAssets.map(asset => [asset, runtimeDigest(asset)]));
 const serviceWorkerVersion = createHash('sha256')
     .update(JSON.stringify(serviceWorkerIntegrity))
     .update(runtimeText('sw.js'))
     .digest('hex')
     .slice(0, 16);
 writeIfChanged('sw-assets.js', `self.__OVO_SW_MANIFEST=${JSON.stringify({ version: serviceWorkerVersion, assets: serviceWorkerAssets, integrity: serviceWorkerIntegrity })};\n`);
+buildBackupPackage(root);
+
+const backgroundFiles = ['.dockerignore', '.env.example', '.gitignore', 'Dockerfile', 'compose.yaml', 'deploy.sh', 'package.json', 'package-lock.json', 'server.mjs', 'start.mjs', 'setup.mjs', 'api-relay.mjs', 'background.mjs', 'reply-tools.mjs', 'public-background.mjs', 'notification-policy.js', 'location.mjs', 'spotify-relay.mjs'];
+writeDeploymentArchive(path.join(root, 'ovo-background-deployment.tar.gz'), 'ovo-background', [
+    ...backgroundFiles.map(name => [name, path.join(root, 'server', 'push', name)]),
+    ['README.md', path.join(root, 'docs', 'server-background.md')]
+]);
 
 console.log('Built compact index.html, local HTML loaders, legacy runtime bundles, and the service-worker asset manifest.');

@@ -14,7 +14,7 @@ function migrateJournalSettings(chat) {
         }
         let chatCommonIds = chat.worldBookIds || [];
         if (isOfflineNode) {
-            chatCommonIds = (chat.offlineWorldBookIds && chat.offlineWorldBookIds.length > 0) ? chat.offlineWorldBookIds : (chat.worldBookIds || []);
+            chatCommonIds = (chat.offlineWorldBookSelectionExplicit || chat.offlineWorldBookIds?.length) ? (chat.offlineWorldBookIds || []) : (chat.worldBookIds || []);
         }
         
         // 1. 剔除重复项 (在通用里已存在的)
@@ -217,18 +217,18 @@ function askSummarizeLatestOptions(info) {
         overlay.innerHTML = `
             <div class="modal-window" style="max-width: 360px;">
                 <h3>总结到最新</h3>
-                <p style="color: #666; font-size: 13px; line-height: 1.6; margin: 12px 0 8px;">
+                <p style="color: var(--ovo-night-text, #666); font-size: 13px; line-height: 1.6; margin: 12px 0 8px;">
                     当前有 ${unsummarizedCount} 条新消息未纳入总结。
                 </p>
                 <div style="display: flex; align-items: center; gap: 8px; margin: 0 0 12px;">
-                    <span style="font-size: 12px; color: #666; white-space: nowrap;">拆分条数</span>
+                    <span style="font-size: 12px; color: var(--ovo-night-text, #666); white-space: nowrap;">拆分条数</span>
                     <input type="number" id="journal-latest-split-size" value="${interval}" min="1" step="1"
                         style="width: 78px; text-align: right; border: none; background: rgba(0,0,0,0.05); border-radius: 4px; padding: 6px 8px;">
                 </div>
-                <p id="journal-latest-split-info" style="color: #888; font-size: 12px; line-height: 1.6; margin: 0 0 14px;">
+                <p id="journal-latest-split-info" style="color: var(--ovo-night-muted, #888); font-size: 12px; line-height: 1.6; margin: 0 0 14px;">
                     按当前间隔 ${interval} 条计算。
                 </p>
-                <label id="journal-latest-remainder-label" style="display: flex; align-items: flex-start; gap: 8px; font-size: 12px; color: #666; margin-bottom: 14px;">
+                <label id="journal-latest-remainder-label" style="display: flex; align-items: flex-start; gap: 8px; font-size: 12px; color: var(--ovo-night-secondary, #666); margin-bottom: 14px;">
                     <input type="checkbox" id="journal-latest-include-remainder">
                     <span></span>
                 </label>
@@ -640,6 +640,10 @@ async function saveAutoJournalChatStrict(chat, chatType) {
     await table.put(chat);
 }
 
+function autoJournalBatchKey(chat, range) {
+    return `${chat.id}:${range.startMessageId || range.start}:${range.endMessageId || range.end}`;
+}
+
 async function commitAutoJournalBatch(chat, chatType, generationResult) {
     const journal = generationResult && generationResult.journal;
     const endMessage = generationResult && generationResult.rangeEndMessage;
@@ -679,7 +683,7 @@ async function commitAutoJournalBatch(chat, chatType, generationResult) {
     }
 
     if (!Array.isArray(chat.memoryJournals)) chat.memoryJournals = [];
-    const jobKey = `${chat.id}:${journal.range.startMessageId || journal.range.start}:${journal.range.endMessageId || journal.range.end}`;
+    const jobKey = autoJournalBatchKey(chat, journal.range);
     const existing = chat.memoryJournals.find(item => item.autoJournalJobKey === jobKey);
     if (existing) {
         const duplicateSnapshot = {
@@ -725,46 +729,48 @@ async function commitAutoJournalBatch(chat, chatType, generationResult) {
     }
 }
 
-function schedulePendingAutoJournal(chat) {
+function schedulePendingAutoJournal(chat, options) {
     if (!chat || !chat.id) return;
 
     clearTimeout(autoJournalRetryTimers[chat.id]);
     autoJournalRetryTimers[chat.id] = setTimeout(() => {
-        flushPendingAutoJournal(chat.id);
+        delete autoJournalRetryTimers[chat.id];
+        void flushPendingAutoJournal(chat.id, options, chat);
     }, 1200);
 }
 
-async function flushPendingAutoJournal(chatId) {
-    const chat = db.characters.find(character => character.id === chatId) || db.groups.find(group => group.id === chatId);
-    if (!chat) return;
+async function flushPendingAutoJournal(chatId, options = {}, expectedChat = null) {
+    const chats = options.chatType === 'group' ? db.groups : db.characters;
+    const chat = chats.find(item => item.id === chatId) || (!options.chatType && db.groups.find(group => group.id === chatId));
+    if (!chat || (expectedChat && chat !== expectedChat)) return;
 
     ensureAutoJournalState(chat);
-    if (!chat.autoJournalPending) {
+    if (!chat.autoJournalPending) return;
+    if (options.manual !== true && chat.autoJournalEnabled !== true) {
+        chat.autoJournalPending = false;
         return;
     }
-
-    if (typeof isGenerating !== 'undefined' && isGenerating) {
-        schedulePendingAutoJournal(chat);
-        return;
-    }
-
-    await processAutoJournal(chat, {
-        force: true,
-        processAllAvailable: true,
-        showNoPendingToast: false
-    });
+    await processAutoJournal(chat, options);
 }
 
 async function processAutoJournal(chat, options = {}) {
     if (!chat) return { status: 'noop', generatedCount: 0 };
+    const chatType = options.chatType || getAutoJournalChatType(chat);
+    const run = () => runAutoJournal(chat, { ...options, chatType });
+    const locks = typeof navigator === 'undefined' ? null : navigator.locks;
+    if (!locks?.request) return run();
+    return locks.request('ovo-auto-journal-' + chatType + '-' + chat.id, { ifAvailable: true }, lock =>
+        lock ? run() : { status: 'running', generatedCount: 0 });
+}
 
+async function runAutoJournal(chat, options) {
     ensureAutoJournalState(chat);
 
     if (typeof autoJournalActiveTasks !== 'undefined' && autoJournalActiveTasks.has(chat.id)) {
         return { status: 'running', generatedCount: 0 };
     }
 
-    if (!options.force && !chat.autoJournalEnabled) {
+    if (options.manual !== true && chat.autoJournalEnabled !== true) {
         refreshAutoJournalButton(chat, options.chatType);
         return { status: 'disabled', generatedCount: 0 };
     }
@@ -772,10 +778,13 @@ async function processAutoJournal(chat, options = {}) {
     if (chat.autoJournalState === 'running') {
         return { status: 'running', generatedCount: 0 };
     }
+    if (chat.autoJournalState === 'failed' && options.manual !== true) {
+        return { status: 'failed', generatedCount: 0 };
+    }
 
     if (typeof isGenerating !== 'undefined' && isGenerating) {
         chat.autoJournalPending = true;
-        schedulePendingAutoJournal(chat);
+        schedulePendingAutoJournal(chat, { ...options, chatType: options.chatType || getAutoJournalChatType(chat) });
         refreshAutoJournalButton(chat, options.chatType);
         return { status: 'queued', generatedCount: 0 };
     }
@@ -792,8 +801,11 @@ async function processAutoJournal(chat, options = {}) {
     }
 
     const targetChatType = options.chatType || getAutoJournalChatType(chat);
+    const chats = () => targetChatType === 'group' ? db.groups : db.characters;
+    const isCurrent = () => chats().find(item => item.id === chat.id) === chat;
+    const taskToken = { manual: options.manual === true, cancelled: false };
+    const canContinue = () => isCurrent() && (taskToken.manual || (!taskToken.cancelled && chat.autoJournalEnabled === true));
     let generatedCount = 0;
-    const taskToken = Symbol(chat.id);
 
     autoJournalActiveTasks.set(chat.id, taskToken);
 
@@ -802,9 +814,33 @@ async function processAutoJournal(chat, options = {}) {
     refreshAutoJournalButton(chat, targetChatType);
 
     try {
-        do {
+        const store = typeof dexieDB === 'undefined' ? null : targetChatType === 'group' ? dexieDB?.groups : dexieDB?.characters;
+        const persisted = await store?.get?.(chat.id);
+        if (canContinue() && persisted) {
+            const durableCursor = getAutoJournalCursorInfo(persisted);
+            const durableEnd = durableCursor.history[durableCursor.cursorIndex];
+            const localEndIndex = durableEnd ? chat.history.findIndex(message => message.id === durableEnd.id) : -1;
+            if (localEndIndex > getAutoJournalCursorInfo(chat).cursorIndex) {
+                const knownJournals = new Set((chat.memoryJournals || []).map(journal => journal.id));
+                chat.memoryJournals = [...(chat.memoryJournals || []), ...(persisted.memoryJournals || []).filter(journal => !knownJournals.has(journal.id))];
+                setAutoJournalCursorByEndIndex(chat, localEndIndex + 1);
+            }
+        }
+        while (canContinue()) {
             const currentRange = getNextAutoJournalRange(chat);
             if (!currentRange) break;
+            const startMessage = chat.history[currentRange.start - 1];
+            const endMessage = chat.history[currentRange.end - 1];
+            const jobKey = autoJournalBatchKey(chat, {
+                start: currentRange.start, end: currentRange.end,
+                startMessageId: startMessage?.id, endMessageId: endMessage?.id
+            });
+            const existing = chat.memoryJournals?.find(journal => journal.autoJournalJobKey === jobKey);
+            if (existing) {
+                await commitAutoJournalBatch(chat, targetChatType, { journal: existing, rangeEndMessage: endMessage });
+                if (!options.processAllAvailable) break;
+                continue;
+            }
 
             const generationResult = await generateJournal(
                 currentRange.start,
@@ -818,14 +854,17 @@ async function processAutoJournal(chat, options = {}) {
                     suppressSuccessToast: true,
                     deferCommit: true,
                     targetChatId: chat.id,
-                    targetChatType
+                    targetChatType,
+                    requestRoundId: options.requestRoundId
                 }
             );
 
+            if (!isCurrent()) return { status: 'stale', generatedCount };
             await commitAutoJournalBatch(chat, targetChatType, generationResult);
             generatedCount++;
-            if (!options.force && !chat.autoJournalEnabled) break;
-        } while (options.processAllAvailable && getNextAutoJournalRange(chat));
+            if (!options.processAllAvailable) break;
+        }
+        if (!isCurrent()) return { status: 'stale', generatedCount };
 
         chat.autoJournalState = 'idle';
         chat.autoJournalPending = false;
@@ -842,6 +881,7 @@ async function processAutoJournal(chat, options = {}) {
 
         return { status: 'success', generatedCount };
     } catch (error) {
+        if (!isCurrent()) return { status: 'stale', generatedCount };
         console.error('自动总结失败:', error);
         chat.autoJournalState = 'failed';
         chat.autoJournalPending = false;
@@ -857,7 +897,7 @@ async function processAutoJournal(chat, options = {}) {
         if (typeof showAppConfirmDialog === 'function') {
             showAppConfirmDialog({
                 title: '自动总结失败',
-                message: `自动总结未完成：\n${errorMsg}\n\n失败范围没有被标记为已总结。下次聊天回复完成后系统会重试；您也可以随时在设置中手动触发。`,
+                message: `自动总结未完成：\n${errorMsg}\n\n失败范围已保留，可在设置中手动重试。`,
                 confirmText: '确定',
                 cancelText: '' // 隐藏取消按钮
             }).catch(() => {});
@@ -880,6 +920,10 @@ async function applyAutoJournalToggleDecision(chat, enabled, options = {}) {
     chat.autoJournalEnabled = enabled;
 
     if (!enabled) {
+        clearTimeout(autoJournalRetryTimers[chat.id]);
+        delete autoJournalRetryTimers[chat.id];
+        const running = autoJournalActiveTasks.get(chat.id);
+        if (running && !running.manual && typeof running === 'object') running.cancelled = true;
         chat.autoJournalPending = false;
         refreshAutoJournalButton(chat, options.chatType);
         return { status: 'disabled' };
@@ -928,7 +972,6 @@ async function applyAutoJournalToggleDecision(chat, enabled, options = {}) {
     }
 
     return processAutoJournal(chat, {
-        force: true,
         processAllAvailable: true,
         showNoPendingToast: true,
         showSuccessToast: true,
@@ -946,7 +989,7 @@ async function retryAutoJournalForChat(chat, options = {}) {
     chat.autoJournalState = 'idle';
 
     return processAutoJournal(chat, {
-        force: true,
+        manual: true,
         processAllAvailable: true,
         showNoPendingToast: false,
         showSuccessToast: true,
@@ -1094,13 +1137,13 @@ async function summarizeUntilLatest(chat, options = {}) {
  * 在 AI 回复完成后调用：若开启自动总结且达到间隔，则按消息 ID 游标补齐下一个完整区间。
  * @param {Object} chat - 当前聊天对象（character 或 group）
  */
-async function checkAndTriggerAutoJournal(chat) {
-    if (!chat || !chat.autoJournalEnabled) return;
+async function checkAndTriggerAutoJournal(chat, requestRoundId) {
+    if (chat?.autoJournalEnabled !== true) return;
 
     ensureAutoJournalState(chat);
 
     await processAutoJournal(chat, {
-        force: false,
+        requestRoundId,
         processAllAvailable: true,
         showNoPendingToast: true
     });

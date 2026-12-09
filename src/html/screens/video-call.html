@@ -267,7 +267,7 @@
                                 <input type="url" id="peek-wallpaper-url-input" class="form-group"
                                     placeholder="粘贴图片URL">
                             </div>
-                            <p style="text-align:center; color:#888; margin: -10px 0 15px;">或</p>
+                            <p style="text-align:center; color:var(--ovo-night-muted, #888); margin: -10px 0 15px;">或</p>
                             <input type="file" id="peek-wallpaper-upload" accept="image/*" style="display: none;">
                             <label for="peek-wallpaper-upload" class="btn btn-secondary">从本地上传</label>
                         </form>
@@ -291,7 +291,7 @@
                         <div class="form-group">
                             <label for="peek-unlock-avatar-url">头像URL</label>
                             <input type="url" id="peek-unlock-avatar-url" class="form-group" placeholder="粘贴图片URL">
-                            <p style="text-align:center; color:#888; margin: 8px 0 8px;">或</p>
+                            <p style="text-align:center; color:var(--ovo-night-muted, #888); margin: 8px 0 8px;">或</p>
                             <input type="file" id="peek-unlock-avatar-upload" class="peek-unlock-avatar-file-upload" accept="image/*" style="display:none;">
                             <label for="peek-unlock-avatar-upload" class="btn btn-secondary" style="width:100%; margin-bottom: 10px;">从本地上传</label>
                             <button type="button" class="btn btn-neutral peek-unlock-avatar-reset-btn" style="width:100%;">重置为默认头像</button>
@@ -304,12 +304,12 @@
                             <input type="checkbox" id="peek-char-aware-peek-enabled" style="width: auto;">
                             <label for="peek-char-aware-peek-enabled" style="margin: 0;">角色知晓用户窥屏</label>
                         </div>
-                        <p style="font-size: 12px; color: #888; margin: 4px 0 0 0;">开启后，角色会知道你偷看了他的手机</p>
+                        <p style="font-size: 12px; color: var(--ovo-night-muted, #888); margin: 4px 0 0 0;">开启后，角色会知道你偷看了他的手机</p>
                         <div class="form-group" style="display: flex; align-items: center; gap: 10px; margin-top: 14px;">
                             <input type="checkbox" id="peek-impersonate-enabled" style="width: auto;">
                             <label for="peek-impersonate-enabled" style="margin: 0;">代发消息（冒充角色用TA手机发消息）</label>
                         </div>
-                        <p style="font-size: 12px; color: #888; margin: 4px 0 0 0;">开启后，消息中的联系人会有基础人设，你可以在对话里冒充角色发消息并让对方回复</p>
+                        <p style="font-size: 12px; color: var(--ovo-night-muted, #888); margin: 4px 0 0 0;">开启后，消息中的联系人会有基础人设，你可以在对话里冒充角色发消息并让对方回复</p>
                     </div>
                 </div>
                 <details id="peek-chat-context-settings" class="collapsible-section peek-context-settings">
@@ -340,14 +340,14 @@
                         <span class="collapsible-arrow">▼</span>
                     </div>
                     <div class="collapsible-content">
-                        <p style="color: #888; font-size: 13px; margin-bottom: 12px;">设置每个应用每次刷新时生成几条到几条内容（仅影响下次刷新）。</p>
+                        <p style="color: var(--ovo-night-muted, #888); font-size: 13px; margin-bottom: 12px;">设置每个应用每次刷新时生成几条到几条内容（仅影响下次刷新）。</p>
                         <div class="form-group">
                             <label>聊天（对话个数）</label>
                             <div style="display: flex; align-items: center; gap: 8px;">
                                 <input type="number" id="peek-refresh-min-messages" min="1" max="20" placeholder="最少" style="width: 80px;">
                                 <span>到</span>
                                 <input type="number" id="peek-refresh-max-messages" min="1" max="20" placeholder="最多" style="width: 80px;">
-                                <span style="color:#888;">条</span>
+                                <span style="color:var(--ovo-night-muted, #888);">条</span>
                             </div>
                         </div>
                         <div class="form-group">
@@ -356,7 +356,7 @@
                                 <input type="number" id="peek-refresh-min-timeThoughts" min="1" max="15" placeholder="最少" style="width: 80px;">
                                 <span>到</span>
                                 <input type="number" id="peek-refresh-max-timeThoughts" min="1" max="15" placeholder="最多" style="width: 80px;">
-                                <span style="color:#888;">条</span>
+                                <span style="color:var(--ovo-night-muted, #888);">条</span>
                             </div>
                         </div>
                         <div class="form-group">
@@ -365,7 +365,7 @@
                                 <input type="number" id="peek-refresh-min-memos" min="1" max="15" placeholder="最少" style="width: 80px;">
                                 <span>到</span>
                                 <input type="number" id="peek-refresh-max-memos" min="1" max="15" placeholder="最多" style="width: 80px;">
-                                <span style="color:#888;">条</span>
+                                <span style="color:var(--ovo-night-muted, #888);">条</span>
                             </div>
                         </div>
                     </div>
@@ -380,14 +380,14 @@
                             <input type="checkbox" id="peek-browser-detail-enabled" style="width: auto;">
                             <label for="peek-browser-detail-enabled" style="margin: 0;">刷新时自动生成浏览器帖子详情</label>
                         </div>
-                        <p style="font-size: 12px; color: #888; margin: 4px 0 12px 0;">开启后，每条浏览记录会附带帖子正文，可点击查看详情。会消耗更多 token。</p>
+                        <p style="font-size: 12px; color: var(--ovo-night-muted, #888); margin: 4px 0 12px 0;">开启后，每条浏览记录会附带帖子正文，可点击查看详情。会消耗更多 token。</p>
                         <div class="form-group">
                             <label>每条详情字数范围</label>
                             <div style="display: flex; align-items: center; gap: 8px;">
                                 <input type="number" id="peek-browser-detail-min-words" min="50" max="2000" placeholder="最少" style="width: 80px;">
                                 <span>到</span>
                                 <input type="number" id="peek-browser-detail-max-words" min="50" max="2000" placeholder="最多" style="width: 80px;">
-                                <span style="color:#888;">字</span>
+                                <span style="color:var(--ovo-night-muted, #888);">字</span>
                             </div>
                         </div>
                     </div>
@@ -398,7 +398,7 @@
                         <span class="collapsible-arrow">▼</span>
                     </div>
                     <div class="collapsible-content">
-                        <p style="color: #888; font-size: 14px; margin-bottom: 15px;">
+                        <p style="color: var(--ovo-night-muted, #888); font-size: 14px; margin-bottom: 15px;">
                             一次性刷新所有应用的内容。注意：这将消耗多次 API 调用，请留意您的 API 额度。
                         </p>
                         <button id="refresh-all-peek-apps-btn" class="btn btn-secondary" style="width: 100%; margin-bottom: 10px;">全部刷新</button>
@@ -412,17 +412,17 @@
         <div id="peek-data-management-modal" class="modal-overlay" style="z-index: 10002;">
             <div class="modal-window" style="max-width: 400px;">
                 <h3>管理偷看数据</h3>
-                <p style="color: #888; font-size: 13px; margin-bottom: 15px;">
+                <p style="color: var(--ovo-night-muted, #888); font-size: 13px; margin-bottom: 15px;">
                     删除已刷新的应用数据，下次点击应用时将重新生成。
                 </p>
-                <div id="peek-data-list" style="max-height: 300px; overflow-y: auto; border: 1px solid #eee; border-radius: 6px; padding: 10px; margin-bottom: 15px; background: #fafafa;">
+                <div id="peek-data-list" style="max-height: 300px; overflow-y: auto; border: 1px solid var(--ovo-night-line, #eee); border-radius: 6px; padding: 10px; margin-bottom: 15px; background: var(--ovo-night-surface, #fafafa);">
                     <!-- 动态生成的应用列表 -->
                 </div>
                 <label class="peek-clear-order-option" style="margin-bottom: 8px;">
                     <input type="checkbox" id="peek-manage-clear-real-orders" checked>
                     <span>同时清除该角色的真实商城订单</span>
                 </label>
-                <p style="color: #999; font-size: 12px; line-height: 1.5; margin: 0 0 14px;">删除选中时需选中“钱包”；已消费金额不会退回，聊天订单消息保留。</p>
+                <p style="color: var(--ovo-night-muted, #999); font-size: 12px; line-height: 1.5; margin: 0 0 14px;">删除选中时需选中“钱包”；已消费金额不会退回，聊天订单消息保留。</p>
                 <div style="display: flex; gap: 10px;">
                     <button id="delete-selected-peek-data-btn" class="btn btn-primary" style="flex: 1;">删除选中</button>
                     <button id="delete-all-peek-data-btn" class="btn btn-danger" style="flex: 1;">全部删除</button>

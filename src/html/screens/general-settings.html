@@ -1,47 +1,120 @@
         <div id="wallpaper-screen" class="screen">
-            <header class="app-header"><button class="back-btn" data-target="home-screen">‹</button>
-                <div class="title-container">
-                    <h1 class="title">更换壁纸</h1>
-                </div>
+            <header class="app-header">
+                <button class="back-btn" data-target="home-screen" aria-label="返回主屏幕">‹</button>
+                <div class="title-container"><h1 class="title">壁纸</h1></div>
                 <div class="placeholder"></div>
             </header>
-            <main class="content" style="padding-bottom:32px;">
-                <!-- 主屏幕壁纸 -->
-                <div class="wallpaper-section-label">主屏幕壁纸</div>
-                <div class="wallpaper-preview" id="wallpaper-preview"><span>当前壁纸预览</span></div>
-                <button type="button" id="wallpaper-reset-btn" class="btn btn-secondary" style="margin-bottom: 12px;">重置为默认壁纸</button>
-                <input type="file"
-                    id="wallpaper-upload" accept="image/*" style="display: none;"><label for="wallpaper-upload"
-                    class="btn btn-primary">从相册选择新壁纸</label>
+            <main class="content wallpaper-content">
+              <div class="wp-app">
+                <div class="wp-tabs" role="tablist" aria-label="壁纸场景">
+                  <button type="button" role="tab" id="wp-home-tab" aria-controls="wp-panel" aria-selected="true" data-scene="home">主屏幕</button>
+                  <button type="button" role="tab" id="wp-chat-tab" aria-controls="wp-panel" aria-selected="false" data-scene="chat">聊天</button>
+                  <button type="button" role="tab" id="wp-call-tab" aria-controls="wp-panel" aria-selected="false" data-scene="call">通话</button>
+                </div>
 
-                <!-- 全局聊天壁纸 -->
-                <div class="wallpaper-section-label" style="margin-top:28px;">全局聊天壁纸</div>
-                <div class="wallpaper-preview" id="global-chat-wallpaper-preview"><span id="global-chat-wallpaper-preview-text">当前聊天壁纸预览</span></div>
-                <div class="wallpaper-music-actions">
-                    <button type="button" id="global-chat-wallpaper-local-btn" class="btn btn-primary">本地上传</button>
-                    <button type="button" id="global-chat-wallpaper-url-btn" class="btn btn-secondary">输入 URL</button>
-                    <button type="button" id="global-chat-wallpaper-reset-btn" class="btn btn-secondary">恢复默认</button>
-                </div>
-                <div class="music-wallpaper-url-row" id="global-chat-wallpaper-url-row" style="display:none;">
-                    <input type="text" id="global-chat-wallpaper-url-input" class="form-group" placeholder="输入背景图片链接 (http/https)" style="flex:1;margin:0;">
-                    <button type="button" id="global-chat-wallpaper-url-apply" class="btn btn-primary btn-small">使用</button>
-                </div>
-                <input type="file" id="global-chat-wallpaper-file-input" accept="image/*" hidden>
+                <div class="wp-panel" id="wp-panel" role="tabpanel" aria-labelledby="wp-home-tab">
+                  <div class="wp-stage" aria-label="壁纸预览区">
+                    <div class="wp-stage-bar">
+                      <span class="wp-stage-caption" data-label="stage">主屏幕预览</span>
+                      <div class="wp-stage-actions">
+                        <button class="wp-view" type="button" aria-pressed="false">原图</button>
+                        <button class="wp-crop-open" type="button" aria-controls="wp-crop-editor" aria-expanded="false">裁剪</button>
+                        <button class="wp-live-open" type="button" aria-haspopup="dialog">放大</button>
+                      </div>
+                    </div>
+                    <div class="wp-phone">
+                      <iframe class="wp-inline-frame" title="主屏幕预览" tabindex="-1" referrerpolicy="no-referrer" sandbox="allow-same-origin"></iframe>
+                      <img class="wp-photo" alt="壁纸原图" hidden>
+                    </div>
+                    <label class="wp-preview-context wp-inline-context" hidden>
+                      <select class="wp-inline-contact" aria-label="预览会话"></select>
+                    </label>
+                  </div>
 
-                <!-- 全局通话壁纸 -->
-                <div class="wallpaper-section-label" style="margin-top:28px;">全局通话壁纸</div>
-                <div class="wallpaper-preview" id="global-call-wallpaper-preview"><span id="global-call-wallpaper-preview-text">当前通话壁纸预览</span></div>
-                <div class="wallpaper-music-actions">
-                    <button type="button" id="global-call-wallpaper-local-btn" class="btn btn-primary">本地上传</button>
-                    <button type="button" id="global-call-wallpaper-url-btn" class="btn btn-secondary">输入 URL</button>
-                    <button type="button" id="global-call-wallpaper-reset-btn" class="btn btn-secondary">恢复默认</button>
-                </div>
-                <div class="music-wallpaper-url-row" id="global-call-wallpaper-url-row" style="display:none;">
-                    <input type="text" id="global-call-wallpaper-url-input" class="form-group" placeholder="输入背景图片链接 (http/https)" style="flex:1;margin:0;">
-                    <button type="button" id="global-call-wallpaper-url-apply" class="btn btn-primary btn-small">使用</button>
-                </div>
-                <input type="file" id="global-call-wallpaper-file-input" accept="image/*" hidden>
+                  <div class="wp-controls">
+                    <section class="wp-source" aria-labelledby="wp-source-heading">
+                      <h2 id="wp-source-heading">壁纸图片</h2>
+                      <div class="wp-image-info">
+                        <span class="wp-thumb-slot"><img class="wp-thumb" alt="" hidden></span>
+                        <div class="wp-image-copy">
+                          <strong data-label="source">默认壁纸</strong>
+                          <span data-label="meta"></span>
+                        </div>
+                      </div>
+                      <div class="wp-source-actions">
+                        <button type="button" class="wp-upload">从相册选择</button>
+                        <button type="button" class="wp-link" aria-controls="wp-link-form" aria-expanded="false">图片链接</button>
+                        <input type="file" accept="image/*" class="wp-file" aria-label="选择壁纸图片" hidden>
+                      </div>
+                      <form id="wp-link-form" class="wp-link-form" hidden>
+                        <label for="wp-url">图片链接</label>
+                        <div class="wp-link-fields">
+                          <input id="wp-url" type="url" placeholder="https://…" required>
+                          <button type="submit" class="wp-link-preview">预览</button>
+                        </div>
+                      </form>
+                    </section>
 
+                    <section class="wp-adjust" aria-labelledby="wp-adjust-heading">
+                      <h2 id="wp-adjust-heading">画面调整</h2>
+                      <div class="wp-range">
+                        <label for="wp-scale">图片缩放 <output for="wp-scale">100%</output></label>
+                        <input type="range" id="wp-scale" data-setting="scale" min="100" max="170" value="100">
+                      </div>
+                      <div class="wp-range wp-dim" hidden>
+                        <label for="wp-dim">聊天遮罩 <output for="wp-dim">18%</output></label>
+                        <input type="range" id="wp-dim" data-setting="dim" min="0" max="65" value="18">
+                      </div>
+                    </section>
+
+                    <footer class="wp-footer">
+                      <button class="wp-apply" type="button"><span>应用到主屏幕</span></button>
+                      <button class="wp-reset" type="button">恢复默认</button>
+                    </footer>
+                  </div>
+                </div>
+
+                <section class="wp-crop-editor" id="wp-crop-editor" aria-labelledby="wp-crop-heading" hidden>
+                  <div class="wp-crop-title">
+                    <h2 id="wp-crop-heading">裁剪壁纸</h2>
+                    <span data-label="crop-scene"></span>
+                  </div>
+                  <div class="wp-crop-canvas">
+                    <div class="wp-crop-frame">
+                      <img class="wp-crop-photo" alt="" draggable="false">
+                      <div class="wp-crop-grid" aria-hidden="true"></div>
+                      <button class="wp-crop-handle" type="button" data-corner="nw" aria-label="左上角，拖动缩放"></button>
+                      <button class="wp-crop-handle" type="button" data-corner="ne" aria-label="右上角，拖动缩放"></button>
+                      <button class="wp-crop-handle" type="button" data-corner="sw" aria-label="左下角，拖动缩放"></button>
+                      <button class="wp-crop-handle" type="button" data-corner="se" aria-label="右下角，拖动缩放"></button>
+                    </div>
+                    <button class="wp-crop-pan" type="button" aria-label="移动壁纸，可拖动或使用方向键" aria-describedby="wp-crop-help"></button>
+                  </div>
+                  <p class="wp-crop-help" id="wp-crop-help">拖动图片调整位置，拖动四角缩放</p>
+                  <div class="wp-crop-zoom" aria-label="裁剪缩放">
+                    <button type="button" data-zoom="-5" aria-label="缩小"><span aria-hidden="true">−</span></button>
+                    <output class="wp-crop-level" aria-label="缩放比例">100%</output>
+                    <button type="button" data-zoom="5" aria-label="放大"><span aria-hidden="true">+</span></button>
+                  </div>
+                  <div class="wp-crop-footer">
+                    <button class="wp-crop-cancel" type="button">取消</button>
+                    <button class="wp-crop-confirm wp-apply" type="button">确认裁剪</button>
+                  </div>
+                </section>
+                <p class="wp-feedback" role="status"></p>
+                <dialog class="wp-live-dialog" aria-labelledby="wp-live-title">
+                  <header class="wp-live-header">
+                    <button class="wp-live-close" type="button" aria-label="返回壁纸设置" autofocus>
+                      <span class="wp-back-chevron" aria-hidden="true"></span>返回
+                    </button>
+                    <h2 id="wp-live-title"></h2>
+                    <label class="wp-preview-context wp-live-context" hidden>
+                      <select class="wp-live-contact" aria-label="预览会话"></select>
+                    </label>
+                  </header>
+                  <iframe class="wp-live-frame" title="放大场景预览" tabindex="-1" referrerpolicy="no-referrer" sandbox="allow-same-origin"></iframe>
+                </dialog>
+              </div>
             </main>
         </div>
         <div id="customize-screen" class="screen">
@@ -80,7 +153,7 @@
                         <input type="checkbox" id="search-ignore-status" checked>
                         <span class="kkt-slider"></span>
                     </label>
-                    <span style="font-size:12px; color:#666;">忽略状态栏</span>
+                    <span style="font-size:12px; color:var(--ovo-night-text, #666);">忽略状态栏</span>
                 </div>
             </div>
             <main class="search-content" id="search-results-container">
@@ -317,8 +390,8 @@
                             </div>
                             <div class="preview-result-box">
                                 <div class="preview-label">过滤结果</div>
-                                <div id="rf-preview-container" style="min-height:40px; white-space:pre-wrap; word-break:break-all; font-size:14px; color:#333;">
-                                    <span style="color:#ccc;">请输入测试文本...</span>
+                                <div id="rf-preview-container" style="min-height:40px; white-space:pre-wrap; word-break:break-all; font-size:14px; color:var(--ovo-night-text, #333);">
+                                    <span style="color:var(--ovo-night-text, #ccc);">请输入测试文本...</span>
                                 </div>
                             </div>
                         </div>
@@ -366,24 +439,12 @@
                             </div>
                         </div>
                         <div class="kkt-item cot-config-row">
-                            <div class="kkt-item-label">运行方式<p>未选择时沿用现有思维链行为</p></div>
-                            <div class="kkt-item-control">
-                                <select id="cot-run-mode" class="cot-compact-select">
-                                    <option value="">未选择</option>
-                                    <option value="direct">直接回复</option>
-                                    <option value="native">模型原生思考</option>
-                                    <option value="preset">思维链预设</option>
-                                    <option value="native_preset">原生思考＋预设</option>
-                                    <option value="custom">完全自定义</option>
-                                </select>
-                            </div>
-                        </div>
-                        <div class="kkt-item cot-config-row">
                             <div class="kkt-item-label">原生思考程度</div>
                             <div class="kkt-item-control">
                                 <select id="cot-native-effort" class="cot-compact-select">
-                                    <option value="">未选择</option>
-                                    <option value="auto">由模型决定</option>
+                                    <option value="default">不覆盖模型设置</option>
+                                    <option value="auto">启用，程度由模型决定</option>
+                                    <option value="off">尽量关闭原生思考</option>
                                     <option value="minimal">最低</option>
                                     <option value="low">较低</option>
                                     <option value="medium">中等</option>
@@ -393,22 +454,21 @@
                             </div>
                         </div>
                         <div class="kkt-item cot-config-row">
-                            <div class="kkt-item-label">思考参数不兼容时<p>例如部分 Gemini Flash 不支持“最低”</p></div>
+                            <div class="kkt-item-label">思考参数不兼容时<p>检测到思考设置不兼容时生效</p></div>
                             <div class="kkt-item-control">
                                 <select id="cot-native-failure" class="cot-compact-select">
-                                    <option value="">未选择</option>
+                                    <option value="error">停止并显示错误</option>
                                     <option value="lowest">使用该模型最低可用等级</option>
                                     <option value="provider_default">不发送参数，使用模型默认</option>
                                     <option value="ask">每次由我选择</option>
-                                    <option value="error">停止并显示错误</option>
                                 </select>
                             </div>
                         </div>
                         <div class="kkt-item cot-config-row">
-                            <div class="kkt-item-label">回复预填<p>真实预填不受支持时不会静默替换</p></div>
+                            <div class="kkt-item-label">回复预填<p>自动模式仅在确认支持时发送内置预填</p></div>
                             <div class="kkt-item-control">
                                 <select id="cot-prefill-mode" class="cot-compact-select">
-                                    <option value="">未选择</option>
+                                    <option value="auto">自动（按模型和接口）</option>
                                     <option value="legacy_quick">沿用快速回复压制方式</option>
                                     <option value="real">真实 Assistant 预填</option>
                                     <option value="simulated">提示词模拟预填</option>
@@ -418,7 +478,7 @@
                             </div>
                         </div>
                         <div class="kkt-item cot-config-row">
-                            <div class="kkt-item-label">快速回复<p>保留现有压制原生思考的特殊行为</p></div>
+                            <div class="kkt-item-label">快速回复<p>尝试降低思考程度，缩短回复等待</p></div>
                             <div class="kkt-item-control">
                                 <label class="kkt-switch">
                                     <input type="checkbox" id="cot-quick-reply-switch">
@@ -426,52 +486,9 @@
                                 </label>
                             </div>
                         </div>
-                        <div class="cot-advanced-toggle-wrap">
-                            <button type="button" id="cot-advanced-toggle" class="btn btn-small">展开协议选项</button>
-                        </div>
-                        <div id="cot-advanced-options" class="cot-advanced-options" hidden>
-                            <div class="kkt-item cot-config-row">
-                                <div class="kkt-item-label">触发词</div>
-                                <div class="kkt-item-control cot-inline-controls">
-                                    <select id="cot-trigger-mode" class="cot-compact-select">
-                                        <option value="">未选择</option><option value="on">启用</option><option value="off">关闭</option><option value="ask">每次询问</option>
-                                    </select>
-                                    <input id="cot-trigger-content" class="cot-mini-input" placeholder="[incipere]">
-                                </div>
-                            </div>
-                            <div class="kkt-item cot-config-row">
-                                <div class="kkt-item-label">预填内容</div>
-                                <div class="kkt-item-control"><input id="cot-prefill-content" class="cot-mini-input" placeholder="<thinking>"></div>
-                            </div>
-                            <div class="kkt-item cot-config-row">
-                                <div class="kkt-item-label">模拟预填内容</div>
-                                <div class="kkt-item-control"><textarea id="cot-simulated-prefill-content" class="cot-mini-textarea" rows="2" placeholder="要求模型从指定格式开始回复"></textarea></div>
-                            </div>
-                            <div class="kkt-item cot-config-row">
-                                <div class="kkt-item-label">思考标签</div>
-                                <div class="kkt-item-control cot-inline-controls">
-                                    <select id="cot-tag-mode" class="cot-compact-select"><option value="">未选择</option><option value="on">启用</option><option value="off">关闭</option></select>
-                                    <input id="cot-tag-start" class="cot-tiny-input" placeholder="<thinking>">
-                                    <input id="cot-tag-end" class="cot-tiny-input" placeholder="</thinking>">
-                                </div>
-                            </div>
-                            <div class="kkt-item cot-config-row">
-                                <div class="kkt-item-label">预填被拒绝时</div>
-                                <div class="kkt-item-control">
-                                    <select id="cot-prefill-failure" class="cot-compact-select">
-                                        <option value="">未选择</option><option value="retry_without">移除预填后重试</option><option value="retry_simulated">模拟预填后重试</option><option value="fallback">切换备用节点</option><option value="ask">询问</option><option value="error">保留错误</option>
-                                    </select>
-                                </div>
-                            </div>
-                            <div class="kkt-item cot-config-row">
-                                <div class="kkt-item-label">思考展示</div>
-                                <div class="kkt-item-control">
-                                    <select id="cot-display-mode" class="cot-compact-select">
-                                        <option value="">未选择</option><option value="hidden">不显示</option><option value="summary">显示摘要</option><option value="detail">折叠显示详情</option><option value="save_only">保存但不显示</option><option value="ask">每次询问</option>
-                                    </select>
-                                </div>
-                            </div>
-                            <div class="cot-save-policy-row"><button type="button" id="cot-save-policy-btn" class="btn btn-primary btn-small">保存当前场景协议</button><span id="cot-policy-status" aria-live="polite"></span></div>
+                        <div class="cot-save-policy-row">
+                            <button type="button" id="cot-save-policy-btn" class="btn btn-primary btn-small">保存当前场景设置</button>
+                            <span id="cot-policy-status" aria-live="polite"></span>
                         </div>
                     </div>
 
@@ -488,7 +505,7 @@
                                 </div>
                             </div>
                             <select id="cot-preset-select"
-                                style="width: 100%; padding: 8px; border-radius: 8px; border: 1px solid #eee; background: transparent;">
+                                style="width: 100%; padding: 8px; border-radius: 8px; border: 1px solid var(--ovo-night-control, #eee); background: transparent;">
                                 <!-- JS populated -->
                             </select>
                         </div>
@@ -496,7 +513,7 @@
 
                     <!-- 条目列表 -->
                     <div class="kkt-group" style="margin-top: 15px; padding-bottom: 10px;">
-                        <div class="kkt-item" style="border-bottom: 1px solid #f0f0f0; margin-bottom: 10px;">
+                        <div class="kkt-item" style="border-bottom: 1px solid var(--ovo-night-line, #f0f0f0); margin-bottom: 10px;">
                             <div class="kkt-item-label" style="font-weight: bold;">Prompt 条目序列</div>
                         </div>
                         <div id="cot-items-list" style="display: flex; flex-direction: column; gap: 10px;">
@@ -510,60 +527,94 @@
         </div>
 
         <!-- CoT Item Edit Modal -->
-        <div id="cot-item-edit-modal" class="modal-overlay">
+        <div id="cot-item-edit-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="cot-item-editor-title">
             <div class="modal-window cot-item-editor-window">
-                <h3 id="cot-item-editor-title">编辑条目</h3>
-                <form id="cot-item-edit-form">
-                    <input type="hidden" id="cot-item-id">
-                    <div class="form-group">
-                        <label>条目名称</label>
-                        <input type="text" id="cot-item-name" required>
+                <form id="cot-item-edit-form" class="settings-dialog-frame">
+                    <header class="settings-dialog-header"><h2 id="cot-item-editor-title">编辑条目</h2></header>
+                    <div class="settings-dialog-body">
+                        <input type="hidden" id="cot-item-id">
+                        <label class="settings-field" for="cot-item-name"><span>条目名称</span><input type="text" id="cot-item-name" required></label>
+                        <div class="settings-field">
+                            <div class="cot-prompt-field-header">
+                                <label for="cot-item-content">Prompt 内容</label>
+                                <button type="button" id="cot-item-expand-btn" class="btn btn-neutral btn-small" aria-haspopup="dialog">放大编辑</button>
+                            </div>
+                            <textarea id="cot-item-content" rows="5" required></textarea>
+                        </div>
+                        <div class="cot-item-editor-grid">
+                            <div class="form-group"><label for="cot-item-status">条目状态</label><select id="cot-item-status" required><option value="">请选择</option><option value="enabled">启用</option><option value="disabled">停用</option></select></div>
+                            <div class="form-group"><label for="cot-item-lock">保护状态</label><select id="cot-item-lock" required><option value="">请选择</option><option value="editable">允许编辑删除</option><option value="locked">锁定防误改</option></select></div>
+                        </div>
+                        <div id="cot-item-legacy-notice" class="cot-editor-notice" hidden>这是旧条目。未补充的新字段会继续沿用旧行为；只有保存后才应用你的选择。</div>
+                        <details class="cot-editor-section">
+                            <summary>发送规则</summary>
+                            <div class="cot-item-editor-grid">
+                                <div class="form-group"><label for="cot-item-type">条目用途</label><select id="cot-item-type" required><option value="">请选择</option><option value="thinking_rule">思考规则</option><option value="behavior_check">角色行为检查</option><option value="format_rule">回复格式约束</option><option value="system">System 指令</option><option value="developer">Developer 指令</option><option value="trigger">User 触发词</option><option value="assistant_prefill">Assistant 真实预填</option><option value="simulated_prefill">模拟预填指令</option><option value="thinking_start">思考开始协议</option><option value="thinking_end">思考结束协议</option><option value="self_check">回复前自检</option><option value="custom">完全自定义消息</option></select></div>
+                                <div class="form-group"><label for="cot-item-role">发送身份</label><select id="cot-item-role" required><option value="">请选择</option><option value="inherit">跟随条目用途</option><option value="system">System</option><option value="developer">Developer</option><option value="user">User</option><option value="assistant">Assistant</option></select></div>
+                                <div class="form-group"><label for="cot-item-position">发送位置</label><select id="cot-item-position" required><option value="">请选择</option><option value="sequence">按条目顺序</option><option value="before_system">主提示之前</option><option value="after_system">主提示之后</option><option value="before_history">聊天记录之前</option><option value="after_history">聊天记录之后</option><option value="before_trigger">触发词之前</option><option value="after_trigger">触发词之后</option><option value="before_prefill">预填之前</option><option value="after_prefill">预填之后</option></select></div>
+                                <div class="form-group"><label for="cot-item-output">输出目标</label><select id="cot-item-output" required><option value="">请选择</option><option value="internal">仅内部指导</option><option value="thinking">思考区域</option><option value="answer">最终回复</option><option value="xml">指定 XML 标签</option><option value="none">不限制</option></select></div>
+                            </div>
+                        </details>
+                        <details class="cot-editor-section">
+                            <summary>适用范围与触发条件</summary>
+                            <fieldset class="cot-item-scope-fieldset"><legend>适用场景（至少选择一项）</legend><div class="cot-check-grid">
+                                <label><input type="checkbox" name="cot-item-scope" value="chat"> 在线聊天</label><label><input type="checkbox" name="cot-item-scope" value="group"> 群聊</label><label><input type="checkbox" name="cot-item-scope" value="offline"> 线下</label><label><input type="checkbox" name="cot-item-scope" value="call"> 通话</label><label><input type="checkbox" name="cot-item-scope" value="background"> 后台</label><label><input type="checkbox" name="cot-item-scope" value="content"> 内容生成</label>
+                            </div></fieldset>
+                            <fieldset class="cot-item-scope-fieldset"><legend>适用 API 节点（可选）</legend><div id="cot-item-node-list" class="cot-check-grid"></div></fieldset>
+                            <div class="form-group"><label for="cot-item-condition">触发条件</label><select id="cot-item-condition" required><option value="">请选择</option><option value="always">每次调用</option><option value="has_image">消息包含图片</option><option value="has_quote">消息包含引用</option><option value="long_text">用户发送长文本</option><option value="tool_call">存在工具调用</option><option value="custom">自定义条件</option></select></div>
+                            <div class="form-group"><label for="cot-item-condition-value">自定义条件/模型匹配</label><input id="cot-item-condition-value" placeholder="可填写模型名称、长度或表达式"></div>
+                        </details>
+                        <details class="cot-editor-section">
+                            <summary>思考、预填与兼容设置</summary>
+                            <div class="cot-item-editor-grid">
+                                <div class="form-group"><label for="cot-item-native-relation">原生思考关系</label><select id="cot-item-native-relation" required><option value="">请选择</option><option value="always">始终发送</option><option value="native_on">仅原生思考开启</option><option value="native_off">仅原生思考关闭</option></select></div>
+                                <div class="form-group"><label for="cot-item-prefill-effect">预填关系</label><select id="cot-item-prefill-effect" required><option value="">请选择</option><option value="none">不影响</option><option value="enable_real">启用真实预填</option><option value="enable_simulated">启用模拟预填</option><option value="disable_real">关闭真实预填</option><option value="disable_simulated">关闭模拟预填</option></select></div>
+                                <div class="form-group"><label for="cot-item-incompatible">不兼容处理</label><select id="cot-item-incompatible" required><option value="">请选择</option><option value="skip">跳过条目</option><option value="system">转为 System</option><option value="user">转为 User</option><option value="simulate">转为模拟指令</option><option value="fallback">切换节点</option><option value="ask">询问</option><option value="error">直接报错</option></select></div>
+                            </div>
+                        </details>
                     </div>
-                    <div class="form-group">
-                        <label>Prompt 内容</label>
-                        <textarea id="cot-item-content" rows="10" required
-                            style="font-family: monospace; font-size: 13px;"></textarea>
-                    </div>
-                    <div class="cot-item-editor-grid">
-                        <div class="form-group"><label>条目状态</label><select id="cot-item-status" required><option value="">请选择</option><option value="enabled">启用</option><option value="disabled">停用</option></select></div>
-                        <div class="form-group"><label>保护状态</label><select id="cot-item-lock" required><option value="">请选择</option><option value="editable">允许编辑删除</option><option value="locked">锁定防误改</option></select></div>
-                        <div class="form-group"><label>条目用途</label><select id="cot-item-type" required><option value="">请选择</option><option value="thinking_rule">思考规则</option><option value="behavior_check">角色行为检查</option><option value="format_rule">回复格式约束</option><option value="system">System 指令</option><option value="developer">Developer 指令</option><option value="trigger">User 触发词</option><option value="assistant_prefill">Assistant 真实预填</option><option value="simulated_prefill">模拟预填指令</option><option value="thinking_start">思考开始协议</option><option value="thinking_end">思考结束协议</option><option value="self_check">回复前自检</option><option value="custom">完全自定义消息</option></select></div>
-                        <div class="form-group"><label>发送身份</label><select id="cot-item-role" required><option value="">请选择</option><option value="inherit">跟随条目用途</option><option value="system">System</option><option value="developer">Developer</option><option value="user">User</option><option value="assistant">Assistant</option></select></div>
-                        <div class="form-group"><label>发送位置</label><select id="cot-item-position" required><option value="">请选择</option><option value="sequence">按条目顺序</option><option value="before_system">主提示之前</option><option value="after_system">主提示之后</option><option value="before_history">聊天记录之前</option><option value="after_history">聊天记录之后</option><option value="before_trigger">触发词之前</option><option value="after_trigger">触发词之后</option><option value="before_prefill">预填之前</option><option value="after_prefill">预填之后</option></select></div>
-                        <div class="form-group"><label>原生思考关系</label><select id="cot-item-native-relation" required><option value="">请选择</option><option value="always">始终发送</option><option value="native_on">仅原生思考开启</option><option value="native_off">仅原生思考关闭</option></select></div>
-                        <div class="form-group"><label>预填关系</label><select id="cot-item-prefill-effect" required><option value="">请选择</option><option value="none">不影响</option><option value="enable_real">启用真实预填</option><option value="enable_simulated">启用模拟预填</option><option value="disable_real">关闭真实预填</option><option value="disable_simulated">关闭模拟预填</option></select></div>
-                        <div class="form-group"><label>不兼容处理</label><select id="cot-item-incompatible" required><option value="">请选择</option><option value="skip">跳过条目</option><option value="system">转为 System</option><option value="user">转为 User</option><option value="simulate">转为模拟指令</option><option value="fallback">切换节点</option><option value="ask">询问</option><option value="error">直接报错</option></select></div>
-                        <div class="form-group"><label>输出目标</label><select id="cot-item-output" required><option value="">请选择</option><option value="internal">仅内部指导</option><option value="thinking">思考区域</option><option value="answer">最终回复</option><option value="xml">指定 XML 标签</option><option value="none">不限制</option></select></div>
-                    </div>
-                    <fieldset class="cot-item-scope-fieldset"><legend>适用场景（至少选择一项）</legend><div class="cot-check-grid">
-                        <label><input type="checkbox" name="cot-item-scope" value="chat"> 在线聊天</label><label><input type="checkbox" name="cot-item-scope" value="group"> 群聊</label><label><input type="checkbox" name="cot-item-scope" value="offline"> 线下</label><label><input type="checkbox" name="cot-item-scope" value="call"> 通话</label><label><input type="checkbox" name="cot-item-scope" value="background"> 后台</label><label><input type="checkbox" name="cot-item-scope" value="content"> 内容生成</label>
-                    </div></fieldset>
-                    <fieldset class="cot-item-scope-fieldset"><legend>适用 API 节点（不选表示未限制）</legend><div id="cot-item-node-list" class="cot-check-grid"></div></fieldset>
-                    <div class="form-group"><label>触发条件</label><select id="cot-item-condition" required><option value="">请选择</option><option value="always">每次调用</option><option value="has_image">消息包含图片</option><option value="has_quote">消息包含引用</option><option value="long_text">用户发送长文本</option><option value="tool_call">存在工具调用</option><option value="custom">自定义条件</option></select></div>
-                    <div class="form-group"><label>自定义条件/模型匹配</label><input id="cot-item-condition-value" placeholder="可填写模型名称、长度或表达式"></div>
-                    <div id="cot-item-legacy-notice" class="cot-editor-notice" hidden>这是旧条目。未补充的新字段会继续沿用旧行为；只有保存后才应用你的选择。</div>
-                    <div style="display: flex; gap: 10px; margin-top: 20px;">
-                        <button type="submit" class="btn btn-primary" style="flex: 1;">保存</button>
-                        <button type="button" id="cot-item-cancel-btn" class="btn btn-neutral"
-                            style="flex: 1;">取消</button>
-                    </div>
+                    <footer class="settings-dialog-footer">
+                        <button type="button" id="cot-item-cancel-btn" class="btn btn-neutral">取消</button>
+                        <button type="submit" class="btn btn-primary">保存</button>
+                    </footer>
                 </form>
             </div>
         </div>
 
+        <dialog id="cot-prompt-dialog" class="cot-prompt-dialog" aria-labelledby="cot-prompt-dialog-title">
+            <h3 id="cot-prompt-dialog-title">Prompt 内容</h3>
+            <div class="cot-prompt-search" role="search" aria-label="查找 Prompt 内容">
+                <input type="search" placeholder="搜索内容" aria-label="搜索 Prompt 内容" aria-controls="cot-prompt-draft" autocomplete="off" spellcheck="false">
+                <span role="status" aria-atomic="true"></span>
+                <button type="button" class="btn btn-small" data-match-step="-1" title="上一个匹配项" aria-label="上一个匹配项" disabled>↑</button>
+                <button type="button" class="btn btn-small" data-match-step="1" title="下一个匹配项" aria-label="下一个匹配项" disabled>↓</button>
+            </div>
+            <div class="cot-prompt-editor">
+                <textarea id="cot-prompt-draft" aria-labelledby="cot-prompt-dialog-title"></textarea>
+                <div class="cot-prompt-match-view" aria-hidden="true" hidden></div>
+            </div>
+            <div class="cot-prompt-dialog-actions">
+                <button type="button" id="cot-prompt-cancel" class="btn btn-neutral btn-small" autofocus>取消</button>
+                <button type="button" id="cot-prompt-apply" class="btn btn-primary btn-small">完成</button>
+            </div>
+        </dialog>
+
         <!-- CoT Preset Manage Modal -->
-        <div id="cot-preset-manage-modal" class="modal-overlay">
-            <div class="modal-window" style="max-width: 520px;">
-                <h3>预设管理</h3>
-                <div id="cot-preset-list-container"
-                    style="max-height: 300px; overflow-y: auto; margin-bottom: 15px; border: 1px solid #eee; border-radius: 8px; padding: 10px;">
+        <div id="cot-preset-manage-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="cot-preset-manage-title">
+            <div class="modal-window cot-preset-manage-window">
+                <h3 id="cot-preset-manage-title" tabindex="-1">预设管理</h3>
+                <div class="cot-preset-manage-tools">
+                    <input type="search" id="cot-preset-search" class="settings-list-search" placeholder="搜索预设或分组" aria-label="搜索预设或分组" aria-controls="cot-preset-list-container" autocomplete="off">
+                    <button type="button" id="cot-new-preset-group-btn" class="btn btn-small" aria-haspopup="dialog">＋ 新建分组</button>
+                </div>
+                <div id="cot-preset-list-container" class="cot-preset-manage-list">
                     <!-- JS populated -->
                 </div>
-                <div style="display: flex; gap: 10px; justify-content: flex-end;">
-                    <button id="cot-import-preset-btn" class="btn btn-secondary">导入</button>
-                    <button id="cot-close-manage-modal-btn" class="btn btn-primary">关闭</button>
+                <div class="cot-preset-manage-footer">
+                    <button type="button" id="cot-import-preset-btn" class="btn btn-secondary">导入</button>
+                    <button type="button" id="cot-close-manage-modal-btn" class="btn btn-primary">关闭</button>
                 </div>
-                <input type="file" id="cot-import-file" accept=".json" style="display: none;">
+                <input type="file" id="cot-import-file" accept=".json" hidden>
             </div>
         </div>
 
@@ -584,6 +635,9 @@
                 </div>
             </header>
             <main class="content" style="padding: 15px;">
+                <div class="settings-search-bar">
+                    <input type="search" id="status-bar-preset-search" class="settings-list-search" placeholder="搜索状态栏预设" aria-label="搜索状态栏预设" autocomplete="off">
+                </div>
                 <div id="status-bar-preset-list" class="preset-grid">
                     <!-- JS 动态生成 -->
                 </div>
@@ -640,7 +694,7 @@
                             </div>
                             <div class="preview-container" id="sb-preview-container">
                                 <!-- 渲染结果 -->
-                                <span style="color:#999; font-size:12px;">预览区域</span>
+                                <span style="color:var(--ovo-night-muted, #999); font-size:12px;">预览区域</span>
                             </div>
                         </div>
                     </div>
@@ -702,6 +756,10 @@
                     </div>
 
                     <div class="mp-input-group">
+                        <div class="expanded-editor-field-heading">
+                            <label class="mp-label" for="mp-persona-input">通用人设</label>
+                            <button type="button" data-expand-textarea="mp-persona-input" aria-haspopup="dialog" aria-controls="expanded-text-editor">放大编辑</button>
+                        </div>
                         <textarea id="mp-persona-input" class="mp-transparent-input" rows="4"
                             placeholder="在此输入通用人设/状态描述..."></textarea>
                     </div>
@@ -732,7 +790,10 @@
                         <button class="icon-btn-simple" id="mp-panel-close-btn">×</button>
                     </div>
                     <div class="mp-panel-body">
-                        <label class="mp-label">专属设定 (附加在通用设定之后)</label>
+                        <div class="expanded-editor-field-heading">
+                            <label class="mp-label" for="mp-panel-input">专属设定 (附加在通用设定之后)</label>
+                            <button type="button" data-expand-textarea="mp-panel-input" aria-haspopup="dialog" aria-controls="expanded-text-editor">放大编辑</button>
+                        </div>
                         <textarea id="mp-panel-input" rows="4" placeholder="例如：是Ta的姐姐，性格要更温柔..."></textarea>
 
                         <div class="mp-panel-option">

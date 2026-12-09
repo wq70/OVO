@@ -2,15 +2,15 @@
 
 #memory-journal-screen .content {
     padding: 15px;
-    background-color: #f9f9f9;
+    background-color: var(--ovo-night-page, #f9f9f9);
 }
 
 .journal-card {
-    background-color: #fdfdfd;
-    border: 1px solid #eee;
+    background-color: var(--ovo-night-surface, #fdfdfd);
+    border: 1px solid var(--ovo-night-line, #eee);
     padding: 20px;
     border-radius: 8px;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+    box-shadow: 0 2px 8px var(--ovo-night-shadow, rgba(0,0,0,0.05));
     margin-bottom: 15px;
     position: relative;
     transition: all 0.3s ease;
@@ -35,7 +35,7 @@
     transform: translateY(-50%);
     width: 20px;
     height: 20px;
-    border: 2px solid #ddd;
+    border: 2px solid var(--ovo-night-line, #ddd);
     border-radius: 4px;
     display: none; /* 默认隐藏 */
     align-items: center;
@@ -57,7 +57,7 @@
     content: '';
     width: 6px;
     height: 10px;
-    border: solid white;
+    border: solid var(--ovo-night-line, white);
     border-width: 0 2px 2px 0;
     transform: rotate(45deg);
     margin-top: -2px;
@@ -67,7 +67,7 @@
     font-size: 18px;
     font-weight: bold;
     font-family: 'Georgia', 'Times New Roman', serif;
-    color: #333;
+    color: var(--ovo-night-text, #333);
     flex-grow: 1;
     padding-right: 60px; /* Space for buttons */
 }
@@ -86,7 +86,7 @@
     border: none;
     cursor: pointer;
     padding: 5px;
-    color: #999;
+    color: var(--ovo-night-muted, #999);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -103,7 +103,7 @@
 }
 
 .journal-card-actions .favorite-journal-btn .star-solid {
-    fill: #FFD700; /* Gold */
+    fill: var(--ovo-night-warning, #FFD700); /* Gold */
     display: none;
 }
 
@@ -119,14 +119,14 @@
     font-family: 'Georgia', 'Times New Roman', serif;
     font-size: 16px;
     line-height: 1.7;
-    color: #444;
+    color: var(--ovo-night-text, #444);
     max-height: 0;
     overflow: hidden;
     transition: max-height 0.4s ease-out, margin-top 0.4s ease-out, padding-top 0.4s ease-out;
     white-space: pre-wrap;
     margin-top: 0;
     padding-top: 0;
-    border-top: 1px solid #f0f0f0;
+    border-top: 1px solid var(--ovo-night-line, #f0f0f0);
 }
 
 .journal-card.expanded .journal-card-content {
@@ -136,11 +136,11 @@
 }
 
 .journal-card-content.editing {
-    border: 1px solid #ddd;
+    border: 1px solid var(--ovo-night-line, #ddd);
     padding: 10px;
     border-radius: 8px;
     min-height: 150px;
-    background: #fff;
+    background: var(--ovo-night-surface, #fff);
     max-height: 1000px !important;
 }
 
@@ -161,13 +161,13 @@
 
 .journal-card-range {
     font-size: 12px;
-    color: #aaa;
+    color: var(--ovo-night-muted, #aaa);
 }
 
 /* 日记生成中状态 */
 .journal-card.generating {
     border: 1px dashed var(--primary-color);
-    background-color: #f9f9f9;
+    background-color: var(--ovo-night-surface, #f9f9f9);
     cursor: default;
     pointer-events: none;
     display: flex;
@@ -182,7 +182,7 @@
 .journal-card.generating .spinner {
     width: 24px;
     height: 24px;
-    border: 3px solid #e0e0e0;
+    border: 3px solid var(--ovo-night-line, #e0e0e0);
     border-top-color: var(--primary-color);
     border-radius: 50%;
     animation: spin 1s linear infinite;
@@ -228,12 +228,12 @@
     bottom: 20px;
     left: 50%;
     transform: translateX(-50%);
-    background-color: rgba(255, 255, 255, 0.95);
+    background-color: var(--ovo-night-input, rgba(255, 255, 255, 0.95));
     backdrop-filter: blur(10px);
     -webkit-backdrop-filter: blur(10px);
     padding: 10px 20px;
     border-radius: 30px;
-    box-shadow: 0 4px 15px rgba(0,0,0,0.15);
+    box-shadow: 0 4px 15px var(--ovo-night-shadow, rgba(0,0,0,0.15));
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -246,7 +246,7 @@
 
 #journal-select-count {
     font-size: 14px;
-    color: #333;
+    color: var(--ovo-night-muted, #333);
     font-weight: 500;
 }
 
@@ -263,7 +263,7 @@
 
 #journal-select-all-btn:hover {
     background: var(--primary-color);
-    color: white;
+    color: var(--ovo-night-text, white);
 }
 
 @keyframes slideUpBar {
@@ -297,38 +297,38 @@
 /* 日记搜索框美化 */
 #journal-search-bar {
     padding: 12px 15px !important;
-    background-color: #f9f9f9 !important; 
+    background-color: var(--ovo-night-input, #f9f9f9) !important;
     border-bottom: none;
 }
 
 #journal-search-bar .search-input-wrapper {
-    background-color: #ffffff;
+    background-color: var(--ovo-night-input, #ffffff);
     border-radius: 20px;
     padding: 8px 16px;
-    border: 1px solid #eaeaea; 
-    box-shadow: 0 2px 6px rgba(0,0,0,0.03); 
+    border: 1px solid var(--ovo-night-control, #eaeaea);
+    box-shadow: 0 2px 6px var(--ovo-night-shadow, rgba(0,0,0,0.03));
     transition: all 0.3s ease;
 }
 
 #journal-search-bar .search-input-wrapper:focus-within {
-    border-color: var(--primary-color, #a5c1d6);
-    box-shadow: 0 3px 10px rgba(0,0,0,0.08);
+    border-color: var(--primary-color, var(--ovo-night-accent, #a5c1d6));
+    box-shadow: 0 3px 10px var(--ovo-night-shadow, rgba(0,0,0,0.08));
 }
 
 #journal-search-bar .search-input-wrapper svg {
-    color: #aaa;
+    color: var(--ovo-night-muted, #aaa);
     transition: color 0.3s ease;
 }
 
 #journal-search-bar .search-input-wrapper:focus-within svg {
-    color: var(--primary-color, #a5c1d6);
+    color: var(--primary-color, var(--ovo-night-link, #a5c1d6));
 }
 
 #journal-search-input {
     font-size: 14px;
-    color: #333;
+    color: var(--ovo-night-text, #333);
 }
 
 #journal-search-input::placeholder {
-    color: #bbb;
+    color: var(--ovo-night-muted, #bbb);
 }

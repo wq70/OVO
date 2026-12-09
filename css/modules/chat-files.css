@@ -1,0 +1,253 @@
+#chat-files-btn[hidden],
+.ovo-file-dialog [hidden] {
+    display: none !important;
+}
+
+#chat-files-btn {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    padding: 0;
+    color: inherit;
+    font: inherit;
+}
+
+.ovo-file-batch,
+.ovo-file-dialog {
+    --file-paper: var(--ovo-night-raised, #fff);
+    --file-ink: var(--ovo-night-text, #242329);
+    --file-muted: var(--ovo-night-muted, #65616d);
+    --file-line: var(--ovo-night-line, #e7e3ea);
+}
+
+.ovo-file-batch {
+    --file-accent: var(--ovo-night-selected-text, #3c5664);
+    --file-tint: var(--ovo-night-selected, color-mix(in srgb, var(--primary-color, #cee4f1) 45%, var(--file-paper)));
+}
+
+.ovo-file-dialog {
+    --file-accent: #584280;
+    --file-tint: #efe9f8;
+}
+
+html[data-ovo-theme="dark"] .ovo-file-dialog {
+    --file-accent: #dcc9ff;
+    --file-tint: #3c3055;
+}
+
+.message-bubble-row .ovo-file-batch {
+    display: grid;
+    gap: 7px;
+    width: min(322px, calc(100% - 52px));
+    min-width: 0;
+    color: var(--file-ink);
+}
+
+.message-wrapper.no-avatar-layout .ovo-file-batch { width: min(322px, 100%); }
+.ovo-file-batch-note { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.ovo-file-card {
+    min-width: 0;
+    background: var(--file-paper);
+    border: 1px solid var(--file-line);
+    border-radius: 15px;
+    box-shadow: 0 2px 6px var(--ovo-night-shadow, #211b2d0d);
+}
+
+.ovo-file-info { display: flex; align-items: center; gap: 10px; padding: 11px 12px; }
+.ovo-file-glyph { display: inline-grid; place-items: center; flex-shrink: 0; }
+.ovo-file-glyph svg { display: block; width: 15px; height: 15px; }
+.ovo-file-badge { width: 40px; height: 40px; border-radius: 11px; color: var(--file-accent); background: var(--file-tint); }
+.ovo-file-badge svg { width: 21px; height: 21px; }
+.ovo-file-labels { min-width: 0; }
+.ovo-file-labels strong { display: block; font-size: 14px; overflow-wrap: anywhere; }
+.ovo-file-labels p { margin: 2px 0 0; color: var(--file-muted); font-size: 12px; }
+.ovo-file-actions { display: flex; flex-wrap: wrap; gap: 3px; padding: 5px; border-top: 1px solid var(--file-line); }
+
+.ovo-file-action,
+.ovo-file-close,
+.ovo-file-remove {
+    appearance: none;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+.ovo-file-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 1;
+    gap: 4px;
+    min-height: 36px;
+    padding: 4px 5px;
+    font-size: 12px;
+    line-height: 1.2;
+    white-space: nowrap;
+}
+
+.ovo-file-action-primary { background: var(--file-tint); color: var(--file-accent); font-weight: 600; }
+.ovo-file-action:hover,
+.ovo-file-close:hover,
+.ovo-file-remove:hover { background: var(--file-tint); color: var(--file-accent); }
+
+.ovo-file-dialog {
+    position: fixed;
+    box-sizing: border-box;
+    width: min(500px, calc(100% - 24px));
+    max-height: calc(100dvh - 30px);
+    margin: auto;
+    padding: 0;
+    border: 1px solid var(--file-line);
+    border-radius: 18px;
+    background: var(--file-paper);
+    color: var(--file-ink);
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+
+.ovo-file-dialog::backdrop { background: #221b3080; }
+.ovo-file-dialog-head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 13px 10px 17px;
+    background: var(--file-paper);
+    border-bottom: 1px solid var(--file-line);
+}
+
+.ovo-file-dialog-head h3 { margin: 0; font-size: 16px; }
+.ovo-file-dialog-head p { margin: 3px 0 0; color: var(--file-muted); font-size: 13px; overflow-wrap: anywhere; }
+.ovo-file-close { flex: 0 0 40px; height: 40px; font-size: 24px; line-height: 1; }
+.ovo-file-dialog-body { padding: 14px; }
+.ovo-file-dialog-footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.ovo-file-hint { margin: 8px 0; color: var(--file-muted); font-size: 13px; }
+.ovo-file-error { margin: 8px 0; color: var(--ovo-danger-text, #b04452); font-size: 13px; }
+.ovo-file-error:empty { display: none; }
+.ovo-file-selection {
+    display: grid;
+    gap: 1px;
+    max-height: min(240px, 36dvh);
+    margin: 10px 0;
+    padding: 0;
+    border-block: 1px solid var(--file-line);
+    list-style: none;
+    overflow-y: auto;
+}
+
+.ovo-file-selection li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 7px; }
+.ovo-file-selection li span { overflow-wrap: anywhere; }
+.ovo-file-selection li small { color: var(--file-muted); white-space: nowrap; }
+.ovo-file-remove { min-width: 44px; min-height: 40px; color: var(--file-accent); font-size: 12px; }
+.ovo-file-note-label { display: grid; gap: 5px; margin: 12px 0; font-size: 13px; }
+.ovo-file-note-input {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 58px;
+    padding: 8px;
+    border: 1px solid var(--file-line);
+    border-radius: 9px;
+    background: var(--file-paper);
+    color: var(--file-ink);
+    font: inherit;
+    font-size: 16px;
+    resize: vertical;
+}
+
+.ovo-file-inspect {
+    width: min(1100px, calc(100% - 24px));
+    height: min(900px, calc(100dvh - 30px));
+    overflow: hidden;
+}
+
+.ovo-file-inspect[open] { display: flex; flex-direction: column; }
+.ovo-file-inspect .ovo-file-dialog-head { flex: none; }
+.ovo-file-inspect .ovo-file-dialog-head > div {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+}
+
+.ovo-file-preview-tools {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex: none;
+    gap: 8px;
+    padding: 4px 13px;
+    border-bottom: 1px solid var(--file-line);
+}
+
+.ovo-file-zoom { display: flex; align-items: center; gap: 4px; }
+.ovo-file-zoom .ovo-file-action { flex: none; width: 44px; font-size: 18px; }
+.ovo-file-zoom .ovo-file-action:disabled { opacity: .45; background: transparent; cursor: default; }
+.ovo-file-zoom output { min-width: 4ch; color: var(--file-muted); text-align: center; font-size: 13px; }
+.ovo-file-preview-tools > .ovo-file-action { flex: none; margin-inline-start: auto; padding-inline: 12px; }
+.ovo-file-inspect .ovo-file-dialog-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 0; }
+.ovo-file-inspect .ovo-file-dialog-body:focus-visible { outline-offset: -2px; }
+.ovo-file-inspect .ovo-file-hint { margin: 14px; }
+
+.ovo-file-frame-slot {
+    width: calc(100% * var(--file-preview-zoom));
+    height: calc(100% * var(--file-preview-zoom));
+    overflow: hidden;
+}
+
+.ovo-file-preview-frame {
+    display: block;
+    width: calc(100% / var(--file-preview-zoom));
+    height: calc(100% / var(--file-preview-zoom));
+    border: 0;
+    background: #fff;
+    transform: scale(var(--file-preview-zoom));
+    transform-origin: top left;
+}
+
+.ovo-file-preview-media {
+    display: block;
+    width: calc(100% * var(--file-preview-zoom));
+    max-width: calc(var(--file-media-width, 1100px) * var(--file-preview-zoom));
+    height: auto;
+    margin: 12px auto;
+}
+
+audio.ovo-file-preview-media { height: 54px; }
+
+.ovo-file-document,
+.ovo-file-source {
+    box-sizing: border-box;
+    margin: 0 auto;
+    padding: 16px;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+    color: var(--file-ink);
+    zoom: var(--file-preview-zoom);
+}
+
+.ovo-file-source {
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+.ovo-file-document {
+    max-width: 70ch;
+    font: inherit;
+    font-size: 16px;
+    line-height: 1.65;
+}
+
+@media (max-width: 360px) {
+    .ovo-file-action .ovo-file-glyph { display: none; }
+}
+
+@media (pointer: coarse) {
+    .ovo-file-action, .ovo-file-remove, .ovo-file-dialog .btn { min-height: 44px; }
+    .ovo-file-close { flex-basis: 44px; height: 44px; }
+}

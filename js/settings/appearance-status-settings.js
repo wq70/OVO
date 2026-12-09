@@ -1,4 +1,9 @@
 const appearanceStatusSettingKeys = ['nightModeSettings', 'homeStatusBarSettings'];
+const DEFAULT_NIGHT_MODE_CSS = `/* 可在此覆盖夜间模式的颜色变量。留空使用内置配色。 */
+body.night-mode-active {
+    /* --ovo-night-page: #151B1F; */
+    /* --ovo-night-accent: #A9CEE1; */
+}`;
 
 function saveAppearanceStatusSettings() {
     return saveGlobalSettings(appearanceStatusSettingKeys);
@@ -98,29 +103,7 @@ function setupNightModeBindings() {
 
 function applyNightMode() {
     const settings = db.nightModeSettings || {};
-    let shouldBeNight = false;
-
-    if (settings.enabled) {
-        if (settings.auto) {
-            const now = new Date();
-            const hhmm = now.getHours() * 60 + now.getMinutes();
-            const start = parseTimeToMinutes(settings.startTime || '22:00');
-            const end = parseTimeToMinutes(settings.endTime || '07:00');
-            if (start > end) {
-                shouldBeNight = hhmm >= start || hhmm < end;
-            } else {
-                shouldBeNight = hhmm >= start && hhmm < end;
-            }
-        } else {
-            shouldBeNight = true;
-        }
-    }
-
-    if (shouldBeNight) {
-        document.body.classList.add('night-mode-active');
-    } else {
-        document.body.classList.remove('night-mode-active');
-    }
+    const shouldBeNight = window.OvoAppearance.apply(settings);
 
     // 自定义CSS
     let styleEl = document.getElementById('night-mode-custom-style');
@@ -129,12 +112,8 @@ function applyNightMode() {
         styleEl.id = 'night-mode-custom-style';
         document.head.appendChild(styleEl);
     }
-    styleEl.textContent = shouldBeNight && settings.customCss ? settings.customCss : '';
-}
-
-function parseTimeToMinutes(str) {
-    const [h, m] = (str || '00:00').split(':').map(Number);
-    return h * 60 + (m || 0);
+    const css = shouldBeNight && typeof settings.customCss === 'string' ? settings.customCss : '';
+    if (styleEl.textContent !== css) styleEl.textContent = css;
 }
 
 // ============================================
@@ -322,6 +301,12 @@ setInterval(() => {
         applyNightMode();
     }
 }, 60000);
+document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && db.nightModeSettings?.auto) applyNightMode();
+});
+window.addEventListener('pageshow', () => {
+    if (db.nightModeSettings?.auto) applyNightMode();
+});
 
 
 // ============================================

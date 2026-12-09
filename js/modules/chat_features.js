@@ -462,14 +462,17 @@ function parseTransferAmountFromContent(content) {
 }
 
 async function respondToTransfer(action) {
-    if (!currentTransferMessageId) return;
+    const transferMessageId = currentTransferMessageId;
+    if (!transferMessageId) return;
+    currentTransferMessageId = null;
+    document.getElementById('receive-transfer-actionsheet').classList.remove('visible');
     
     if (currentChatType === 'private') {
         const character = db.characters.find(c => c.id === currentChatId);
-        const message = character.history.find(m => m.id === currentTransferMessageId);
+        const message = character.history.find(m => m.id === transferMessageId);
         if (message) {
             message.transferStatus = action;
-            const cardOnScreen = messageArea.querySelector(`.message-wrapper[data-id="${currentTransferMessageId}"] .transfer-card`);
+            const cardOnScreen = messageArea.querySelector(`.message-wrapper[data-id="${transferMessageId}"] .transfer-card`);
             if (cardOnScreen) {
                 cardOnScreen.classList.remove('received', 'returned');
                 cardOnScreen.classList.add(action);
@@ -489,23 +492,28 @@ async function respondToTransfer(action) {
                 }
             }
             let contextMessageContent = (action === 'received') ? `[${character.myName}接收${character.realName}的转账]` : `[${character.myName}退回${character.realName}的转账]`;
+            const transferResult = createTransferResult(message, action);
+            const currentView = window.OvoChatViews?.view(character);
+            if (transferResult && currentView && currentView !== 'together') transferResult.view = currentView;
             const contextMessage = {
                 id: `msg_${Date.now()}`,
                 role: 'user',
                 content: contextMessageContent,
                 parts: [{type: 'text', text: contextMessageContent}],
-                timestamp: Date.now()
+                timestamp: Date.now(),
+                transferResult
             };
             character.history.push(contextMessage);
+            appendUserTransferResult(contextMessage, character);
             await saveCurrentChat();
             renderChatList();
         }
     } else if (currentChatType === 'group') {
         const group = db.groups.find(g => g.id === currentChatId);
-        const message = group.history.find(m => m.id === currentTransferMessageId);
+        const message = group.history.find(m => m.id === transferMessageId);
         if (message) {
             message.transferStatus = action;
-            const cardOnScreen = messageArea.querySelector(`.message-wrapper[data-id="${currentTransferMessageId}"] .transfer-card`);
+            const cardOnScreen = messageArea.querySelector(`.message-wrapper[data-id="${transferMessageId}"] .transfer-card`);
             if (cardOnScreen) {
                 cardOnScreen.classList.remove('received', 'returned');
                 cardOnScreen.classList.add(action);
@@ -546,9 +554,11 @@ async function respondToTransfer(action) {
                         content: contextMessageContent,
                         parts: [{type: 'text', text: contextMessageContent}],
                         timestamp: Date.now(),
-                        senderId: 'user_me'
+                        senderId: 'user_me',
+                        transferResult: createTransferResult(message, action)
                     };
                     group.history.push(contextMessage);
+                    appendUserTransferResult(contextMessage, group);
                 }
             }
             
@@ -556,9 +566,6 @@ async function respondToTransfer(action) {
             renderChatList();
         }
     }
-    
-    document.getElementById('receive-transfer-actionsheet').classList.remove('visible');
-    currentTransferMessageId = null;
 }
 
 /**
@@ -720,44 +727,13 @@ function sendMyGift(description) {
 }
 
 function setupLocationSystem() {
-    const locationBtn = document.getElementById('location-btn');
-    const sendLocationModal = document.getElementById('send-location-modal');
-    const sendLocationForm = document.getElementById('send-location-form');
-    const locationPlaceInput = document.getElementById('location-place-input');
-    const locationDistanceInput = document.getElementById('location-distance-input');
-    const locationUnitSelect = document.getElementById('location-unit-select');
-
-    if (!locationBtn || !sendLocationForm) return;
-
-    locationBtn.addEventListener('click', () => {
-        sendLocationForm.reset();
-        sendLocationModal.classList.add('visible');
-    });
-    sendLocationModal.addEventListener('click', (e) => {
-        if (e.target === sendLocationModal) sendLocationModal.classList.remove('visible');
-    });
-    sendLocationForm.addEventListener('submit', (e) => {
-        e.preventDefault();
-        const place = (locationPlaceInput.value || '').trim();
-        if (!place) {
-            if (typeof showToast === 'function') showToast('请输入当前位置');
-            return;
-        }
-        const distanceNum = (locationDistanceInput.value || '').trim();
-        const unit = (locationUnitSelect && locationUnitSelect.value) || '千米';
-        let content = `[我的位置：${place}`;
-        if (distanceNum && !isNaN(parseFloat(distanceNum))) {
-            content += `；距你约 ${distanceNum}${unit}`;
-        }
-        content += ']';
-        sendMyLocation(content);
-    });
+    window.OvoChatLocation?.setup();
 }
 
-function sendMyLocation(content) {
-    document.getElementById('send-location-modal').classList.remove('visible');
+function sendMyLocation(content, location, target = { id: currentChatId, type: currentChatType }) {
+    const { id, type } = target;
     setTimeout(() => {
-        const chat = (currentChatType === 'private') ? db.characters.find(c => c.id === currentChatId) : db.groups.find(g => g.id === currentChatId);
+        const chat = (type === 'private' ? db.characters : db.groups).find(item => item.id === id);
         if (!chat) return;
         if (!chat.history) chat.history = [];
 
@@ -779,12 +755,12 @@ function sendMyLocation(content) {
                         timestamp: now.getTime() - 2
                     };
 
-                    if (currentChatType === 'group') {
+                    if (type === 'group') {
                         visualMessage.senderId = 'user_me';
                     }
 
                     chat.history.push(visualMessage);
-                    addMessageBubble(visualMessage, currentChatId, currentChatType);
+                    addMessageBubble(visualMessage, id, type);
                 }
             }
             chat.lastUserMessageTimestamp = now.getTime();
@@ -796,14 +772,16 @@ function sendMyLocation(content) {
             role: 'user',
             content: content,
             parts: [{ type: 'text', text: content }],
-            timestamp: Date.now()
+            timestamp: Date.now(),
+            ...(location ? { location } : {})
         };
-        if (currentChatType === 'group') {
+        if (type === 'group') {
             message.senderId = 'user_me';
         }
         chat.history.push(message);
-        addMessageBubble(message, currentChatId, currentChatType);
-        saveCurrentChat();
+        addMessageBubble(message, id, type);
+        if (type === 'private') saveCharacter(id);
+        else saveGroup(id);
         renderChatList();
     }, 100);
 }

@@ -5,21 +5,21 @@
             <h3 style="margin-top: 0; margin-bottom: 20px; text-align: center;">节点系统</h3>
             <div style="display: flex; flex-direction: column; gap: 12px;">
                 <button type="button" class="btn btn-primary" id="node-entry-open-btn" style="padding: 12px; font-size: 15px;">开启节点</button>
-                <div id="node-entry-options" style="display: none; flex-direction: column; gap: 8px; padding: 10px; background: #f5f5f5; border-radius: 8px; margin-bottom: 4px;">
+                <div id="node-entry-options" style="display: none; flex-direction: column; gap: 8px; padding: 10px; background: var(--ovo-night-surface, #f5f5f5); border-radius: 8px; margin-bottom: 4px;">
                     <button type="button" class="btn btn-secondary btn-small" data-type="offline">线下</button>
                     <button type="button" class="btn btn-secondary btn-small" data-type="spinoff">番外</button>
                     <div id="node-entry-custom-list" style="display: flex; flex-direction: column; gap: 8px;"></div>
                 </div>
                 <button type="button" class="btn btn-neutral" id="node-entry-hall-btn" style="padding: 12px; font-size: 15px;">进入界面</button>
             </div>
-            <button type="button" class="btn btn-neutral" id="node-entry-close-btn" style="margin-top: 16px; width: 100%; background: transparent; border: none; color: #999;">取消</button>
+            <button type="button" class="btn btn-neutral" id="node-entry-close-btn" style="margin-top: 16px; width: 100%; background: transparent; border: none; color: var(--ovo-night-muted, #999);">取消</button>
         </div>
     </div>
 
     <!-- 2. 开启节点配置弹窗 -->
     <div id="node-config-modal" class="modal-overlay">
-        <div class="modal-window" style="max-width: 340px; max-height: 85vh; overflow-y: auto;">
-            <h3 id="node-config-title">开启节点</h3>
+        <div class="modal-window" role="dialog" aria-modal="true" aria-labelledby="node-config-title" style="max-width: 340px; max-height: 85vh; overflow-y: auto;">
+            <h3 id="node-config-title" tabindex="-1">开启节点</h3>
             <form id="node-config-form">
                 <input type="hidden" id="node-config-type">
                 <input type="hidden" id="node-config-template-id">
@@ -38,14 +38,14 @@
                 </div>
                 <div class="form-group" id="node-config-spinoff-bg-group" style="display: none;">
                     <label>番外世界观/背景设定 (选填)</label>
-                    <textarea id="node-config-spinoff-bg" rows="3" placeholder="例如：这是一个魔法校园，我们是同桌..." style="width: 100%; padding: 8px; border-radius: 8px; border: 1px solid #eee; resize: vertical; font-size: 13px; box-sizing: border-box;"></textarea>
+                    <textarea id="node-config-spinoff-bg" rows="3" placeholder="例如：这是一个魔法校园，我们是同桌..." style="width: 100%; padding: 8px; border-radius: 8px; border: 1px solid var(--ovo-night-line, #eee); resize: vertical; font-size: 13px; box-sizing: border-box;"></textarea>
                 </div>
 
                 <!-- 新增：文风选择 (线下模式/番外线下模式时显示) -->
                 <div class="form-group" id="node-config-style-wb-container" style="display: none; margin-top: 15px;">
-                    <label style="font-size: 13px; color: #555; font-weight: 500;">文风选择 (从世界书导入)</label>
+                    <label style="font-size: 13px; color: var(--ovo-night-secondary, #555); font-weight: 500;">文风选择 (从世界书导入)</label>
                     <div class="theater-multiselect-wrapper" style="margin-top: 8px;">
-                        <div class="theater-multiselect-display" id="node-config-style-wb-display">
+                        <div class="theater-multiselect-display" id="node-config-style-wb-display" role="button" tabindex="0" aria-haspopup="dialog">
                             <span class="theater-multiselect-placeholder">请选择文风世界书（可选）</span>
                             <span class="theater-multiselect-arrow">▼</span>
                         </div>
@@ -55,6 +55,15 @@
                     </div>
                 </div>
 
+                <fieldset class="form-group" name="replyWordCount" hidden disabled style="border: 0; padding: 0; margin-inline: 0; min-width: 0;">
+                    <legend style="padding: 0; margin-bottom: 8px; color: var(--secondary-color); font-weight: 600;">回复字数（选填）</legend>
+                    <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;">
+                        <label>最少字数<input name="minReplyWords" type="number" inputmode="numeric" min="0" step="1"></label>
+                        <label>最多字数<input name="maxReplyWords" type="number" inputmode="numeric" min="0" step="1"></label>
+                    </div>
+                    <small style="color: var(--ovo-night-muted, #666);">留空或填 0 表示该项不限。两项均未设定时，默认 800～1000 字。</small>
+                </fieldset>
+
                 <div class="form-group" style="display: flex; align-items: center; justify-content: space-between; margin-top: 15px;">
                     <label style="margin: 0;">开启摘要</label>
                     <label class="kkt-switch">
@@ -62,7 +71,7 @@
                         <span class="kkt-slider"></span>
                     </label>
                 </div>
-                <p style="font-size: 12px; color: #888; margin-top: 4px; margin-bottom: 12px;">开启后，AI回复末尾将生成摘要。超过10条消息时，旧消息将只保留摘要以节省上下文。</p>
+                <p style="font-size: 12px; color: var(--ovo-night-muted, #888); margin-top: 4px; margin-bottom: 12px;">开启后，AI回复末尾将生成摘要。超过10条消息时，旧消息将只保留摘要以节省上下文。</p>
                 
                 <div class="form-group" id="node-config-memory-group" style="display: none; align-items: center; justify-content: space-between;">
                     <label style="margin: 0;">读取过往记忆</label>
@@ -71,7 +80,7 @@
                         <span class="kkt-slider"></span>
                     </label>
                 </div>
-                <p id="node-config-memory-hint" style="display: none; font-size: 12px; color: #888; margin-top: 4px; margin-bottom: 12px;">关闭后，AI将不知道此节点之前的任何聊天记录和日记回忆（平行宇宙）。</p>
+                <p id="node-config-memory-hint" style="display: none; font-size: 12px; color: var(--ovo-night-muted, #888); margin-top: 4px; margin-bottom: 12px;">关闭后，AI将不知道此节点之前的任何聊天记录和日记回忆（平行宇宙）。</p>
 
                 <div style="display: flex; gap: 10px; margin-top: 20px;">
                     <button type="button" class="btn btn-neutral" id="node-config-cancel-btn" style="flex: 1;">取消</button>
@@ -85,14 +94,14 @@
     <div id="node-end-modal" class="modal-overlay">
         <div class="modal-window" style="max-width: 320px;">
             <h3>结束当前节点</h3>
-            <p style="font-size: 13px; color: #666; margin-bottom: 10px; display: none;">当前节点：<strong id="node-end-name"></strong></p>
+            <p style="font-size: 13px; color: var(--ovo-night-text, #666); margin-bottom: 10px; display: none;">当前节点：<strong id="node-end-name"></strong></p>
             <div class="form-group">
                 <label>节点备注（收纳箱标题）</label>
                 <input type="text" id="node-end-name-input" placeholder="节点名称" required>
             </div>
             <div style="display: flex; flex-direction: column; gap: 10px; margin-top: 15px;">
                 <button type="button" class="btn btn-primary" id="node-end-summarize-btn">总结（保留此段记忆）</button>
-                <button type="button" class="btn btn-primary" id="node-end-summarize-archive-btn" style="background: linear-gradient(135deg, #8e6bbf, #b39ddb); border: none;">总结并收纳（保留总结并隐藏记录）</button>
+                <button type="button" class="btn btn-primary" id="node-end-summarize-archive-btn" style="background: linear-gradient(135deg, var(--ovo-night-accent, #8e6bbf), var(--ovo-night-accent, #b39ddb)); border: none;">总结并收纳（保留总结并隐藏记录）</button>
                 <button type="button" class="btn btn-secondary" id="node-end-archive-btn">仅收纳（隐藏此段记忆）</button>
                 <button type="button" class="btn btn-danger" id="node-end-delete-btn">彻底删除该段记录</button>
                 <button type="button" class="btn btn-neutral" id="node-end-cancel-btn" style="margin-top: 8px;">取消</button>
@@ -162,7 +171,7 @@
                 </div>
 
                 <div class="form-group">
-                    <label style="font-size: 13px; color: #555; font-weight: 500;">基础交互模式</label>
+                    <label style="font-size: 13px; color: var(--ovo-night-secondary, #555); font-weight: 500;">基础交互模式</label>
                     <div class="radio-group-pills" style="margin-top: 8px;">
                         <input type="radio" id="node-tpl-base-mode-offline" name="node-tpl-base-mode" value="offline" checked>
                         <label for="node-tpl-base-mode-offline" style="font-size: 12px; padding: 6px 12px;">纯线下 (长文本)</label>
@@ -173,7 +182,7 @@
 
                 <!-- 线下模式：文风选择 (默认显示) -->
                 <div class="form-group" id="node-tpl-style-wb-container" style="margin-top: 15px;">
-                    <label style="font-size: 13px; color: #555; font-weight: 500;">文风选择 (从世界书导入)</label>
+                    <label style="font-size: 13px; color: var(--ovo-night-secondary, #555); font-weight: 500;">文风选择 (从世界书导入)</label>
                     <div class="theater-multiselect-wrapper" style="margin-top: 8px;">
                         <div class="theater-multiselect-display" id="node-tpl-style-wb-display">
                             <span class="theater-multiselect-placeholder">请选择文风世界书（可选）</span>
@@ -186,38 +195,38 @@
                 </div>
 
                 <!-- 线上功能格式注入 (默认隐藏) -->
-                <div class="form-group" id="node-tpl-injected-formats-container" style="display: none; margin-top: 15px; background: #f8f9fa; padding: 12px; border-radius: 8px; border: 1px solid #f0f0f0;">
-                    <label style="font-size: 13px; color: #555; font-weight: 500; display: block; margin-bottom: 10px;">允许使用的线上功能 (点菜区)</label>
+                <div class="form-group" id="node-tpl-injected-formats-container" style="display: none; margin-top: 15px; background: var(--ovo-night-surface, #f8f9fa); padding: 12px; border-radius: 8px; border: 1px solid var(--ovo-night-line, #f0f0f0);">
+                    <label style="font-size: 13px; color: var(--ovo-night-secondary, #555); font-weight: 500; display: block; margin-bottom: 10px;">允许使用的线上功能 (点菜区)</label>
                     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;" id="node-tpl-injected-formats">
-                        <label style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: #666; cursor: pointer;"><input type="checkbox" value="voice" style="margin:0;"> 语音</label>
-                        <label style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: #666; cursor: pointer;"><input type="checkbox" value="photo" style="margin:0;"> 照片/视频</label>
-                        <label style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: #666; cursor: pointer;"><input type="checkbox" value="sticker" style="margin:0;"> 表情包</label>
-                        <label style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: #666; cursor: pointer;"><input type="checkbox" value="transfer" style="margin:0;"> 转账/送礼</label>
-                        <label style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: #666; cursor: pointer;"><input type="checkbox" value="shop" style="margin:0;"> 商城互动</label>
-                        <label style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: #666; cursor: pointer;"><input type="checkbox" value="location" style="margin:0;"> 发送位置</label>
-                        <label style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: #666; cursor: pointer;"><input type="checkbox" value="status" style="margin:0;"> 更新状态</label>
-                        <label style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: #666; cursor: pointer;"><input type="checkbox" value="withdraw" style="margin:0;"> 撤回消息</label>
+                        <label style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ovo-night-secondary, #666); cursor: pointer;"><input type="checkbox" value="voice" style="margin:0;"> 语音</label>
+                        <label style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ovo-night-secondary, #666); cursor: pointer;"><input type="checkbox" value="photo" style="margin:0;"> 照片/视频</label>
+                        <label style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ovo-night-secondary, #666); cursor: pointer;"><input type="checkbox" value="sticker" style="margin:0;"> 表情包</label>
+                        <label style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ovo-night-secondary, #666); cursor: pointer;"><input type="checkbox" value="transfer" style="margin:0;"> 转账/送礼</label>
+                        <label style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ovo-night-secondary, #666); cursor: pointer;"><input type="checkbox" value="shop" style="margin:0;"> 商城互动</label>
+                        <label style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ovo-night-secondary, #666); cursor: pointer;"><input type="checkbox" value="location" style="margin:0;"> 发送位置</label>
+                        <label style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ovo-night-secondary, #666); cursor: pointer;"><input type="checkbox" value="status" style="margin:0;"> 更新状态</label>
+                        <label style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ovo-night-secondary, #666); cursor: pointer;"><input type="checkbox" value="withdraw" style="margin:0;"> 撤回消息</label>
                     </div>
                 </div>
 
                 <div class="form-group" style="margin-top: 15px;">
                     <label>节点提示词 (System Prompt)</label>
-                    <p style="font-size: 12px; color: #888; margin: 4px 0 8px 0;">在此输入该节点的核心世界观、角色状态、大背景，以及具体的交互限制、玩法机制或特殊要求。将追加到系统提示词末尾。</p>
-                    <textarea id="node-tpl-prompt" rows="8" placeholder="例如：你现在处于一个魔法世界，你是我的导师。你只能用文言文回答，且每次回复必须包含一个动作描写..." required style="font-size: 13px; line-height: 1.5; width: 100%; padding: 10px; border-radius: 8px; border: 1px solid #eee; resize: vertical; box-sizing: border-box; background: #fafafa;"></textarea>
+                    <p style="font-size: 12px; color: var(--ovo-night-muted, #888); margin: 4px 0 8px 0;">在此输入该节点的核心世界观、角色状态、大背景，以及具体的交互限制、玩法机制或特殊要求。将追加到系统提示词末尾。</p>
+                    <textarea id="node-tpl-prompt" rows="8" placeholder="例如：你现在处于一个魔法世界，你是我的导师。你只能用文言文回答，且每次回复必须包含一个动作描写..." required style="font-size: 13px; line-height: 1.5; width: 100%; padding: 10px; border-radius: 8px; border: 1px solid var(--ovo-night-line, #eee); resize: vertical; box-sizing: border-box; background: var(--ovo-night-surface, #fafafa);"></textarea>
                 </div>
 
                 <!-- 自定义输出格式 (动态列表) -->
                 <div class="form-group" style="margin-top: 15px;">
-                    <label style="font-size: 13px; color: #555; font-weight: 500;">自定义输出格式 (Custom Formats)</label>
-                    <div style="background: #fff8e6; border: 1px solid #ffe58f; border-radius: 8px; padding: 10px; margin: 8px 0; font-size: 12px; color: #d48806; line-height: 1.5;">
+                    <label style="font-size: 13px; color: var(--ovo-night-secondary, #555); font-weight: 500;">自定义输出格式 (Custom Formats)</label>
+                    <div style="background: var(--ovo-night-surface, #fff8e6); border: 1px solid var(--ovo-night-line, #ffe58f); border-radius: 8px; padding: 10px; margin: 8px 0; font-size: 12px; color: var(--ovo-night-warning, #d48806); line-height: 1.5;">
                         <div style="display: flex; align-items: center; gap: 4px; margin-bottom: 4px; font-weight: 600;">
                             <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg>
                             重要提示
                         </div>
                         为了确保消息能在聊天界面正确渲染为气泡，您自定义的格式<b>必须使用方括号 <code>[]</code> 包裹</b>。<br>
-                        <span style="color: #52c41a;">✓ 正确示例：<code>[检定结果：{成功/失败}]</code></span><br>
-                        <span style="color: #ff4d4f;">✗ 错误示例：<code>检定结果：{成功/失败}</code></span><br>
-                        <span style="color: #1890ff; margin-top: 4px; display: inline-block;">💡 勾选「第三方」后，该格式的消息将以系统通知样式渲染，否则默认以角色气泡显示。</span>
+                        <span style="color: var(--ovo-night-success, #52c41a);">✓ 正确示例：<code>[检定结果：{成功/失败}]</code></span><br>
+                        <span style="color: var(--ovo-night-danger, #ff4d4f);">✗ 错误示例：<code>检定结果：{成功/失败}</code></span><br>
+                        <span style="color: var(--ovo-night-link, #1890ff); margin-top: 4px; display: inline-block;">💡 勾选「第三方」后，该格式的消息将以系统通知样式渲染，否则默认以角色气泡显示。</span>
                     </div>
                     <div id="node-tpl-custom-output-formats-list" style="display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px;">
                         <!-- 动态生成的输入框将放在这里 -->
@@ -225,7 +234,7 @@
                     <button type="button" id="node-tpl-add-format-btn" class="btn btn-secondary btn-small" style="width: 100%; border-style: dashed;">+ 添加输出格式</button>
                 </div>
 
-                <div class="form-group" style="display: flex; align-items: center; justify-content: space-between; margin-top: 20px; padding-top: 15px; border-top: 1px solid #eee;">
+                <div class="form-group" style="display: flex; align-items: center; justify-content: space-between; margin-top: 20px; padding-top: 15px; border-top: 1px solid var(--ovo-night-line, #eee);">
                     <label style="margin: 0;">默认开启摘要</label>
                     <label class="kkt-switch">
                         <input type="checkbox" id="node-tpl-summary-enabled" checked>
@@ -252,7 +261,7 @@
     <div id="node-import-modal" class="modal-overlay">
         <div class="modal-window" style="max-width: 340px;">
             <h3>导入节点模板</h3>
-            <p id="node-import-preview" style="font-size: 13px; color: #666; margin-bottom: 15px;"></p>
+            <p id="node-import-preview" style="font-size: 13px; color: var(--ovo-night-text, #666); margin-bottom: 15px;"></p>
             <div style="display: flex; gap: 10px;">
                 <button type="button" class="btn btn-neutral" id="node-import-cancel-btn" style="flex: 1;">取消</button>
                 <button type="button" class="btn btn-primary" id="node-import-confirm-btn" style="flex: 1;">确认导入</button>
@@ -278,7 +287,7 @@
                 </div>
                 <div class="form-group" id="node-insert-type-group">
                     <label>节点类型</label>
-                    <select id="node-insert-type" style="width: 100%; padding: 8px; border-radius: 8px; border: 1px solid #eee;">
+                    <select id="node-insert-type" style="width: 100%; padding: 8px; border-radius: 8px; border: 1px solid var(--ovo-night-line, #eee);">
                         <option value="offline">线下</option>
                         <option value="spinoff">番外</option>
                         <option value="custom">自定义</option>
@@ -307,9 +316,9 @@
             <div class="form-group">
                 <label>摘要保留楼层数</label>
                 <input type="number" id="node-summary-floor-input" min="1" max="999" placeholder="默认：10" style="width: 100%;">
-                <small style="color: #999; font-size: 12px; margin-top: 4px; display: block;">超出该楼层数的旧消息将仅发送摘要</small>
+                <small style="color: var(--ovo-night-muted, #999); font-size: 12px; margin-top: 4px; display: block;">超出该楼层数的旧消息将仅发送摘要</small>
             </div>
-            <div class="form-group" style="margin-top: 15px; padding-top: 15px; border-top: 1px solid #eee;">
+            <div class="form-group" style="margin-top: 15px; padding-top: 15px; border-top: 1px solid var(--ovo-night-line, #eee);">
                 <label style="margin-bottom: 8px; display: block;">模板配置</label>
                 <div style="display: flex; gap: 10px;">
                     <button type="button" class="btn btn-secondary btn-small" id="node-template-export-btn" style="flex: 1;">导出模板</button>
@@ -327,21 +336,21 @@
     <div id="keep-alive-audio-modal" class="modal-overlay">
         <div class="modal-window glass-modal" style="max-width: 320px;">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:15px;">
-                <h3 style="margin:0;color:#333;">保活音频配置</h3>
-                <button type="button" id="close-keep-alive-audio-btn" style="background:none;border:none;font-size:20px;color:#999;cursor:pointer;">×</button>
+                <h3 style="margin:0;color:var(--ovo-night-text, #333);">保活音频配置</h3>
+                <button type="button" id="close-keep-alive-audio-btn" style="background:none;border:none;font-size:20px;color:var(--ovo-night-muted, #999);cursor:pointer;">×</button>
             </div>
             
             <div style="display:flex;flex-direction:column;gap:15px;">
                 <div style="text-align:center;">
-                    <div id="keep-alive-status-indicator" style="width:80px;height:80px;border-radius:50%;background:#f0f0f0;margin:0 auto 10px;display:flex;align-items:center;justify-content:center;box-shadow:inset 0 2px 5px rgba(0,0,0,0.05);transition:all 0.3s ease;">
+                    <div id="keep-alive-status-indicator" style="width:80px;height:80px;border-radius:50%;background:var(--ovo-night-surface, #f0f0f0);margin:0 auto 10px;display:flex;align-items:center;justify-content:center;box-shadow:inset 0 2px 5px var(--ovo-night-shadow, rgba(0,0,0,0.05));transition:all 0.3s ease;">
                         <svg id="keep-alive-icon-play" viewBox="0 0 24 24" width="40" height="40" fill="var(--primary-color)"><path d="M8 5v14l11-7z"/></svg>
                         <svg id="keep-alive-icon-pause" viewBox="0 0 24 24" width="40" height="40" fill="var(--primary-color)" style="display:none;"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
                     </div>
                     <div style="display:flex; align-items:center; justify-content:center; gap:8px;">
-                        <div id="keep-alive-current-name" style="font-size:14px;color:#666;font-weight:600;max-width:200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">未选择音频</div>
-                        <button type="button" id="keep-alive-clear-btn" title="清除当前音频" style="background:rgba(255,59,48,0.1); border:1px solid rgba(255,59,48,0.2); color:#ff3b30; width:22px; height:22px; border-radius:50%; font-size:12px; display:none; align-items:center; justify-content:center; cursor:pointer; flex-shrink:0;">✕</button>
+                        <div id="keep-alive-current-name" style="font-size:14px;color:var(--ovo-night-text, #666);font-weight:600;max-width:200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">未选择音频</div>
+                        <button type="button" id="keep-alive-clear-btn" title="清除当前音频" style="background:rgba(255,59,48,0.1); border:1px solid var(--ovo-night-line, rgba(255,59,48,0.2)); color:var(--ovo-night-danger, #ff3b30); width:22px; height:22px; border-radius:50%; font-size:12px; display:none; align-items:center; justify-content:center; cursor:pointer; flex-shrink:0;">✕</button>
                     </div>
-                    <div id="keep-alive-playback-status" style="font-size:11px;color:#aaa;margin-top:4px;">默认单曲循环播放</div>
+                    <div id="keep-alive-playback-status" style="font-size:11px;color:var(--ovo-night-muted, #aaa);margin-top:4px;">默认单曲循环播放</div>
                 </div>
 
                 <div class="keep-alive-diagnostics" role="status" aria-live="polite">
@@ -354,17 +363,17 @@
                 <p class="keep-alive-audio-notice">后台媒体只能提高连续运行概率，不能保证锁屏后网页代码持续执行；可能占用系统媒体控件。</p>
 
                 <div class="form-group" style="margin:0;">
-                    <label style="font-size:12px;color:#888;">URL 链接上传</label>
+                    <label style="font-size:12px;color:var(--ovo-night-muted, #888);">URL 链接上传</label>
                     <div style="display:flex;gap:5px;">
-                        <input type="url" id="keep-alive-url-input" placeholder="输入音频链接(mp3/wav...)" style="flex:1;padding:8px;border:1px solid #e0e0e0;border-radius:8px;font-size:13px;outline:none;background:rgba(255,255,255,0.7);">
+                        <input type="url" id="keep-alive-url-input" placeholder="输入音频链接(mp3/wav...)" style="flex:1;padding:8px;border:1px solid var(--ovo-night-control, #e0e0e0);border-radius:8px;font-size:13px;outline:none;background:var(--ovo-night-input, rgba(255,255,255,0.7));">
                         <button type="button" id="keep-alive-url-apply-btn" class="btn btn-primary btn-small">应用</button>
                     </div>
                 </div>
 
                 <div style="display:flex;align-items:center;gap:10px;">
-                    <hr style="flex:1;border:none;border-top:1px dashed #ddd;">
-                    <span style="font-size:12px;color:#aaa;">或</span>
-                    <hr style="flex:1;border:none;border-top:1px dashed #ddd;">
+                    <hr style="flex:1;border:none;border-top:1px dashed var(--ovo-night-line, #ddd);">
+                    <span style="font-size:12px;color:var(--ovo-night-muted, #aaa);">或</span>
+                    <hr style="flex:1;border:none;border-top:1px dashed var(--ovo-night-line, #ddd);">
                 </div>
 
                 <input type="file" id="keep-alive-file-input" accept="audio/*" style="display:none;">
@@ -378,16 +387,16 @@
     <div id="keep-alive-library-modal" class="modal-overlay">
         <div class="modal-window" style="max-width: 360px; max-height: 80vh; display: flex; flex-direction: column;">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:15px;">
-                <h3 style="margin:0;color:#333;">保活音频库</h3>
-                <button type="button" id="close-keep-alive-library-btn" style="background:none;border:none;font-size:20px;color:#999;cursor:pointer;">×</button>
+                <h3 style="margin:0;color:var(--ovo-night-text, #333);">保活音频库</h3>
+                <button type="button" id="close-keep-alive-library-btn" style="background:none;border:none;font-size:20px;color:var(--ovo-night-muted, #999);cursor:pointer;">×</button>
             </div>
             
             <div id="keep-alive-lib-toolbar" style="display:flex; justify-content:space-between; margin-bottom:10px; align-items:center; display:none;">
-                <label style="font-size:13px; color:#666; display:flex; align-items:center; gap:5px;"><input type="checkbox" id="keep-alive-lib-select-all"> 全选</label>
+                <label style="font-size:13px; color:var(--ovo-night-secondary, #666); display:flex; align-items:center; gap:5px;"><input type="checkbox" id="keep-alive-lib-select-all"> 全选</label>
                 <button type="button" id="keep-alive-lib-delete-selected-btn" class="btn btn-danger btn-small" disabled>删除选中</button>
             </div>
 
-            <div id="keep-alive-library-list" style="flex:1; overflow-y:auto; border:1px solid #eee; border-radius:8px; padding:8px; background:#fafafa; display:flex; flex-direction:column; gap:8px;">
+            <div id="keep-alive-library-list" style="flex:1; overflow-y:auto; border:1px solid var(--ovo-night-line, #eee); border-radius:8px; padding:8px; background:var(--ovo-night-surface, #fafafa); display:flex; flex-direction:column; gap:8px;">
                 <!-- JS 动态渲染列表 -->
             </div>
         </div>
@@ -406,7 +415,7 @@
                 </button>
             </div>
         </header>
-        <main class="content" style="background: var(--chat-bg, #f5f5f5);">
+        <main class="content" style="background: var(--chat-bg, var(--ovo-night-surface, #f5f5f5));">
             <div class="message-area" id="node-record-message-area" style="padding: 15px;">
                 <!-- JS 渲染节点内的消息 -->
             </div>

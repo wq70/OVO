@@ -24,9 +24,9 @@
             ['{{世界书_前}}', '角色定义前'], ['{{世界书_中}}', '角色定义中'], ['{{世界书_后}}', '角色定义后'],
             ['{{世界书_全部}}', '全部世界书']
         ]],
-        ['context', '动态功能模块', [
+        ['context', '聊天功能模块', [
             ['{{当前节点}}', '当前剧情节点'], ['{{身份与伪装}}', '论坛小号/主号身份'], ['{{关系与功能上下文}}', '拉黑、亲属卡、窥屏、手机等'],
-            ['{{角色增强上下文}}', '提醒、头像、活人运转'], ['{{状态栏要求}}', '状态栏输出要求'], ['{{动态能力与已看内容}}', '已启用的动态能力与实际已看内容']
+            ['{{角色增强上下文}}', '提醒、头像、活人运转'], ['{{状态栏要求}}', '状态栏输出要求']
         ]],
         ['memory', '记忆', [
             ['{{共同回忆}}', '当前记忆模式内容'], ['{{用户收藏内容}}', '用户收藏的消息']
@@ -65,7 +65,6 @@
             item('persona.user', '用户人设', 'persona', '<user_settings>\n关于我的人设：{{用户人设}}\n{{用户时间年龄通知}}\n</user_settings>', 'userContext'),
             item('context.relationship', '关系与手机功能', 'context', '{{关系与功能上下文}}', 'relationshipContext'),
             item('context.enhancements', '提醒、头像与活人运转', 'context', '{{角色增强上下文}}', 'enhancementContext'),
-            item('context.moments', '动态能力与已看内容', 'context', '{{动态能力与已看内容}}', 'moments'),
             item('memory.primary', '共同回忆', 'memory', '<memoir>\n{{共同回忆}}\n</memoir>', 'memory'),
             item('capability.logic', '在线互动逻辑', 'capability', '<logic_rules>\n{{在线逻辑规则}}\n</logic_rules>', 'always', true),
             item('format.status-panel', '状态栏要求', 'format', '{{状态栏要求}}', 'statusPanel'),
@@ -151,7 +150,7 @@
             : null;
         const limit = Math.max(1, Number((linkedChar || character).maxMemory) || 20);
         if (linkedChar) {
-            const history = (linkedChar.history || []).filter(message => !message.isContextDisabled && (!message.isMomentsActivity || window.Moments?.isChatLinked?.(character.id) !== false)).slice(-limit);
+            const history = (linkedChar.history || []).filter(message => !message.isContextDisabled && !message.isMomentsActivity).slice(-limit);
             if (!history.length) return '';
             const lines = history.map(message => `${message.role === 'user' ? '用户' : `主号(${linkedChar.realName || ''})`}：${(message.content || '').trim().slice(0, 200)}`).join('\n');
             return `<main_shared_memory>\n你与主号记忆互通。主号与用户最近的互动：\n${lines}\n</main_shared_memory>`;
@@ -164,7 +163,7 @@
                 (message.fromUserId === 'user' && message.toUserId === alt.forumUserId)
                 || (message.fromUserId === alt.forumUserId && message.toUserId === 'user')
             ).sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0)).slice(-limit);
-            const chatMessages = (alt.history || []).filter(message => !message.isContextDisabled && (!message.isMomentsActivity || window.Moments?.isChatLinked?.(character.id) !== false)).slice(-limit);
+            const chatMessages = (alt.history || []).filter(message => !message.isContextDisabled && !message.isMomentsActivity).slice(-limit);
             const lines = [];
             forumMessages.forEach(message => lines.push(`- ${message.fromUserId === 'user' ? '用户论坛账号' : '角色小号'}：${(message.content || '').trim().slice(0, 200)}`));
             chatMessages.forEach(message => lines.push(`- ${message.role === 'user' ? '用户' : '小号'}：${(message.content || '').trim().slice(0, 200)}`));
@@ -237,7 +236,7 @@
         blocks.push(buildPeekContext(character));
         if (character.phoneControlEnabled && typeof formatUserPhoneStateForPrompt === 'function') {
             let phone = formatUserPhoneStateForPrompt(character) || '';
-            if (opts.isPhoneControlRevokeAttempt) phone += '\n用户正在尝试关闭你对TA手机的查看与操控权限。你必须选择 [同意关闭] 或 [拒绝关闭]，并根据人设说明态度和理由。';
+            if (opts.isPhoneControlRevokeAttempt) phone += '\n' + formatPhoneControlRevokePrompt(character);
             blocks.push(phone);
         }
         blocks.push(buildThemeContext(character));
@@ -268,14 +267,23 @@
         const charAge = calculateAge(character.birthday);
         const userAge = calculateAge(character.myBirthday);
         const charLocalTime = character.enableDynamicTimezone && character.charTimezone ? (getLocalTimeInTimezone(character.charTimezone) || '') : '';
-        const userLocalTime = character.myEnableDynamicTimezone && character.myTimezone ? (getLocalTimeInTimezone(character.myTimezone) || '') : '';
-        const currentTime = charLocalTime || `${now.getFullYear()}年${pad(now.getMonth() + 1)}月${pad(now.getDate())}日 ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+        const userTimezone = character.myEnableDynamicTimezone
+            ? character.myTimezone || Intl.DateTimeFormat().resolvedOptions().timeZone : '';
+        const userLocalTime = userTimezone ? (getLocalTimeInTimezone(userTimezone) || '') : '';
+        const currentTime = charLocalTime || (character.enableDynamicTimezone ? '按人设与剧情判断'
+            : `${now.getFullYear()}年${pad(now.getMonth() + 1)}月${pad(now.getDate())}日 ${pad(now.getHours())}:${pad(now.getMinutes())}`);
         const charNotice = [];
         if (character.enableDynamicAge && charAge.age) charNotice.push(`[系统提示] 你的出生日期是${charAge.birthday}，${charAge.isBirthday ? `今天是你${charAge.age}岁的生日` : `你现在${charAge.age}岁`}。`);
-        if (charLocalTime) charNotice.push(`[系统提示] 你当前所在地的当地时间是：${charLocalTime} (${character.charTimezone})。`);
+        if (charLocalTime) {
+            const name = window.CharacterProfile?.narrationName?.(character.realName);
+            charNotice.push(`[系统提示] ${name || ''}当地时间：${charLocalTime} (${character.charTimezone})。`);
+        }
         const userNotice = [];
         if (character.myEnableDynamicAge && userAge.age) userNotice.push(`[系统提示] 与你对话的用户出生于${userAge.birthday}，${userAge.isBirthday ? `今天是其${userAge.age}岁生日` : `现在${userAge.age}岁`}。`);
-        if (userLocalTime) userNotice.push(`[系统提示] 用户当前所在地的当地时间是：${userLocalTime} (${character.myTimezone})。`);
+        if (userLocalTime) {
+            const name = window.CharacterProfile?.narrationName?.(character.myName);
+            userNotice.push(`[系统提示] ${name || ''}当地时间：${userLocalTime} (${userTimezone})。`);
+        }
         const activeNode = character.activeNodeId && character.nodes ? character.nodes.find(node => node.id === character.activeNodeId) : null;
         const nodeText = activeNode ? `<node_directive>\n当前剧情节点：${activeNode.name}\n${activeNode.prompt || ''}\n</node_directive>` : '';
         const minReply = Number(character.replyCountMin) || 3;
@@ -311,22 +319,21 @@
             '关系与功能上下文': buildRelationshipContext(character, opts),
             '角色增强上下文': buildEnhancements(character),
             '共同回忆': buildMemory(character),
-            '在线逻辑规则': getOnlineLogicRules(character, 4),
-            '输出格式': getOnlineOutputFormats(character, world.before, world.after),
+            '在线逻辑规则': getOnlineLogicRules(character, 4, opts?.roleStickerRound),
+            '输出格式': getOnlineOutputFormats(character, world.before, world.after, opts?.roleStickerRound),
             '状态栏要求': character.statusPanel?.enabled && character.statusPanel.promptSuffix ? `额外输出要求：${character.statusPanel.promptSuffix}` : '',
             '双语规则': bilingual,
             '回复条数规则': replyRule,
             '自主收藏规则': autoFavorite,
-            '用户收藏内容': buildUserFavorites(character),
-            '动态能力与已看内容': window.Moments?.promptForCharacter(character.id, !!opts.isBackground) || ''
+            '用户收藏内容': buildUserFavorites(character)
         };
     }
 
-    function conditionMet(condition, variables) {
+    function conditionMet(condition, variables, opts) {
         const map = {
             always: true,
             characterTime: !!variables['角色时间年龄通知'],
-            onlineRole: !db.apiSettings || db.apiSettings.onlineRoleEnabled !== false,
+            onlineRole: !opts?.tavernStory && (!db.apiSettings || db.apiSettings.onlineRoleEnabled !== false),
             weather: !!variables['天气信息'],
             activeNode: !!variables['当前节点'],
             worldBefore: !!variables['世界书_前'],
@@ -339,8 +346,7 @@
             statusPanel: !!variables['状态栏要求'],
             bilingual: !!variables['双语规则'],
             autoFavorite: !!variables['自主收藏规则'],
-            userFavorites: !!variables['用户收藏内容'],
-            moments: !!variables['动态能力与已看内容']
+            userFavorites: !!variables['用户收藏内容']
         };
         return condition in map ? map[condition] : true;
     }
@@ -352,6 +358,7 @@
                 .replaceAll('、更新状态、引用、定位', '、引用、定位');
         }
         return template.replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (match, key) => {
+            if (key === '动态能力与已看内容') return '';
             if (Object.prototype.hasOwnProperty.call(variables, key)) return variables[key] == null ? '' : String(variables[key]);
             unresolved.add(key);
             return match;
@@ -360,7 +367,7 @@
 
     function normalizeItems(items) {
         if (!Array.isArray(items)) return [];
-        return items.filter(entry => entry && typeof entry === 'object').map((entry, index) => ({
+        return items.filter(entry => entry && typeof entry === 'object' && entry.id !== 'context.moments' && entry.condition !== 'moments').map((entry, index) => ({
             id: entry.id || uid('prompt-item'),
             name: String(entry.name || `未命名条目 ${index + 1}`),
             category: CATEGORY_LABELS[entry.category] ? entry.category : 'custom',
@@ -369,6 +376,45 @@
             enabled: entry.enabled !== false,
             protected: !!entry.protected
         }));
+    }
+
+    function importSillyTavernPreset(data, fileName, presets) {
+        if (!Array.isArray(data?.prompts)) return null;
+        const prompts = data.prompts.filter(prompt => prompt && typeof prompt === 'object' && !Array.isArray(prompt));
+        if (!prompts.length) throw new Error('酒馆预设没有可导入的条目');
+
+        const orderList = Array.isArray(data.prompt_order) ? data.prompt_order : [];
+        const groups = orderList.filter(group => Array.isArray(group?.order));
+        // Chat Completion uses 100001 as the global prompt order.
+        const order = (groups.find(group => Number(group.character_id) === 100001) || groups[0])?.order || orderList;
+        const byIdentifier = new Map();
+        prompts.forEach(prompt => {
+            if (typeof prompt.identifier === 'string' && !byIdentifier.has(prompt.identifier)) {
+                byIdentifier.set(prompt.identifier, prompt);
+            }
+        });
+        const ordered = new Map();
+        order.forEach(entry => {
+            const prompt = byIdentifier.get(entry?.identifier);
+            if (prompt && !ordered.has(prompt)) ordered.set(prompt, entry.enabled !== false);
+        });
+        const hasOrder = ordered.size > 0;
+        prompts.forEach(prompt => {
+            if (!ordered.has(prompt)) ordered.set(prompt, prompt.enabled ?? !hasOrder);
+        });
+
+        const baseName = fileName.replace(/\.json$/i, '').trim() || '酒馆预设';
+        const names = new Set(presets.map(preset => preset.name));
+        let name = baseName;
+        for (let suffix = 2; names.has(name); suffix++) name = `${baseName} (${suffix})`;
+        const id = uid('sillytavern-preset');
+        const items = Array.from(ordered, ([prompt, enabled], index) => ({
+            id: `${id}-${index + 1}`,
+            name: prompt.name?.trim?.() || prompt.identifier || `未命名条目 ${index + 1}`,
+            content: typeof prompt.content === 'string' ? prompt.content : '',
+            enabled: enabled !== false
+        }));
+        return { id, name, source: 'sillytavern', items };
     }
 
     function resolvePreset(character) {
@@ -382,6 +428,14 @@
         return null;
     }
 
+    function getRoomDraft(room) {
+        const items = normalizeItems(room.customPromptItems);
+        const template = room.customPromptTemplate || '';
+        const mode = room.promptEditMode || (items.length || !template ? 'items' : 'source');
+        const hasSavedItems = room.promptEditMode && Array.isArray(room.customPromptItems);
+        return { mode, items: items.length || hasSavedItems ? items : createDefaultItems(), template };
+    }
+
     function getConfig(character) {
         const room = db.magicRoom || {};
         const preset = resolvePreset(character);
@@ -390,8 +444,7 @@
             return { enabled: true, mode, items: normalizeItems(preset.items), template: preset.template || '', preset };
         }
         if (!room.customPromptEnabled) return { enabled: false };
-        const mode = room.promptEditMode || (Array.isArray(room.customPromptItems) && room.customPromptItems.length ? 'items' : 'source');
-        return { enabled: true, mode, items: normalizeItems(room.customPromptItems), template: room.customPromptTemplate || '', preset: null };
+        return { enabled: true, ...getRoomDraft(room), preset: null };
     }
 
     function compile(character, opts = {}) {
@@ -407,12 +460,11 @@
         const pieces = [];
         const normalized = normalizeItems(items);
         normalized.forEach((entry, index) => {
-            const active = entry.enabled && conditionMet(entry.condition, variables);
+            const active = entry.enabled && conditionMet(entry.condition, variables, opts);
             const rendered = active ? renderTemplate(entry.content, variables, unresolved).trim() : '';
             if (rendered) pieces.push(rendered);
             details.push({ id: entry.id, name: entry.name, enabled: entry.enabled, active, text: rendered, order: index });
         });
-        if (variables['动态能力与已看内容'] && !normalized.some(entry => entry.id === 'context.moments' || entry.content.includes('{{动态能力与已看内容}}'))) pieces.push(variables['动态能力与已看内容']);
         if (!opts.preview && character.themeJustChangedByUser && pieces.some(piece => piece.includes('<chat_themes>'))) {
             character.themeJustChangedByUser = '';
         }
@@ -454,6 +506,8 @@
         compileItems,
         createDefaultItems,
         ensurePresetIds,
+        getRoomDraft,
+        importSillyTavernPreset,
         normalizeItems,
         uid,
         renderTemplate,

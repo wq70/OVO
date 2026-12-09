@@ -53,40 +53,106 @@ function formatTimestampByFormat(timestamp, chat) {
     return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+function appendUserTransferResult(message, chat) {
+    if (!message.transferResult) return;
+    if (currentPage > 1) {
+        currentPage = 1;
+        renderMessages(false, true);
+        return;
+    }
+    const bubble = createMessageBubbleElement(message);
+    if (!bubble) return;
+    const previous = chat.history.at(-2);
+    if (!previous || message.timestamp - previous.timestamp > 10 * 60 * 1000 ||
+        new Date(message.timestamp).toDateString() !== new Date(previous.timestamp).toDateString()) {
+        messageArea.appendChild(createChatTimeDivider(message.timestamp));
+    }
+    appendChatBubble(messageArea, bubble);
+    messageArea.scrollTop = messageArea.scrollHeight;
+}
+
+function createChatTimeDivider(timestamp) {
+    const divider = document.createElement('div');
+    divider.className = 'message-wrapper system-notification time-divider';
+    divider.innerHTML = `<div class="system-notification-bubble" style="background-color: transparent; color: var(--ovo-night-muted, #999); font-size: 12px; padding: 2px 8px;">${formatTimeDivider(timestamp)}</div>`;
+    return divider;
+}
+
+function collectLegacyTransferResults(displayHistory, chat, chatType) {
+    const actionPattern = /^\[([^\[\]\n]+?)(接收|退回)([^\[\]\n]+?)的转账\]$/;
+    const linkedTransfers = new Set(chat.history.map(message => message?.transferResult?.transferId).filter(Boolean));
+    const candidates = new Map();
+    const results = new Map();
+    const isGroup = chatType === 'group';
+    const memberIds = new Map();
+    if (isGroup) {
+        for (const member of chat.members) {
+            for (const name of [member.realName, member.groupNickname]) {
+                if (name) memberIds.set(name.trim(), member.id);
+            }
+        }
+    }
+    const memberKey = name => isGroup ? memberIds.get(name) || name : name;
+    const keyFor = (userPaid, status, payer, recipient) => JSON.stringify([
+        userPaid, status, userPaid ? payer : memberKey(payer), userPaid ? memberKey(recipient) : recipient
+    ]);
+
+    for (const message of displayHistory) {
+        if (message.isWithdrawn || message.isThinking || message.hiddenFromDisplay || message.transferResult) continue;
+        const isUser = message.role === 'user';
+        if (!isUser && message.role !== 'assistant') continue;
+        if (Object.hasOwn(chatTransferResultLabels, message.transferStatus) && !linkedTransfers.has(message.id)) {
+            const match = message.content?.match(isGroup ? chatTransferGroupPattern : isUser ? chatTransferSentPattern : chatTransferReceivedPattern);
+            if (!match) continue;
+            const userName = isGroup ? chat.me.nickname : chat.myName;
+            const payer = isGroup ? match[1].trim() : match[0].slice(1, match[0].indexOf(isUser ? '给你转账' : '的转账')).trim();
+            const recipient = isGroup ? match[2].trim() : isUser ? chat.realName : userName;
+            if (isGroup && (isUser ? payer : recipient) !== userName) continue;
+            const key = keyFor(isUser, message.transferStatus, payer, recipient);
+            const matchingTransfers = candidates.get(key) || [];
+            matchingTransfers.push(message);
+            candidates.set(key, matchingTransfers);
+            continue;
+        }
+
+        const action = message.content?.trim().match(actionPattern);
+        if (!action) continue;
+        const status = action[2] === '接收' ? 'received' : 'returned';
+        const key = keyFor(!isUser, status, action[3].trim(), action[1].trim());
+        const matchingTransfers = candidates.get(key);
+        if (!matchingTransfers?.length) continue;
+        if (matchingTransfers.length === 1 && matchingTransfers[0]) {
+            const result = createTransferResult(matchingTransfers[0], status);
+            if (result) results.set(message, result);
+        } else {
+            // 旧记录没有原转账编号，无法确定金额时不补结果卡。
+            matchingTransfers.fill(null);
+        }
+        matchingTransfers.pop();
+        if (!matchingTransfers.length) candidates.delete(key);
+    }
+    return results;
+}
+
 function renderMessages(isLoadMore = false, forceScrollToBottom = false) {
     const chat = (currentChatType === 'private') ? db.characters.find(c => c.id === currentChatId) : db.groups.find(g => g.id === currentChatId);
     if (!chat || !chat.history) return;
     const oldScrollHeight = messageArea.scrollHeight;
     
+    const views = currentChatType === 'private' ? window.OvoChatViews : null;
+    views?.updateUI(chat);
     // 节点系统：过滤掉已收纳节点的消息
-    let displayHistory = chat.history;
-    if (currentChatType === 'private' && chat.nodes) {
-        const archivedNodeIds = new Set(chat.nodes.filter(n => n.status === 'archived').map(n => n.id));
-        if (archivedNodeIds.size > 0) {
-            let currentArchivedNodeId = null;
-            displayHistory = chat.history.filter(m => {
-                // 如果消息本身带有 nodeId 且该节点已被收纳，直接过滤掉（包括 start 和 end 边界消息）
-                if (m.nodeId && archivedNodeIds.has(m.nodeId)) {
-                    return false;
-                }
-                
-                // 兼容旧逻辑：处理没有 nodeId 的普通消息，通过 start/end 边界来判断
-                if (m.isNodeBoundary) {
-                    if (m.nodeAction === 'start' && archivedNodeIds.has(m.nodeId)) {
-                        currentArchivedNodeId = m.nodeId;
-                        return false;
-                    }
-                    if (m.nodeAction === 'end' && m.nodeId === currentArchivedNodeId) {
-                        currentArchivedNodeId = null;
-                        return false;
-                    }
-                }
-                if (currentArchivedNodeId) return false;
-                return true;
-            });
-        }
+    let displayHistory = views ? views.displayHistory(chat) : (currentChatType === 'private' && chat.nodes?.length
+        ? filterArchivedNodeMessages(chat) : chat.history);
+    const selectedView = views?.view(chat);
+    if (selectedView && selectedView !== 'together' && !isDebugMode && !chat.showDebugContent &&
+        chat.history.some(message => message?.transferResult?.view)) {
+        const visibleMessages = new Set(displayHistory);
+        displayHistory = filterArchivedNodeMessages(chat).filter(message => message.transferResult?.view
+            ? message.transferResult.view === selectedView : visibleMessages.has(message));
     }
-    if (currentChatType === 'private' && !chat.momentsSettings?.showActivityNarration) displayHistory = displayHistory.filter(message => !message.isMomentsActivity);
+    if (!views && currentChatType === 'private' && !chat.momentsSettings?.showActivityNarration) displayHistory = displayHistory.filter(message => !message.isMomentsActivity);
+    const legacyTransferResults = collectLegacyTransferResults(displayHistory, chat, currentChatType);
 
     const totalMessages = displayHistory.length;
     
@@ -111,13 +177,7 @@ function renderMessages(isLoadMore = false, forceScrollToBottom = false) {
         const isSameDay = new Date(currentMsgTime).toDateString() === new Date(lastMsgTime).toDateString();
         
         if (timeDiff > 10 * 60 * 1000 || !isSameDay || lastMsgTime === 0) {
-            const timeDivider = document.createElement('div');
-            timeDivider.className = 'message-wrapper system-notification time-divider'; 
-            
-            const timeText = formatTimeDivider(currentMsgTime);
-            
-            timeDivider.innerHTML = `<div class="system-notification-bubble" style="background-color: transparent; color: #999; font-size: 12px; padding: 2px 8px;">${timeText}</div>`;
-            fragment.appendChild(timeDivider);
+            fragment.appendChild(createChatTimeDivider(currentMsgTime));
         }
         lastMsgTime = currentMsgTime;
 
@@ -130,7 +190,7 @@ function renderMessages(isLoadMore = false, forceScrollToBottom = false) {
             invisibleRegex = /\[.*?(?:接收|退回).*?的转账\]|\[.*?(?:接收|退还).*?的亲属卡\]|\[.*?(?:冻结|解冻|收回)了(?:给.*?的)?亲属卡\]|\[.*?调整(?:给.*?的)?亲属卡额度为：.*?\]|\[.*?更新状态为：.*?\]|\[.*?已接收礼物\]|\[system:.*?\]|\[.*?邀请.*?加入了群聊\]|\[.*?修改群名为：.*?\]|\[system-display:.*?\]|\[.*?同意了.*?的代付请求\]|\[.*?拒绝了.*?的代付请求\]|\[avatar-action:.*?\]|<thinking>[\s\S]*?<\/thinking>|^<thinking>[\s\S]*/;
         }
 
-        const isSystemMsg = /\[system:.*?\]|\[system-display:.*?\]/.test(msg.content) || msg.isNodeBoundary || msg.type === 'poke';
+        const isSystemMsg = /\[system:.*?\]|\[system-display:.*?\]/.test(msg.content) || msg.isNodeBoundary || msg.type === 'poke' || isNodeArchiveNotice(msg);
         
         if (!isSystemMsg) {
             let prevMsg = null;
@@ -139,8 +199,8 @@ function renderMessages(isLoadMore = false, forceScrollToBottom = false) {
             for (let i = currentIndexInHistory - 1; i >= 0; i--) {
                 const candidate = displayHistory[i];
                 // 跳过隐藏的上下文消息（如角色自知消息），不影响连续消息判断
-                if (candidate.hiddenFromDisplay || candidate.isNodeBoundary || candidate.type === 'poke') continue;
-                if (!invisibleRegex.test(candidate.content)) {
+                if (candidate.hiddenFromDisplay || candidate.isNodeBoundary || candidate.type === 'poke' || isNodeArchiveNotice(candidate)) continue;
+                if (candidate.transferResult || legacyTransferResults.has(candidate) || !invisibleRegex.test(candidate.content)) {
                     prevMsg = candidate;
                     break;
                 }
@@ -159,7 +219,7 @@ function renderMessages(isLoadMore = false, forceScrollToBottom = false) {
             }
         }
 
-        const bubble = createMessageBubbleElement(msg, isContinuous);
+        const bubble = createMessageBubbleElement(msg, isContinuous, msg.transferResult || legacyTransferResults.get(msg));
         if (bubble) {
             appendChatBubble(fragment, bubble);
             
@@ -173,7 +233,7 @@ function renderMessages(isLoadMore = false, forceScrollToBottom = false) {
                 for (let i = currentIndexInHistory + 1; i < displayHistory.length; i++) {
                     const nextMsg = displayHistory[i];
                     // 跳过隐藏消息
-                    if (nextMsg.hiddenFromDisplay || nextMsg.isNodeBoundary || (nextMsg.isThinking && nextMsg.thinkingDisplay !== 'summary' && nextMsg.thinkingDisplay !== 'detail')) continue;
+                    if (nextMsg.hiddenFromDisplay || nextMsg.isNodeBoundary || isNodeArchiveNotice(nextMsg) || (nextMsg.isThinking && nextMsg.thinkingDisplay !== 'summary' && nextMsg.thinkingDisplay !== 'detail')) continue;
                     
                     // 如果下一条消息是同一个发送者，且带有相同的摘要，则当前消息不是最后一条
                     const currentSender = msg.role === 'user' ? 'user' : (msg.senderId || 'assistant');

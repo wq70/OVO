@@ -2,23 +2,23 @@
 
 /* 聊天记录搜索屏幕 */
 #search-history-screen {
-    background-color: #f7f7f7;
+    background-color: var(--ovo-night-page, #f7f7f7);
     flex-direction: column;
 }
 
 .search-header {
-    background-color: #fff;
+    background-color: var(--ovo-night-surface, #fff);
     padding: 10px 15px;
     padding-top: max(10px, env(safe-area-inset-top));
     display: flex;
     align-items: center;
     gap: 10px;
-    border-bottom: 1px solid #eee;
+    border-bottom: 1px solid var(--ovo-night-line, #eee);
 }
 
 .search-input-wrapper {
     flex-grow: 1;
-    background-color: #f2f2f2;
+    background-color: var(--ovo-night-input, #f2f2f2);
     border-radius: 8px;
     padding: 8px 12px;
     display: flex;
@@ -27,7 +27,7 @@
 }
 
 .search-input-wrapper svg {
-    color: #999;
+    color: var(--ovo-night-muted, #999);
     flex-shrink: 0;
 }
 
@@ -36,7 +36,7 @@
     background: transparent;
     width: 100%;
     font-size: 14px;
-    color: #333;
+    color: var(--ovo-night-text, #333);
     padding: 0;
 }
 
@@ -55,12 +55,12 @@
 }
 
 .search-filter-bar {
-    background-color: #fff;
+    background-color: var(--ovo-night-surface, #fff);
     padding: 10px 15px;
     display: flex;
     justify-content: space-between;
     align-items: center;
-    border-bottom: 1px solid #f0f0f0;
+    border-bottom: 1px solid var(--ovo-night-line, #f0f0f0);
 }
 
 .search-scope-select {
@@ -68,15 +68,15 @@
     align-items: center;
     gap: 5px;
     font-size: 13px;
-    color: #666;
+    color: var(--ovo-night-text, #666);
     padding: 4px 8px;
     border-radius: 4px;
     cursor: pointer;
 }
 
 .search-scope-select.active {
-    background-color: #f0f0f0;
-    color: #333;
+    background-color: var(--ovo-night-selected, #f0f0f0);
+    color: var(--ovo-night-selected-text, #333);
     font-weight: 500;
 }
 
@@ -93,9 +93,9 @@
 }
 
 .search-result-item {
-    background-color: #fff;
+    background-color: var(--ovo-night-surface, #fff);
     padding: 12px 15px;
-    border-bottom: 1px solid #f5f5f5;
+    border-bottom: 1px solid var(--ovo-night-line, #f5f5f5);
     cursor: pointer;
     display: flex;
     flex-direction: column;
@@ -103,17 +103,17 @@
 }
 
 .search-result-item:active {
-    background-color: #f9f9f9;
+    background-color: var(--ovo-night-pressed, #f9f9f9);
 }
 
 /* 统计头部 */
 .search-stat-header {
-    background-color: #fff;
+    background-color: var(--ovo-night-surface, #fff);
     padding: 15px;
     text-align: center;
     font-size: 14px;
-    color: #666;
-    border-bottom: 1px solid #f0f0f0;
+    color: var(--ovo-night-text, #666);
+    border-bottom: 1px solid var(--ovo-night-line, #f0f0f0);
 }
 
 .search-stat-header strong {
@@ -122,25 +122,25 @@
 
 /* 搜索分组列表（概览：按角色/群分组） */
 .search-group-list {
-    background-color: #fff;
+    background-color: var(--ovo-night-surface, #fff);
 }
 
 .search-group-item {
     display: flex;
     align-items: center;
     padding: 12px 15px;
-    border-bottom: 1px solid #f5f5f5;
+    border-bottom: 1px solid var(--ovo-night-line, #f5f5f5);
     cursor: pointer;
     gap: 12px;
     transition: background-color 0.2s ease;
 }
 
 .search-group-item:hover {
-    background-color: #fdf6f8;
+    background-color: var(--ovo-night-hover, #fdf6f8);
 }
 
 .search-group-item:active {
-    background-color: #f9f9f9;
+    background-color: var(--ovo-night-pressed, #f9f9f9);
 }
 
 .search-group-avatar {
@@ -149,7 +149,7 @@
     border-radius: 50%;
     object-fit: cover;
     flex-shrink: 0;
-    background-color: #eee;
+    background-color: var(--ovo-night-surface, #eee);
 }
 
 .search-group-info {
@@ -170,7 +170,7 @@
 
 .search-group-count {
     font-size: 12px;
-    color: #999;
+    color: var(--ovo-night-muted, #999);
     font-weight: normal;
     flex-shrink: 0;
     margin-left: 6px;
@@ -178,7 +178,7 @@
 
 .search-group-preview {
     font-size: 13px;
-    color: #888;
+    color: var(--ovo-night-muted, #888);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -186,12 +186,12 @@
 
 /* 详情页头部 */
 .search-detail-header {
-    background-color: #fff;
+    background-color: var(--ovo-night-surface, #fff);
     padding: 12px 15px;
     display: flex;
     align-items: center;
     gap: 10px;
-    border-bottom: 1px solid #f0f0f0;
+    border-bottom: 1px solid var(--ovo-night-line, #f0f0f0);
     position: sticky;
     top: 0;
     z-index: 10;
@@ -216,7 +216,7 @@
 
 /* 搜索结果列表（详情页消息列表） */
 .search-result-list {
-    background-color: #fff;
+    background-color: var(--ovo-night-surface, #fff);
 }
 
 .search-result-header {
@@ -229,18 +229,18 @@
 .search-result-name {
     font-size: 13px;
     font-weight: 500;
-    color: #666;
+    color: var(--ovo-night-text, #666);
 }
 
 .search-result-time {
     font-size: 11px;
-    color: #aaa;
+    color: var(--ovo-night-muted, #aaa);
     white-space: nowrap;
 }
 
 .search-result-content {
     font-size: 14px;
-    color: #333;
+    color: var(--ovo-night-text, #333);
     line-height: 1.5;
     word-break: break-word;
 }
@@ -265,12 +265,12 @@
 }
 
 .search-placeholder svg {
-    color: #ccc;
+    color: var(--ovo-night-muted, #ccc);
     margin-bottom: 15px;
 }
 
 .search-placeholder p {
-    color: #999;
+    color: var(--ovo-night-muted, #999);
     font-size: 14px;
     margin: 5px 0;
 }
@@ -279,17 +279,17 @@
     display: flex;
     justify-content: space-between;
     font-size: 12px;
-    color: #999;
+    color: var(--ovo-night-muted, #999);
 }
 
 .result-sender {
     font-weight: 500;
-    color: #666;
+    color: var(--ovo-night-text, #666);
 }
 
 .result-text {
     font-size: 14px;
-    color: #333;
+    color: var(--ovo-night-text, #333);
     line-height: 1.4;
     display: -webkit-box;
     -webkit-line-clamp: 2;
@@ -321,12 +321,12 @@
 }
 
 .scope-modal-content {
-    background-color: #fff;
+    background-color: var(--ovo-night-surface, #fff);
     width: 80%;
     max-width: 300px;
     border-radius: 12px;
     padding: 15px;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+    box-shadow: 0 4px 12px var(--ovo-night-shadow, rgba(0,0,0,0.15));
 }
 
 .scope-list {
@@ -340,15 +340,15 @@
     align-items: center;
     gap: 10px;
     padding: 10px 12px;
-    border-bottom: 1px solid #f5f5f5;
+    border-bottom: 1px solid var(--ovo-night-line, #f5f5f5);
     cursor: pointer;
     font-size: 14px;
-    color: #333;
+    color: var(--ovo-night-text, #333);
     transition: background-color 0.2s ease;
 }
 
 .scope-item:hover {
-    background-color: #f9f9f9;
+    background-color: var(--ovo-night-hover, #f9f9f9);
 }
 
 .scope-avatar {
@@ -357,7 +357,7 @@
     border-radius: 50%;
     object-fit: cover;
     flex-shrink: 0;
-    background-color: #eee;
+    background-color: var(--ovo-night-surface, #eee);
 }
 
 .scope-item:last-child {
@@ -378,7 +378,7 @@
     height: 30px; /* 与其他 tag 高度一致 */
     overflow: hidden;
     transition: width 0.3s cubic-bezier(0.25, 0.8, 0.5, 1), background-color 0.3s ease, border-color 0.3s ease;
-    background-color: #f5f5f5; /* 默认背景 */
+    background-color: var(--ovo-night-surface, #f5f5f5); /* 默认背景 */
     cursor: pointer;
     box-sizing: border-box;
     border-radius: 15px !important; /* 圆角 */
@@ -386,19 +386,19 @@
 }
 
 .sticker-search-tag:hover {
-    background-color: #e0e0e0;
+    background-color: var(--ovo-night-hover, #e0e0e0);
 }
 
 .sticker-search-tag.expanded {
     width: 140px; /* 展开宽度 */
-    background-color: #fff; /* 展开后背景变白 */
+    background-color: var(--ovo-night-surface, #fff); /* 展开后背景变白 */
     border-color: var(--primary-color); /* 高亮边框 */
     cursor: text;
 }
 
 .sticker-search-tag .search-icon {
     flex-shrink: 0;
-    color: #666;
+    color: var(--ovo-night-secondary, #666);
     width: 16px;
     height: 16px;
 }
@@ -414,7 +414,7 @@
     font-size: 13px;
     margin-left: 6px;
     width: 100%;
-    color: #333;
+    color: var(--ovo-night-text, #333);
     padding: 0;
     height: 100%;
     opacity: 0;

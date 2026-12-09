@@ -4,14 +4,36 @@
                 <div class="title-container">
                     <h1 class="title">聊天设置</h1>
                 </div>
-                <div class="placeholder"></div>
+                <button type="button" id="chat-settings-search-open" class="chat-settings-search-icon" aria-label="搜索聊天设置" aria-haspopup="dialog" aria-controls="chat-settings-search-dialog">
+                    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+                        <circle cx="10.5" cy="10.5" r="6.5"></circle>
+                        <path d="m15.3 15.3 4.7 4.7"></path>
+                    </svg>
+                </button>
             </header>
+            <dialog id="chat-settings-search-dialog" class="settings-dialog" aria-labelledby="chat-settings-search-title">
+                <form class="settings-dialog-frame" role="search" aria-label="聊天设置">
+                    <header class="settings-dialog-header"><h2 id="chat-settings-search-title">搜索聊天设置</h2></header>
+                    <div class="chat-settings-search-field">
+                        <input type="search" id="chat-settings-search-input" class="settings-list-search" placeholder="输入设置名称或关键词" aria-label="设置名称或关键词" aria-controls="chat-settings-search-results" enterkeyhint="search" autocomplete="off" autofocus>
+                        <p id="chat-settings-search-status" class="settings-search-status" role="status"></p>
+                    </div>
+                    <div class="settings-dialog-body" hidden><ul id="chat-settings-search-results"></ul></div>
+                    <footer class="settings-dialog-footer">
+                        <button type="button" id="chat-settings-search-close" class="btn btn-neutral">关闭</button>
+                    </footer>
+                </form>
+            </dialog>
             <main class="content">
                 <div class="kkt-settings-container">
                     <!-- 个人资料部分 -->
                     <div class="kkt-profile-section">
-                        <img src="" alt="Avatar" id="setting-char-avatar-preview" class="kkt-profile-avatar"
-                            onclick="document.getElementById('setting-char-avatar-upload').click()">
+                        <span class="ovo-avatar-frame ovo-avatar-frame-profile">
+                            <img src="" alt="角色头像" id="setting-char-avatar-preview" class="kkt-profile-avatar"
+                                onclick="document.getElementById('setting-char-avatar-upload').click()">
+                        </span>
+                        <button type="button" id="setting-char-avatar-frame" class="ovo-avatar-frame-profile-button"
+                            aria-label="角色头像框" aria-haspopup="dialog">头像框</button>
                         <div class="kkt-profile-name" id="setting-char-name-display"></div>
                         <!-- 隐藏的文件上传input -->
                         <input type="file" id="setting-char-avatar-upload" accept="image/*" style="display:none;">
@@ -31,7 +53,6 @@
                         <div id="setting-tab-basic" class="settings-tab-content active">
                             <!-- 角色信息分组 -->
                             <div class="kkt-group">
-                                <button type="button" class="kkt-item role-api-entry" data-role-api-open="role"><span class="kkt-item-label">API 绑定</span><span class="kkt-item-control"><span class="kkt-arrow">›</span></span></button>
                                 <div class="kkt-item">
                                     <div class="kkt-item-label">角色真名</div>
                                     <div class="kkt-item-control">
@@ -41,92 +62,94 @@
                                     </div>
                                 </div>
                                 <div class="kkt-item">
-                                    <div class="kkt-item-label">角色生日</div>
-                                    <div class="kkt-item-control">
-                                        <input type="date" id="setting-char-birthday" autocomplete="off"
-                                            style="text-align:right; border:none; background:transparent;">
+                                    <div class="kkt-item-label"><label for="setting-char-enable-dynamic-age">开启动态年龄</label><p class="kkt-item-hint">自动计算年龄</p></div>
+                                    <div class="kkt-item-control"><label class="kkt-switch">
+                                        <input type="checkbox" id="setting-char-enable-dynamic-age" aria-controls="chat-settings-character-birthday" data-chat-settings-disclosure>
+                                        <span class="kkt-slider"></span>
+                                    </label></div>
+                                </div>
+                                <div id="chat-settings-character-birthday" class="chat-settings-dependent">
+                                    <div class="kkt-item">
+                                        <label class="kkt-item-label" for="setting-char-birthday">角色生日</label>
+                                        <div class="kkt-item-control"><input type="date" id="setting-char-birthday" autocomplete="off"></div>
                                     </div>
                                 </div>
                                 <div class="kkt-item">
-                                    <div class="kkt-item-label">开启动态年龄<p style="font-size:12px;color:#999;margin:4px 0 0;">根据当前系统时间自动计算岁数并注入提示词</p></div>
-                                    <div class="kkt-item-control">
-                                        <label class="kkt-switch">
-                                            <input type="checkbox" id="setting-char-enable-dynamic-age">
-                                            <span class="kkt-slider"></span>
-                                        </label>
+                                    <div class="kkt-item-label"><label for="setting-allow-character-remark-update">允许角色修改自己的备注</label></div>
+                                    <div class="kkt-item-control"><label class="kkt-switch">
+                                        <input type="checkbox" id="setting-allow-character-remark-update" aria-controls="chat-settings-character-remark" data-chat-settings-disclosure>
+                                        <span class="kkt-slider"></span>
+                                    </label></div>
+                                </div>
+                                <div id="chat-settings-character-remark" class="chat-settings-dependent">
+                                    <div class="kkt-item">
+                                        <label class="kkt-item-label" for="setting-char-remark">备注名</label>
+                                        <div class="kkt-item-control"><input type="text" id="setting-char-remark" autocomplete="off" class="chat-settings-text-value" placeholder="点击修改"></div>
+                                    </div>
+                                    <div class="kkt-item">
+                                        <div class="kkt-item-label"><label for="setting-notify-character-remark-change">手动改备注时通知角色</label><p class="kkt-item-hint">填写双方姓名后，保存新备注会在聊天里留下旁白</p></div>
+                                        <div class="kkt-item-control"><label class="kkt-switch"><input type="checkbox" id="setting-notify-character-remark-change"><span class="kkt-slider"></span></label></div>
                                     </div>
                                 </div>
                                 <div class="kkt-item">
-                                    <div class="kkt-item-label">备注名</div>
-                                    <div class="kkt-item-control">
-                                        <input type="text" id="setting-char-remark" autocomplete="off"
-                                            style="text-align:right; border:none; background:transparent;"
-                                            placeholder="点击修改">
-                                    </div>
+                                    <div class="kkt-item-label"><label for="setting-char-enable-dynamic-timezone">开启动态时区提示词</label><p class="kkt-item-hint">让角色知道所在地现在几点</p></div>
+                                    <div class="kkt-item-control"><label class="kkt-switch">
+                                        <input type="checkbox" id="setting-char-enable-dynamic-timezone" aria-controls="chat-settings-character-timezone" data-chat-settings-disclosure>
+                                        <span class="kkt-slider"></span>
+                                    </label></div>
                                 </div>
-                                <div class="kkt-item">
-                                    <div class="kkt-item-label" style="display:block; min-width:0;">允许角色修改自己的备注<p class="kkt-item-hint">只改备注，聊天列表与顶栏同步更新</p></div>
-                                    <div class="kkt-item-control"><label class="kkt-switch"><input type="checkbox" id="setting-allow-character-remark-update"><span class="kkt-slider"></span></label></div>
-                                </div>
-                                <div class="kkt-item" style="flex-direction:column; align-items:stretch; gap:8px;">
-                                    <div class="kkt-item-label">角色时区</div>
-                                    <div class="kkt-item-control" style="display:flex; align-items:center; gap:5px; width:100%;">
-                                        <select id="setting-char-timezone-preset" style="border: 1px solid #eee; border-radius: 6px; padding: 4px 8px; background: #f9f9f9; min-width: 80px; appearance: none; -webkit-appearance: none; text-align: center; text-align-last: center;">
-                                            <option value="">预设</option>
+                                <div id="chat-settings-character-timezone" class="chat-settings-dependent">
+                                    <div class="kkt-item chat-settings-timezone-row">
+                                        <label class="kkt-item-label" for="setting-char-timezone-preset">角色时区</label>
+                                        <select id="setting-char-timezone-preset">
+                                            <option value="">未设置</option>
                                             <optgroup label="亚洲">
-                                                <option value="Asia/Shanghai">北京/上海 (UTC+8)</option>
-                                                <option value="Asia/Seoul">首尔 (UTC+9)</option>
-                                                <option value="Asia/Tokyo">东京 (UTC+9)</option>
-                                                <option value="Asia/Taipei">台北 (UTC+8)</option>
-                                                <option value="Asia/Hong_Kong">香港 (UTC+8)</option>
-                                                <option value="Asia/Singapore">新加坡 (UTC+8)</option>
-                                                <option value="Asia/Bangkok">曼谷 (UTC+7)</option>
-                                                <option value="Asia/Dubai">迪拜 (UTC+4)</option>
+                                                <option value="Asia/Shanghai">北京/上海</option>
+                                                <option value="Asia/Seoul">首尔</option>
+                                                <option value="Asia/Tokyo">东京</option>
+                                                <option value="Asia/Taipei">台北</option>
+                                                <option value="Asia/Hong_Kong">香港</option>
+                                                <option value="Asia/Singapore">新加坡</option>
+                                                <option value="Asia/Bangkok">曼谷</option>
+                                                <option value="Asia/Dubai">迪拜</option>
                                             </optgroup>
                                             <optgroup label="美洲">
-                                                <option value="America/New_York">纽约 (EST/EDT)</option>
-                                                <option value="America/Los_Angeles">洛杉矶 (PST/PDT)</option>
-                                                <option value="America/Chicago">芝加哥 (CST/CDT)</option>
-                                                <option value="America/Toronto">多伦多 (EST/EDT)</option>
-                                                <option value="America/Vancouver">温哥华 (PST/PDT)</option>
-                                                <option value="America/Sao_Paulo">圣保罗 (BRT)</option>
+                                                <option value="America/New_York">纽约</option>
+                                                <option value="America/Los_Angeles">洛杉矶</option>
+                                                <option value="America/Chicago">芝加哥</option>
+                                                <option value="America/Toronto">多伦多</option>
+                                                <option value="America/Vancouver">温哥华</option>
+                                                <option value="America/Sao_Paulo">圣保罗</option>
                                             </optgroup>
                                             <optgroup label="欧洲">
-                                                <option value="Europe/London">伦敦 (GMT/BST)</option>
-                                                <option value="Europe/Paris">巴黎 (CET/CEST)</option>
-                                                <option value="Europe/Berlin">柏林 (CET/CEST)</option>
-                                                <option value="Europe/Rome">罗马 (CET/CEST)</option>
-                                                <option value="Europe/Moscow">莫斯科 (MSK)</option>
+                                                <option value="Europe/London">伦敦</option>
+                                                <option value="Europe/Paris">巴黎</option>
+                                                <option value="Europe/Berlin">柏林</option>
+                                                <option value="Europe/Rome">罗马</option>
+                                                <option value="Europe/Moscow">莫斯科</option>
                                             </optgroup>
                                             <optgroup label="大洋洲">
-                                                <option value="Australia/Sydney">悉尼 (AEST/AEDT)</option>
-                                                <option value="Australia/Melbourne">墨尔本 (AEST/AEDT)</option>
-                                                <option value="Pacific/Auckland">奥克兰 (NZST/NZDT)</option>
+                                                <option value="Australia/Sydney">悉尼</option>
+                                                <option value="Australia/Melbourne">墨尔本</option>
+                                                <option value="Pacific/Auckland">奥克兰</option>
                                             </optgroup>
                                             <optgroup label="其他">
-                                                <option value="UTC">世界协调时 (UTC)</option>
+                                                <option value="UTC">世界协调时</option>
                                             </optgroup>
+                                            <option value="custom">自定义…</option>
                                         </select>
-                                        <span class="kkt-arrow">›</span>
-                                        <input type="text" id="setting-char-timezone" autocomplete="off"
-                                            style="text-align:right; border:none; background:transparent; flex:1; min-width:0;"
-                                            placeholder="可在此自定义输入">
+                                        <time id="setting-char-timezone-clock">—</time>
+                                        <input type="text" id="setting-char-timezone" autocomplete="off" spellcheck="false" aria-label="自定义角色时区" placeholder="例如 Asia/Tokyo" hidden>
+                                        <p id="setting-char-timezone-note" class="chat-settings-timezone-note" hidden></p>
                                     </div>
-                                </div>
-                                <div class="kkt-item" style="flex-direction:column; align-items:stretch; gap:4px;">
-                                    <div style="display:flex; justify-content:space-between; align-items:center;">
-                                        <span>开启动态时区提示词</span>
-                                        <label class="kkt-switch">
-                                            <input type="checkbox" id="setting-char-enable-dynamic-timezone">
-                                            <span class="kkt-slider"></span>
-                                        </label>
-                                    </div>
-                                    <p style="font-size:12px;color:#999;margin:0;">通过系统时间加上双方时差设定，让角色感知两地时间</p>
                                 </div>
                                 <div class="kkt-item" style="flex-direction:column; align-items:flex-start;">
-                                    <div class="kkt-item-label" style="margin-bottom:8px;">角色人设</div>
+                                    <div class="expanded-editor-field-heading">
+                                        <label class="kkt-item-label" for="setting-char-persona">角色人设</label>
+                                        <button type="button" data-expand-textarea="setting-char-persona" aria-haspopup="dialog" aria-controls="expanded-text-editor">放大编辑</button>
+                                    </div>
                                     <textarea id="setting-char-persona"
-                                        style="width:100%; border:1px solid #eee; border-radius:8px; padding:8px; min-height:80px;"
+                                        style="width:100%; border:1px solid var(--ovo-night-line, #eee); border-radius:8px; padding:8px; min-height:80px;"
                                         placeholder="详细描述角色的性格..."></textarea>
                                 </div>
                                 <!-- 论坛好友：手动/AI 补齐人设（仅 source=forum 显示） -->
@@ -149,22 +172,28 @@
                                             </label>
                                         </div>
                                     </div>
-                                    <p style="font-size:12px; color:#888; margin:8px 0 6px 0;">二选一：手动可编辑下方文本框；AI 会在聊天后自动提取并追加，同样在下方显示，可手动修改。二者共用同一份内容。</p>
-                                    <div class="kkt-item-label" style="margin-bottom:6px;">已补齐的人设</div>
+                                    <p style="font-size:12px; color:var(--ovo-night-muted, #888); margin:8px 0 6px 0;">二选一：手动可编辑下方文本框；AI 会在聊天后自动提取并追加，同样在下方显示，可手动修改。二者共用同一份内容。</p>
+                                    <div class="expanded-editor-field-heading">
+                                        <label class="kkt-item-label" for="setting-forum-supplement-persona-text">已补齐的人设</label>
+                                        <button type="button" data-expand-textarea="setting-forum-supplement-persona-text" aria-haspopup="dialog" aria-controls="expanded-text-editor" hidden>放大编辑</button>
+                                    </div>
                                     <textarea id="setting-forum-supplement-persona-text"
-                                        style="width:100%; border:1px solid #eee; border-radius:8px; padding:8px; min-height:60px;"
+                                        style="width:100%; border:1px solid var(--ovo-night-line, #eee); border-radius:8px; padding:8px; min-height:60px;"
                                         placeholder="手动填写或由 AI 自动追加，可编辑"></textarea>
                                 </div>
+                                <button type="button" class="kkt-item relationship-entry" id="character-relationships-entry">
+                                    <span class="kkt-item-label">角色关系</span><span aria-hidden="true">›</span>
+                                </button>
                                 <!-- 表情包分组 -->
                                 <div class="kkt-item" style="flex-direction:column; align-items:flex-start;">
                                     <div class="kkt-item-label" style="margin-bottom:8px;">可用表情包分组</div>
                                     <div id="setting-char-sticker-groups-container"
-                                        style="width:100%; max-height: 120px; overflow-y: auto; border: 1px solid #eee; padding: 10px; border-radius: 8px;">
+                                        style="width:100%; max-height: 120px; overflow-y: auto; border: 1px solid var(--ovo-night-line, #eee); padding: 10px; border-radius: 8px;">
                                         <!-- JS populate -->
                                     </div>
                                 </div>
                                 <div class="kkt-item">
-                                    <div class="kkt-item-label">将表情包画面描述发给 AI<p style="font-size:12px;color:#999;margin:4px 0 0;">消耗 Token 提升 AI 发图准确率</p></div>
+                                    <div class="kkt-item-label">将表情包画面描述发给 AI<p class="kkt-item-hint">消耗 Token 提升 AI 发图准确率</p></div>
                                     <div class="kkt-item-control">
                                         <label class="kkt-switch">
                                             <input type="checkbox" id="setting-char-sticker-description-enabled">
@@ -172,6 +201,20 @@
                                         </label>
                                     </div>
                                 </div>
+                                <div class="kkt-item">
+                                    <label class="kkt-item-label" for="setting-role-sticker-collection-enabled">角色收藏表情包</label>
+                                    <div class="kkt-item-control">
+                                        <label class="kkt-switch">
+                                            <input type="checkbox" id="setting-role-sticker-collection-enabled">
+                                            <span class="kkt-slider"></span>
+                                        </label>
+                                    </div>
+                                </div>
+                                <details class="kkt-item role-sticker-collection">
+                                    <summary class="kkt-item-label">角色收藏的表情包</summary>
+                                    <p class="kkt-item-hint" id="setting-role-sticker-collection-empty">还没有收藏</p>
+                                    <ul class="role-sticker-collection-list" id="setting-role-sticker-collection-list"></ul>
+                                </details>
                             </div>
 
                             <!-- 关联世界书 (移到我的信息前) -->
@@ -192,12 +235,21 @@
                                     <div class="kkt-item-label">我的头像</div>
                                     <div class="kkt-item-control"
                                         onclick="document.getElementById('setting-my-avatar-upload').click()">
-                                        <img src="" id="setting-my-avatar-preview" class="kkt-small-avatar">
+                                        <span class="ovo-avatar-frame">
+                                            <img src="" id="setting-my-avatar-preview" class="kkt-small-avatar" alt="我的头像">
+                                        </span>
                                         <span class="kkt-arrow">›</span>
                                     </div>
                                     <input type="file" id="setting-my-avatar-upload" accept="image/*"
                                         style="display:none;">
                                 </div>
+                                <button type="button" id="setting-my-avatar-frame" class="kkt-item ovo-avatar-frame-setting-button"
+                                    aria-label="我的头像框" aria-haspopup="dialog">
+                                    <span class="kkt-item-label">头像框</span>
+                                    <span class="ovo-avatar-frame-setting-state" aria-hidden="true">
+                                        <span data-frame-state>选择</span><span class="kkt-arrow">›</span>
+                                    </span>
+                                </button>
                                 <div class="kkt-item">
                                     <div class="kkt-item-label">我的名字</div>
                                     <div class="kkt-item-control">
@@ -219,88 +271,90 @@
                                     <div class="kkt-item-control"><label class="kkt-switch"><input type="checkbox" id="setting-user-nickname-visible" disabled><span class="kkt-slider"></span></label></div>
                                 </div>
                                 <div class="kkt-item">
-                                    <label class="kkt-item-label" style="display:block; min-width:0; max-width:52%;" for="setting-user-remark">TA 给我的备注<p class="kkt-item-hint">仅当前角色使用，保留“我的名字”；清空即可移除</p></label>
-                                    <div class="kkt-item-control" style="flex:1; min-width:0; max-width:45%;"><input type="text" id="setting-user-remark" maxlength="24" autocomplete="off" style="text-align:right; border:none; background:transparent; min-width:0; width:100%;" placeholder="尚未设置"></div>
+                                    <div class="kkt-item-label"><label for="setting-allow-user-remark-update">允许角色修改给我的备注</label></div>
+                                    <div class="kkt-item-control"><label class="kkt-switch">
+                                        <input type="checkbox" id="setting-allow-user-remark-update" aria-controls="chat-settings-user-remark" data-chat-settings-disclosure>
+                                        <span class="kkt-slider"></span>
+                                    </label></div>
                                 </div>
-                                <div class="kkt-item">
-                                    <div class="kkt-item-label">允许角色修改给我的备注</div>
-                                    <div class="kkt-item-control"><label class="kkt-switch"><input type="checkbox" id="setting-allow-user-remark-update"><span class="kkt-slider"></span></label></div>
-                                </div>
-                                <div class="kkt-item">
-                                    <div class="kkt-item-label">我的生日</div>
-                                    <div class="kkt-item-control">
-                                        <input type="date" id="setting-my-birthday" autocomplete="off"
-                                            style="text-align:right; border:none; background:transparent;">
+                                <div id="chat-settings-user-remark" class="chat-settings-dependent">
+                                    <div class="kkt-item">
+                                        <label class="kkt-item-label" for="setting-user-remark">TA 给我的备注</label>
+                                        <div class="kkt-item-control"><input type="text" id="setting-user-remark" maxlength="24" autocomplete="off" class="chat-settings-text-value" placeholder="尚未设置"></div>
                                     </div>
                                 </div>
                                 <div class="kkt-item">
-                                    <div class="kkt-item-label">开启动态年龄<p style="font-size:12px;color:#999;margin:4px 0 0;">让角色知道你的年龄和生日</p></div>
-                                    <div class="kkt-item-control">
-                                        <label class="kkt-switch">
-                                            <input type="checkbox" id="setting-my-enable-dynamic-age">
-                                            <span class="kkt-slider"></span>
-                                        </label>
+                                    <div class="kkt-item-label"><label for="setting-my-enable-dynamic-age">开启动态年龄</label><p class="kkt-item-hint">让角色知道生日和年龄</p></div>
+                                    <div class="kkt-item-control"><label class="kkt-switch">
+                                        <input type="checkbox" id="setting-my-enable-dynamic-age" aria-controls="chat-settings-user-birthday" data-chat-settings-disclosure>
+                                        <span class="kkt-slider"></span>
+                                    </label></div>
+                                </div>
+                                <div id="chat-settings-user-birthday" class="chat-settings-dependent">
+                                    <div class="kkt-item">
+                                        <label class="kkt-item-label" for="setting-my-birthday">我的生日</label>
+                                        <div class="kkt-item-control"><input type="date" id="setting-my-birthday" autocomplete="off"></div>
                                     </div>
                                 </div>
-                                <div class="kkt-item" style="flex-direction:column; align-items:stretch; gap:8px;">
-                                    <div class="kkt-item-label">我的时区</div>
-                                    <div class="kkt-item-control" style="display:flex; align-items:center; gap:5px; width:100%;">
-                                        <select id="setting-my-timezone-preset" style="border: 1px solid #eee; border-radius: 6px; padding: 4px 8px; background: #f9f9f9; min-width: 80px; appearance: none; -webkit-appearance: none; text-align: center; text-align-last: center;">
-                                            <option value="">预设</option>
+                                <div class="kkt-item">
+                                    <div class="kkt-item-label"><label for="setting-my-enable-dynamic-timezone">开启动态时区提示词</label><p class="kkt-item-hint">让角色知道我的当地时间</p></div>
+                                    <div class="kkt-item-control"><label class="kkt-switch">
+                                        <input type="checkbox" id="setting-my-enable-dynamic-timezone" aria-controls="chat-settings-user-timezone" data-chat-settings-disclosure>
+                                        <span class="kkt-slider"></span>
+                                    </label></div>
+                                </div>
+                                <div id="chat-settings-user-timezone" class="chat-settings-dependent">
+                                    <div class="kkt-item chat-settings-timezone-row">
+                                        <label class="kkt-item-label" for="setting-my-timezone-preset">我的时区</label>
+                                        <select id="setting-my-timezone-preset">
+                                            <option value="">跟随设备（默认）</option>
                                             <optgroup label="亚洲">
-                                                <option value="Asia/Shanghai">北京/上海 (UTC+8)</option>
-                                                <option value="Asia/Seoul">首尔 (UTC+9)</option>
-                                                <option value="Asia/Tokyo">东京 (UTC+9)</option>
-                                                <option value="Asia/Taipei">台北 (UTC+8)</option>
-                                                <option value="Asia/Hong_Kong">香港 (UTC+8)</option>
-                                                <option value="Asia/Singapore">新加坡 (UTC+8)</option>
-                                                <option value="Asia/Bangkok">曼谷 (UTC+7)</option>
-                                                <option value="Asia/Dubai">迪拜 (UTC+4)</option>
+                                                <option value="Asia/Shanghai">北京/上海</option>
+                                                <option value="Asia/Seoul">首尔</option>
+                                                <option value="Asia/Tokyo">东京</option>
+                                                <option value="Asia/Taipei">台北</option>
+                                                <option value="Asia/Hong_Kong">香港</option>
+                                                <option value="Asia/Singapore">新加坡</option>
+                                                <option value="Asia/Bangkok">曼谷</option>
+                                                <option value="Asia/Dubai">迪拜</option>
                                             </optgroup>
                                             <optgroup label="美洲">
-                                                <option value="America/New_York">纽约 (EST/EDT)</option>
-                                                <option value="America/Los_Angeles">洛杉矶 (PST/PDT)</option>
-                                                <option value="America/Chicago">芝加哥 (CST/CDT)</option>
-                                                <option value="America/Toronto">多伦多 (EST/EDT)</option>
-                                                <option value="America/Vancouver">温哥华 (PST/PDT)</option>
-                                                <option value="America/Sao_Paulo">圣保罗 (BRT)</option>
+                                                <option value="America/New_York">纽约</option>
+                                                <option value="America/Los_Angeles">洛杉矶</option>
+                                                <option value="America/Chicago">芝加哥</option>
+                                                <option value="America/Toronto">多伦多</option>
+                                                <option value="America/Vancouver">温哥华</option>
+                                                <option value="America/Sao_Paulo">圣保罗</option>
                                             </optgroup>
                                             <optgroup label="欧洲">
-                                                <option value="Europe/London">伦敦 (GMT/BST)</option>
-                                                <option value="Europe/Paris">巴黎 (CET/CEST)</option>
-                                                <option value="Europe/Berlin">柏林 (CET/CEST)</option>
-                                                <option value="Europe/Rome">罗马 (CET/CEST)</option>
-                                                <option value="Europe/Moscow">莫斯科 (MSK)</option>
+                                                <option value="Europe/London">伦敦</option>
+                                                <option value="Europe/Paris">巴黎</option>
+                                                <option value="Europe/Berlin">柏林</option>
+                                                <option value="Europe/Rome">罗马</option>
+                                                <option value="Europe/Moscow">莫斯科</option>
                                             </optgroup>
                                             <optgroup label="大洋洲">
-                                                <option value="Australia/Sydney">悉尼 (AEST/AEDT)</option>
-                                                <option value="Australia/Melbourne">墨尔本 (AEST/AEDT)</option>
-                                                <option value="Pacific/Auckland">奥克兰 (NZST/NZDT)</option>
+                                                <option value="Australia/Sydney">悉尼</option>
+                                                <option value="Australia/Melbourne">墨尔本</option>
+                                                <option value="Pacific/Auckland">奥克兰</option>
                                             </optgroup>
                                             <optgroup label="其他">
-                                                <option value="UTC">世界协调时 (UTC)</option>
+                                                <option value="UTC">世界协调时</option>
                                             </optgroup>
+                                            <option value="custom">自定义…</option>
                                         </select>
-                                        <span class="kkt-arrow">›</span>
-                                        <input type="text" id="setting-my-timezone" autocomplete="off"
-                                            style="text-align:right; border:none; background:transparent; flex:1; min-width:0;"
-                                            placeholder="可在此自定义输入">
+                                        <time id="setting-my-timezone-clock">—</time>
+                                        <input type="text" id="setting-my-timezone" autocomplete="off" spellcheck="false" aria-label="自定义我的时区" placeholder="例如 Asia/Tokyo" hidden>
+                                        <p id="setting-my-timezone-note" class="chat-settings-timezone-note" hidden></p>
                                     </div>
-                                </div>
-                                <div class="kkt-item" style="flex-direction:column; align-items:stretch; gap:4px;">
-                                    <div style="display:flex; justify-content:space-between; align-items:center;">
-                                        <span>开启动态时区提示词</span>
-                                        <label class="kkt-switch">
-                                            <input type="checkbox" id="setting-my-enable-dynamic-timezone">
-                                            <span class="kkt-slider"></span>
-                                        </label>
-                                    </div>
-                                    <p style="font-size:12px;color:#999;margin:0;">通过系统时间加上双方时差设定，让角色感知两地时间</p>
                                 </div>
                                 <div class="kkt-item" style="flex-direction:column; align-items:flex-start;">
-                                    <div class="kkt-item-label" style="margin-bottom:8px;">我的人设</div>
+                                    <div class="expanded-editor-field-heading">
+                                        <label class="kkt-item-label" for="setting-my-persona">我的人设</label>
+                                        <button type="button" data-expand-textarea="setting-my-persona" aria-haspopup="dialog" aria-controls="expanded-text-editor">放大编辑</button>
+                                    </div>
                                     <textarea id="setting-my-persona"
-                                        style="width:100%; border:1px solid #eee; border-radius:8px; padding:8px; min-height:60px;"
+                                        style="width:100%; border:1px solid var(--ovo-night-line, #eee); border-radius:8px; padding:8px; min-height:60px;"
                                         placeholder="描述你的形象..."></textarea>
                                 </div>
                                 <!-- 人设预设 -->

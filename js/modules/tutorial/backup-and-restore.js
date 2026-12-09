@@ -1,7 +1,22 @@
+const BACKUP_INTERVAL = {
+    minHours: 1,
+    maxHours: 8760,
+    isValid(hours) {
+        return Number.isInteger(hours) && hours >= this.minHours && hours <= this.maxHours;
+    },
+    get inputHint() {
+        return '请输入 ' + this.minHours + ' 到 ' + this.maxHours + ' 之间的整小时数';
+    }
+};
+
 async function createFullBackupData() {
     const backupData = JSON.parse(JSON.stringify(db));
     const keys = window.globalSettingKeysForBackup || [];
     if (dexieDB?.musicAssets) backupData.musicAssets = await dexieDB.musicAssets.toArray();
+    if (dexieDB?.chatFileAssets) {
+        backupData.chatFileAssets = [];
+        for await (const asset of backupChatFiles(chatFileBackupIds(null))) backupData.chatFileAssets.push(asset);
+    }
     keys.forEach(k => {
         if (db[k] !== undefined && backupData[k] === undefined) {
             try { backupData[k] = JSON.parse(JSON.stringify(db[k])); } catch (e) { backupData[k] = db[k]; }
@@ -23,6 +38,160 @@ const THEATER_DB_KEYS = [
     'theaterHtmlScenarios', 'theaterHtmlPromptPresets',
     'theaterMode', 'theaterApiSettings', 'theaterFontSize', 'theaterFontPreset'
 ];
+const WORLD_BOOK_BACKUP_METADATA_KEYS = ['worldBookCollections', 'worldBookGroups'];
+
+const PARTIAL_BACKUP_GROUPS = [
+    ['会话与资料', [
+        ['characters', '单聊角色', ['characters']],
+        ['groups', '群聊', ['groups']],
+        ['archives', '聊天存档', ['archives']],
+        ['chatFolders', '聊天分组', ['chatFolders']],
+        ['personas', '身份预设', ['myPersonaPresets', 'activePersonaId']],
+        ['favorites', '消息收藏', ['favorites']]
+    ]],
+    ['内容与应用数据', [
+        ['worldBooks', '世界书与目录', ['worldBooks', ...WORLD_BOOK_BACKUP_METADATA_KEYS, 'worldBookCategoryOrder']],
+        ['myStickers', '表情包与分类', ['myStickers', 'stickerCategories']],
+        ['forumData', '论坛账号、帖子与私信', ['forumPosts', 'forumBindings', 'forumUserProfile', 'forumSettings',
+            'forumMessages', 'forumStrangerProfiles', 'forumFriendRequests', 'forumPendingRequestFromUser', 'forumAltAccounts',
+            'forumActiveAccountId', 'forumAccountStates', 'forumRelationships', 'forumKnowledge', 'forumSocialEdges',
+            'forumStoryThreads', 'forumEvents', 'forumNotifications', 'forumDrafts', 'forumSchemaVersion']],
+        ['pomodoroData', '番茄钟任务、记录与设置', ['pomodoroTasks', 'pomodoroSettings', 'pomodoroRecords', 'pomodoroActiveSession']],
+        ['musicData', '音乐曲库、歌单与本地音频', ['musicLibrary', 'musicAssets']],
+        ['piggyBank', '存钱罐', ['piggyBank']],
+        ['phoneControlRecycleBin', '角色回收站', ['phoneControlRecycleBin']]
+    ]],
+    ['小剧场', [
+        ['theaterScenarios', '普通剧情', ['theaterScenarios']],
+        ['theaterHtmlScenarios', 'HTML 剧情', ['theaterHtmlScenarios']],
+        ['theaterPromptPresets', '普通剧情提示词预设', ['theaterPromptPresets']],
+        ['theaterHtmlPromptPresets', 'HTML 剧情提示词预设', ['theaterHtmlPromptPresets']],
+        ['theaterDisplay', '显示模式与字号', ['theaterMode', 'theaterFontSize', 'theaterFontPreset']],
+        ['theaterApiSettings', '小剧场 API（含密钥）', ['theaterApiSettings']]
+    ]],
+    ['外观与声音', [
+        ['wallpapers', '壁纸与壁纸显示设置', ['wallpaper', 'globalChatWallpaper', 'globalCallWallpaper', 'wallpaperAppearance', 'homeScreenMode']],
+        ['themes', '全局主题、夜间模式与 CSS', ['themeSettings', 'themePresets', 'nightModeSettings', 'globalCss', 'globalCssPresets', 'moreProfileCardBg']],
+        ['chatAppearance', '聊天外观与气泡预设', ['bubbleCssPresets', 'chatAppearancePresets']],
+        ['icons', '应用图标、名称与个性签名', ['customIcons', 'customAppNames', 'namePresets', 'iconPresets', 'homeSignature']],
+        ['widgets', '桌面布局、小组件与状态栏', ['homeLayoutMode', 'freeHomeLayout', 'insWidgetSettings', 'homeWidgetSettings',
+            'homeWidgetPresets', 'widgetWallpaperPresets', 'freeHomeWidgetPresets', 'homeStatusBarSettings', 'galleryPresets']],
+        ['fonts', '字体、字号与字体预设', ['fontUrl', 'localFontName', 'fontSizeScale', 'fontPresets', 'fontBuffer']],
+        ['sounds', '聊天与来电提示音、音效预设', ['globalSendSound', 'globalReceiveSound', 'globalMessageSentSound',
+            'globalIncomingCallSound', 'multiMsgSoundEnabled', 'soundPresets']]
+    ]],
+    ['API 与生图', [
+        ['chatApi', '聊天 API、节点与路由（含密钥）', ['apiSettings', 'apiPresets', 'apiNodes', 'apiNodeRoutes']],
+        ['summaryApi', '总结 API（含密钥）', ['summaryApiSettings', 'summaryApiPresets']],
+        ['backgroundApi', '后台消息 API（含密钥）', ['backgroundApiSettings', 'backgroundApiPresets']],
+        ['personaApi', '补充人设 API（含密钥）', ['supplementPersonaApiSettings', 'supplementPersonaApiPresets']],
+        ['peekApi', '查手机 API（含密钥）', ['peekApiSettings', 'peekApiPresets']],
+        ['vectorApi', '向量 API（含密钥）', ['vectorApiSettings', 'vectorApiPresets']],
+        ['recognitionApis', '识图与表情识别 API（含密钥）', ['imageRecognitionEnabled', 'imageRecognitionApiSettings', 'imageRecognitionApiPresets',
+            'stickerRecognitionApiSettings', 'stickerRecognitionApiPresets', 'avatarRecognitionDetailLevel']],
+        ['imageApis', '生图 API、模型与预设（含密钥）', ['novelAiSettings', 'novelAiPresets', 'gptImageSettings', 'gptImagePresets',
+            'googleImageSettings', 'stabilityImageSettings', 'activeImageProvider', 'imageProviderOrder', 'autoCompressImage', 'imageGenTimeout']],
+        ['imageReferences', '生图氛围组、参考图与 VIBE', ['imageAtmosphereGroups', 'activeImageAtmosphereId', 'novelAiVibeSettings',
+            'novelAiPreciseReferenceSettings', 'naiVibeAssets', 'naiVibeEncodings', 'naiVibeGroups']],
+        ['novelAiStudioWorks', 'NovelAI 创作作品', ['novelAiStudioWorks']],
+        ['voiceApis', '语音合成与音色预设（可含密钥）', ['voicePresets', 'ttsPresets']],
+        ['forumApiSettings', '论坛 API（含密钥）', ['forumApiSettings']],
+        ['weatherApiSettings', '天气 API（含密钥）', ['weatherApiSettings']],
+        ['musicServices', '音乐服务设置（含密钥）', ['musicSettings', 'musicSecrets']]
+    ]],
+    ['功能设置与模板', [
+        ['magicRoom', '魔法屋', ['magicRoom']],
+        ['promptPresets', '思维链与正则预设', ['cotSettings', 'cotPresets', 'regexFilterPresets']],
+        ['memoryTemplates', '记忆表、向量记忆与节点模板', ['memoryTableTemplates', 'vectorMemoryTemplates', 'nodeTemplates', 'nodeSummaryText']],
+        ['bilingualSettings', '双语显示偏好', ['bilingualSettings']],
+        ['bilingualTranslations', '双语译文缓存', ['bilingualTranslations']],
+        ['statusTemplates', '聊天状态栏模板与存储设置', ['statusBarPresets', 'statusStorageSettings']],
+        ['keepAlive', '后台保活与音频库', ['keepAliveCodeEnabled', 'keepAliveAutoWakeEnabled', 'keepAliveAudioEnabled',
+            'keepAliveAudioSrc', 'keepAliveAudioName', 'keepAliveAudioLibrary']],
+        ['otherSettings', '键盘与其他系统偏好', ['savedKeyboardHeight', 'chatKeyboardSettings', 'hasSeenVideoCallDisclaimer', 'hasSeenVideoCallAvatarHint']]
+    ]]
+];
+const partialBackupKeys = new Map(PARTIAL_BACKUP_GROUPS.flatMap(([, items]) => items.map(([id, , keys]) => [id, keys])));
+const categorizedBackupKeys = new Set([...partialBackupKeys.values()].flat());
+const BACKUP_ASSET_KEYS = new Set(['naiVibeAssets', 'naiVibeEncodings', 'naiVibeGroups', 'musicAssets']);
+const SELF_HOSTED_BACKUP_TABLES = ['mcpConnections', 'mcpActivities', 'mcpSettings', 'mcpSecrets',
+    'mcpSessions', 'mcpCapabilities', 'mcpSubscriptions', 'mcpTasks'];
+const SELF_HOSTED_PREFERENCES_ID = 'restored-preferences';
+const SELF_HOSTED_RECORD_TYPES = new Set(['array-start', 'array-item', 'array-end', 'chat-start', 'chat-history',
+    'chat-end', 'object-start', 'object-entry', 'object-end', 'value']);
+const RESERVED_SELF_HOSTED_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const SELF_HOSTED_PREFERENCE_KEYS = new Set([
+    'ovo_appearance_ui_mode', 'ovo_custom_tutorial_css', 'ovo_custom_tutorial_css_enabled',
+    'minimax_tts_config', 'minimax_user_tts_config', 'statusManageBtnPosition', 'imgbb_api_key',
+    'sakura_feedback_threads_v1', 'uwu_feedback_threads_v1', 'ephone_feedback_threads_v1',
+    'sakura_feedback_draft_private_v1', 'sakura_feedback_draft_public_v1',
+    'sakura_feedback_notice_ver', 'sakura_feedback_notice_ver_public'
+]);
+
+function formatBackupSize(bytes) {
+    if (!Number.isFinite(bytes) || bytes < 0) return '未知';
+    const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+    let unit = 0;
+    while (bytes >= 1024 && unit < units.length - 1) {
+        bytes /= 1024;
+        unit++;
+    }
+    return bytes.toLocaleString(undefined, { maximumFractionDigits: unit ? 1 : 0 }) + ' ' + units[unit];
+}
+
+function isSelfHostedPreference(key) {
+    return SELF_HOSTED_PREFERENCE_KEYS.has(key) || ['ovo_worldbook_group_collapsed:',
+        'sakura_feedback_reply_v2:', 'uwu_feedback_reply_v2:', 'ephone_feedback_reply_v2:']
+        .some(prefix => key.startsWith(prefix));
+}
+
+function readSelfHostedPreferences() {
+    return Object.fromEntries(Object.keys(localStorage).filter(isSelfHostedPreference).sort()
+        .map(key => [key, localStorage.getItem(key)]));
+}
+
+async function applyRestoredSelfHostedPreferences() {
+    const state = dexieDB.selfHostedBackupState;
+    const restored = await state.get(SELF_HOSTED_PREFERENCES_ID);
+    if (!restored) return;
+    const before = readSelfHostedPreferences();
+    try {
+        for (const key of Object.keys(before)) localStorage.removeItem(key);
+        for (const [key, value] of Object.entries(restored.value)) localStorage.setItem(key, value);
+    } catch (error) {
+        for (const key of Object.keys(readSelfHostedPreferences())) localStorage.removeItem(key);
+        for (const [key, value] of Object.entries(before)) localStorage.setItem(key, value);
+        throw error;
+    }
+    await state.delete(SELF_HOSTED_PREFERENCES_ID);
+}
+
+// 独立记录键让只含资料或消息的会话备份与完整会话明确区分。
+const PARTIAL_CHAT_BACKUP = new Map([
+    ['characterProfiles', { table: 'characters', kind: 'profile', label: '单聊角色 · 仅资料' }],
+    ['characterMessages', { table: 'characters', kind: 'messages', label: '单聊角色 · 仅消息' }],
+    ['groupProfiles', { table: 'groups', kind: 'profile', label: '群聊 · 仅资料' }],
+    ['groupMessages', { table: 'groups', kind: 'messages', label: '群聊 · 仅消息' }]
+]);
+const CHARACTER_PROFILE_FIELDS = ['id', 'realName', 'remarkName', 'avatar', 'persona', 'birthday', 'enableDynamicAge',
+    'myName', 'myPersona', 'myAvatar', 'myBirthday', 'myEnableDynamicAge', 'worldBookIds'];
+const GROUP_PROFILE_FIELDS = ['id', 'name', 'avatar', 'worldBookIds'];
+const GROUP_MEMBER_PROFILE_FIELDS = ['id', 'originalCharId', 'realName', 'groupNickname', 'persona', 'avatar'];
+const GROUP_IDENTITY_FIELDS = ['nickname', 'persona', 'avatar', 'birthday', 'enableDynamicAge'];
+
+function pickBackupFields(source, fields) {
+    return Object.fromEntries(fields.filter(field => source?.[field] !== undefined).map(field => [field, source[field]]));
+}
+
+function getChatBackupProfile(chat, table) {
+    if (table === 'characters') return pickBackupFields(chat, CHARACTER_PROFILE_FIELDS);
+    const profile = pickBackupFields(chat, GROUP_PROFILE_FIELDS);
+    if (chat.me) profile.me = pickBackupFields(chat.me, GROUP_IDENTITY_FIELDS);
+    if (Array.isArray(chat.members)) {
+        profile.members = chat.members.filter(member => member?.id).map(member => pickBackupFields(member, GROUP_MEMBER_PROFILE_FIELDS));
+    }
+    return profile;
+}
 
 // 分类导出：只包含选中的表
 async function createPartialBackupData(selectedKeys) {
@@ -45,6 +214,16 @@ async function createPartialBackupData(selectedKeys) {
             result[key] = JSON.parse(JSON.stringify(db[key]));
         }
     }
+    if (selectedKeys.includes('worldBooks')) {
+        for (const key of WORLD_BOOK_BACKUP_METADATA_KEYS) {
+            if (db[key] !== undefined) result[key] = JSON.parse(JSON.stringify(db[key]));
+        }
+    }
+    const fileIds = chatFileBackupIds(selectedKeys);
+    if (fileIds.length) {
+        result.chatFileAssets = [];
+        for await (const asset of backupChatFiles(fileIds)) result.chatFileAssets.push(asset);
+    }
     return result;
 }
 
@@ -55,6 +234,23 @@ const OVO_STREAM_BACKUP_FORMAT_REVISION = 1;
 const OVO_STREAM_HISTORY_BATCH_BYTES = 512 * 1024;
 const OVO_STREAM_HISTORY_BATCH_COUNT = 50;
 
+function chatFileBackupIds(selectedKeys) {
+    if (!window.OvoChatFiles || !dexieDB?.chatFileAssets) return [];
+    const roots = [];
+    const characters = db.characters || [];
+    if (!selectedKeys || selectedKeys.includes('characters')) roots.push(...characters);
+    else if (selectedKeys.includes('characterMessages')) roots.push(...characters.map(chat => chat.history));
+    if (!selectedKeys || selectedKeys.includes('archives')) roots.push(...(db.archives || []));
+    return [...window.OvoChatFiles.references(roots)].sort();
+}
+
+async function* backupChatFiles(ids) {
+    for (let index = 0; index < ids.length; index += 2) {
+        const assets = await dexieDB.chatFileAssets.bulkGet(ids.slice(index, index + 2));
+        for (const asset of assets) if (asset) yield asset;
+    }
+}
+
 function getBackupDataKeys(selectedKeys) {
     const allGlobalKeys = window.globalSettingKeysForBackup || [];
     const keys = new Set();
@@ -64,25 +260,42 @@ function getBackupDataKeys(selectedKeys) {
         allGlobalKeys.forEach(key => {
             if (db[key] !== undefined) keys.add(key);
         });
-        ['naiVibeAssets', 'naiVibeEncodings', 'naiVibeGroups', 'musicAssets'].forEach(key => keys.add(key));
+        BACKUP_ASSET_KEYS.forEach(key => keys.add(key));
     } else {
+        const scopes = getPartialChatScopes(selectedKeys);
+        const add = key => {
+            if (db[key] !== undefined || BACKUP_ASSET_KEYS.has(key)) keys.add(key);
+        };
         selectedKeys.forEach(key => {
             if (key === 'globalSettings') {
-                allGlobalKeys.forEach(settingKey => {
-                    if (db[settingKey] !== undefined) keys.add(settingKey);
-                });
-                ['naiVibeAssets', 'naiVibeEncodings', 'naiVibeGroups', 'musicAssets'].forEach(vibeKey => keys.add(vibeKey));
+                allGlobalKeys.forEach(add);
+                BACKUP_ASSET_KEYS.forEach(add);
             } else if (key === 'theaterData') {
-                THEATER_DB_KEYS.forEach(theaterKey => {
-                    if (db[theaterKey] !== undefined) keys.add(theaterKey);
-                });
-            } else if (db[key] !== undefined) {
-                keys.add(key);
+                THEATER_DB_KEYS.forEach(add);
+            } else if (PARTIAL_CHAT_BACKUP.has(key)) {
+                if (Array.isArray(db[PARTIAL_CHAT_BACKUP.get(key).table])) keys.add(key);
+            } else {
+                (partialBackupKeys.get(key) || [key]).forEach(add);
             }
+            if (key === 'otherSettings') allGlobalKeys.filter(setting => !categorizedBackupKeys.has(setting)).forEach(add);
         });
+        for (const table of scopes.keys()) {
+            if (keys.has(table)) throw new Error('同一类会话只能选择一种导出范围');
+        }
     }
 
     return Array.from(keys).filter(key => !key.startsWith('_export'));
+}
+
+function getPartialChatScopes(keys) {
+    const scopes = new Map();
+    for (const key of keys) {
+        const scope = PARTIAL_CHAT_BACKUP.get(key);
+        if (!scope) continue;
+        if (scopes.has(scope.table)) throw new Error('同一类会话只能选择一种备份范围');
+        scopes.set(scope.table, { ...scope, key });
+    }
+    return scopes;
 }
 
 function estimateBackupValueBytes(value, limit = OVO_STREAM_HISTORY_BATCH_BYTES) {
@@ -111,13 +324,24 @@ function estimateBackupValueBytes(value, limit = OVO_STREAM_HISTORY_BATCH_BYTES)
 async function* createBackupRecordStream(options = {}) {
     const selectedKeys = Array.isArray(options.selectedKeys) ? options.selectedKeys : null;
     const dataKeys = getBackupDataKeys(selectedKeys);
+    const chatFileIds = chatFileBackupIds(selectedKeys);
+    if (chatFileIds.length && !dataKeys.includes('chatFileAssets')) dataKeys.push('chatFileAssets');
+    const selfHosted = !!options.selfHosted && !selectedKeys;
+    let persistedSettings;
+    if (selfHosted) {
+        const rows = await dexieDB.globalSettings.toArray();
+        persistedSettings = new Map(rows.filter(({ key }) => typeof key === 'string' &&
+            !key.startsWith('_export') && !RESERVED_SELF_HOSTED_KEYS.has(key)).map(({ key, value }) => [key, value]));
+        for (const key of persistedSettings.keys()) if (!dataKeys.includes(key)) dataKeys.push(key);
+        dataKeys.sort();
+    }
     let recordCount = 0;
     let processedItems = 0;
     let processedMessages = 0;
 
     const makeRecord = (record) => {
         recordCount++;
-        return record;
+        return selfHosted ? OVOSelfBackupFormat.encodeRecord(record) : record;
     };
 
     yield makeRecord({
@@ -125,29 +349,45 @@ async function* createBackupRecordStream(options = {}) {
         format: OVO_STREAM_BACKUP_FORMAT,
         formatRevision: OVO_STREAM_BACKUP_FORMAT_REVISION,
         exportVersion: selectedKeys ? '3.0_partial' : '3.0',
-        exportTimestamp: Date.now(),
+        exportTimestamp: selfHosted ? 0 : Date.now(),
+        ...(selfHosted ? { selfHosted: true } : {}),
         partial: !!selectedKeys,
         exportTables: selectedKeys || null,
         dataKeys
     });
 
     for (const key of dataKeys) {
-        const value = /^(?:naiVibe(?:Assets|Encodings|Groups)|musicAssets)$/.test(key) && dexieDB?.[key]
+        if (key === 'chatFileAssets') {
+            yield makeRecord({ type: 'array-start', key });
+            let index = 0;
+            for await (const asset of backupChatFiles(chatFileIds)) {
+                yield makeRecord({ type: 'array-item', key, index: index++, value: asset });
+            }
+            yield makeRecord({ type: 'array-end', key });
+            continue;
+        }
+        const scope = PARTIAL_CHAT_BACKUP.get(key);
+        const dataKey = scope?.table || key;
+        const value = BACKUP_ASSET_KEYS.has(key) && dexieDB?.[key]
             ? await dexieDB[key].toArray()
-            : db[key];
+            : Object.hasOwn(db, dataKey) ? db[dataKey] : persistedSettings?.get(dataKey);
         if (value === undefined) continue;
 
-        if ((key === 'characters' || key === 'groups') && Array.isArray(value)) {
+        if ((dataKey === 'characters' || dataKey === 'groups') && Array.isArray(value)) {
             yield makeRecord({ type: 'array-start', key });
             for (let chatIndex = 0; chatIndex < value.length; chatIndex++) {
                 const chat = value[chatIndex];
-                const metadata = {};
-                Object.keys(chat || {}).forEach(property => {
-                    if (property !== 'history') metadata[property] = chat[property];
-                });
+                if (scope && !chat?.id) continue;
+                let metadata;
+                if (scope?.kind === 'profile') metadata = getChatBackupProfile(chat, dataKey);
+                else if (scope?.kind === 'messages') metadata = { id: chat.id };
+                else {
+                    metadata = { ...chat };
+                    delete metadata.history;
+                }
                 yield makeRecord({ type: 'chat-start', key, chatIndex, value: metadata });
 
-                const history = Array.isArray(chat && chat.history) ? chat.history : [];
+                const history = scope?.kind !== 'profile' && Array.isArray(chat?.history) ? chat.history : [];
                 let batch = [];
                 let batchBytes = 0;
                 for (let messageIndex = 0; messageIndex < history.length; messageIndex++) {
@@ -201,6 +441,15 @@ async function* createBackupRecordStream(options = {}) {
             yield makeRecord({ type: 'value', key, value });
             processedItems++;
         }
+    }
+
+    if (selfHosted) {
+        for (const table of SELF_HOSTED_BACKUP_TABLES) {
+            for (const value of await dexieDB[table].toArray()) {
+                yield makeRecord({ type: 'self-hosted-extra', table, value });
+            }
+        }
+        yield makeRecord({ type: 'self-hosted-extra', table: 'preferences', value: readSelfHostedPreferences() });
     }
 
     yield {
@@ -355,19 +604,24 @@ async function* readGzipBackupLines(file) {
     const reader = stream.getReader();
     const decoder = new TextDecoder();
     let buffer = '';
-    while (true) {
-        const result = await reader.read();
-        if (result.done) break;
-        buffer += decoder.decode(result.value, { stream: true });
-        let newlineIndex;
-        while ((newlineIndex = buffer.indexOf('\n')) !== -1) {
-            const line = buffer.slice(0, newlineIndex);
-            buffer = buffer.slice(newlineIndex + 1);
-            if (line.trim()) yield line;
+    try {
+        while (true) {
+            const result = await reader.read();
+            if (result.done) break;
+            buffer += decoder.decode(result.value, { stream: true });
+            let newlineIndex;
+            while ((newlineIndex = buffer.indexOf('\n')) !== -1) {
+                const line = buffer.slice(0, newlineIndex);
+                buffer = buffer.slice(newlineIndex + 1);
+                if (line.trim()) yield line;
+            }
         }
+        buffer += decoder.decode();
+        if (buffer.trim()) yield buffer;
+    } finally {
+        await reader.cancel().catch(() => {});
+        reader.releaseLock();
     }
-    buffer += decoder.decode();
-    if (buffer.trim()) yield buffer;
 }
 
 async function inspectBackupArchive(file) {
@@ -399,12 +653,13 @@ async function inspectBackupArchive(file) {
     }
 }
 
-async function validateStreamBackup(file, onProgress) {
+async function validateStreamBackup(file, onProgress, signal) {
     let header = null;
     let footer = null;
     let parsedRecordCount = 0;
     let uncompressedBytes = 0;
     for await (const line of readGzipBackupLines(file)) {
+        signal?.throwIfAborted();
         uncompressedBytes += line.length * 2 + 2;
         const record = JSON.parse(line);
         if (!header) {
@@ -413,8 +668,12 @@ async function validateStreamBackup(file, onProgress) {
             }
             header = record;
         } else if (record.type === 'footer') {
+            if (header.selfHosted && footer) throw new Error('备份包含重复的完成标记');
             footer = record;
         } else {
+            if (header.selfHosted && (footer || record.type === 'header')) {
+                throw new Error('自建备份记录顺序无效');
+            }
             parsedRecordCount++;
             if (parsedRecordCount % 200 === 0 && typeof onProgress === 'function') {
                 onProgress(`正在校验备份... ${parsedRecordCount} 条`);
@@ -424,7 +683,11 @@ async function validateStreamBackup(file, onProgress) {
     }
     if (!footer || !footer.completed) throw new Error('备份文件不完整，缺少完成标记');
     if (footer.recordCount !== parsedRecordCount + 1) throw new Error('备份文件记录数量校验失败');
-    return { header, footer, uncompressedBytes };
+    if (header.selfHosted && (header.formatRevision !== OVO_STREAM_BACKUP_FORMAT_REVISION ||
+        !Array.isArray(header.dataKeys) || !['characters', 'groups', 'worldBooks'].every(key => header.dataKeys.includes(key)))) {
+        throw new Error('自建备份的数据结构不兼容');
+    }
+    return { file, header, footer, uncompressedBytes };
 }
 
 async function ensureImportStorageCapacity(validation, isPartial) {
@@ -435,7 +698,7 @@ async function ensureImportStorageCapacity(validation, isPartial) {
         const available = estimate.quota - estimate.usage;
         const required = Math.ceil(validation.uncompressedBytes * 1.15);
         if (available < required) {
-            throw new Error(`存储空间不足：安全导入约需 ${formatBytes(required)} 可用空间，当前约剩余 ${formatBytes(Math.max(0, available))}`);
+            throw new Error(`存储空间不足：安全导入约需 ${formatBackupSize(required)} 可用空间，当前约剩余 ${formatBackupSize(Math.max(0, available))}`);
         }
     } catch (error) {
         if (error && error.message && error.message.startsWith('存储空间不足')) throw error;
@@ -445,6 +708,7 @@ async function ensureImportStorageCapacity(validation, isPartial) {
 function getDexieTableForBackupKey(key, staging = false) {
     if (!dexieDB) return null;
     if (key === 'musicAssets' && dexieDB.musicAssets) return staging ? dexieDB.importMusicAssets : dexieDB.musicAssets;
+    if (key === 'chatFileAssets' && dexieDB.chatFileAssets) return staging ? dexieDB.importChatFileAssets : dexieDB.chatFileAssets;
     if (key === 'characters') return staging ? dexieDB.importCharacters : dexieDB.characters;
     if (key === 'groups') return staging ? dexieDB.importGroups : dexieDB.groups;
     if (key === 'worldBooks') return staging ? dexieDB.importWorldBooks : dexieDB.worldBooks;
@@ -456,7 +720,7 @@ function getDexieTableForBackupKey(key, staging = false) {
     return null;
 }
 
-function getImportStagingTables() {
+function getImportStagingTables(selfHosted = false) {
     return [
         dexieDB.importCharacters,
         dexieDB.importGroups,
@@ -467,12 +731,14 @@ function getImportStagingTables() {
         dexieDB.importNaiVibeAssets,
         dexieDB.importNaiVibeEncodings,
         dexieDB.importNaiVibeGroups,
-        dexieDB.importMusicAssets
+        dexieDB.importMusicAssets,
+        dexieDB.importChatFileAssets,
+        selfHosted && dexieDB.importSelfHostedData
     ].filter(Boolean);
 }
 
-async function clearImportStaging() {
-    await Promise.all(getImportStagingTables().map(table => table.clear()));
+async function clearImportStaging(selfHosted = false) {
+    await Promise.all(getImportStagingTables(selfHosted).map(table => table.clear()));
 }
 
 async function copyDexieTableRecords(source, target) {
@@ -481,7 +747,43 @@ async function copyDexieTableRecords(source, target) {
     });
 }
 
-async function commitImportStaging(isPartial) {
+async function copyPartialChatRecords(source, target, scope) {
+    if (!scope) {
+        await copyDexieTableRecords(source, target);
+        return 0;
+    }
+
+    let skipped = 0;
+    let page = await source.orderBy('id').limit(10).toArray();
+    while (page.length) {
+        for (const record of page) {
+            const existing = await target.get(record.id);
+            if (scope.kind === 'messages') {
+                if (existing) await target.put({ ...existing, history: record.history });
+                else skipped++;
+                continue;
+            }
+
+            const profile = getChatBackupProfile(record, scope.table);
+            const updated = { history: [], theme: 'white_pink', maxMemory: 100, ...existing, ...profile };
+            if (scope.table === 'groups') {
+                updated.me = { ...existing?.me, ...profile.me };
+                const existingMembers = Array.isArray(existing?.members) ? existing.members : [];
+                if (profile.members) {
+                    const membersById = new Map(existingMembers.filter(Boolean).map(member => [member.id, member]));
+                    updated.members = profile.members.map(member => ({ ...membersById.get(member.id), ...member }));
+                } else {
+                    updated.members = existingMembers;
+                }
+            }
+            await target.put(updated);
+        }
+        page = await source.where('id').above(page.at(-1).id).limit(10).toArray();
+    }
+    return skipped;
+}
+
+async function commitImportStaging(isPartial, partialChatScopes = new Map(), selfHosted = false) {
     const coreTables = [
         dexieDB.characters,
         dexieDB.groups,
@@ -492,13 +794,16 @@ async function commitImportStaging(isPartial) {
         dexieDB.naiVibeAssets,
         dexieDB.naiVibeEncodings,
         dexieDB.naiVibeGroups,
-        dexieDB.musicAssets
+        dexieDB.musicAssets,
+        dexieDB.chatFileAssets
     ].filter(Boolean);
-    const stagingTables = getImportStagingTables();
-    await dexieDB.transaction('rw', [...coreTables, ...stagingTables], async () => {
+    const additionalTables = selfHosted ? SELF_HOSTED_BACKUP_TABLES.map(table => dexieDB[table]) : [];
+    const stagingTables = getImportStagingTables(selfHosted);
+    const targets = selfHosted ? [...coreTables, ...additionalTables, dexieDB.selfHostedBackupState] : coreTables;
+    return dexieDB.transaction('rw', [...targets, ...stagingTables], async () => {
         if (!isPartial) await Promise.all(coreTables.map(table => table.clear()));
-        await copyDexieTableRecords(dexieDB.importCharacters, dexieDB.characters);
-        await copyDexieTableRecords(dexieDB.importGroups, dexieDB.groups);
+        const skippedCharacters = await copyPartialChatRecords(dexieDB.importCharacters, dexieDB.characters, partialChatScopes.get('characters'));
+        const skippedGroups = await copyPartialChatRecords(dexieDB.importGroups, dexieDB.groups, partialChatScopes.get('groups'));
         await copyDexieTableRecords(dexieDB.importWorldBooks, dexieDB.worldBooks);
         await copyDexieTableRecords(dexieDB.importMyStickers, dexieDB.myStickers);
         if (dexieDB.archives && dexieDB.importArchives) {
@@ -508,32 +813,78 @@ async function commitImportStaging(isPartial) {
         await copyDexieTableRecords(dexieDB.importNaiVibeEncodings, dexieDB.naiVibeEncodings);
         await copyDexieTableRecords(dexieDB.importNaiVibeGroups, dexieDB.naiVibeGroups);
         if (dexieDB.musicAssets && dexieDB.importMusicAssets) await copyDexieTableRecords(dexieDB.importMusicAssets, dexieDB.musicAssets);
+        if (dexieDB.chatFileAssets && dexieDB.importChatFileAssets) await copyDexieTableRecords(dexieDB.importChatFileAssets, dexieDB.chatFileAssets);
+        if (isPartial) {
+            for (const key of WORLD_BOOK_BACKUP_METADATA_KEYS) {
+                const incoming = await dexieDB.importGlobalSettings.get(key);
+                if (!Array.isArray(incoming?.value)) continue;
+                const existing = (await dexieDB.globalSettings.get(key))?.value;
+                const merged = new Map((Array.isArray(existing) ? existing : [])
+                    .filter(book => typeof book?.id === 'string').map(book => [book.id, book]));
+                incoming.value.forEach(book => {
+                    if (typeof book?.id === 'string') merged.set(book.id, book);
+                });
+                await dexieDB.importGlobalSettings.put({ key: incoming.key, value: [...merged.values()] });
+            }
+        }
         await copyDexieTableRecords(dexieDB.importGlobalSettings, dexieDB.globalSettings);
+        if (selfHosted) {
+            const supplement = dexieDB.importSelfHostedData;
+            for (const table of additionalTables) {
+                await table.clear();
+                await supplement.where('table').equals(table.name).each(record => table.put(record.value));
+            }
+            const preferences = await supplement.where('table').equals('preferences').first();
+            await dexieDB.selfHostedBackupState.put({ id: SELF_HOSTED_PREFERENCES_ID, value: preferences.value });
+        }
         await Promise.all(stagingTables.map(table => table.clear()));
+        return skippedCharacters + skippedGroups;
     });
 }
 
-async function importStreamBackupData(file, options = {}) {
+let activeBackupImport = Promise.resolve();
+
+function withBackupImportLock(action) {
+    if (typeof navigator !== 'undefined' && navigator.locks) {
+        return navigator.locks.request('ovo-backup-import', action);
+    }
+    const next = activeBackupImport.then(action);
+    activeBackupImport = next.catch(() => {});
+    return next;
+}
+
+function importStreamBackupData(file, options = {}) {
+    return withBackupImportLock(() => importStreamBackupDataLocked(file, options));
+}
+
+async function importStreamBackupDataLocked(file, options) {
     const startTime = Date.now();
-    const validation = await validateStreamBackup(file, options.onProgress);
+    const validation = options.validated?.file === file ? options.validated : await validateStreamBackup(file, options.onProgress);
     const isPartial = !!validation.header.partial;
+    const selfHosted = validation.header.selfHosted === true;
+    if (options.requireSelfHosted && !selfHosted) throw new Error('备份缺少自建备份的完整数据标记');
+    if (selfHosted && isPartial) throw new Error('自建备份必须是完整备份');
     if (options.requirePartial && !isPartial) {
         return { success: false, error: '请选择由「分类导出」生成的文件（.ee）' };
     }
     if (!options.requirePartial && isPartial) {
         return { success: false, error: '这是分类导出文件，请使用「分类导入」' };
     }
+    const { dataKeys } = validation.header;
+    const selfHostedKeys = selfHosted ? new Set(dataKeys) : null;
+    const partialChatScopes = getPartialChatScopes(isPartial && Array.isArray(dataKeys) ? dataKeys : []);
     await ensureImportStorageCapacity(validation, isPartial);
 
     try {
         if (typeof options.onProgress === 'function') options.onProgress('正在准备安全写入...');
-        await clearImportStaging();
+        await clearImportStaging(selfHosted);
 
         let currentChat = null;
         let currentChatKey = null;
         const pendingCollections = new Map();
         const tableBuffers = new Map();
         let importedRecords = 0;
+        let hasPreferences = false;
 
         const saveSetting = async (key, value) => {
             await dexieDB.importGlobalSettings.put({ key, value });
@@ -549,8 +900,35 @@ async function importStreamBackupData(file, options = {}) {
         };
 
         for await (const line of readGzipBackupLines(file)) {
-            const record = JSON.parse(line);
+            const parsed = JSON.parse(line);
+            const record = selfHosted ? OVOSelfBackupFormat.decodeRecord(parsed) : parsed;
             if (record.type === 'header' || record.type === 'footer') continue;
+            if (record.type === 'self-hosted-extra') {
+                if (!selfHosted) throw new Error('备份包含未声明的补充数据');
+                if (record.table === 'preferences') {
+                    const value = record.value;
+                    if (hasPreferences || !value || Array.isArray(value) || typeof value !== 'object' ||
+                        !Object.entries(value).every(([key, text]) => isSelfHostedPreference(key) && typeof text === 'string')) {
+                        throw new Error('浏览器设置备份无效');
+                    }
+                    hasPreferences = true;
+                } else if (!SELF_HOSTED_BACKUP_TABLES.includes(record.table) || typeof record.value?.id !== 'string') {
+                    throw new Error('补充数据表备份无效');
+                }
+                await dexieDB.importSelfHostedData.add({ table: record.table, value: record.value });
+                continue;
+            }
+            if (selfHosted && (!selfHostedKeys.has(record.key) || RESERVED_SELF_HOSTED_KEYS.has(record.key) ||
+                !SELF_HOSTED_RECORD_TYPES.has(record.type))) throw new Error('备份包含无效的数据记录');
+            const scope = PARTIAL_CHAT_BACKUP.get(record.key);
+            if (scope) {
+                if (partialChatScopes.get(scope.table)?.key !== record.key
+                    || !['array-start', 'array-end', 'chat-start', 'chat-history', 'chat-end'].includes(record.type)) {
+                    throw new Error('会话备份范围与实际记录不符');
+                }
+            } else if (partialChatScopes.has(record.key)) {
+                throw new Error('备份中同时包含完整会话与部分会话');
+            }
 
             if (record.type === 'chat-start') {
                 currentChatKey = record.key;
@@ -561,21 +939,22 @@ async function importStreamBackupData(file, options = {}) {
                 currentChat.history.push(...(record.value || []));
             } else if (record.type === 'chat-end') {
                 if (!currentChat || currentChatKey !== record.key) throw new Error('聊天记录结束标记异常');
-                if (!currentChat.theme) currentChat.theme = 'white_pink';
-                const table = getDexieTableForBackupKey(currentChatKey, true);
+                if (!scope && !currentChat.theme) currentChat.theme = 'white_pink';
+                if (scope && (!currentChat.id || typeof currentChat.id !== 'string')) throw new Error('会话备份缺少有效 ID');
+                const table = getDexieTableForBackupKey(scope?.table || currentChatKey, true);
                 if (!table) throw new Error(`找不到数据表: ${currentChatKey}`);
                 await table.put(currentChat);
                 currentChat = null;
                 currentChatKey = null;
             } else if (record.type === 'array-start') {
-                if (!getDexieTableForBackupKey(record.key, true)) pendingCollections.set(record.key, []);
+                if (!scope && !getDexieTableForBackupKey(record.key, true)) pendingCollections.set(record.key, []);
             } else if (record.type === 'array-item') {
                 const table = getDexieTableForBackupKey(record.key, true);
                 if (table) {
                     if (!tableBuffers.has(record.key)) tableBuffers.set(record.key, []);
                     const buffer = tableBuffers.get(record.key);
                     buffer.push(record.value);
-                    if (buffer.length >= 50) await flushTableBuffer(record.key);
+                    if (buffer.length >= (record.key === 'chatFileAssets' ? 2 : 50)) await flushTableBuffer(record.key);
                 } else {
                     if (!pendingCollections.has(record.key)) pendingCollections.set(record.key, []);
                     pendingCollections.get(record.key).push(record.value);
@@ -590,7 +969,8 @@ async function importStreamBackupData(file, options = {}) {
                 pendingCollections.set(record.key, {});
             } else if (record.type === 'object-entry') {
                 if (!pendingCollections.has(record.key)) pendingCollections.set(record.key, {});
-                pendingCollections.get(record.key)[record.property] = record.value;
+                Object.defineProperty(pendingCollections.get(record.key), record.property,
+                    { value: record.value, enumerable: true, writable: true, configurable: true });
             } else if (record.type === 'object-end') {
                 await saveSetting(record.key, pendingCollections.get(record.key) || {});
                 pendingCollections.delete(record.key);
@@ -606,6 +986,7 @@ async function importStreamBackupData(file, options = {}) {
         }
 
         if (currentChat) throw new Error('聊天记录未完整写入');
+        if (selfHosted && !hasPreferences) throw new Error('备份缺少浏览器设置记录');
         for (const key of tableBuffers.keys()) await flushTableBuffer(key);
         if (!isPartial) {
             // 正式提交前释放旧的大数组；事务失败时会从正式库重新加载。
@@ -616,16 +997,17 @@ async function importStreamBackupData(file, options = {}) {
             db.archives = [];
         }
         if (typeof options.onProgress === 'function') options.onProgress('正在提交已校验的数据...');
-        await commitImportStaging(isPartial);
+        const skippedChats = await commitImportStaging(isPartial, partialChatScopes, selfHosted);
+        const skippedMessage = skippedChats ? `。有 ${skippedChats} 个会话在本机找不到相同 ID，已跳过其消息` : '';
         return {
             success: true,
-            message: `${isPartial ? '分类导入' : '导入'}完成 (耗时${Date.now() - startTime}ms)`,
+            message: `${isPartial ? '分类导入' : '导入'}完成 (耗时${Date.now() - startTime}ms)${skippedMessage}`,
             header: validation.header
         };
     } catch (error) {
         console.error('流式导入失败:', error);
         try {
-            await clearImportStaging();
+            await clearImportStaging(selfHosted);
             if (!isPartial && typeof loadData === 'function') await loadData();
         } catch (restoreError) {
             console.error('恢复当前数据视图失败:', restoreError);
@@ -640,7 +1022,7 @@ window.importStreamBackupData = importStreamBackupData;
 
 async function stageBackupObject(data, isPartial) {
     await clearImportStaging();
-    const tableKeys = new Set(['characters', 'groups', 'worldBooks', 'myStickers', 'archives', 'naiVibeAssets', 'naiVibeEncodings', 'naiVibeGroups', 'musicAssets']);
+    const tableKeys = new Set(['characters', 'groups', 'worldBooks', 'myStickers', 'archives', 'naiVibeAssets', 'naiVibeEncodings', 'naiVibeGroups', 'musicAssets', 'chatFileAssets']);
     try {
         for (const [key, value] of Object.entries(data)) {
             if (key.startsWith('_export') || key === '__chunks__' || value === undefined) continue;
@@ -693,8 +1075,16 @@ async function importPartialBackupData(data) {
                 partialData[key] = data[key];
             }
         }
+        if (tables.includes('worldBooks')) {
+            for (const key of WORLD_BOOK_BACKUP_METADATA_KEYS) {
+                if (Array.isArray(data[key])) partialData[key] = data[key];
+            }
+        }
+        if (Array.isArray(data.chatFileAssets) && tables.some(key => ['characters', 'characterMessages', 'archives'].includes(key))) {
+            partialData.chatFileAssets = data.chatFileAssets;
+        }
         showToast('正在写入...');
-        await stageBackupObject(partialData, true);
+        await withBackupImportLock(() => stageBackupObject(partialData, true));
         const duration = Date.now() - startTime;
         return { success: true, message: `分类导入完成 (耗时${duration}ms)` };
     } catch (error) {
@@ -786,7 +1176,7 @@ async function importBackupData(data) {
         if (!Array.isArray(restoredData.widgetWallpaperPresets)) restoredData.widgetWallpaperPresets = [];
 
         showToast('正在写入新数据...');
-        await stageBackupObject(restoredData, false);
+        await withBackupImportLock(() => stageBackupObject(restoredData, false));
 
         const duration = Date.now() - startTime;
         const message = `导入完成 (耗时${duration}ms)`;

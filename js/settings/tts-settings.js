@@ -75,7 +75,7 @@ function openTTSManageModal() {
     if (!modal || !list) return;
     list.innerHTML = '';
     const presets = db.ttsPresets || [];
-    if (!presets.length) list.innerHTML = '<p style="color:#888;margin:6px 0;">暂无预设</p>';
+    if (!presets.length) list.innerHTML = '<p style="color:var(--ovo-night-muted, #888);margin:6px 0;">暂无预设</p>';
     
     presets.forEach((p, idx) => {
         const row = document.createElement('div');
@@ -124,7 +124,7 @@ function openTTSManageModal() {
         row.appendChild(btnWrap);
         list.appendChild(row);
     });
-    modal.style.display = 'flex';
+    openApiPresetDialog(modal);
 }
 
 function importTTSPresets() {

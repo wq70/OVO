@@ -1,0 +1,15 @@
+services:
+  backup:
+    build: .
+    env_file: .env
+    environment:
+      HOST: 0.0.0.0
+      PORT: "8788"
+      BACKUP_DATA_DIR: /data
+    ports:
+      - "127.0.0.1:8788:8788"
+    volumes:
+      - backup-data:/data
+    restart: unless-stopped
+volumes:
+  backup-data:

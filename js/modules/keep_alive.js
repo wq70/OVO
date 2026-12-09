@@ -479,7 +479,7 @@ window.KeepAliveModule = {
         if (delSelectedBtn) delSelectedBtn.disabled = true;
 
         if (!db.keepAliveAudioLibrary || db.keepAliveAudioLibrary.length === 0) {
-            listContainer.innerHTML = '<div style="padding:20px;text-align:center;color:#999;font-size:13px;">音频库空空如也</div>';
+            listContainer.innerHTML = '<div style="padding:20px;text-align:center;color:var(--ovo-night-muted, #999);font-size:13px;">音频库空空如也</div>';
             if (toolbar) toolbar.style.display = 'none';
             return;
         }
@@ -516,10 +516,10 @@ window.KeepAliveModule = {
             const infoDiv = document.createElement('div');
             infoDiv.style.cssText = `flex: 1; min-width: 0; cursor: pointer;`;
             infoDiv.innerHTML = `
-                <div style="font-size: 14px; color: #333; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                <div style="font-size: 14px; color: var(--ovo-night-text, #333); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                     ${item.name}
                 </div>
-                <div style="font-size: 11px; color: #999; margin-top: 4px;">
+                <div style="font-size: 11px; color: var(--ovo-night-muted, #999); margin-top: 4px;">
                     ${new Date(item.timestamp).toLocaleString()} ${isCurrent ? '<span style="color:var(--primary-color);margin-left:5px;">(当前使用)</span>' : ''}
                 </div>
             `;

@@ -152,7 +152,7 @@ function openManagePresetsModal() {
     if (!modal || !list) return;
     list.innerHTML = '';
     const presets = _getBubblePresets();
-    if (!presets.length) list.innerHTML = '<p style="color:#888;margin:6px 0;">暂无预设</p>';
+    if (!presets.length) list.innerHTML = '<p style="color:var(--ovo-night-muted, #888);margin:6px 0;">暂无预设</p>';
     presets.forEach((p, idx) => {
         const row = document.createElement('div');
         row.style.display = 'flex';
@@ -292,7 +292,7 @@ function openManageMyPersonaModal() {
     if (!modal || !list) return;
     list.innerHTML = '';
     const presets = _getMyPersonaPresets();
-    if (!presets.length) list.innerHTML = '<p style="color:#888;margin:6px 0;">暂无预设</p>';
+    if (!presets.length) list.innerHTML = '<p style="color:var(--ovo-night-muted, #888);margin:6px 0;">暂无预设</p>';
     presets.forEach((p, idx) => {
         const row = document.createElement('div');
         row.style.display = 'flex';
@@ -432,7 +432,7 @@ function openFontManageModal() {
     
     list.innerHTML = '';
     const presets = _getFontPresets();
-    if (!presets.length) list.innerHTML = '<p style="color:#888;margin:6px 0;">暂无预设</p>';
+    if (!presets.length) list.innerHTML = '<p style="color:var(--ovo-night-muted, #888);margin:6px 0;">暂无预设</p>';
     
     presets.forEach((p, idx) => {
         const row = document.createElement('div');

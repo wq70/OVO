@@ -85,7 +85,7 @@ function populateTheaterForm() {
                 charOptions.appendChild(option);
             });
         } else {
-            charOptions.innerHTML = '<div style="padding: 12px; font-size: 13px; color: #999;">暂无角色，请先在角色模块中创建。</div>';
+            charOptions.innerHTML = '<div style="padding: 12px; font-size: 13px; color: var(--ovo-night-muted, #999);">暂无角色，请先在角色模块中创建。</div>';
         }
         // 初始化显示
         updateCharDisplay();
@@ -158,7 +158,7 @@ function populateTheaterForm() {
                 worldbookOptions.appendChild(group);
             });
         } else {
-            worldbookOptions.innerHTML = '<div style="padding: 12px; font-size: 13px; color: #999;">暂无世界书，请先在世界书模块中创建。</div>';
+            worldbookOptions.innerHTML = '<div style="padding: 12px; font-size: 13px; color: var(--ovo-night-muted, #999);">暂无世界书，请先在世界书模块中创建。</div>';
         }
 
         // 初始化显示
@@ -358,7 +358,7 @@ async function generateTheaterScenario() {
             const selectedOptions = worldbookOptions.querySelectorAll('.theater-multiselect-option.selected');
             if (selectedOptions.length > 0) {
                 const selectedIds = Array.from(selectedOptions).map(opt => opt.dataset.id);
-                const selectedBooks = db.worldBooks.filter(wb => selectedIds.includes(wb.id) && !wb.disabled);
+                const selectedBooks = db.worldBooks.filter(wb => selectedIds.includes(wb.id) && isWorldBookEntryEnabled(wb));
                 if (selectedBooks.length > 0) {
                     const worldbookText = selectedBooks
                         .map(wb => `【${wb.name || wb.title || '未命名世界书'}】\n${wb.content || ''}`)

@@ -33,7 +33,7 @@ body.feedback-open {
   align-items: center;
   gap: 6px;
   margin: 0 0 10px;
-  color: #121214;
+  color: var(--ovo-night-text, #121214);
   font-size: 13px;
   font-weight: 700;
   letter-spacing: 0.1em;
@@ -58,26 +58,26 @@ body.feedback-open {
   gap: 12px;
   margin: 0 0 12px;
   padding: 14px 16px;
-  border: 1px solid #121214;
-  background: #ffffff;
-  color: #121214;
+  border: 1px solid var(--ovo-night-line, #121214);
+  background: var(--ovo-night-surface, #ffffff);
+  color: var(--ovo-night-text, #121214);
   text-align: left;
   cursor: pointer;
-  box-shadow: 0 0 0 2px #ffffff, 0 0 0 3px #121214;
+  box-shadow: 0 0 0 2px var(--ovo-night-shadow, #ffffff), 0 0 0 3px var(--ovo-night-shadow, #121214);
   transition: all 0.15s ease;
 }
 
 .uwu-feedback-entry:hover,
 .sakura-feedback-entry:hover {
   background: #121214;
-  color: #ffffff;
+  color: var(--ovo-night-text, #ffffff);
 }
 
 .uwu-feedback-entry:hover small,
 .sakura-feedback-entry:hover small,
 .uwu-feedback-entry:hover .uwu-feedback-entry-badge,
 .sakura-feedback-entry:hover .sakura-entry-badge {
-  color: #ffffff;
+  color: var(--ovo-night-text, #ffffff);
 }
 
 .uwu-feedback-entry strong,
@@ -97,7 +97,7 @@ body.feedback-open {
 .uwu-feedback-entry small,
 .sakura-feedback-entry small {
   margin-top: 4px;
-  color: #555555;
+  color: var(--ovo-night-text, #555555);
   font-size: 11px;
   line-height: 1.4;
   letter-spacing: 0.02em;
@@ -106,7 +106,7 @@ body.feedback-open {
 .uwu-feedback-entry-badge,
 .sakura-entry-badge {
   flex: 0 0 auto;
-  color: #121214;
+  color: var(--ovo-night-text, #121214);
   font-size: 16px;
   font-weight: 600;
   padding: 2px 8px;
@@ -119,8 +119,8 @@ body.feedback-open {
 .sakura-feedback-entry.has-reply .sakura-entry-badge,
 .sakura-feedback-entry.has-feedback-notice .sakura-entry-badge {
   background: #121214;
-  color: #ffffff;
-  border-color: #121214;
+  color: var(--ovo-night-text, #ffffff);
+  border-color: var(--ovo-night-line, #121214);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.05em;
@@ -130,9 +130,9 @@ body.feedback-open {
 .uwu-feedback-entry:hover.has-feedback-notice .uwu-feedback-entry-badge,
 .sakura-feedback-entry:hover.has-reply .sakura-entry-badge,
 .sakura-feedback-entry:hover.has-feedback-notice .sakura-entry-badge {
-  background: #ffffff;
-  color: #121214;
-  border-color: #ffffff;
+  background: var(--ovo-night-hover, #ffffff);
+  color: var(--ovo-night-text, #121214);
+  border-color: var(--ovo-night-line, #ffffff);
 }
 
 /* 适配主题容器差异 */
@@ -151,8 +151,8 @@ body.feedback-open {
   inset: 0;
   z-index: 20000;
   padding: max(env(safe-area-inset-top), 16px) 16px max(env(safe-area-inset-bottom), 16px);
-  background: #ffffff;
-  color: #121214;
+  background: var(--ovo-night-surface, #ffffff);
+  color: var(--ovo-night-text, #121214);
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Songti SC", "SimSun", "PingFang SC", "Hiragino Sans GB", serif, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
@@ -183,7 +183,7 @@ body.feedback-open {
 #sakura-feedback input:focus,
 #sakura-feedback textarea:focus,
 #sakura-feedback button:focus-visible {
-  outline: 1px solid #121214;
+  outline: 1px solid var(--ovo-night-focus, #121214);
   outline-offset: 2px;
 }
 
@@ -196,9 +196,9 @@ body.feedback-open {
   height: min(100%, 860px);
   min-height: 0;
   overflow: hidden;
-  background: #ffffff;
-  border: 1px solid #121214;
-  box-shadow: 0 0 0 3px #ffffff, 0 0 0 4px #121214;
+  background: var(--ovo-night-surface, #ffffff);
+  border: 1px solid var(--ovo-night-line, #121214);
+  box-shadow: 0 0 0 3px var(--ovo-night-shadow, #ffffff), 0 0 0 4px var(--ovo-night-shadow, #121214);
 }
 
 /* 库洛卡牌四角经典线框饰纹 */
@@ -209,10 +209,10 @@ body.feedback-open {
   pointer-events: none;
   z-index: 10;
 }
-#sakura-feedback .corner-tl { top: 4px; left: 4px; border-top: 1px solid #121214; border-left: 1px solid #121214; }
-#sakura-feedback .corner-tr { top: 4px; right: 4px; border-top: 1px solid #121214; border-right: 1px solid #121214; }
-#sakura-feedback .corner-bl { bottom: 4px; left: 4px; border-bottom: 1px solid #121214; border-left: 1px solid #121214; }
-#sakura-feedback .corner-br { bottom: 4px; right: 4px; border-bottom: 1px solid #121214; border-right: 1px solid #121214; }
+#sakura-feedback .corner-tl { top: 4px; left: 4px; border-top: 1px solid var(--ovo-night-line, #121214); border-left: 1px solid var(--ovo-night-line, #121214); }
+#sakura-feedback .corner-tr { top: 4px; right: 4px; border-top: 1px solid var(--ovo-night-line, #121214); border-right: 1px solid var(--ovo-night-line, #121214); }
+#sakura-feedback .corner-bl { bottom: 4px; left: 4px; border-bottom: 1px solid var(--ovo-night-line, #121214); border-left: 1px solid var(--ovo-night-line, #121214); }
+#sakura-feedback .corner-br { bottom: 4px; right: 4px; border-bottom: 1px solid var(--ovo-night-line, #121214); border-right: 1px solid var(--ovo-night-line, #121214); }
 
 /* 顶栏 Header */
 #sakura-feedback .sakura-header {
@@ -221,8 +221,8 @@ body.feedback-open {
   align-items: center;
   min-height: 60px;
   padding: 0 10px;
-  background: #ffffff;
-  border-bottom: 1px solid #121214;
+  background: var(--ovo-night-surface, #ffffff);
+  border-bottom: 1px solid var(--ovo-night-line, #121214);
 }
 
 #sakura-feedback .sakura-btn-icon {
@@ -231,16 +231,16 @@ body.feedback-open {
   justify-content: center;
   width: 36px;
   height: 36px;
-  color: #121214;
+  color: var(--ovo-night-secondary, #121214);
   border-radius: 50%;
   border: 1px solid transparent;
   transition: all 0.15s ease;
 }
 
 #sakura-feedback .sakura-btn-icon:hover {
-  border-color: #121214;
+  border-color: var(--ovo-night-line, #121214);
   background: #121214;
-  color: #ffffff;
+  color: var(--ovo-night-secondary, #ffffff);
 }
 
 #sakura-feedback .sakura-btn-icon:active {
@@ -264,7 +264,7 @@ body.feedback-open {
   letter-spacing: 0.18em;
   font-weight: 600;
   text-transform: uppercase;
-  color: #121214;
+  color: var(--ovo-night-text, #121214);
 }
 
 #sakura-feedback .sakura-sub-emblem svg {
@@ -285,8 +285,8 @@ body.feedback-open {
 /* 状态通知条 */
 #sakura-feedback .sakura-status:not(:empty) {
   padding: 8px 16px;
-  background: #ffffff;
-  border-bottom: 1px dashed #121214;
+  background: var(--ovo-night-surface, #ffffff);
+  border-bottom: 1px dashed var(--ovo-night-line, #121214);
   font-size: 12px;
   text-align: center;
   letter-spacing: 0.05em;
@@ -294,7 +294,7 @@ body.feedback-open {
 
 #sakura-feedback .sakura-status.error {
   background: #121214;
-  color: #ffffff;
+  color: var(--ovo-night-text, #ffffff);
 }
 
 /* 主内容可滚动区域 */
@@ -304,7 +304,7 @@ body.feedback-open {
   min-height: 0;
   overflow-y: auto;
   padding: 24px 22px calc(24px + env(safe-area-inset-bottom));
-  background: #ffffff;
+  background: var(--ovo-night-surface, #ffffff);
   overscroll-behavior: contain;
 }
 
@@ -321,8 +321,8 @@ body.feedback-open {
 #sakura-feedback .sakura-emblem-parchment {
   position: relative;
   padding: 18px 16px 16px;
-  background: #ffffff;
-  border: 1px solid #121214;
+  background: var(--ovo-night-surface, #ffffff);
+  border: 1px solid var(--ovo-night-line, #121214);
   text-align: center;
 }
 
@@ -336,7 +336,7 @@ body.feedback-open {
 
 #sakura-feedback .sakura-crest-icon {
   display: inline-flex;
-  color: #121214;
+  color: var(--ovo-night-secondary, #121214);
 }
 
 #sakura-feedback .sakura-crest-divider {
@@ -356,7 +356,7 @@ body.feedback-open {
 
 #sakura-feedback .crest-star {
   display: inline-flex;
-  color: #121214;
+  color: var(--ovo-night-text, #121214);
 }
 #sakura-feedback .crest-star svg {
   width: 12px;
@@ -367,7 +367,7 @@ body.feedback-open {
   margin: 0;
   font-size: 12px;
   line-height: 1.8;
-  color: #222222;
+  color: var(--ovo-night-text, #222222);
   letter-spacing: 0.04em;
 }
 
@@ -382,22 +382,22 @@ body.feedback-open {
   justify-content: space-between;
   width: 100%;
   padding: 16px 18px;
-  background: #ffffff;
-  border: 1px solid #121214;
-  box-shadow: 0 0 0 2px #ffffff, 0 0 0 3px #121214;
+  background: var(--ovo-night-surface, #ffffff);
+  border: 1px solid var(--ovo-night-line, #121214);
+  box-shadow: 0 0 0 2px var(--ovo-night-shadow, #ffffff), 0 0 0 3px var(--ovo-night-shadow, #121214);
   text-align: left;
   transition: all 0.15s ease;
 }
 
 #sakura-feedback .sakura-btn-release:hover {
   background: #121214;
-  color: #ffffff;
+  color: var(--ovo-night-text, #ffffff);
 }
 
 #sakura-feedback .sakura-btn-release:hover .sakura-release-hint,
 #sakura-feedback .sakura-btn-release:hover .sakura-release-arrow,
 #sakura-feedback .sakura-btn-release:hover .release-wand {
-  color: #ffffff;
+  color: var(--ovo-night-muted, #ffffff);
 }
 
 #sakura-feedback .sakura-release-decor {
@@ -408,7 +408,7 @@ body.feedback-open {
 
 #sakura-feedback .release-wand {
   display: inline-flex;
-  color: #121214;
+  color: var(--ovo-night-text, #121214);
 }
 
 #sakura-feedback .sakura-release-content {
@@ -428,13 +428,13 @@ body.feedback-open {
   display: block;
   font-size: 10px;
   letter-spacing: 0.12em;
-  color: #555555;
+  color: var(--ovo-night-muted, #555555);
   margin-top: 3px;
 }
 
 #sakura-feedback .sakura-release-arrow {
   flex-shrink: 0;
-  color: #121214;
+  color: var(--ovo-night-secondary, #121214);
 }
 
 /* 区块通用头部 */
@@ -449,12 +449,12 @@ body.feedback-open {
   align-items: center;
   gap: 8px;
   padding-bottom: 6px;
-  border-bottom: 1px solid #121214;
+  border-bottom: 1px solid var(--ovo-night-line, #121214);
 }
 
 #sakura-feedback .sakura-section-glyph {
   display: inline-flex;
-  color: #121214;
+  color: var(--ovo-night-text, #121214);
 }
 
 #sakura-feedback .sakura-section-title {
@@ -472,7 +472,7 @@ body.feedback-open {
   min-width: 20px;
   height: 20px;
   padding: 0 5px;
-  border: 1px solid #121214;
+  border: 1px solid var(--ovo-night-line, #121214);
   font-size: 11px;
   font-weight: 600;
 }
@@ -489,21 +489,21 @@ body.feedback-open {
   align-items: center;
   width: 100%;
   padding: 12px 14px;
-  background: #ffffff;
-  border: 1px solid #121214;
+  background: var(--ovo-night-surface, #ffffff);
+  border: 1px solid var(--ovo-night-line, #121214);
   text-align: left;
   transition: all 0.15s ease;
 }
 
 #sakura-feedback .sakura-card-item:hover {
-  background: #121214;
-  color: #ffffff;
+  background: var(--ovo-night-hover, #121214);
+  color: var(--ovo-night-text, #ffffff);
 }
 
 #sakura-feedback .sakura-card-item:hover .sakura-card-left-frame,
 #sakura-feedback .sakura-card-item:hover .sakura-card-code,
 #sakura-feedback .sakura-card-item:hover .sakura-card-enter-tag {
-  color: #ffffff;
+  color: var(--ovo-night-text, #ffffff);
 }
 
 #sakura-feedback .sakura-card-left-frame {
@@ -512,7 +512,7 @@ body.feedback-open {
   align-items: center;
   gap: 2px;
   margin-right: 12px;
-  color: #121214;
+  color: var(--ovo-night-text, #121214);
   flex-shrink: 0;
 }
 
@@ -534,7 +534,7 @@ body.feedback-open {
 #sakura-feedback .sakura-card-code {
   font-size: 10px;
   letter-spacing: 0.1em;
-  color: #555555;
+  color: var(--ovo-night-text, #555555);
   font-family: monospace;
 }
 
@@ -560,12 +560,12 @@ body.feedback-open {
 
 #sakura-feedback .sakura-status-tag.has-reply {
   background: #121214;
-  color: #ffffff;
+  color: var(--ovo-night-text, #ffffff);
 }
 
 #sakura-feedback .sakura-card-item:hover .sakura-status-tag.has-reply {
-  background: #ffffff;
-  color: #121214;
+  background: var(--ovo-night-hover, #ffffff);
+  color: var(--ovo-night-text, #121214);
 }
 
 #sakura-feedback .sakura-card-title {
@@ -582,7 +582,7 @@ body.feedback-open {
   font-size: 11px;
   letter-spacing: 0.05em;
   margin-left: 8px;
-  color: #121214;
+  color: var(--ovo-night-text, #121214);
 }
 
 /* 空状态 */
@@ -592,20 +592,20 @@ body.feedback-open {
   align-items: center;
   justify-content: center;
   padding: 36px 16px;
-  border: 1px dashed #121214;
+  border: 1px dashed var(--ovo-night-line, #121214);
   text-align: center;
 }
 
 #sakura-feedback .sakura-empty-icon {
   margin-bottom: 8px;
-  color: #121214;
+  color: var(--ovo-night-muted, #121214);
 }
 
 #sakura-feedback .sakura-empty-text {
   margin: 0;
   font-size: 12px;
   letter-spacing: 0.06em;
-  color: #444444;
+  color: var(--ovo-night-muted, #444444);
 }
 
 /* 公开广场牌架 */
@@ -627,20 +627,20 @@ body.feedback-open {
   gap: 6px;
   width: 100%;
   padding: 12px 14px;
-  background: #ffffff;
-  border: 1px solid #121214;
+  background: var(--ovo-night-surface, #ffffff);
+  border: 1px solid var(--ovo-night-line, #121214);
   text-align: left;
   transition: all 0.15s ease;
 }
 
 #sakura-feedback .sakura-public-card:hover {
-  background: #121214;
-  color: #ffffff;
+  background: var(--ovo-night-hover, #121214);
+  color: var(--ovo-night-text, #ffffff);
 }
 
 #sakura-feedback .sakura-public-card:hover .sakura-sender-mark,
 #sakura-feedback .sakura-public-card:hover .sakura-card-date {
-  color: #ffffff;
+  color: var(--ovo-night-text, #ffffff);
 }
 
 #sakura-feedback .sakura-public-top {
@@ -655,7 +655,7 @@ body.feedback-open {
   align-items: center;
   gap: 4px;
   font-weight: 600;
-  color: #121214;
+  color: var(--ovo-night-text, #121214);
 }
 #sakura-feedback .sakura-sender-mark svg {
   width: 12px;
@@ -663,7 +663,7 @@ body.feedback-open {
 }
 
 #sakura-feedback .sakura-card-date {
-  color: #666666;
+  color: var(--ovo-night-text, #666666);
   font-size: 10px;
 }
 
@@ -681,8 +681,8 @@ body.feedback-open {
   justify-content: center;
   width: 100%;
   padding: 10px;
-  background: #ffffff;
-  border: 1px solid #121214;
+  background: var(--ovo-night-surface, #ffffff);
+  border: 1px solid var(--ovo-night-line, #121214);
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.08em;
@@ -690,14 +690,14 @@ body.feedback-open {
 
 #sakura-feedback .sakura-btn-secondary:hover {
   background: #121214;
-  color: #ffffff;
+  color: var(--ovo-night-muted, #ffffff);
 }
 
 /* ==========================================================================
    四、写信页：心愿魔卡撰写 (Compose Card)
    ========================================================================== */
 #sakura-feedback .sakura-parchment-sheet {
-  background: #ffffff;
+  background: var(--ovo-night-surface, #ffffff);
 }
 
 #sakura-feedback .sakura-sheet-header {
@@ -705,7 +705,7 @@ body.feedback-open {
   align-items: center;
   gap: 14px;
   padding: 12px 14px;
-  border: 1px solid #121214;
+  border: 1px solid var(--ovo-night-line, #121214);
   margin-bottom: 20px;
 }
 
@@ -720,7 +720,7 @@ body.feedback-open {
   justify-content: center;
   width: 44px;
   height: 52px;
-  border: 1px dashed #121214;
+  border: 1px dashed var(--ovo-night-line, #121214);
   padding: 2px;
 }
 
@@ -758,9 +758,9 @@ body.feedback-open {
   align-items: center;
   justify-content: center;
   padding: 2px 7px;
-  border: 1px solid #121214;
-  background: #ffffff;
-  color: #121214;
+  border: 1px solid var(--ovo-night-line, #121214);
+  background: var(--ovo-night-surface, #ffffff);
+  color: var(--ovo-night-text, #121214);
   font-size: 10px;
   font-weight: 600;
   letter-spacing: 0.06em;
@@ -771,13 +771,13 @@ body.feedback-open {
 
 #sakura-feedback .sakura-btn-guide-tag:hover {
   background: #121214;
-  color: #ffffff;
+  color: var(--ovo-night-text, #ffffff);
 }
 
 #sakura-feedback .motto-note {
   margin: 3px 0 0;
   font-size: 11px;
-  color: #444444;
+  color: var(--ovo-night-muted, #444444);
   line-height: 1.5;
 }
 
@@ -814,8 +814,8 @@ body.feedback-open {
   align-items: center;
   justify-content: center;
   padding: 8px 4px;
-  border: 1px solid #121214;
-  background: #ffffff;
+  border: 1px solid var(--ovo-night-line, #121214);
+  background: var(--ovo-night-surface, #ffffff);
   cursor: pointer;
   transition: all 0.15s ease;
 }
@@ -839,8 +839,8 @@ body.feedback-open {
 
 #sakura-feedback .sakura-stamp-pill.is-active,
 #sakura-feedback .sakura-stamp-pill:hover {
-  background: #121214;
-  color: #ffffff;
+  background: var(--ovo-night-hover, #121214);
+  color: var(--ovo-night-text, #ffffff);
 }
 
 /* 输入框包装 */
@@ -848,16 +848,16 @@ body.feedback-open {
   display: block;
   width: 100%;
   padding: 10px 12px;
-  border: 1px solid #121214;
-  background: #ffffff;
+  border: 1px solid var(--ovo-night-control, #121214);
+  background: var(--ovo-night-input, #ffffff);
   font-size: 13px;
 }
 
 /* 信纸横线式多行文本书写区 */
 #sakura-feedback .sakura-textarea-wrap {
   position: relative;
-  border: 1px solid #121214;
-  background: #ffffff;
+  border: 1px solid var(--ovo-night-control, #121214);
+  background: var(--ovo-night-input, #ffffff);
 }
 
 #sakura-feedback .sakura-textarea-wrap textarea {
@@ -892,15 +892,15 @@ body.feedback-open {
   align-items: center;
   gap: 10px;
   padding: 10px 14px;
-  border: 1px dashed #121214;
-  background: #ffffff;
+  border: 1px dashed var(--ovo-night-line, #121214);
+  background: var(--ovo-night-surface, #ffffff);
   font-size: 12px;
   transition: all 0.15s ease;
 }
 
 #sakura-feedback .sakura-file-card:hover {
-  background: #121214;
-  color: #ffffff;
+  background: var(--ovo-night-hover, #121214);
+  color: var(--ovo-night-text, #ffffff);
 }
 
 #sakura-feedback .sakura-file-card.mini {
@@ -944,9 +944,9 @@ body.feedback-open {
   gap: 10px;
   width: 100%;
   padding: 14px 20px;
-  background: #ffffff;
-  border: 1px solid #121214;
-  box-shadow: 0 0 0 2px #ffffff, 0 0 0 3px #121214;
+  background: var(--ovo-night-surface, #ffffff);
+  border: 1px solid var(--ovo-night-line, #121214);
+  box-shadow: 0 0 0 2px var(--ovo-night-shadow, #ffffff), 0 0 0 3px var(--ovo-night-shadow, #121214);
   font-size: 13px;
   font-weight: 700;
   letter-spacing: 0.12em;
@@ -955,7 +955,7 @@ body.feedback-open {
 
 #sakura-feedback .sakura-btn-seal:hover {
   background: #121214;
-  color: #ffffff;
+  color: var(--ovo-night-text, #ffffff);
 }
 
 #sakura-feedback .sakura-btn-seal:disabled {
@@ -984,8 +984,8 @@ body.feedback-open {
   align-items: center;
   justify-content: space-between;
   padding: 10px 14px;
-  border: 1px solid #121214;
-  background: #ffffff;
+  border: 1px solid var(--ovo-night-line, #121214);
+  background: var(--ovo-night-surface, #ffffff);
 }
 
 #sakura-feedback .sakura-thread-info {
@@ -1008,11 +1008,11 @@ body.feedback-open {
 
 #sakura-feedback .meta-date {
   font-size: 10px;
-  color: #666666;
+  color: var(--ovo-night-muted, #666666);
 }
 
 #sakura-feedback .sakura-thread-crest {
-  color: #121214;
+  color: var(--ovo-night-text, #121214);
 }
 
 /* 往来对话流 */
@@ -1039,8 +1039,8 @@ body.feedback-open {
 }
 
 #sakura-feedback .sakura-message-card.message-caster .sakura-bubble-frame {
-  border: 1px solid #121214;
-  background: #ffffff;
+  border: 1px solid var(--ovo-night-line, #121214);
+  background: var(--ovo-night-surface, #ffffff);
   padding: 12px 14px;
 }
 
@@ -1050,9 +1050,9 @@ body.feedback-open {
 }
 
 #sakura-feedback .sakura-message-card.message-guardian .sakura-bubble-frame {
-  border: 1px solid #121214;
-  box-shadow: 0 0 0 2px #ffffff, 0 0 0 3px #121214;
-  background: #ffffff;
+  border: 1px solid var(--ovo-night-line, #121214);
+  box-shadow: 0 0 0 2px var(--ovo-night-shadow, #ffffff), 0 0 0 3px var(--ovo-night-shadow, #121214);
+  background: var(--ovo-night-surface, #ffffff);
   padding: 12px 14px;
 }
 
@@ -1062,7 +1062,7 @@ body.feedback-open {
   justify-content: space-between;
   gap: 12px;
   padding-bottom: 6px;
-  border-bottom: 1px dashed #121214;
+  border-bottom: 1px dashed var(--ovo-night-line, #121214);
   margin-bottom: 8px;
 }
 
@@ -1085,7 +1085,7 @@ body.feedback-open {
 
 #sakura-feedback .bubble-time {
   font-size: 10px;
-  color: #666666;
+  color: var(--ovo-night-muted, #666666);
 }
 
 #sakura-feedback .bubble-body {
@@ -1103,7 +1103,7 @@ body.feedback-open {
   align-items: center;
   gap: 6px;
   padding: 5px 9px;
-  border: 1px solid #121214;
+  border: 1px solid var(--ovo-night-line, #121214);
   font-size: 11px;
   font-weight: 600;
   transition: all 0.15s ease;
@@ -1111,15 +1111,15 @@ body.feedback-open {
 
 #sakura-feedback .sakura-attachment-btn:hover {
   background: #121214;
-  color: #ffffff;
+  color: var(--ovo-night-text, #ffffff);
 }
 
 /* 随信展开的附随画卷 */
 #sakura-feedback .sakura-image-viewer {
   margin-top: 10px;
   padding: 6px;
-  border: 1px solid #121214;
-  background: #ffffff;
+  border: 1px solid var(--ovo-night-line, #121214);
+  background: var(--ovo-night-surface, #ffffff);
 }
 
 #sakura-feedback .sakura-framed-photo {
@@ -1133,8 +1133,8 @@ body.feedback-open {
 #sakura-feedback .sakura-reply-drawer {
   margin-top: 8px;
   padding: 14px;
-  border: 1px solid #121214;
-  background: #ffffff;
+  border: 1px solid var(--ovo-night-line, #121214);
+  background: var(--ovo-night-surface, #ffffff);
 }
 
 #sakura-feedback .sakura-reply-prompt {
@@ -1162,7 +1162,7 @@ body.feedback-open {
 #sakura-feedback .sakura-thread-closed {
   margin: 12px 0 0;
   text-align: center;
-  color: #555555;
+  color: var(--ovo-night-text, #555555);
   font-size: 11px;
 }
 
@@ -1171,16 +1171,16 @@ body.feedback-open {
   align-items: center;
   gap: 6px;
   padding: 6px 12px;
-  border-bottom: 1px solid #121214;
+  border-bottom: 1px solid var(--ovo-night-line, #121214);
   font-size: 11px;
   letter-spacing: 0.08em;
-  color: #121214;
+  color: var(--ovo-night-text, #121214);
   transition: all 0.15s ease;
 }
 
 #sakura-feedback .sakura-burn-btn:hover {
   background: #121214;
-  color: #ffffff;
+  color: var(--ovo-night-text, #ffffff);
 }
 
 /* ==========================================================================
@@ -1194,7 +1194,7 @@ body.feedback-open {
   align-items: center;
   justify-content: center;
   padding: 16px;
-  background: rgba(0, 0, 0, 0.45);
+  background: var(--ovo-night-scrim, rgba(0, 0, 0, 0.45));
   backdrop-filter: blur(2px);
   -webkit-backdrop-filter: blur(2px);
   transition: opacity 0.2s ease;
@@ -1210,10 +1210,10 @@ body.feedback-open {
   flex-direction: column;
   width: min(100%, 460px);
   max-height: min(90vh, 600px);
-  background: #ffffff;
-  color: #121214;
-  border: 1px solid #121214;
-  box-shadow: 0 0 0 3px #ffffff, 0 0 0 4px #121214, 0 12px 28px rgba(0, 0, 0, 0.25);
+  background: var(--ovo-night-surface, #ffffff);
+  color: var(--ovo-night-text, #121214);
+  border: 1px solid var(--ovo-night-line, #121214);
+  box-shadow: 0 0 0 3px var(--ovo-night-shadow, #ffffff), 0 0 0 4px var(--ovo-night-shadow, #121214), 0 12px 28px var(--ovo-night-shadow, rgba(0, 0, 0, 0.25));
   padding: 24px 20px 20px;
   animation: sakuraNoticePop 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -1237,13 +1237,13 @@ body.feedback-open {
   text-align: center;
   margin-bottom: 16px;
   padding-bottom: 12px;
-  border-bottom: 1px solid #121214;
+  border-bottom: 1px solid var(--ovo-night-line, #121214);
 }
 
 #sakura-feedback .sakura-notice-wings {
   display: inline-flex;
   margin-bottom: 6px;
-  color: #121214;
+  color: var(--ovo-night-text, #121214);
 }
 
 #sakura-feedback .sakura-notice-badge {
@@ -1254,7 +1254,7 @@ body.feedback-open {
   font-size: 9px;
   letter-spacing: 0.16em;
   font-weight: 600;
-  color: #333333;
+  color: var(--ovo-night-text, #333333);
   margin-bottom: 4px;
 }
 
@@ -1268,7 +1268,7 @@ body.feedback-open {
   font-size: 16px;
   font-weight: 700;
   letter-spacing: 0.08em;
-  color: #121214;
+  color: var(--ovo-night-text, #121214);
 }
 
 #sakura-feedback .sakura-notice-body {
@@ -1287,8 +1287,8 @@ body.feedback-open {
   flex-direction: column;
   gap: 4px;
   padding: 10px 12px;
-  border: 1px dashed #121214;
-  background: #ffffff;
+  border: 1px dashed var(--ovo-night-line, #121214);
+  background: var(--ovo-night-surface, #ffffff);
 }
 
 #sakura-feedback .notice-item-head {
@@ -1306,14 +1306,14 @@ body.feedback-open {
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.05em;
-  color: #121214;
+  color: var(--ovo-night-text, #121214);
 }
 
 #sakura-feedback .notice-item-desc {
   margin: 0;
   font-size: 12px;
   line-height: 1.6;
-  color: #333333;
+  color: var(--ovo-night-muted, #333333);
   word-break: break-word;
 }
 
@@ -1322,7 +1322,7 @@ body.feedback-open {
   grid-template-columns: 100px 1fr;
   gap: 10px;
   padding-top: 12px;
-  border-top: 1px solid #121214;
+  border-top: 1px solid var(--ovo-night-line, #121214);
 }
 
 #sakura-feedback .sakura-btn-suppress {
@@ -1330,18 +1330,18 @@ body.feedback-open {
   align-items: center;
   justify-content: center;
   padding: 10px 8px;
-  background: #ffffff;
-  border: 1px solid #121214;
+  background: var(--ovo-night-surface, #ffffff);
+  border: 1px solid var(--ovo-night-line, #121214);
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.05em;
-  color: #555555;
+  color: var(--ovo-night-text, #555555);
   transition: all 0.15s ease;
 }
 
 #sakura-feedback .sakura-btn-suppress:hover {
-  background: #f0f0f0;
-  color: #121214;
+  background: var(--ovo-night-hover, #f0f0f0);
+  color: var(--ovo-night-text, #121214);
 }
 
 #sakura-feedback .sakura-btn-ack {
@@ -1351,8 +1351,8 @@ body.feedback-open {
   gap: 6px;
   padding: 10px 14px;
   background: #121214;
-  border: 1px solid #121214;
-  color: #ffffff;
+  border: 1px solid var(--ovo-night-line, #121214);
+  color: var(--ovo-night-text, #ffffff);
   font-size: 13px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -1360,17 +1360,17 @@ body.feedback-open {
 }
 
 #sakura-feedback .sakura-btn-ack:disabled {
-  background: #ffffff;
-  color: #888888;
-  border-color: #cccccc;
+  background: var(--ovo-night-surface, #ffffff);
+  color: var(--ovo-night-disabled, #888888);
+  border-color: var(--ovo-night-line, #cccccc);
   cursor: not-allowed;
   opacity: 0.8;
 }
 
 #sakura-feedback .sakura-btn-ack:not(:disabled):hover {
-  background: #ffffff;
-  color: #121214;
-  box-shadow: inset 0 0 0 1px #121214;
+  background: var(--ovo-night-surface, #ffffff);
+  color: var(--ovo-night-disabled, #121214);
+  box-shadow: inset 0 0 0 1px var(--ovo-night-shadow, #121214);
 }
 
 #sakura-feedback .ack-countdown {
@@ -1389,7 +1389,7 @@ body.feedback-open {
   align-items: center;
   justify-content: center;
   padding: 16px;
-  background: rgba(0, 0, 0, 0.45);
+  background: var(--ovo-night-scrim, rgba(0, 0, 0, 0.45));
 }
 
 #sakura-feedback .sakura-confirm-backdrop[hidden] {
@@ -1400,17 +1400,17 @@ body.feedback-open {
   position: relative;
   width: min(100%, 360px);
   padding: 22px 20px 20px;
-  border: 1px solid #121214;
-  background: #ffffff;
-  color: #121214;
-  box-shadow: 6px 6px 0 #121214;
+  border: 1px solid var(--ovo-night-line, #121214);
+  background: var(--ovo-night-surface, #ffffff);
+  color: var(--ovo-night-text, #121214);
+  box-shadow: 6px 6px 0 var(--ovo-night-shadow, #121214);
   text-align: center;
 }
 
 #sakura-feedback .sakura-confirm-emblem {
   display: inline-flex;
   margin-bottom: 8px;
-  color: #121214;
+  color: var(--ovo-night-text, #121214);
 }
 
 #sakura-feedback .sakura-confirm-title {
@@ -1424,7 +1424,7 @@ body.feedback-open {
   margin: 0 0 20px;
   font-size: 12px;
   line-height: 1.6;
-  color: #333333;
+  color: var(--ovo-night-text, #333333);
   text-align: left;
 }
 
@@ -1436,24 +1436,24 @@ body.feedback-open {
 
 #sakura-feedback .sakura-confirm-actions button {
   padding: 8px 16px;
-  border: 1px solid #121214;
+  border: 1px solid var(--ovo-night-line, #121214);
   font-size: 12px;
   font-weight: 600;
   transition: all 0.15s ease;
 }
 
 #sakura-feedback .sakura-btn-cancel {
-  background: #ffffff;
-  color: #121214;
+  background: var(--ovo-night-surface, #ffffff);
+  color: var(--ovo-night-text, #121214);
 }
 
 #sakura-feedback .sakura-btn-cancel:hover {
-  background: #f0f0f0;
+  background: var(--ovo-night-hover, #f0f0f0);
 }
 
 #sakura-feedback .sakura-btn-accept {
   background: #121214;
-  color: #ffffff;
+  color: var(--ovo-night-text, #ffffff);
 }
 
 #sakura-feedback .sakura-btn-accept:hover {
@@ -1494,45 +1494,45 @@ body.feedback-open {
 /* Secondary feedback tools keep each mailbox's inherited font and monochrome lines. */
 :is(#ephone-feedback,#sakura-feedback) .ft-result,
 :is(#ephone-feedback,#sakura-feedback) .ft-knowledge,
-:is(#ephone-feedback,#sakura-feedback) .ft-transfer{font-size:11px;line-height:1.6;border-top:1px solid #dedede;padding:6px 0;color:inherit;min-width:0}
+:is(#ephone-feedback,#sakura-feedback) .ft-transfer{font-size:11px;line-height:1.6;border-top:1px solid var(--ovo-night-line, #dedede);padding:6px 0;color:inherit;min-width:0}
 :is(#ephone-feedback,#sakura-feedback) .ft-result{margin-top:-8px}
 :is(#ephone-feedback,#sakura-feedback) .ft-result p,
 :is(#ephone-feedback,#sakura-feedback) .ft-knowledge p,
 :is(#ephone-feedback,#sakura-feedback) .ft-transfer p{font-size:12px;font-weight:400;white-space:pre-wrap;overflow-wrap:anywhere;margin:7px 0}
 :is(#ephone-feedback,#sakura-feedback) [class^="ft-"] summary{cursor:pointer;overflow-wrap:anywhere}
-:is(#ephone-feedback,#sakura-feedback) .ft-knowledge>details{padding:6px 0;border-top:1px dashed #ddd}
+:is(#ephone-feedback,#sakura-feedback) .ft-knowledge>details{padding:6px 0;border-top:1px dashed var(--ovo-night-line, #ddd)}
 :is(#ephone-feedback,#sakura-feedback) .ft-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
 :is(#ephone-feedback,#sakura-feedback) [data-ft],
 :is(#ephone-feedback,#sakura-feedback) .ft-actions button,
 :is(#ephone-feedback,#sakura-feedback) .ft-public-search button,
-:is(#ephone-feedback,#sakura-feedback) .ft-file-button{display:inline-flex;align-items:center;justify-content:center;font-family:inherit;font-size:11px;font-weight:400;line-height:1.4;border:1px solid #bbb;border-radius:2px;padding:5px 8px;background:#fff;color:inherit;max-width:100%;cursor:pointer}
+:is(#ephone-feedback,#sakura-feedback) .ft-file-button{display:inline-flex;align-items:center;justify-content:center;font-family:inherit;font-size:11px;font-weight:400;line-height:1.4;border:1px solid var(--ovo-night-line, #bbb);border-radius:2px;padding:5px 8px;background:var(--ovo-night-surface, #fff);color:inherit;max-width:100%;cursor:pointer}
 :is(#ephone-feedback,#sakura-feedback) .ft-file-button{position:relative;overflow:hidden}
 :is(#ephone-feedback,#sakura-feedback) .ft-file-button input{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}
 :is(#ephone-feedback,#sakura-feedback) .ft-message-footer{display:flex;align-items:center;justify-content:space-between;min-width:0;gap:5px;margin-top:5px;font-size:10px}
 :is(#ephone-feedback,#sakura-feedback) .ft-message-footer:has(>span:empty):not(:has(details)){display:none}
-:is(#ephone-feedback,#sakura-feedback) .ft-message-footer>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:400;color:#777}
+:is(#ephone-feedback,#sakura-feedback) .ft-message-footer>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:400;color:var(--ovo-night-muted, #777)}
 :is(#ephone-feedback,#sakura-feedback) .ft-message-menu{margin-left:auto;max-width:100%;flex-shrink:0}
 :is(#ephone-feedback,#sakura-feedback) .ft-message-menu summary{list-style:none;padding:0 3px;font:14px/16px sans-serif;text-align:right}
 :is(#ephone-feedback,#sakura-feedback) .ft-message-menu summary::-webkit-details-marker{display:none}
 :is(#ephone-feedback,#sakura-feedback) .ft-message-menu>div{display:flex;gap:4px;margin-top:4px}
 :is(#ephone-feedback,#sakura-feedback) .ft-message-menu button{padding:3px 6px;font-size:10px}
-:is(#ephone-feedback,#sakura-feedback) .ft-edit-form{margin-top:8px;padding-top:8px;border-top:1px dashed #bbb;min-width:0}
+:is(#ephone-feedback,#sakura-feedback) .ft-edit-form{margin-top:8px;padding-top:8px;border-top:1px dashed var(--ovo-night-line, #bbb);min-width:0}
 :is(#ephone-feedback,#sakura-feedback) .ft-edit-form label,
 :is(#ephone-feedback,#sakura-feedback) .ft-bug-template label{display:block;font-size:11px;font-weight:400;margin-top:8px}
 :is(#ephone-feedback,#sakura-feedback) .ft-edit-form textarea,
 :is(#ephone-feedback,#sakura-feedback) .ft-bug-template input,
-:is(#ephone-feedback,#sakura-feedback) .ft-bug-template textarea{display:block;width:100%;max-width:100%;min-width:0;margin-top:4px;padding:7px 9px;border:1px solid #bbb;border-radius:2px;background:#fff;font-family:inherit;font-size:13px;line-height:1.6;color:inherit}
+:is(#ephone-feedback,#sakura-feedback) .ft-bug-template textarea{display:block;width:100%;max-width:100%;min-width:0;margin-top:4px;padding:7px 9px;border:1px solid var(--ovo-night-control, #bbb);border-radius:2px;background:var(--ovo-night-input, #fff);font-family:inherit;font-size:13px;line-height:1.6;color:inherit}
 :is(#ephone-feedback,#sakura-feedback) .ft-edit-form textarea,
 :is(#ephone-feedback,#sakura-feedback) .ft-bug-template textarea{min-height:72px;resize:vertical;font-family:inherit;font-size:13px}
-:is(#ephone-feedback,#sakura-feedback) .ft-bug-template{font-size:11px;line-height:1.6;padding:8px 0;border-top:1px dashed #ccc}
+:is(#ephone-feedback,#sakura-feedback) .ft-bug-template{font-size:11px;line-height:1.6;padding:8px 0;border-top:1px dashed var(--ovo-night-line, #ccc)}
 :is(#ephone-feedback,#sakura-feedback) .ft-check{display:flex!important;align-items:center;gap:6px}
-:is(#ephone-feedback,#sakura-feedback) .ft-check input{appearance:none;width:13px;height:13px;margin:0;border:1px solid #777;border-radius:2px;flex-shrink:0}
-:is(#ephone-feedback,#sakura-feedback) .ft-check input:checked{background:#111;box-shadow:inset 0 0 0 3px #fff}
-:is(#ephone-feedback,#sakura-feedback) .ft-image-tools{display:flex;align-items:center;gap:8px;margin-top:7px;font-size:10px;color:#777;min-width:0}
+:is(#ephone-feedback,#sakura-feedback) .ft-check input{appearance:none;width:13px;height:13px;margin:0;border:1px solid var(--ovo-night-control, #777);border-radius:2px;flex-shrink:0}
+:is(#ephone-feedback,#sakura-feedback) .ft-check input:checked{background:var(--ovo-night-selected, #111);box-shadow:inset 0 0 0 3px var(--ovo-night-shadow, #fff)}
+:is(#ephone-feedback,#sakura-feedback) .ft-image-tools{display:flex;align-items:center;gap:8px;margin-top:7px;font-size:10px;color:var(--ovo-night-muted, #777);min-width:0}
 :is(#ephone-feedback,#sakura-feedback) .ft-image-tools>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 :is(#ephone-feedback,#sakura-feedback) .ft-public-search{display:flex;gap:6px;min-width:0;margin-bottom:8px}
-:is(#ephone-feedback,#sakura-feedback) .ft-public-search input{flex:1;width:0;min-width:0;max-width:100%;padding:6px 8px;border:1px solid #bbb;border-radius:2px;background:#fff;font-size:12px}
-:is(#ephone-feedback,#sakura-feedback) .ft-public-search select{appearance:none;flex-shrink:0;max-width:72px;border:1px solid #bbb;border-radius:2px;padding:5px 16px 5px 7px;font-size:11px;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5' viewBox='0 0 8 5'%3E%3Cpath d='m1 1 3 3 3-3' fill='none' stroke='%23777'/%3E%3C/svg%3E") no-repeat right 5px center}
+:is(#ephone-feedback,#sakura-feedback) .ft-public-search input{flex:1;width:0;min-width:0;max-width:100%;padding:6px 8px;border:1px solid var(--ovo-night-control, #bbb);border-radius:2px;background:var(--ovo-night-input, #fff);font-size:12px}
+:is(#ephone-feedback,#sakura-feedback) .ft-public-search select{appearance:none;flex-shrink:0;max-width:72px;border:1px solid var(--ovo-night-control, #bbb);border-radius:2px;padding:5px 16px 5px 7px;font-size:11px;background:var(--ovo-night-input, #fff) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5' viewBox='0 0 8 5'%3E%3Cpath d='m1 1 3 3 3-3' fill='none' stroke='%23777'/%3E%3C/svg%3E") no-repeat right 5px center}
 :is(#ephone-feedback,#sakura-feedback) .ft-public-search button{flex-shrink:0;padding:5px 7px}
 :is(#ephone-feedback,#sakura-feedback) [hidden]{display:none!important}
 :is(#ephone-feedback,#sakura-feedback) button:disabled{opacity:.5;cursor:default}

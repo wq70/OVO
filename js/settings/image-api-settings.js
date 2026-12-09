@@ -5,20 +5,101 @@ const saveImageApiGlobalSettings = () => saveGlobalSettings([
     'autoCompressImage', 'imageGenTimeout'
 ]);
 
-function setActiveImageProvider(provider) {
-    const map = {
-        gpt: ['gpt-image-enabled', 'gptImageSettings'],
-        novelai: ['novelai-enabled', 'novelAiSettings'],
-        google: ['google-image-enabled', 'googleImageSettings'],
-        stability: ['stability-image-enabled', 'stabilityImageSettings']
-    };
-    db.activeImageProvider = provider || '';
-    Object.entries(map).forEach(([key, entry]) => {
-        const active = key === provider;
-        const checkbox = document.getElementById(entry[0]);
-        if (checkbox) checkbox.checked = active;
-        if (db[entry[1]]) db[entry[1]].enabled = active;
-    });
+function setupImageProviderOrder() {
+    const options = document.getElementById('image-provider-options');
+    const settings = document.getElementById('image-provider-settings');
+    const empty = document.getElementById('image-provider-empty');
+    const status = document.getElementById('image-provider-save-status');
+    if (!options || !settings || options.children.length) return;
+
+    const providers = [...settings.querySelectorAll('[data-image-provider]')].map(card => card.dataset.imageProvider);
+    const controls = new Map();
+    let saveRevision = 0;
+
+    function render() {
+        const order = getImageProviderOrder();
+        const unselected = providers.filter(provider => !order.includes(provider));
+        [...order, ...unselected].forEach((provider, index) => {
+            const { row, checkbox, rank, actions, up, down, card } = controls.get(provider);
+            const active = index < order.length;
+            checkbox.checked = active;
+            rank.textContent = active ? `第 ${index + 1} 顺位` : '';
+            actions.hidden = !active || order.length === 1;
+            up.disabled = index === 0;
+            down.disabled = index >= order.length - 1;
+            card.hidden = !active;
+            if (options.children[index] !== row) options.insertBefore(row, options.children[index] || null);
+            if (settings.children[index] !== card) settings.insertBefore(card, settings.children[index] || null);
+        });
+        empty.hidden = order.length > 0;
+    }
+
+    async function saveOrder(order) {
+        const revision = ++saveRevision;
+        db.imageProviderOrder = order;
+        status.textContent = '';
+        render();
+        const saved = await saveGlobalSettings(['imageProviderOrder']);
+        if (revision === saveRevision) status.textContent = saved ? '生图顺序已保存' : '生图顺序保存失败';
+    }
+
+    for (const provider of providers) {
+        const card = settings.querySelector(`[data-image-provider="${provider}"]`);
+        const { label: name } = IMAGE_PROVIDERS[provider];
+        const row = document.createElement('div');
+        row.className = 'kkt-item image-provider-option';
+        const details = document.createElement('div');
+        details.className = 'kkt-item-label';
+        const label = document.createElement('label');
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.id = provider === 'novelai' ? 'novelai-enabled' : `${provider}-image-enabled`;
+        label.htmlFor = checkbox.id;
+        label.textContent = name;
+        const rank = document.createElement('span');
+        rank.className = 'api-field-tip image-provider-rank';
+        rank.id = `${checkbox.id}-rank`;
+        checkbox.setAttribute('aria-describedby', rank.id);
+        details.append(label, rank);
+
+        const toggle = document.createElement('label');
+        toggle.className = 'kkt-switch';
+        const slider = document.createElement('span');
+        slider.className = 'kkt-slider';
+        slider.setAttribute('aria-hidden', 'true');
+        toggle.append(checkbox, slider);
+
+        const actions = document.createElement('div');
+        actions.className = 'image-provider-order-actions';
+        const [up, down] = [-1, 1].map(direction => {
+            const button = document.createElement('button');
+            const action = direction < 0 ? '上移' : '下移';
+            button.className = 'btn btn-small btn-secondary';
+            button.type = 'button';
+            button.textContent = action;
+            button.setAttribute('aria-label', `${action} ${name}`);
+            button.addEventListener('click', () => {
+                const order = getImageProviderOrder();
+                const index = order.indexOf(provider);
+                const target = index + direction;
+                if (index < 0 || target < 0 || target >= order.length) return;
+                [order[index], order[target]] = [order[target], order[index]];
+                saveOrder(order);
+                (button.disabled ? (direction < 0 ? down : up) : button).focus({ preventScroll: true });
+            });
+            return button;
+        });
+        checkbox.addEventListener('change', () => {
+            const order = getImageProviderOrder();
+            saveOrder(checkbox.checked ? [...order, provider] : order.filter(item => item !== provider));
+            checkbox.focus({ preventScroll: true });
+        });
+        actions.append(up, down);
+        row.append(details, actions, toggle);
+        options.append(row);
+        controls.set(provider, { row, checkbox, rank, actions, up, down, card });
+    }
+    render();
 }
 
 function setupGptImageSettings() {
@@ -44,25 +125,9 @@ function setupGptImageSettings() {
     const closeModalBtn = document.getElementById('gpt-image-close-modal');
     const presetListContainer = document.getElementById('gpt-image-presets-list');
 
-    // 互斥开关逻辑
-    const gptEnabledCheckbox = document.getElementById('gpt-image-enabled');
-    if (gptEnabledCheckbox) {
-        gptEnabledCheckbox.addEventListener('change', function() {
-            if (this.checked) {
-                const novelaiEnabledCheckbox = document.getElementById('novelai-enabled');
-                if (novelaiEnabledCheckbox && novelaiEnabledCheckbox.checked) {
-                    novelaiEnabledCheckbox.checked = false;
-                    showToast('已自动关闭 NovelAI 生图，两种生图引擎只能开启一个');
-                }
-            }
-        });
-    }
-
     // 加载设置
     if (db.gptImageSettings) {
         const s = db.gptImageSettings;
-        const enabledEl = document.getElementById('gpt-image-enabled');
-        if (enabledEl) enabledEl.checked = !!s.enabled;
         if (urlEl) urlEl.value = s.url || '';
         if (keyEl) keyEl.value = s.key || '';
         if (modelEl) modelEl.value = s.model || 'dall-e-3';
@@ -78,13 +143,12 @@ function setupGptImageSettings() {
     // 保存设置
     if (saveBtn) {
         saveBtn.addEventListener('click', async () => {
-            const enabledEl = document.getElementById('gpt-image-enabled');
             let defaultSize = '512x512';
             if (db.gptImageSettings && Object.keys(db.gptImageSettings).length > 0 && !db.gptImageSettings.size) {
                 defaultSize = '1024x1024';
             }
             db.gptImageSettings = {
-                enabled: enabledEl ? enabledEl.checked : false,
+                ...db.gptImageSettings,
                 url: urlEl ? urlEl.value.trim() : '',
                 key: keyEl ? keyEl.value.trim() : '',
                 model: modelEl ? modelEl.value.trim() : 'dall-e-3',
@@ -92,7 +156,6 @@ function setupGptImageSettings() {
                 systemPrompt: sysPromptEl ? sysPromptEl.value.trim() : '',
                 negativePrompt: negPromptEl ? negPromptEl.value.trim() : ''
             };
-            if (db.gptImageSettings.enabled) setActiveImageProvider('gpt');
             await saveImageApiGlobalSettings();
             showToast('GPT 生图设置已保存！');
         });
@@ -199,8 +262,6 @@ function setupGptImageSettings() {
             const p = _getGptPresets().find(x => x.name === name);
             if (!p) return showToast('未找到该预设');
 
-            const enabledEl = document.getElementById('gpt-image-enabled');
-            if (enabledEl && p.data.enabled !== undefined) enabledEl.checked = !!p.data.enabled;
             if (urlEl && p.data.url !== undefined) urlEl.value = p.data.url;
             if (keyEl && p.data.key !== undefined) keyEl.value = p.data.key;
             if (modelEl && p.data.model !== undefined) {
@@ -219,13 +280,11 @@ function setupGptImageSettings() {
 
     if (savePresetBtn) {
         savePresetBtn.addEventListener('click', () => {
-            const enabledEl = document.getElementById('gpt-image-enabled');
             let defaultSize = '512x512';
             if (db.gptImageSettings && Object.keys(db.gptImageSettings).length > 0 && !db.gptImageSettings.size) {
                 defaultSize = '1024x1024';
             }
             const data = {
-                enabled: enabledEl ? enabledEl.checked : false,
                 url: urlEl ? urlEl.value.trim() : '',
                 key: keyEl ? keyEl.value.trim() : '',
                 model: modelEl ? modelEl.value.trim() : 'dall-e-3',
@@ -255,7 +314,7 @@ function setupGptImageSettings() {
         presetListContainer.innerHTML = '';
         const presets = _getGptPresets();
         if (presets.length === 0) {
-            presetListContainer.innerHTML = '<p style="text-align:center;color:#999;padding:10px;">暂无预设</p>';
+            presetListContainer.innerHTML = '<p style="text-align:center;color:var(--ovo-night-muted, #999);padding:10px;">暂无预设</p>';
             return;
         }
         presets.forEach((p, idx) => {
@@ -305,11 +364,11 @@ function setupGptImageSettings() {
     if (managePresetBtn) managePresetBtn.addEventListener('click', () => {
         if (!manageModal) return;
         renderGptPresetsList();
-        manageModal.style.display = 'flex';
+        openApiPresetDialog(manageModal);
     });
 
     if (closeModalBtn) closeModalBtn.addEventListener('click', () => {
-        if (manageModal) manageModal.style.display = 'none';
+        closeApiPresetDialog(manageModal);
     });
     
     if (exportPresetBtn) exportPresetBtn.addEventListener('click', async () => {
@@ -383,19 +442,6 @@ function setupNovelAiSettings() {
         });
     }
 
-    const enabledEl = document.getElementById('novelai-enabled');
-    if (enabledEl) {
-        enabledEl.addEventListener('change', function() {
-            if (this.checked) {
-                const gptEnabledCheckbox = document.getElementById('gpt-image-enabled');
-                if (gptEnabledCheckbox && gptEnabledCheckbox.checked) {
-                    gptEnabledCheckbox.checked = false;
-                    showToast('已自动关闭 GPT 生图，两种生图引擎只能开启一个');
-                }
-            }
-        });
-    }
-
     const tokenEl = document.getElementById('novelai-token');
     const customUrlEnabledEl = document.getElementById('novelai-custom-url-enabled');
     const customUrlContainer = document.getElementById('novelai-custom-url-container');
@@ -447,7 +493,7 @@ function setupNovelAiSettings() {
     const transparentEl = document.getElementById('novelai-transparent-background');
     const readNovelAiPanel = () => ({
         ...db.novelAiSettings,
-        enabled: enabledEl?.checked || false, token: tokenEl?.value.trim() || '',
+        token: tokenEl?.value.trim() || '',
         customUrlEnabled: !!customUrlEnabledEl?.checked, customUrl: customUrlEl?.value.trim() || '',
         model: modelEl?.value || 'nai-diffusion-4-curated-preview', resolution: resolutionEl?.value || '832x1216',
         sampler: samplerEl?.value || 'k_euler', noiseSchedule: noiseScheduleEl?.value || 'karras',
@@ -495,7 +541,6 @@ function setupNovelAiSettings() {
     // 加载已保存的设置
     if (db.novelAiSettings) {
         const s = db.novelAiSettings;
-        if (enabledEl) enabledEl.checked = !!s.enabled;
         if (tokenEl) tokenEl.value = s.token || '';
         if (customUrlEnabledEl) {
             customUrlEnabledEl.checked = !!s.customUrlEnabled;
@@ -580,7 +625,6 @@ function setupNovelAiSettings() {
             try { compatible = readCompatibleOptions(); }
             catch (error) { showToast(error.message); return; }
             db.novelAiSettings = readNovelAiPanel();
-            if (db.novelAiSettings.enabled) setActiveImageProvider('novelai');
             await saveImageApiGlobalSettings();
             showToast('NovelAI 生图设置已保存！');
         });
@@ -753,7 +797,7 @@ function setupNovelAiSettings() {
         presetListContainer.innerHTML = '';
         const presets = _getNovelAiPresets();
         if (presets.length === 0) {
-            presetListContainer.innerHTML = '<p style="text-align:center;color:#999;padding:10px;">暂无预设</p>';
+            presetListContainer.innerHTML = '<p style="text-align:center;color:var(--ovo-night-muted, #999);padding:10px;">暂无预设</p>';
             return;
         }
         presets.forEach((p, idx) => {
@@ -804,13 +848,13 @@ function setupNovelAiSettings() {
         managePresetBtn.addEventListener('click', () => {
             if (!manageModal) return;
             renderPresetsList();
-            manageModal.style.display = 'flex';
+            openApiPresetDialog(manageModal);
         });
     }
 
     if (closeModalBtn) {
         closeModalBtn.addEventListener('click', () => {
-            if (manageModal) manageModal.style.display = 'none';
+            closeApiPresetDialog(manageModal);
         });
     }
     
@@ -868,13 +912,13 @@ function setupNovelAiSettings() {
 function setupAdditionalImageProviders() {
     const providerDefs = {
         google: {
-            settingKey: 'googleImageSettings', checkbox: 'google-image-enabled', save: 'google-image-save-btn', test: 'google-image-test-btn',
+            settingKey: 'googleImageSettings', save: 'google-image-save-btn', test: 'google-image-test-btn',
             preview: 'google-image-test-preview', image: 'google-image-test-image', generate: 'generateGoogleImage',
             defaults: { url: 'https://generativelanguage.googleapis.com', model: 'gemini-3.1-flash-image', aspectRatio: '' },
             fields: { url: 'google-image-url', key: 'google-image-key', model: 'google-image-model', aspectRatio: 'google-image-aspect-ratio', systemPrompt: 'google-image-system-prompt', negativePrompt: 'google-image-negative-prompt' }
         },
         stability: {
-            settingKey: 'stabilityImageSettings', checkbox: 'stability-image-enabled', save: 'stability-image-save-btn', test: 'stability-image-test-btn',
+            settingKey: 'stabilityImageSettings', save: 'stability-image-save-btn', test: 'stability-image-test-btn',
             preview: 'stability-image-test-preview', image: 'stability-image-test-image', generate: 'generateStabilityImage',
             defaults: { url: 'https://api.stability.ai', service: 'core', aspectRatio: '1:1', outputFormat: 'png', stylePreset: '', seed: '' },
             fields: { url: 'stability-image-url', key: 'stability-image-key', service: 'stability-image-service', aspectRatio: 'stability-image-aspect-ratio', outputFormat: 'stability-image-output-format', stylePreset: 'stability-image-style-preset', seed: 'stability-image-seed', systemPrompt: 'stability-image-system-prompt', negativePrompt: 'stability-image-negative-prompt' }
@@ -882,7 +926,7 @@ function setupAdditionalImageProviders() {
     };
 
     const readForm = def => {
-        const value = { enabled: !!document.getElementById(def.checkbox)?.checked };
+        const value = {};
         Object.entries(def.fields).forEach(([key, id]) => { value[key] = document.getElementById(id)?.value?.trim?.() || ''; });
         if (value.seed !== undefined && value.seed !== '') value.seed = Math.max(0, Number.parseInt(value.seed, 10) || 0);
         return value;
@@ -890,23 +934,14 @@ function setupAdditionalImageProviders() {
 
     Object.entries(providerDefs).forEach(([provider, def]) => {
         const settings = Object.assign({}, def.defaults, db[def.settingKey] || {});
-        const checkbox = document.getElementById(def.checkbox);
-        if (checkbox) checkbox.checked = !!settings.enabled;
         Object.entries(def.fields).forEach(([key, id]) => {
             const element = document.getElementById(id);
             if (element) element.value = settings[key] ?? def.defaults[key] ?? '';
         });
-        checkbox?.addEventListener('change', () => {
-            if (checkbox.checked) {
-                setActiveImageProvider(provider);
-                showToast(`已选择 ${provider === 'google' ? 'Google' : 'Stability'} 生图，保存后生效`);
-            }
-        });
         document.getElementById(def.save)?.addEventListener('click', async () => {
             const next = readForm(def);
-            if (next.enabled && (!next.url || !next.key)) return showToast('请填写完整的 API 地址和密钥');
-            db[def.settingKey] = next;
-            if (next.enabled) setActiveImageProvider(provider);
+            if (!next.url || !next.key) return showToast('请填写完整的 API 地址和密钥');
+            db[def.settingKey] = { ...db[def.settingKey], ...next };
             await saveImageApiGlobalSettings();
             showToast(`${provider === 'google' ? 'Google' : 'Stability'} 生图设置已保存`);
         });
@@ -937,13 +972,6 @@ function setupAdditionalImageProviders() {
                 if (button) button.disabled = false;
                 if (label) label.textContent = provider === 'google' ? '🎨 测试 Google 生图' : '🎨 测试 Stability 生图';
             }
-        });
-    });
-
-    ['gpt', 'novelai'].forEach(provider => {
-        const id = provider === 'gpt' ? 'gpt-image-enabled' : 'novelai-enabled';
-        document.getElementById(id)?.addEventListener('change', event => {
-            if (event.target.checked) setActiveImageProvider(provider);
         });
     });
 
@@ -1084,7 +1112,7 @@ function setupGenericImagePresets(providerName, config) {
         presetListContainer.innerHTML = '';
         const presets = _getPresets();
         if (presets.length === 0) {
-            presetListContainer.innerHTML = '<p style="text-align:center;color:#999;padding:10px;">暂无预设</p>';
+            presetListContainer.innerHTML = '<p style="text-align:center;color:var(--ovo-night-muted, #999);padding:10px;">暂无预设</p>';
             return;
         }
         presets.forEach((p, idx) => {
@@ -1135,13 +1163,13 @@ function setupGenericImagePresets(providerName, config) {
         managePresetBtn.addEventListener('click', () => {
             if (!manageModal) return;
             renderPresetsList();
-            manageModal.style.display = 'flex';
+            openApiPresetDialog(manageModal);
         });
     }
 
     if (closeModalBtn) {
         closeModalBtn.addEventListener('click', () => {
-            if (manageModal) manageModal.style.display = 'none';
+            closeApiPresetDialog(manageModal);
         });
     }
 

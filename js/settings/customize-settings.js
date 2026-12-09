@@ -40,9 +40,9 @@ function setupCustomizeApp() {
                 container.querySelectorAll('.cust-tab-btn').forEach(btn => {
                     btn.classList.toggle('active', btn.dataset.tab === tabId);
                 });
-                container.querySelectorAll('.cust-tab-pane').forEach(pane => {
-                    pane.classList.toggle('active', pane.id === `cust-pane-${tabId}`);
-                });
+                const search = container.querySelector('#customize-settings-search');
+                search.value = '';
+                search.dispatchEvent(new Event('input'));
             }
             return;
         }
@@ -97,6 +97,22 @@ function setupCustomizeApp() {
                 setupHomeScreen();
                 showToast('小部件已恢复默认');
             }
+        }
+
+        const fillCssButton = target.closest('.fill-css-btn');
+        if (fillCssButton) {
+            const code = fillCssButton.closest('.css-template-card').querySelector('code').textContent.trim();
+            const textarea = document.getElementById('global-beautification-css');
+            const currentCss = textarea.value;
+            if (`\n${currentCss.trim()}\n`.includes(`\n${code}\n`)) {
+                showToast('这段代码已在编辑框中');
+            } else {
+                textarea.value += (currentCss.trim() ? '\n\n' : '') + code;
+                textarea.scrollTop = textarea.scrollHeight;
+                showToast('代码已填入，点击「立即应用」生效');
+            }
+            textarea.scrollIntoView({ block: 'center' });
+            return;
         }
 
         if (target.classList.contains('copy-css-btn')) {
@@ -179,6 +195,11 @@ function setupCustomizeApp() {
             openGlobalCssManageModal();
         }
         
+        if (target.matches('#local-font-upload-btn')) {
+            customizeForm.querySelector('#local-font-upload').click();
+            return;
+        }
+
         if (target.matches('#apply-font-btn')) {
             const fontUrl = document.getElementById('customize-font-url').value.trim();
             db.fontUrl = fontUrl;
@@ -707,7 +728,8 @@ function renderCustomizeForm() {
     const iconOrder = [
         'chat-list-screen', 'api-settings-screen', 'wallpaper-screen',
         'world-book-screen', 'customize-screen', 'tutorial-screen',
-        'day-mode-btn', 'night-mode-btn', 'forum-screen', 'music-screen', 'diary-screen', 'piggy-bank-screen', 'pomodoro-screen', 'storage-analysis-screen', 'appearance-settings-screen', 'theater-screen', 'biekan-app', 'magic-room-screen'
+        'day-mode-btn', 'night-mode-btn', 'forum-screen', 'music-screen', 'diary-screen', 'piggy-bank-screen', 'pomodoro-screen', 'storage-analysis-screen', 'appearance-settings-screen', 'theater-screen', 'biekan-app', 'magic-room-screen',
+        ...Object.keys(HOME_PLACEHOLDER_APPS)
     ];
 
     // 1. 顶部纯白分段控制器 Segmented Tab Bar
@@ -873,21 +895,21 @@ function renderCustomizeForm() {
             <div class="cust-field-item">
                 <div class="cust-field-item-row">
                     <span class="cust-field-label">字体大小缩放</span>
-                    <span id="font-size-value" style="font-weight:600; color:#0f172a;">${(db.fontSizeScale || 1.0).toFixed(1)}x</span>
+                    <span id="font-size-value" style="font-weight:600; color:var(--ovo-night-text, #0f172a);">${(db.fontSizeScale || 1.0).toFixed(1)}x</span>
                 </div>
-                <input type="range" id="font-size-slider" min="0.8" max="1.5" step="0.1" value="${db.fontSizeScale || 1.0}" style="width:100%; accent-color:#0f172a; margin:6px 0;">
+                <input type="range" id="font-size-slider" min="0.8" max="1.5" step="0.1" value="${db.fontSizeScale || 1.0}" style="width:100%; accent-color:var(--ovo-night-accent, #0f172a); margin:6px 0;">
             </div>
 
             <div class="cust-field-item">
                 <span class="cust-field-label">网络字体文件 URL</span>
                 <input type="url" id="customize-font-url" class="cust-input-text" placeholder="https://example.com/font.woff2" value="${db.fontUrl && !db.fontUrl.startsWith('data:') ? db.fontUrl : ''}">
-                <div style="display:flex; gap:8px; align-items:center;">
-                    <input type="file" id="local-font-upload" accept=".woff2,.woff,.ttf,.otf,.eot,.svg,.ttc" style="display:none;">
-                    <label for="local-font-upload" class="cust-btn" style="flex:1; cursor:pointer;">本地字体上传</label>
-                    <button type="button" id="apply-font-btn" class="cust-btn cust-btn-primary" style="flex:1;">应用字体</button>
-                    <button type="button" id="restore-font-btn" class="cust-btn" style="flex:1;">恢复默认</button>
+                <input type="file" id="local-font-upload" accept=".woff2,.woff,.ttf,.otf,.eot,.svg,.ttc" hidden>
+                <div class="cust-font-actions">
+                    <button type="button" id="apply-font-btn" class="cust-btn cust-btn-primary">应用字体</button>
+                    <button type="button" id="restore-font-btn" class="cust-btn">恢复默认</button>
+                    <button type="button" id="local-font-upload-btn" class="cust-btn">本地字体上传</button>
                 </div>
-                <p id="local-font-name" style="font-size:12px; color:#0f172a; margin:2px 0 0; display:${db.fontUrl && db.fontUrl.startsWith('data:') ? 'block' : 'none'};">${db.localFontName ? '已加载本地字体：' + db.localFontName : ''}</p>
+                <p id="local-font-name" style="font-size:12px; color:var(--ovo-night-text, #0f172a); margin:2px 0 0; display:${db.fontUrl && db.fontUrl.startsWith('data:') ? 'block' : 'none'};">${db.localFontName ? '已加载本地字体：' + db.localFontName : ''}</p>
                 <span class="cust-field-hint">支持 woff2, woff, ttf, otf, eot 等格式，本地上传限制 5MB 内。</span>
             </div>
 
@@ -1013,63 +1035,6 @@ function renderCustomizeForm() {
     // 5. 标签页 4：系统与美化代码 (顶栏、夜间模式、CSS代码实验室)
     const nightSettings = db.nightModeSettings || {};
     const statusBarSettings = db.homeStatusBarSettings || {};
-    const DEFAULT_NIGHT_MODE_CSS = `/* 基础颜色变量 */
-body.night-mode-active {
-    --bg-color: #121212;
-    --text-color: #e0e0e0;
-    --white-color: #e0e0e0;
-    --primary-color: #1e1e1e;
-    --secondary-color: #666;
-    --accent-color: #1e1e1e;
-    --top-pinned-bg: #1a1a1a;
-    --panel-bg: #181818;
-    --chat-bottom-bar-bg: #181818;
-    --folder-pill-bg: #1e1e1e;
-    --folder-pill-text: #bbb;
-    --folder-pill-active-bg: #333;
-    --folder-pill-active-text: #fff;
-    --global-title-color: #e0e0e0;
-    --nav-icon-color: #777;
-    --nav-active-icon-color: #e0e0e0;
-    --kkt-icon-color: #e0e0e0;
-    --func-icon-color: #e0e0e0;
-}
-
-/* 背景色设置 */
-body.night-mode-active, 
-body.night-mode-active .phone-screen, 
-body.night-mode-active .screen, 
-body.night-mode-active .content,
-body.night-mode-active .chat-item {
-    background-color: #121212 !important;
-}
-
-/* 头部栏与底部栏 */
-body.night-mode-active .app-header,
-body.night-mode-active .bottom-nav {
-    background-color: #181818 !important;
-    border-color: #222 !important;
-}
-
-/* 聊天气泡 */
-body.night-mode-active .message-bubble {
-    background-color: #1e1e1e !important;
-    color: #e0e0e0 !important;
-}
-body.night-mode-active .message-wrapper.sent .message-bubble {
-    background-color: #2a2a2a !important;
-}
-
-/* 输入区域 */
-body.night-mode-active .message-input-area {
-    background-color: #181818 !important;
-    border-top-color: #222 !important;
-}
-body.night-mode-active .message-input-area textarea {
-    background-color: #1e1e1e !important;
-    color: #e0e0e0 !important;
-}`;
-
     const paneSystemHTML = `
     <div class="cust-tab-pane" id="cust-pane-system">
         ${window.ChatKeyboardLayout?.settingsHtml() || ''}
@@ -1138,9 +1103,9 @@ body.night-mode-active .message-input-area textarea {
             </div>
 
             <div id="night-mode-schedule" style="display:${nightSettings.auto ? 'flex' : 'none'}; gap:10px; align-items:center;">
-                <label style="font-size:13px; color:#64748b;">开始</label>
+                <label style="font-size:13px; color:var(--ovo-night-link, #64748b);">开始</label>
                 <input type="time" id="night-mode-start" value="${nightSettings.startTime || '22:00'}" class="cust-input-text" style="flex:1; height:34px;">
-                <label style="font-size:13px; color:#64748b;">结束</label>
+                <label style="font-size:13px; color:var(--ovo-night-link, #64748b);">结束</label>
                 <input type="time" id="night-mode-end" value="${nightSettings.endTime || '07:00'}" class="cust-input-text" style="flex:1; height:34px;">
             </div>
 
@@ -1200,9 +1165,12 @@ body.night-mode-active .message-input-area textarea {
                 <span class="cust-field-label" style="margin-bottom:6px;">拓展美化代码库</span>
                 <div style="display:flex; flex-direction:column; gap:10px;">
                     <div class="cust-code-card css-template-card">
-                        <div class="cust-field-item-row">
-                            <span style="font-weight:600; font-size:13px; color:#0f172a;">隐藏聊天顶栏分割线</span>
-                            <button type="button" class="cust-btn cust-btn-primary copy-css-btn" style="height:28px; padding:0 10px; font-size:12px;">复制代码</button>
+                        <div class="cust-field-item-row" style="flex-wrap:wrap; gap:6px;">
+                            <span style="font-weight:600; font-size:13px; color:var(--ovo-night-text, #0f172a);">隐藏聊天顶栏分割线</span>
+                            <div style="display:flex; gap:6px; margin-left:auto;">
+                                <button type="button" class="cust-btn cust-btn-primary copy-css-btn" style="height:28px; padding:0 10px; font-size:12px;">复制代码</button>
+                                <button type="button" class="cust-btn fill-css-btn" style="height:28px; padding:0 10px; font-size:12px;">填入</button>
+                            </div>
                         </div>
                         <pre><code>#chat-room-screen .app-header {
 border-bottom: none !important;
@@ -1210,9 +1178,12 @@ border-bottom: none !important;
                     </div>
 
                     <div class="cust-code-card css-template-card">
-                        <div class="cust-field-item-row">
-                            <span style="font-weight:600; font-size:13px; color:#0f172a;">隐藏聊天头像与时间戳</span>
-                            <button type="button" class="cust-btn cust-btn-primary copy-css-btn" style="height:28px; padding:0 10px; font-size:12px;">复制代码</button>
+                        <div class="cust-field-item-row" style="flex-wrap:wrap; gap:6px;">
+                            <span style="font-weight:600; font-size:13px; color:var(--ovo-night-text, #0f172a);">隐藏聊天头像与时间戳</span>
+                            <div style="display:flex; gap:6px; margin-left:auto;">
+                                <button type="button" class="cust-btn cust-btn-primary copy-css-btn" style="height:28px; padding:0 10px; font-size:12px;">复制代码</button>
+                                <button type="button" class="cust-btn fill-css-btn" style="height:28px; padding:0 10px; font-size:12px;">填入</button>
+                            </div>
                         </div>
                         <pre><code>.message-info {
 display: none !important;
@@ -1229,9 +1200,12 @@ margin-left: auto !important;
                     </div>
 
                     <div class="cust-code-card css-template-card">
-                        <div class="cust-field-item-row">
-                            <span style="font-weight:600; font-size:13px; color:#0f172a;">iOS 灵动岛/刘海屏防遮挡补丁</span>
-                            <button type="button" class="cust-btn cust-btn-primary copy-css-btn" style="height:28px; padding:0 10px; font-size:12px;">复制代码</button>
+                        <div class="cust-field-item-row" style="flex-wrap:wrap; gap:6px;">
+                            <span style="font-weight:600; font-size:13px; color:var(--ovo-night-text, #0f172a);">iOS 灵动岛/刘海屏防遮挡补丁</span>
+                            <div style="display:flex; gap:6px; margin-left:auto;">
+                                <button type="button" class="cust-btn cust-btn-primary copy-css-btn" style="height:28px; padding:0 10px; font-size:12px;">复制代码</button>
+                                <button type="button" class="cust-btn fill-css-btn" style="height:28px; padding:0 10px; font-size:12px;">填入</button>
+                            </div>
                         </div>
                         <pre><code>.app-header {
     padding-top: calc(15px + env(safe-area-inset-top)) !important;
@@ -1255,8 +1229,40 @@ margin-left: auto !important;
     </div>
     `;
 
-    container.innerHTML = navTabsHTML + paneAppsHTML + paneDesktopHTML + paneMediaHTML + paneSystemHTML;
+    const searchHTML = `
+    <div class="cust-search-bar">
+        <label class="cust-search-field">
+            <span class="centered-select-search-icon" aria-hidden="true"></span>
+            <input type="search" id="customize-settings-search" placeholder="搜索美化设置" aria-label="搜索主屏幕自定义选项" autocomplete="off">
+        </label>
+        <p class="settings-search-status" role="status" hidden></p>
+    </div>
+    `;
+    container.innerHTML = navTabsHTML + searchHTML + paneAppsHTML + paneDesktopHTML + paneMediaHTML + paneSystemHTML;
     customizeForm.appendChild(container);
+    const search = container.querySelector('#customize-settings-search');
+    const searchStatus = container.querySelector('.cust-search-bar .settings-search-status');
+    search.addEventListener('keydown', event => {
+        if (event.key === 'Enter' && !event.isComposing) event.preventDefault();
+    });
+    search.addEventListener('input', () => {
+        const query = search.value.trim().toLowerCase();
+        const activeTab = container.querySelector('.cust-tab-btn.active').dataset.tab;
+        let count = 0;
+        for (const pane of container.querySelectorAll('.cust-tab-pane')) {
+            let matches = 0;
+            for (const card of pane.querySelectorAll(':scope > .cust-card')) {
+                const apps = Array.from(card.querySelectorAll('.cust-app-name-input'), input => input.placeholder + ' ' + input.value);
+                const visible = !query || [card.textContent, ...apps].some(text => text.toLowerCase().includes(query));
+                card.classList.toggle('settings-search-hidden', !visible);
+                if (visible) matches++;
+            }
+            pane.classList.toggle('active', query ? matches > 0 : pane.id === `cust-pane-${activeTab}`);
+            count += matches;
+        }
+        searchStatus.hidden = !query;
+        searchStatus.textContent = count ? `找到 ${count} 组设置` : '没有找到匹配的美化设置';
+    });
 
     populateGlobalCssPresetSelect();
     populateFontPresetSelect();

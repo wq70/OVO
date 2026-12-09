@@ -28,7 +28,7 @@ function openTokenDistributionModal(charId, chatType = 'private', reason = '') {
     const latestRound = data.requestLedger.at(-1)?.roundId, round = data.requestLedger.filter(r => r.roundId === latestRound);
     const roundSummary = round.length ? `最近一轮 ${round.length} 次请求 · 已返回输入合计 ${round.reduce((n,r) => n + (r.usage?.input || 0),0)} · 输出合计 ${round.reduce((n,r) => n + (r.usage?.output || 0),0)}${round.some(r => r.usage?.input == null || r.usage?.output == null) ? '（存在未返回用量，合计不完整）' : ''}\n\n` : '';
     document.getElementById('token-request-ledger').textContent = ledger.length ? roundSummary + ledger.map(r => {
-        const scope = r.scope === 'background' ? '后台' : r.scope === 'tools' ? '工具回合' : r.scope === 'summary' ? '总结' : r.scope === 'auxiliary' ? '辅助调用' : '聊天';
+        const scope = ({ background: '后台', tools: '工具回合', summary: '总结', journal: '日记总结', memoryTable: '记忆表更新', reminder: '到期提醒', auxiliary: '辅助调用' })[r.scope] || '聊天';
         return `${new Date(r.at).toLocaleTimeString()} · ${scope} · ${r.model || '未知模型'}\n预计文字 ${r.estimatedInput} · 实际输入 ${r.usage?.input ?? '未返回'} · 输出 ${r.usage?.output ?? '未返回'}${r.usage?.cached != null ? ' · 缓存 ' + r.usage.cached : ''}${r.usage?.thinking != null ? ' · 思考 ' + r.usage.thinking : ''}${r.status === 'failed' ? ' · 请求失败，用量未知' : ''}`;
     }).join('\n\n') : '尚无请求记录。实际发送后会显示对应请求的用量，失败且未返回用量的请求不会记作零消耗。';
     installTokenPanelActions(modal);

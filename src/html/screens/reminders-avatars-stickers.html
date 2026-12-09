@@ -316,7 +316,7 @@
                         </div>
                         <div class="ar-couple-edit-pair">
                             <span class="ar-couple-edit-label">角色头像</span>
-                            <img id="ar-couple-add-char-img" src="" alt="" style="cursor:pointer; border:2px dashed #ccc;" title="点击选择角色头像">
+                            <img id="ar-couple-add-char-img" src="" alt="" style="cursor:pointer; border:2px dashed var(--ovo-night-line, #ccc);" title="点击选择角色头像">
                             <input type="file" id="ar-couple-add-char-file" accept="image/*" style="display:none;">
                             <div class="ar-url-row" style="margin-top:6px;">
                                 <input type="text" id="ar-couple-add-char-url-input" class="ar-url-input" placeholder="角色头像链接" style="font-size:12px;">
@@ -362,9 +362,9 @@
                         <input type="radio" name="ar-detail-level" value="custom">
                         <span>自定义</span>
                     </label>
-                    <div id="ar-custom-words-container" style="display:none; margin-top:10px; padding:10px; background:#f9f9f9; border-radius:8px;">
-                        <label style="font-size:13px; color:#666; display:block; margin-bottom:6px;">自定义字数（5-500）</label>
-                        <input type="number" id="ar-custom-words-input" min="5" max="500" placeholder="请输入字数" style="width:100%; padding:8px; border:1px solid #ddd; border-radius:6px; text-align:center; box-sizing:border-box;">
+                    <div id="ar-custom-words-container" style="display:none; margin-top:10px; padding:10px; background:var(--ovo-night-surface, #f9f9f9); border-radius:8px;">
+                        <label style="font-size:13px; color:var(--ovo-night-secondary, #666); display:block; margin-bottom:6px;">自定义字数（5-500）</label>
+                        <input type="number" id="ar-custom-words-input" min="5" max="500" placeholder="请输入字数" style="width:100%; padding:8px; border:1px solid var(--ovo-night-control, #ddd); border-radius:6px; text-align:center; box-sizing:border-box;">
                     </div>
                     <div class="ar-modal-actions">
                         <button type="button" id="ar-detail-cancel-btn" class="btn btn-small btn-neutral">取消</button>
@@ -390,10 +390,10 @@
             <div class="modal-window" style="max-height: 80vh; display: flex; flex-direction: column;">
                 <h3 style="margin-top: 0;">分类管理</h3>
                 <div style="display:flex; gap:10px; margin-bottom: 10px;">
-                    <input type="text" id="new-sticker-category-input" placeholder="输入新分类名称" style="flex:1; padding:8px; border:1px solid #eee; border-radius:6px;">
+                    <input type="text" id="new-sticker-category-input" placeholder="输入新分类名称" style="flex:1; padding:8px; border:1px solid var(--ovo-night-control, #eee); border-radius:6px;">
                     <button type="button" class="btn btn-primary btn-small" id="add-sticker-category-btn">新建</button>
                 </div>
-                <div id="sticker-category-manage-list" style="flex: 1; overflow-y: auto; border: 1px solid #eee; border-radius: 8px; padding: 5px;">
+                <div id="sticker-category-manage-list" style="flex: 1; overflow-y: auto; border: 1px solid var(--ovo-night-line, #eee); border-radius: 8px; padding: 5px;">
                     <!-- JS 生成列表 -->
                 </div>
                 <div style="display: flex; justify-content: flex-end; margin-top: 15px;">
@@ -405,11 +405,11 @@
         <!-- 长按分类操作菜单 -->
         <div id="sticker-category-actionsheet" class="action-sheet-overlay">
             <div class="action-sheet">
-                <div class="action-sheet-title" id="sticker-category-action-title" style="text-align: center; color: #888; font-size: 13px; padding-bottom: 10px; border-bottom: 1px solid #eee; margin-bottom: 10px;">分类操作</div>
+                <div class="action-sheet-title" id="sticker-category-action-title" style="text-align: center; color: var(--ovo-night-muted, #888); font-size: 13px; padding-bottom: 10px; border-bottom: 1px solid var(--ovo-night-line, #eee); margin-bottom: 10px;">分类操作</div>
                 <button class="action-sheet-button" id="sc-rename-btn">重命名分类</button>
                 <button class="action-sheet-button" id="sc-dissolve-btn">解散分类 (表情移至未分类)</button>
                 <button class="action-sheet-button danger" id="sc-delete-btn">彻底删除分类及表情</button>
-                <button class="action-sheet-button" id="sc-cancel-btn" style="color: #666; margin-top: 5px;">取消</button>
+                <button class="action-sheet-button" id="sc-cancel-btn" style="color: var(--ovo-night-text, #666); margin-top: 5px;">取消</button>
             </div>
         </div>
 

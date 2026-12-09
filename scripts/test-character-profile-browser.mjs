@@ -50,7 +50,8 @@ try {
     assert.deepEqual(errors, []);
     assert.equal(await page.evaluate(() => window.ready), true);
     const ids = ['setting-allow-character-remark-update', 'setting-allow-user-remark-update', 'setting-allow-character-poke-update', 'setting-allow-user-poke-update'];
-    for (const id of ids) assert.equal(await page.locator('#' + id).isChecked(), false);
+    const remarkNoticeId = 'setting-notify-character-remark-change';
+    for (const id of [...ids, remarkNoticeId]) assert.equal(await page.locator('#' + id).isChecked(), false);
     await page.locator('#setting-user-remark').fill('手动给我的备注');
     const toggle = async id => {
         const control = page.locator('#' + id).locator('..');
@@ -95,12 +96,27 @@ try {
     await page.evaluate(async () => { await saveSettingsFromSidebar(); });
     assert.equal(await page.evaluate(() => db.characters[0].userRemarkName), '');
 
+    await toggle(remarkNoticeId);
+    await page.locator('#setting-my-name').fill('林舟');
+    await page.locator('#setting-char-remark').fill('小鹿');
+    await page.evaluate(async () => { await saveSettingsFromSidebar(); });
+    assert.equal(await page.evaluate(() => saved.at(-1).notifyCharacterRemarkChange), true);
+    const remarkNarration = await page.evaluate(() => {
+        const notice = saved.at(-1).history.find(message => message.isCharacterRemarkNotice);
+        return CharacterProfile.renderMessage(notice).textContent;
+    });
+    assert.equal(remarkNarration, '林舟把角色甲的备注从「新备注」改成了「小鹿」。');
+    await page.evaluate(() => loadTestCharacter('b'));
+    assert.equal(await page.locator('#' + remarkNoticeId).isChecked(), false);
+    await page.evaluate(() => loadTestCharacter('a'));
+    assert.equal(await page.locator('#' + remarkNoticeId).isChecked(), true);
+
     for (const width of [320, 390, 768]) {
         await page.setViewportSize({ width, height: 844 });
         assert.equal(Math.round(await page.locator('.phone-screen').evaluate(node => node.getBoundingClientRect().width)), width, '测试页面使用完整设备宽度');
         for (const night of [false, true]) {
             await page.evaluate(night => document.body.classList.toggle('night-mode-active', night), night);
-            for (const [tab, rowIds] of [['setting-tab-basic', [ids[0], ids[1], 'setting-user-remark']], ['setting-tab-func', [ids[2], ids[3]]]]) {
+            for (const [tab, rowIds] of [['setting-tab-basic', [remarkNoticeId, ids[0], ids[1], 'setting-user-remark']], ['setting-tab-func', [ids[2], ids[3]]]]) {
                 await page.locator(`[data-tab="${tab}"]`).click();
                 for (const id of rowIds) {
                     const row = page.locator('#' + id).locator('xpath=ancestor::div[contains(concat(" ",normalize-space(@class)," ")," kkt-item ")][1]');

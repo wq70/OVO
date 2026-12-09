@@ -125,11 +125,6 @@ function applyWidgetWallpaperPreset(name) {
     if (typeof updatePolaroidImage === 'function' && db.homeWidgetSettings.polaroidImage) {
         updatePolaroidImage(db.homeWidgetSettings.polaroidImage);
     }
-    const preview = document.getElementById('wallpaper-preview');
-    if (preview) {
-        preview.style.backgroundImage = `url(${db.wallpaper})`;
-        preview.textContent = '';
-    }
     renderCustomizeForm();
     showToast('已应用方案');
 }
@@ -141,7 +136,7 @@ function openWidgetWallpaperManageModal() {
     list.innerHTML = '';
     const presets = _getWidgetWallpaperPresets();
     if (!presets.length) {
-        list.innerHTML = '<p style="color:#888;margin:6px 0;">暂无方案</p>';
+        list.innerHTML = '<p style="color:var(--ovo-night-muted, #888);margin:6px 0;">暂无方案</p>';
     }
     presets.forEach((p, idx) => {
         const row = document.createElement('div');
@@ -338,7 +333,7 @@ function openIconPresetManageModal() {
     if (!modal || !list) return;
     list.innerHTML = '';
     const presets = _getIconPresets();
-    if (!presets.length) list.innerHTML = '<p style="color:#888;margin:6px 0;">暂无预设</p>';
+    if (!presets.length) list.innerHTML = '<p style="color:var(--ovo-night-muted, #888);margin:6px 0;">暂无预设</p>';
     presets.forEach((p, idx) => {
         const row = document.createElement('div');
         row.style.display = 'flex';
@@ -448,7 +443,7 @@ function openNamePresetManageModal() {
     if (!modal || !list) return;
     list.innerHTML = '';
     const presets = _getNamePresets();
-    if (!presets.length) list.innerHTML = '<p style="color:#888;margin:6px 0;">暂无预设</p>';
+    if (!presets.length) list.innerHTML = '<p style="color:var(--ovo-night-muted, #888);margin:6px 0;">暂无预设</p>';
     presets.forEach((p, idx) => {
         const row = document.createElement('div');
         row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #f0f0f0;';

@@ -1,6 +1,6 @@
 /* --- More Screen Styles --- */
 #more-screen {
-    background-color: #fff; /* 整体背景色 */
+    background-color: var(--ovo-night-page, #fff); /* 整体背景色 */
 }
 
 /* 个人卡片背景弹窗的遮罩需覆盖全局底部导航栏。 */
@@ -32,7 +32,7 @@
     background-position: center;
     border-radius: 20px;
     z-index: 0;
-    box-shadow: 0 10px 30px rgba(0,0,0,0.05);
+    box-shadow: 0 10px 30px var(--ovo-night-shadow, rgba(0,0,0,0.05));
 }
 
 /* 添加白色半透明遮罩以增强毛玻璃感 */
@@ -40,7 +40,7 @@
     content: '';
     position: absolute;
     inset: 0;
-    background: rgba(255, 255, 255, 0.01);
+    background: var(--ovo-night-on-image, rgba(255, 255, 255, 0.01));
     backdrop-filter: blur(0px);
     -webkit-backdrop-filter: blur(15px);
     border-radius: 20px;
@@ -67,12 +67,12 @@
 .more-profile-name {
     font-size: 18px;
     font-weight: 600;
-    color: #333;
+    color: var(--ovo-night-text, #333);
     margin-top: 0;
     margin-bottom: 1px; /* 名字和头像的间距 */
     letter-spacing: 0.5px;
     z-index: 2;
-    text-shadow: 0 1px 2px rgba(255,255,255,0.8); /* 增加文字阴影防止背景干扰 */
+    text-shadow: 0 1px 2px var(--ovo-night-shadow, rgba(255,255,255,0.8)); /* 增加文字阴影防止背景干扰 */
 }
 
 /* 头像与双引号容器 */
@@ -105,15 +105,15 @@
 
 .quote-symbol.left {
     left: 50%;
-    background-color: #ecf7ff;
-    color: #9a9a9a;
+    background-color: var(--ovo-night-surface, #ecf7ff);
+    color: var(--ovo-night-muted, #9a9a9a);
     margin-left: -78px; /* 距离中心 (头像宽40 + 双引号宽24 + 间距4) */
 }
 
 .quote-symbol.right {
     left: 50%;
-    background-color: #9a9a9a;
-    color: #ecf7ff;
+    background-color: var(--ovo-night-surface, #9a9a9a);
+    color: var(--ovo-night-text, #ecf7ff);
     margin-left: 54px; /* 距离中心 (头像宽40 + 间距4) */
 }
 
@@ -122,10 +122,10 @@
     width: 80px; /* 加大头像 */
     height: 80px;
     padding: 4px;
-    background-color: #fff;
-    border: 2px solid #f1f8fe;
+    background-color: var(--ovo-night-surface, #fff);
+    border: 2px solid var(--ovo-night-line, #f1f8fe);
     border-radius: 20px;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+    box-shadow: 0 4px 12px var(--ovo-night-shadow, rgba(0, 0, 0, 0.1));
     z-index: 2;
 }
 
@@ -140,7 +140,7 @@
 /* 日期显示 */
 .current-date-display {
     font-size: 15px;
-    color: #666;
+    color: var(--ovo-night-selected-text, #666);
     font-weight: 500;
     margin-bottom: 10px;
     letter-spacing: 1px;
@@ -151,15 +151,15 @@
 .search-bar-decoration {
     width: 90%;
     height: 28px;
-    background-color: #fff; /* 纯白背景 */
+    background-color: var(--ovo-night-input, #fff); /* 纯白背景 */
     border-radius: 17px;
     display: flex;
     align-items: center;
     justify-content: center;
-    color: #bbb;
+    color: var(--ovo-night-muted, #bbb);
     font-size: 14px;
     gap: 8px;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.05); /* 轻微阴影 */
+    box-shadow: 0 2px 8px var(--ovo-night-shadow, rgba(0,0,0,0.05)); /* 轻微阴影 */
 }
 
 .more-content-placeholder {
@@ -168,19 +168,19 @@
 }
 
 .preset-card {
-    background: #fff;
+    background: var(--ovo-night-surface, #fff);
     border-radius: 10px;
     padding: 15px;
     margin-bottom: 10px;
     display: flex;
     justify-content: space-between;
     align-items: center;
-    box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+    box-shadow: 0 2px 5px var(--ovo-night-shadow, rgba(0,0,0,0.05));
 }
 
 .preset-card-name {
     font-weight: 600;
-    color: #333;
+    color: var(--ovo-night-text, #333);
 }
 
 .preset-card-actions {

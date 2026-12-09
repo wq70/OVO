@@ -25,7 +25,7 @@
                             <div class="kkt-item">
                                 <div class="kkt-item-label">
                                     请求超时时间 (秒)
-                                    <span class="api-field-tip">超过此时间自动终止；设为 0 表示不限制</span>
+                                    <span class="api-field-tip">每项服务单独计时，超时后尝试下一项。0 表示不限时</span>
                                 </div>
                                 <div class="kkt-item-control">
                                     <input type="number" id="global-image-gen-timeout" value="0" min="0" step="1" class="api-num-input">
@@ -33,17 +33,26 @@
                             </div>
                         </section>
 
-                        <!-- Google Gemini 图片生成 -->
                         <section class="kkt-group api-section-card">
+                            <div class="api-card-header">
+                                <div>
+                                    <h2 class="api-card-title" id="image-provider-title">生图服务与顺序</h2>
+                                    <p class="api-card-desc">可多选并排序。失败时尝试下一项，生成成功后停止。</p>
+                                </div>
+                            </div>
+                            <div id="image-provider-options" role="group" aria-labelledby="image-provider-title"></div>
+                            <p id="image-provider-empty" class="api-field-tip">勾选服务后，下方会显示对应配置。</p>
+                            <div id="image-provider-save-status" class="api-field-tip" role="status"></div>
+                        </section>
+
+                        <div id="image-provider-settings">
+                        <!-- Google Gemini 图片生成 -->
+                        <section class="kkt-group api-section-card" data-image-provider="google" hidden>
                             <div class="api-card-header">
                                 <div>
                                     <h2 class="api-card-title">Google Gemini 生图</h2>
                                     <p class="api-card-desc">调用官方 Gemini 图片模型进行画面绘制</p>
                                 </div>
-                                <label class="kkt-switch">
-                                    <input type="checkbox" id="google-image-enabled">
-                                    <span class="kkt-slider"></span>
-                                </label>
                             </div>
 
                             <div class="kkt-item">
@@ -129,16 +138,12 @@
                         </section>
 
                         <!-- Stability AI 生图 -->
-                        <section class="kkt-group api-section-card">
+                        <section class="kkt-group api-section-card" data-image-provider="stability" hidden>
                             <div class="api-card-header">
                                 <div>
                                     <h2 class="api-card-title">Stability AI 生图</h2>
                                     <p class="api-card-desc">调用 Stability 官方 Stable Image 核心服务</p>
                                 </div>
-                                <label class="kkt-switch">
-                                    <input type="checkbox" id="stability-image-enabled">
-                                    <span class="kkt-slider"></span>
-                                </label>
                             </div>
 
                             <div class="kkt-item">
@@ -256,16 +261,12 @@
                         </section>
 
                         <!-- GPT / DALL-E 生图 -->
-                        <section class="kkt-group api-section-card">
+                        <section class="kkt-group api-section-card" data-image-provider="gpt" hidden>
                             <div class="api-card-header">
                                 <div>
                                     <h2 class="api-card-title">GPT / DALL-E 生图</h2>
                                     <p class="api-card-desc">兼容 OpenAI DALL-E 3 及任意兼容第三方生图接口</p>
                                 </div>
-                                <label class="kkt-switch">
-                                    <input type="checkbox" id="gpt-image-enabled">
-                                    <span class="kkt-slider"></span>
-                                </label>
                             </div>
 
                             <div class="kkt-item">
@@ -366,16 +367,12 @@
                         </section>
 
                         <!-- NovelAI 生图配置 -->
-                        <section class="kkt-group api-section-card">
+                        <section class="kkt-group api-section-card" data-image-provider="novelai" hidden>
                             <div class="api-card-header">
                                 <div>
                                     <h2 class="api-card-title">NovelAI 生图</h2>
                                     <p class="api-card-desc">支持 NAI Diffusion V3/V4/V5 系列专业二次元模型</p>
                                 </div>
-                                <label class="kkt-switch">
-                                    <input type="checkbox" id="novelai-enabled">
-                                    <span class="kkt-slider"></span>
-                                </label>
                             </div>
 
                             <div class="kkt-item">
@@ -638,6 +635,8 @@
                             </div>
                         </section>
 
+                        </div>
+
                         <!-- 旧文字氛围预设：历史归档收纳仓（折叠不干扰） -->
                         <details class="api-nested-details api-archive-box">
                             <summary>旧文字氛围预设 (已停用 / 历史数据归档)</summary>
@@ -647,7 +646,7 @@
                                 <div class="kkt-item"><div class="kkt-item-label">名称</div><div class="kkt-item-control"><input type="text" id="image-atmosphere-name" maxlength="50" placeholder="例如：雨夜电影感"></div></div>
                                 <div class="kkt-item api-textarea-item"><div class="kkt-item-label">通用氛围描述</div><textarea id="image-atmosphere-prompt" rows="2" placeholder="场景、时间、光线等"></textarea></div>
                                 <div class="kkt-item api-textarea-item"><div class="kkt-item-label">通用负面限制</div><textarea id="image-atmosphere-negative" rows="2" placeholder="不希望出现的内容"></textarea></div>
-                                <details style="margin-top:8px;"><summary style="font-size:12px;color:#888;cursor:pointer;">平台专属补充词</summary>
+                                <details style="margin-top:8px;"><summary style="font-size:12px;color:var(--ovo-night-muted, #888);cursor:pointer;">平台专属补充词</summary>
                                     <div class="kkt-item"><div class="kkt-item-label">GPT</div><div class="kkt-item-control"><input id="image-atmosphere-gpt" type="text"></div></div>
                                     <div class="kkt-item"><div class="kkt-item-label">NovelAI</div><div class="kkt-item-control"><input id="image-atmosphere-novelai" type="text"></div></div>
                                     <div class="kkt-item"><div class="kkt-item-label">Google</div><div class="kkt-item-control"><input id="image-atmosphere-google" type="text"></div></div>

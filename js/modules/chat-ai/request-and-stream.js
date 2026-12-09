@@ -1,20 +1,94 @@
 const OVO_REPLY_IDLE_TIMEOUT_MS = 90 * 1000;
 const OVO_REPLY_TOTAL_TIMEOUT_MS = 10 * 60 * 1000;
+const foregroundChatReplies = new Map();
+const cancellingChatReplies = new Set();
+
+function chatReplyKey(chatId, chatType) {
+    return JSON.stringify([chatType, chatId]);
+}
+
+function isCurrentReplyChat(chatId, chatType) {
+    return currentChatId === chatId && currentChatType === chatType;
+}
+
+function getForegroundChatReply(chatId, chatType) {
+    return foregroundChatReplies.get(chatReplyKey(chatId, chatType))
+        || (chatType === 'group' ? window.MemberApiRuntime?.getForegroundReply?.(chatId) : null);
+}
+
+function isChatReplyBusy(chatId, chatType) {
+    return !!getForegroundChatReply(chatId, chatType) || cancellingChatReplies.has(chatReplyKey(chatId, chatType));
+}
+
+function syncChatReplyControls(chatId, chatType, finishedController = null) {
+    if (!isCurrentReplyChat(chatId, chatType)) {
+        if (currentChatId == null && finishedController && currentReplyAbortController === finishedController) {
+            currentReplyAbortController = null;
+            isGenerating = false;
+        }
+        return;
+    }
+    const reply = getForegroundChatReply(chatId, chatType);
+    const recovering = !!window.ReplyResilience?.hasActive(chatId, chatType);
+    const cancelling = cancellingChatReplies.has(chatReplyKey(chatId, chatType));
+    currentReplyAbortController = reply?.controller || null;
+    isGenerating = !!reply || recovering || cancelling;
+    getReplyBtn.disabled = isGenerating;
+    regenerateBtn.disabled = isGenerating;
+    regenerateBtn.setAttribute?.('aria-disabled', String(isGenerating));
+    if (!typingIndicator || typingIndicator.getAttribute('data-theater-generating') === 'true') return;
+    if (reply || recovering) {
+        const chat = (chatType === 'private' ? db.characters : db.groups).find(item => item.id === chatId);
+        const name = chatType === 'private' ? chat?.remarkName || chat?.realName || chat?.name : chat?.name;
+        typingIndicator.textContent = reply?.indicator || (name ? '“' + name + '”正在输入中...' : '正在等待回复…');
+        typingIndicator.style.display = 'block';
+    } else {
+        typingIndicator.style.display = 'none';
+    }
+}
 
 // Shared by request sending and token preview; preserve the existing filtering and serialization order.
-function getChatRequestHistory(chat, chatType = 'private') {
+function getChatRequestHistory(chat, chatType = 'private', tavernStory = null) {
     const rawLimit = Number(chat.maxMemory);
     const historyLimit = Number.isFinite(rawLimit) && rawLimit >= 1 ? Math.floor(rawLimit) : 20;
-    const isRequestMessage = message => message && !message.isMomentsActivity && !message.isUserNicknameNotice;
-    let historySlice = (chat.history || []).filter(isRequestMessage).slice(-historyLimit);
+    const isRequestMessage = message => message && !message.isMomentsActivity && !message.isUserNicknameNotice
+        && message.type !== 'poll_action' && !isNodeArchiveNotice(message);
+    const pollHistory = history => window.PollSystem?.contextHistory(chat, history) || history;
+    const requestMessage = message => {
+        if (chatType !== 'private') return message;
+        const current = window.CharacterGroupInvites?.historyMessage(message, chat) || message;
+        return window.MusicTogetherChat?.historyMessage(current, chat) || current;
+    };
+    const sliceHistory = history => {
+        const recent = history.slice(-historyLimit);
+        if (chatType !== 'private') return recent;
+        // 记忆条数较少时，仍保留尚未收到角色回复的最近一条备注旁白。
+        const firstRecentIndex = history.length - recent.length;
+        for (let index = history.length - 1; index >= 0; index--) {
+            const message = history[index];
+            if (message.isThinking || message.isContextDisabled || message.excludeFromContext || message.isWithdrawn) continue;
+            if (message.role === 'assistant' || message.role === 'char') break;
+            if (message.isCharacterRemarkNotice && message.nodeId === (chat.activeNodeId || undefined)) {
+                if (index < firstRecentIndex) recent.unshift(message);
+                else if (firstRecentIndex > 0) recent.unshift(history[firstRecentIndex - 1]);
+                break;
+            }
+        }
+        return recent;
+    };
+    const rawHistory = chatType === 'private' && chat.nodes?.length
+        ? filterArchivedNodeMessages(chat)
+        : chat.history || [];
+    const requestHistory = window.OvoTavernBridge?.filterHistory(chat, rawHistory, tavernStory) || rawHistory;
+    let historySlice = sliceHistory(pollHistory(requestHistory).filter(isRequestMessage));
 
     // 节点系统：上下文截断与记忆隔离
     if (chatType === 'private' && chat.activeNodeId && chat.nodes) {
         const activeNode = chat.nodes.find(n => n.id === chat.activeNodeId);
         if (activeNode) {
             let startIndex = -1;
-            for (let i = chat.history.length - 1; i >= 0; i--) {
-                const m = chat.history[i];
+            for (let i = requestHistory.length - 1; i >= 0; i--) {
+                const m = requestHistory[i];
                 if (m.isNodeBoundary && m.nodeAction === 'start' && m.nodeId === chat.activeNodeId) {
                     startIndex = i;
                     break;
@@ -22,8 +96,10 @@ function getChatRequestHistory(chat, chatType = 'private') {
             }
             if (startIndex !== -1) {
                 // 无论是否开启 readMemory，当前对话视口严格只保留节点内的消息
-                const nodeMsgs = chat.history.slice(startIndex + 1).filter(isRequestMessage);
-                historySlice = nodeMsgs.slice(-historyLimit);
+                const nodeHistory = requestHistory.slice(startIndex + 1).filter(message =>
+                    window.OvoChatViews?.matchesNode(activeNode, message) !== false);
+                const nodeMsgs = pollHistory(nodeHistory).filter(isRequestMessage);
+                historySlice = sliceHistory(nodeMsgs);
 
                 // 上下文截断 (保留摘要)
                 if (activeNode.enableSummary) {
@@ -63,28 +139,6 @@ function getChatRequestHistory(chat, chatType = 'private') {
         }
     }
 
-    // 节点系统：过滤掉已收纳节点的消息
-    if (chatType === 'private' && chat.nodes) {
-        const archivedNodeIds = chat.nodes.filter(n => n.status === 'archived').map(n => n.id);
-        if (archivedNodeIds.length > 0) {
-            let currentArchivedNodeId = null;
-            historySlice = historySlice.filter(m => {
-                if (m.isNodeBoundary) {
-                    if (m.nodeAction === 'start' && archivedNodeIds.includes(m.nodeId)) {
-                        currentArchivedNodeId = m.nodeId;
-                        return false;
-                    }
-                    if (m.nodeAction === 'end' && m.nodeId === currentArchivedNodeId) {
-                        currentArchivedNodeId = null;
-                        return false;
-                    }
-                }
-                if (currentArchivedNodeId) return false;
-                return true;
-            });
-        }
-    }
-
     // 使用工具函数进行过滤（包含深度克隆、屏蔽过滤、双语修正、状态栏剔除）
     historySlice = filterHistoryForAI(chat, historySlice);
     // MCP 状态卡只供用户查看，所有模型供应商都不得把它当作聊天上下文。
@@ -98,7 +152,7 @@ function getChatRequestHistory(chat, chatType = 'private') {
         if (m.content && typeof m.content === 'string' && m.content.trim().startsWith('<thinking>')) return false;
         return true;
     });
-    return historySlice;
+    return historySlice.map(requestMessage);
 }
 
 function serializeChatHistoryForGemini(chat, chatType, historySlice, apiConfig = {}, replyOptions = {}, latestTurnProtectionEnabled = false) {
@@ -328,7 +382,8 @@ function restoreMissingThinkingStart(response, cotEnabled, chat) {
     if (!cotEnabled || !response) return response;
     const tagPairs = [['<thinking>', '</thinking>'], ['<think>', '</think>']];
     if (chat?._cotTagStart && chat?._cotTagEnd) tagPairs.push([chat._cotTagStart, chat._cotTagEnd]);
-    const lowerResponse = response.toLowerCase();
+    const replyText = window.OvoChatFiles?.readReply(response, chat).text ?? response;
+    const lowerResponse = replyText.toLowerCase();
     const missingStart = tagPairs
         .map(([start, end]) => ({ start, index: lowerResponse.indexOf(end.toLowerCase()) }))
         .filter(({ start, index }) => index >= 0 && !lowerResponse.slice(0, index).includes(start.toLowerCase()))
@@ -368,12 +423,15 @@ function collapseStickerPartsForAI(parts) {
 }
 
 async function getAiReply(chatId, chatType, isBackground = false, isSummary = false, isCharBlockedMonologue = false, isPhoneControlRevokeAttempt = false, replyOptions = {}) {
-    if (isBackground && window.StorageSaveHealth?.canRunBackground() === false) return false;
+    if (isBackground && !replyOptions.prepareOnly && window.StorageSaveHealth?.canRunBackground() === false) return false;
     if (window.StatusStorage?.isChatLocked(chatType, chatId)) {
         if (!isBackground) showToast('此会话正在整理状态栏数据，请在操作完成后再调用');
         return;
     }
-    if (isGenerating && !isBackground && !replyOptions.recoveryTaskId && !replyOptions.memberTask) return;
+    const foreground = !isBackground && !replyOptions.memberTask;
+    if (foreground && (isChatReplyBusy(chatId, chatType)
+        || (isCurrentReplyChat(chatId, chatType) && isGenerating && !replyOptions.recoveryTaskId))) return;
+    const manual = replyOptions.manual === true && !isBackground && !isSummary && !replyOptions.memberTask;
     if (chatType === 'group' && !isSummary && !replyOptions.memberTask && window.MemberApiRuntime) {
         const group = db.groups.find(item => item.id === chatId);
         if (window.MemberApiRuntime.isIndependent(group)) return window.MemberApiRuntime.reply(group, isBackground, replyOptions);
@@ -386,7 +444,7 @@ async function getAiReply(chatId, chatType, isBackground = false, isSummary = fa
     }
 
     // 免打扰时段检查：后台消息在免打扰时段内直接跳过
-    if (isBackground && isInQuietHours(chatId)) return;
+    if (isBackground && !replyOptions.prepareOnly && isInQuietHours(chatId)) return;
 
     if (!isBackground && !replyOptions.recoveryTaskId && !replyOptions.memberTask) {
         if (db.globalSendSound) {
@@ -415,14 +473,20 @@ async function getAiReply(chatId, chatType, isBackground = false, isSummary = fa
     const roleContext = replyOptions.member ? { chat: routeChat, member: replyOptions.member } : routeChat;
     const apiStartedAt = Date.now();
     replyOptions = { ...replyOptions, apiStartedAt };
-    apiConfig = replyOptions.apiConfigSnapshot || (typeof getApiConfigForFeature === 'function' ? getApiConfigForFeature(bindingFeature, apiConfig, roleContext) : apiConfig);
+    apiConfig = replyOptions.apiConfigSnapshot || (typeof getApiConfigForFeature === 'function'
+        ? getApiConfigForFeature(bindingFeature, apiConfig, roleContext, { selectedOnly: manual }) : apiConfig);
     
     let {url, key, model, provider} = apiConfig;
     let streamEnabled = apiConfig.streamEnabled !== undefined ? apiConfig.streamEnabled : db.apiSettings.streamEnabled;
     
     if (typeof isApiConfigReady === 'function' ? !isApiConfigReady(apiConfig) : (!url || !key || !model)) {
-        if (replyOptions.memberTask) { replyOptions.onError?.(new Error(apiConfig._bindingError || '成员 API 尚未配置')); return false; }
+        if (replyOptions.memberTask || replyOptions.prepareOnly) { replyOptions.onError?.(new Error(apiConfig._bindingError || 'API 尚未配置')); return false; }
         if (!isBackground) {
+            if (replyOptions.serverBackground && window.OvoServerBackground?.active(chatId)) {
+                const error = new Error(apiConfig._bindingError || 'API credentials or model are missing');
+                window.OvoServerBackground.feedback('缺少 API 设置', '请先填写 API 地址和密钥，并选择模型。', error);
+                return false;
+            }
             showToast(apiConfig._bindingError || '请先在“api”应用中完成设置！');
             if (!replyOptions.recoveryTaskId) switchScreen('api-settings-screen');
         }
@@ -441,12 +505,36 @@ async function getAiReply(chatId, chatType, isBackground = false, isSummary = fa
     }
 
     const chat = replyOptions.workingChat || ((chatType === 'private') ? db.characters.find(c => c.id === chatId) : db.groups.find(g => g.id === chatId));
+    const linkedStory = !isBackground && !isSummary && window.OvoTavernBridge?.context(chat, chatType, replyOptions.tavernLinkId);
+    const tavernStory = linkedStory && replyOptions.tavernSceneTime ? { ...linkedStory, sceneTime: replyOptions.tavernSceneTime } : linkedStory;
     if (!chat) return;
+    const views = chatType === 'private' && !tavernStory && !isSummary ? window.OvoChatViews : null;
+    const selectedView = views?.view(chat);
+    const chatViewScope = replyOptions.chatViewScope || (selectedView && selectedView !== 'together'
+        ? views.scope(chat, isBackground ? views.scope(chat, 'together').view : selectedView) : undefined);
+    if (chatViewScope) replyOptions.chatViewScope = chatViewScope;
+    const serverSchedule = replyOptions.prepareOnly && replyOptions.serverSchedule === true;
+    const allowChatFiles = (!replyOptions.prepareOnly || serverSchedule) && !isSummary && !isCharBlockedMonologue && !isPhoneControlRevokeAttempt
+        && window.OvoChatFiles?.enabled(chat, chatType);
+    replyOptions.allowChatFiles = !!allowChatFiles;
+    const serverHandoff = replyOptions.serverBackground && chatType === 'private' && !isBackground && !isSummary &&
+        !isPhoneControlRevokeAttempt && !replyOptions.recoveryTaskId &&
+        window.OvoServerBackground?.active(chatId);
+    replyOptions.allowMomentsPost = chatType === 'private' && chat.momentsPostEnabled === true && !isSummary &&
+        !isCharBlockedMonologue && !isPhoneControlRevokeAttempt && !replyOptions.prepareOnly &&
+        !replyOptions.suppressAutoTasks && !serverHandoff && !tavernStory;
+    if ((serverHandoff || (allowChatFiles && replyOptions.serverBackground)) && window.OvoServerBackground?.hasPending?.(chatId)) {
+        showToast('此会话已有一轮回复正在处理。');
+        return;
+    }
     const backgroundReason = replyOptions.backgroundReason || 'inactivity';
+    const requestScope = backgroundReason === 'reminder' ? 'reminder' : isBackground ? 'background' : isSummary ? 'summary' : 'chat';
     const backgroundSpeaker = replyOptions.member ? (replyOptions.member.groupNickname || replyOptions.member.realName) : chat.realName;
     const backgroundInstruction = backgroundReason === 'followUp'
-        ? `[系统通知：你刚刚已经回复过用户，但用户暂时还没有接话。请以${backgroundSpeaker}的身份，根据最近对话、人设、关系与当前时间，自然地追加一轮较简短的表达。可以补充刚想到的内容、延续上一话题、分享情绪或轻微追问；不要解释为何再次发送，不要提及系统、概率或等待规则，不要重复上一轮，也不要责怪或催促用户回复。]`
-        : `[系统通知：距离上次互动已有一段时间。请以${backgroundSpeaker}的身份主动发起新话题，或自然地延续之前的对话。]`;
+        ? `[上一轮回复暂时没有收到回应。${String(backgroundSpeaker || '').trim()}可根据最近对话、人设和关系自然追发一条简短消息。可以补充新想法或继续上一话题。避免重复、催促和提及追发规则。]`
+        : backgroundReason === 'reminder' && replyOptions.serverSchedule
+            ? '[提醒到期：{{OVO_DUE_REMINDER}}。结合当前会话自然回应这条提醒。]'
+            : (replyOptions.prepareOnly ? '[会话已间隔一段时间。' + (String(chat.realName || '').trim() ? String(chat.realName).trim() + '主动开启话题，或自然延续会话。' : '会话可开启新话题，或自然延续已有内容。') + ']' : `[系统通知：距离上次互动已有一段时间。请以${backgroundSpeaker}的身份主动发起新话题，或自然地延续之前的对话。]`);
     const latestTurnProtectionEnabled = !isBackground && !isSummary && !!db.apiSettings?.latestTurnProtectionEnabled;
     let latestTurnIds = [];
     const recordLatestTurnProtectionCheck = check => {
@@ -457,8 +545,25 @@ async function getAiReply(chatId, chatType, isBackground = false, isSummary = fa
         } catch (_) { /* diagnostics must not affect chat */ }
     };
     let replyTask = null;
-    const resilienceEnabled = !isSummary && window.ReplyResilience;
+    const resilienceEnabled = !replyOptions.prepareOnly && !isSummary && !serverHandoff && window.ReplyResilience;
     let requestAbortController = null;
+    let requestSent = false;
+    const postReply = async (url, headers, body) => {
+        const serialized = JSON.stringify(body);
+        if (requestAbortController?.signal.aborted) throw requestAbortController.signal.reason;
+        if (backgroundReason === 'reminder' && (db.characters.find(character => character.id === chatId) !== chat || chat.charReminderEnabled !== true)) {
+            throw new DOMException('提醒已停止', 'AbortError');
+        }
+        requestSent = true;
+        const response = await fetch(url, {
+            method: 'POST', headers, body: serialized, signal: requestAbortController?.signal,
+            ...(manual ? { redirect: 'manual' } : {})
+        });
+        if (manual && (response.type === 'opaqueredirect' || [301, 302, 303, 307, 308].includes(response.status))) {
+            throw Object.assign(new Error('API 地址发生跳转，请在 API 设置中填写最终请求地址。'), { name: 'ReplyRedirectError' });
+        }
+        return response;
+    };
     let replyIdleTimer = null;
     let replyTotalTimer = null;
     let replyWatchdogStarted = false;
@@ -492,6 +597,7 @@ async function getAiReply(chatId, chatType, isBackground = false, isSummary = fa
         else if (typeof saveCurrentChat === 'function' && currentChatId === chatId && currentChatType === chatType) saved = await saveCurrentChat();
         if (saved === false) throw Object.assign(new Error('回复已显示，但尚未保存到本机。请先导出备份，再重试保存。'), { name: 'StorageWriteError' });
     };
+    let forwardRound = null;
     const finalizeReply = async (fullResponse) => {
         if (requestAbortController && requestAbortController.signal.aborted) {
             throw requestAbortController.signal.reason || new DOMException('The operation was aborted.', 'AbortError');
@@ -522,13 +628,16 @@ async function getAiReply(chatId, chatType, isBackground = false, isSummary = fa
         }
         if (replyTask) await window.ReplyResilience.markFinalizing(replyTask, fullResponse);
         if (replyOptions.memberTask && replyOptions.onResult) {
-            await replyOptions.onResult({ fullResponse, replyTask, runtimeChat: chat, apiUsage: { ...window.RoleApiBindings.describe(apiConfig), elapsedMs: Date.now() - apiStartedAt } });
+            await replyOptions.onResult({ fullResponse, replyTask, runtimeChat: chat, allowRealLocationLookup: replyOptions.allowRealLocationLookup, apiUsage: { ...window.RoleApiBindings.describe(apiConfig), elapsedMs: Date.now() - apiStartedAt } });
             return;
         }
         const historyLengthBefore = Array.isArray(chat.history) ? chat.history.length : 0;
-        if (await handleAiReplyContent(fullResponse, chat, chatId, chatType, isBackground, isCharBlockedMonologue, replyOptions) === false) {
+        if (await handleAiReplyContent(fullResponse, chat, chatId, chatType, isBackground, isCharBlockedMonologue, {
+            ...replyOptions, locationSignal: requestAbortController?.signal, requestRoundId: replyTask?.id, forwardRound
+        }) === false) {
             throw Object.assign(new Error('回复已显示，但尚未保存到本机。请先导出备份，再重试保存。'), { name: 'StorageWriteError' });
         }
+        if (requestAbortController?.signal.aborted) throw requestAbortController.signal.reason;
         if (apiConfig._roleBinding && Array.isArray(chat.history)) {
             chat.history.slice(historyLengthBefore).forEach(message => { message.apiUsage = { ...window.RoleApiBindings.describe(apiConfig), elapsedMs: Date.now() - apiStartedAt }; });
         }
@@ -537,7 +646,10 @@ async function getAiReply(chatId, chatType, isBackground = false, isSummary = fa
                 if (message && !message.replyRequestId) message.replyRequestId = replyTask.id;
             });
         }
-        if (apiConfig._roleBinding || replyTask) await persistTargetChat();
+        if (tavernStory) {
+            await window.OvoTavernBridge.finishReply(tavernStory, chat.history.slice(historyLengthBefore), replyOptions.tavernFloor);
+        }
+        if (apiConfig._roleBinding || replyTask || tavernStory) await persistTargetChat();
         if (replyTask) await window.ReplyResilience.complete(replyTask);
         if (!isBackground && !isSummary && chatType === 'private' && window.FollowUpReply) {
             try {
@@ -547,32 +659,23 @@ async function getAiReply(chatId, chatType, isBackground = false, isSummary = fa
                 console.warn('[FollowUpReply] could not schedule follow-up:', followUpScheduleError);
             }
         }
-        if (!isSummary && !isCharBlockedMonologue && !isPhoneControlRevokeAttempt && chatType === 'private' && window.Moments?.chatEvent) {
-            try {
-                await window.Moments.chatEvent(chat, isBackground, replyTask?.id || '');
-            } catch (momentsScheduleError) {
-                console.warn('[Moments] could not schedule NPC activity:', momentsScheduleError);
-            }
-        }
     };
 
     if (window.StatusStorage?.isChatLocked(chatType, chatId)) {
         if (!isBackground) showToast('此会话正在整理状态栏数据，请在操作完成后再调用');
         return;
     }
-    if (!isBackground && !replyOptions.memberTask) {
-        currentReplyAbortController = new AbortController();
-        requestAbortController = currentReplyAbortController;
-        isGenerating = true;
-        getReplyBtn.disabled = true;
-        regenerateBtn.disabled = true;
-        const typingName = chatType === 'private' ? chat.remarkName : chat.name;
-        typingIndicator.textContent = `“${typingName}”正在输入中...`;
-        typingIndicator.style.display = 'block';
-        messageArea.scrollTop = messageArea.scrollHeight;
-    } else {
-        // 后台请求使用独立 controller，避免前台中止或其他角色请求串线。
-        requestAbortController = new AbortController();
+    requestAbortController = new AbortController();
+    const replyKey = chatReplyKey(chatId, chatType);
+    if (foreground) {
+        foregroundChatReplies.set(replyKey, {
+            controller: requestAbortController,
+            indicator: serverHandoff ? '正在提交服务器回复任务…' : ''
+        });
+        if (isCurrentReplyChat(chatId, chatType)) {
+            syncChatReplyControls(chatId, chatType);
+            messageArea.scrollTop = messageArea.scrollHeight;
+        }
     }
     const abortMemberRequest = () => requestAbortController.abort(replyOptions.signal.reason);
     if (replyOptions.signal) {
@@ -580,33 +683,41 @@ async function getAiReply(chatId, chatType, isBackground = false, isSummary = fa
         else replyOptions.signal.addEventListener('abort', abortMemberRequest, { once: true });
     }
 
-    if (resilienceEnabled) {
-        try {
-            const latestUserMessage = [...(chat.history || [])].reverse().find(message => message && message.role === 'user' && !message.excludeFromContext);
-            replyTask = await window.ReplyResilience.begin({
-                chatId,
-                chatType,
-                userMessageId: latestUserMessage ? latestUserMessage.id : '',
-                provider,
-                model,
-                streamEnabled,
-                isBackground: !!isBackground,
-                recoveryTaskId: replyOptions.recoveryTaskId || '',
-                initialState: 'preparing',
-                memberId: replyOptions.member?.id || ''
-            });
-        } catch (resilienceError) {
-            console.warn('[ReplyResilience] could not persist request start:', resilienceError);
-        }
-    }
-
     try {
+        if (replyOptions.beforeRequest && !await replyOptions.beforeRequest()) return false;
+        if (requestAbortController.signal.aborted) throw requestAbortController.signal.reason;
+        const requestChat = views?.requestChat(chat, chatViewScope) || chat;
+        let historySlice = getChatRequestHistory(requestChat, chatType, tavernStory);
+        if (resilienceEnabled) {
+            try {
+                const recoveryHistory = chatViewScope ? historySlice : chat.history || [];
+                const latestUserMessage = recoveryHistory.findLast(message => message && message.role === 'user' && !message.excludeFromContext);
+                replyTask = await window.ReplyResilience.begin({
+                    chatId,
+                    chatType,
+                    userMessageId: latestUserMessage ? latestUserMessage.id : '',
+                    provider,
+                    model,
+                    streamEnabled,
+                    isBackground: !!isBackground,
+                    allowAutomaticRetry: !manual && backgroundReason !== 'reminder',
+                    reuseExisting: !manual,
+                    recoveryTaskId: replyOptions.recoveryTaskId || '',
+                    initialState: 'preparing',
+                    memberId: replyOptions.member?.id || '', chatViewScope
+                });
+            } catch (resilienceError) {
+                console.warn('[ReplyResilience] could not persist request start:', resilienceError);
+            }
+        }
         let requestBody;
-        let historySlice = getChatRequestHistory(chat, chatType);
         if (latestTurnProtectionEnabled) latestTurnIds = getLatestConversationTurnIds(historySlice);
+        replyOptions.roleStickerRound = chatType === 'private' && (!isBackground || serverSchedule) && !isSummary &&
+            !isCharBlockedMonologue && !isPhoneControlRevokeAttempt && (!replyOptions.prepareOnly || serverSchedule)
+            ? window.RoleStickerCollection?.prepareRound(chat, historySlice) : null;
 
         let weatherText = '';
-        if (chatType === 'private' && window.WeatherService) {
+        if ((!replyOptions.prepareOnly || serverSchedule) && chatType === 'private' && window.WeatherService) {
             const charWeather = await window.WeatherService.getCharacterWeatherPrompt(chat);
             const userWeather = await window.WeatherService.getUserWeatherPrompt(chat);
             if (charWeather || userWeather) {
@@ -616,28 +727,46 @@ async function getAiReply(chatId, chatType, isBackground = false, isSummary = fa
 
         let systemPrompt;
         if (chatType === 'private') {
-            if (!isSummary && window.Moments && typeof window.Moments.prepareForChat === 'function') {
-                const lastUserText = [...historySlice].reverse().find(message => message.role === 'user')?.content || '';
-                await window.Moments.prepareForChat(chat, lastUserText, isBackground);
-            }
             if (chat.memoryMode === 'vector' && typeof prepareVectorMemoryContext === 'function') {
                 try {
-                    await prepareVectorMemoryContext(chat);
+                    await prepareVectorMemoryContext(requestChat);
                 } catch (error) {
                     console.warn('[VectorMemory] failed to prepare prompt context:', error);
                 }
             }
-            systemPrompt = generatePrivateSystemPrompt(chat, { isPhoneControlRevokeAttempt, weatherText, isBackground });
+            if (!replyOptions.prepareOnly && !serverHandoff && !isSummary && !isCharBlockedMonologue && !isPhoneControlRevokeAttempt) {
+                forwardRound = window.OvoChatForward?.prepare(chat);
+            }
+            replyOptions.reactionRound = !replyOptions.prepareOnly && !serverHandoff && !isSummary &&
+                !isCharBlockedMonologue && !isPhoneControlRevokeAttempt && !tavernStory
+                ? window.OvoMessageReactions?.prepareRound(chat, historySlice) : null;
+            systemPrompt = generatePrivateSystemPrompt(requestChat, {
+                isPhoneControlRevokeAttempt, weatherText, isBackground, enableChatFiles: allowChatFiles,
+                allowMomentsPost: replyOptions.allowMomentsPost,
+                allowMusicInvites: !replyOptions.prepareOnly && !replyOptions.suppressAutoTasks &&
+                    !serverHandoff && !isSummary && !isCharBlockedMonologue && !isPhoneControlRevokeAttempt,
+                roleStickerRound: replyOptions.roleStickerRound, tavernStory, forwardRound, chatViewScope,
+                reactionRound: replyOptions.reactionRound,
+                relationshipHistory: !isSummary && !isCharBlockedMonologue && !isPhoneControlRevokeAttempt ? historySlice : null,
+            });
         } else {
             if (typeof generateGroupSystemPrompt === 'function') {
                 systemPrompt = generateGroupSystemPrompt(chat, { targetMember: replyOptions.member || null });
             } else {
                 systemPrompt = "Group chat system prompt not available.";
             }
+            if (tavernStory) systemPrompt += '\n\n' + window.OvoTavernBridge.prompt(tavernStory);
+        }
+
+        if ((!replyOptions.prepareOnly || serverSchedule) && (!isBackground || serverSchedule) && !isSummary &&
+            !isCharBlockedMonologue && !isPhoneControlRevokeAttempt && window.OvoChatLocation) {
+            const locationPrompt = window.OvoChatLocation.prompt(chat, chatType, replyOptions.member);
+            replyOptions.allowRealLocationLookup = Boolean(locationPrompt);
+            systemPrompt += locationPrompt;
         }
 
         // 检查是否开启了后台自动识图
-        if (db.imageRecognitionEnabled) {
+        if ((!replyOptions.prepareOnly || serverSchedule) && db.imageRecognitionEnabled) {
             if (replyOptions.featureConfigSnapshots ? replyOptions.featureConfigSnapshots.stickerBound : window.RoleApiBindings?.selection(roleContext, 'stickerVision')) {
                 const message = [...historySlice].reverse().find(item => item.role === 'user');
                 const stickers = message?.parts?.filter(part => part.type === 'sticker' && !part.description && part.data) || [];
@@ -683,6 +812,10 @@ async function getAiReply(chatId, chatType, isBackground = false, isSummary = fa
                     });
                 }
             }
+        }
+
+        if (chatType === 'private' && window.OvoChatFiles) {
+            historySlice = await window.OvoChatFiles.historyForRequest(chat, historySlice, { includeText: allowChatFiles && (!isBackground || serverSchedule) });
         }
 
         if (provider === 'gemini') {
@@ -766,8 +899,8 @@ async function getAiReply(chatId, chatType, isBackground = false, isSummary = fa
             
             // 检查是否处于线下模式节点
             let isOfflineNode = false;
-            if (chatType === 'private' && chat.activeNodeId && chat.nodes) {
-                const activeNode = chat.nodes.find(n => n.id === chat.activeNodeId);
+            if (!tavernStory && chatType === 'private' && requestChat.activeNodeId && requestChat.nodes) {
+                const activeNode = requestChat.nodes.find(n => n.id === requestChat.activeNodeId);
                 if (activeNode) {
                     let baseMode = (activeNode.customConfig && activeNode.customConfig.baseMode) ? activeNode.customConfig.baseMode : 
                                    (activeNode.type === 'offline' || (activeNode.type === 'spinoff' && activeNode.spinoffMode === 'offline') ? 'offline' : 'online');
@@ -804,23 +937,14 @@ async function getAiReply(chatId, chatType, isBackground = false, isSummary = fa
             const cotPolicyMode = isOfflineNode ? 'offline' : 'chat';
             const hasExplicitCotPolicy = !!db.cotSettings?.modePolicies?.[cotPolicyMode]?.runMode;
             if (cotEnabled && !hasExplicitCotPolicy) {
-                let cotInstruction = '';
                 const preset = (db.cotPresets || []).find(p => p.id === activePresetId);
-                
-                if (preset && preset.items) {
-                    cotInstruction = preset.items
-                        .filter(item => item.enabled)
-                        .map(item => item.content)
-                        .join('\n\n');
-                }
+                const cotInstruction = getCotPresetInstruction(preset);
 
                 if (cotInstruction) {
-                    // 1. 插入后置指令
-                    messages.push({
-                        role: 'system', // 或者 'user'
-                        content: cotInstruction
-                    });
+                    messages.push({ role: 'system', content: cotInstruction });
+                }
 
+                if (cotInstruction && preset.source !== 'sillytavern') {
                     // 2. 插入触发器
                     messages.push({
                         role: 'user',
@@ -829,12 +953,7 @@ async function getAiReply(chatId, chatType, isBackground = false, isSummary = fa
 
                     // 3. 插入 Prefill (预填/强塞)
                     const quickReply = db.apiSettings && db.apiSettings.quickReplyEnabled;
-                    messages.push({
-                        role: 'assistant',
-                        content: quickReply
-                            ? '<thinking>\n跳过cot，专注回复\n</thinking>\n[finire]'
-                            : '<thinking>'
-                    });
+                    messages.push(buildCotReplyPrefill(quickReply));
                 }
             }
 
@@ -888,18 +1007,21 @@ async function getAiReply(chatId, chatType, isBackground = false, isSummary = fa
             }
         }
         }
-        if (provider === 'gemini' && db.cotSettings?.modePolicies) {
+        if (provider === 'gemini' && db.cotSettings) {
             let geminiCotMode = 'chat';
-            if (chatType === 'private' && chat.activeNodeId && chat.nodes) {
-                const activeNode = chat.nodes.find(node => node.id === chat.activeNodeId);
+            if (chatType === 'private' && requestChat.activeNodeId && requestChat.nodes) {
+                const activeNode = requestChat.nodes.find(node => node.id === requestChat.activeNodeId);
                 const baseMode = activeNode?.customConfig?.baseMode || (activeNode?.type === 'offline' || (activeNode?.type === 'spinoff' && activeNode?.spinoffMode === 'offline') ? 'offline' : 'online');
                 if (baseMode === 'offline') geminiCotMode = 'offline';
             }
-            const geminiPolicy = db.cotSettings.modePolicies[geminiCotMode];
+            const geminiPolicy = db.cotSettings.modePolicies?.[geminiCotMode];
+            const charCot = chatType === 'private' && chat.cotSettings?.enabled ? chat.cotSettings : null;
+            const offline = geminiCotMode === 'offline';
+            const geminiCotEnabled = offline ? (charCot ? charCot.offlineEnabled : db.cotSettings.offlineEnabled) : (charCot ? charCot.chatEnabled : db.cotSettings.enabled);
+            const presetId = offline
+                ? charCot?.activeOfflinePresetId || db.cotSettings.activeOfflinePresetId || 'default_offline'
+                : charCot?.activePresetId || db.cotSettings.activePresetId || 'default';
             if (geminiPolicy?.runMode) {
-                const charCot = chatType === 'private' && chat.cotSettings?.enabled ? chat.cotSettings : null;
-                const geminiCotEnabled = geminiCotMode === 'offline' ? (charCot ? charCot.offlineEnabled : db.cotSettings.offlineEnabled) : (charCot ? charCot.chatEnabled : db.cotSettings.enabled);
-                const presetId = geminiCotMode === 'offline' ? (charCot?.activeOfflinePresetId || db.cotSettings.activeOfflinePresetId || 'default_offline') : (charCot?.activePresetId || db.cotSettings.activePresetId || 'default');
                 const systemText = requestBody.system_instruction?.parts?.map(part => part.text || '').join('\n') || requestBody.systemInstruction?.parts?.map(part => part.text || '').join('\n') || '';
                 const pseudoMessages = systemText ? [{ role: 'system', content: systemText }] : [];
                 (requestBody.contents || []).forEach(content => {
@@ -924,6 +1046,15 @@ async function getAiReply(chatId, chatType, isBackground = false, isSummary = fa
                 if (converted.systemInstruction) requestBody.systemInstruction = converted.systemInstruction;
                 delete requestBody.system_instruction;
                 if (activeCotRuntime.nativeThinking) requestBody.__ovoThinking = activeCotRuntime.nativeThinking;
+            } else if (geminiCotEnabled) {
+                const preset = (db.cotPresets || []).find(entry => entry.id === presetId);
+                const instruction = preset?.source === 'sillytavern' ? getCotPresetInstruction(preset) : '';
+                if (instruction) {
+                    const system = requestBody.systemInstruction || requestBody.system_instruction;
+                    const parts = Array.isArray(system?.parts) ? system.parts : [{ text: systemPrompt }];
+                    requestBody.systemInstruction = { parts: [...parts, { text: instruction }] };
+                    delete requestBody.system_instruction;
+                }
             }
         }
         if (replyTask) {
@@ -934,10 +1065,26 @@ async function getAiReply(chatId, chatType, isBackground = false, isSummary = fa
             await window.ReplyResilience.flush(replyTask);
         }
         startReplyWatchdog();
+        let backgroundTools;
         if (!isBackground && !isSummary && window.McpChatOrchestrator && window.mcpManager) {
-            const latestMcpUserMessage = [...(chat.history || [])].reverse().find(message => message && message.role === 'user' && !message.excludeFromContext);
+            const mcpHistory = chatViewScope ? historySlice : chat.history || [];
+            const latestMcpUserMessage = mcpHistory.findLast(message => message && message.role === 'user' && !message.excludeFromContext);
             const mcpCatalog = window.McpChatOrchestrator.createCatalog(chat, latestMcpUserMessage);
-            if (mcpCatalog.length) {
+            if (mcpCatalog.length && serverHandoff) {
+                const mcpSettings = window.mcpManager.getChatSettings(chat);
+                backgroundTools = {
+                    sourceMessageId: latestMcpUserMessage?.id,
+                    maxCalls: mcpSettings.maxCallsPerTurn,
+                    maxResultLength: window.mcpManager.getSettings().maxResultLength,
+                    showCards: mcpSettings.showActivityCards !== false && window.mcpManager.getSettings().showChatCards !== false,
+                    tools: mcpCatalog.map(tool => ({
+                        definition: window.McpChatOrchestrator.toFunctionDefinitions([tool])[0].function,
+                        connectionId: tool.connectionId, connectionName: tool.connectionName, toolName: tool.toolName,
+                        title: tool.title, actorId: tool.actorId, required: Boolean(tool.required || tool.permissionSettings?.mode === 'required'),
+                        remote: window.mcpManager.backgroundConnection(tool)
+                    }))
+                };
+            } else if (mcpCatalog.length) {
                 const signal = requestAbortController ? requestAbortController.signal : undefined;
                 const initialMessages = provider === 'gemini' ? [...(requestBody.contents || [])] : [...(requestBody.messages || [])];
                 if (latestTurnProtectionEnabled && latestTurnIds.length) {
@@ -981,14 +1128,28 @@ async function getAiReply(chatId, chatType, isBackground = false, isSummary = fa
                         };
                         toolEndpoint = `${url}/v1/chat/completions`;
                     }
-                    const toolTokenRecord = typeof recordChatTokenRequest === 'function' ? recordChatTokenRequest(chat, chatType, toolRequestBody, apiConfig, { history: historySlice, systemPrompt, scope: 'tools', roundId: replyTask?.id || '' }) : null;
-                    let toolResponse;
-                    try { toolResponse = await fetch(toolEndpoint, {
-                        method: 'POST',
-                        headers: provider === 'gemini' ? { 'Content-Type': 'application/json' } : { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
-                        body: JSON.stringify(toolRequestBody),
-                        signal
-                    }); } catch (error) { if (toolTokenRecord) toolTokenRecord.status = 'failed'; throw error; }
+                    const toolProtocol = provider === 'gemini' ? 'gemini' : 'openai_chat';
+                    const prepareToolRequest = mode => {
+                        const { __ovoThinking: thinking, ...body } = toolRequestBody;
+                        if (body.generationConfig) body.generationConfig = { ...body.generationConfig };
+                        const prefill = resolveReplyPrefill(body, toolProtocol, model, mode, activeCotRuntime?.simulatedPrefillContent);
+                        applyReplyThinkingConfig(body, toolProtocol, model, thinking, prefill);
+                        return { body, prefill };
+                    };
+                    let toolTokenRecord;
+                    const sendToolRequest = async ({ body }) => {
+                        toolTokenRecord = typeof recordChatTokenRequest === 'function' ? recordChatTokenRequest(chat, chatType, body, apiConfig, { history: historySlice, systemPrompt, scope: 'tools', roundId: replyTask?.id || '' }) : null;
+                        try {
+                            const response = await postReply(toolEndpoint, provider === 'gemini'
+                                ? { 'Content-Type': 'application/json' }
+                                : { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` }, body);
+                            if (toolTokenRecord) toolTokenRecord.status = response.ok ? 'responded' : 'failed';
+                            return response;
+                        } catch (error) { if (toolTokenRecord) toolTokenRecord.status = 'failed'; throw error; }
+                    };
+                    const toolRequest = prepareToolRequest();
+                    const toolResponse = manual ? await sendToolRequest(toolRequest)
+                        : await sendWithReplyPrefillRetry(toolRequest, sendToolRequest, prepareToolRequest, activeCotRuntime);
                     if (toolTokenRecord) toolTokenRecord.status = toolResponse.ok ? 'responded' : 'failed';
                     touchReplyProgress();
                     if (!toolResponse.ok) throw new Error(`MCP 工具回合 API 错误：${toolResponse.status} ${(await toolResponse.text()).slice(0, 300)}`);
@@ -1034,32 +1195,69 @@ async function getAiReply(chatId, chatType, isBackground = false, isSummary = fa
             recordLatestTurnProtectionCheck(check);
             if (!check.valid) throw new Error('最新轮次保护校验失败：最终请求未以本轮用户消息作为对话触发点');
         }
+        if (serverHandoff || serverSchedule) {
+            const replyIdentity = apiConfig._roleBinding && window.RoleApiBindings ? window.RoleApiBindings.describe(apiConfig) : undefined;
+            let preparedBytes;
+            const alternates = !manual && !backgroundTools && typeof getApiFallbackConfigsForFeature === 'function'
+                ? getApiFallbackConfigsForFeature(bindingFeature, apiConfig._nodeId || '', apiConfig).slice(0, 3).flatMap(config => {
+                    try {
+                        const stream = config.streamEnabled ?? streamEnabled;
+                        const request = prepareAiProviderRequest(config, unpreparedRequestBody,
+                            getApiConfigHeaders(config), getApiConfigEndpoint(config, stream), stream);
+                        const encoder = new TextEncoder();
+                        preparedBytes ??= encoder.encode(JSON.stringify(preparedRequest)).byteLength;
+                        const bytes = encoder.encode(JSON.stringify(request)).byteLength;
+                        if (preparedBytes + bytes > 4 * 1024 * 1024 - 2048) return [];
+                        preparedBytes += bytes;
+                        return [{ request, identity: config._roleBinding && window.RoleApiBindings
+                            ? { ...window.RoleApiBindings.describe(config), fallback: true } : undefined }];
+                    } catch (_) { return []; }
+                }) : [];
+            const features = {
+                ...(allowChatFiles && { allowChatFiles: true }),
+                stickerRound: window.RoleStickerCollection?.snapshotRound(replyOptions.roleStickerRound),
+                locationActor: replyOptions.allowRealLocationLookup ? chat.realName : undefined,
+                reminderContext: !isCharBlockedMonologue && chat.charReminderEnabled === true
+                    ? { zone: Intl.DateTimeFormat().resolvedOptions().timeZone, showMessage: chat.showReminderMsg !== false } : undefined,
+                backgroundTools, replyIdentity, requestScope, alternates, ...(isCharBlockedMonologue && { characterMonologue: true })
+            };
+            if (serverHandoff) {
+                const diagnostics = { history: historySlice, systemPrompt, scope: requestScope, settings: apiConfig, chatViewScope };
+                return await window.OvoServerBackground.queuePrepared(chat, preparedRequest, requestAbortController?.signal, features, diagnostics);
+            }
+            return { ...preparedRequest, features, trigger: backgroundInstruction };
+        }
+        if (replyOptions.prepareOnly) return { ...preparedRequest, trigger: backgroundInstruction };
         const sendPrepared = async (targetEndpoint, targetHeaders, targetBody, tokenSettings = apiConfig) => {
             const tokenRecord = typeof recordChatTokenRequest === 'function' ? recordChatTokenRequest(chat, chatType, targetBody, tokenSettings, {
-                history: historySlice, systemPrompt, scope: isBackground ? 'background' : isSummary ? 'summary' : 'chat', memberId: replyOptions.member?.id || '', roundId: replyTask?.id || ''
+                history: historySlice, systemPrompt, scope: requestScope, memberId: replyOptions.member?.id || '', roundId: replyTask?.id || ''
             }) : null;
             try {
-                const preparedResponse = await fetch(targetEndpoint, {
-                    method: 'POST', headers: targetHeaders, body: JSON.stringify(targetBody),
-                    signal: requestAbortController ? requestAbortController.signal : undefined
-                });
+                const preparedResponse = await postReply(targetEndpoint, targetHeaders, targetBody);
                 if (tokenRecord) { tokenRecord.status = preparedResponse.ok ? 'responded' : 'failed'; preparedResponse._ovoTokenRecord = tokenRecord; }
                 touchReplyProgress();
                 return preparedResponse;
             } catch (error) { if (tokenRecord) tokenRecord.status = 'failed'; throw error; }
         };
+        const sendCandidate = (prepared, settings, stream) => manual
+            ? sendPrepared(prepared.endpoint, prepared.headers, prepared.body, settings)
+            : sendWithReplyPrefillRetry(prepared,
+                next => sendPrepared(next.endpoint, next.headers, next.body, settings),
+                mode => prepareAiProviderRequest(settings, unpreparedRequestBody, prepared.headers, prepared.endpoint, stream,
+                    { mode, simulatedText: activeCotRuntime?.simulatedPrefillContent }),
+                activeCotRuntime, !isBackground && !isSummary);
         let response;
         const triedRoleFallbacks = new Set();
-        try { response = await sendPrepared(endpoint, headers, requestBody); }
+        try { response = await sendCandidate(preparedRequest, apiConfig, streamEnabled); }
         catch (error) {
-            if (!apiConfig._roleBinding || requestAbortController?.signal.aborted) throw error;
+            if (manual || !apiConfig._roleBinding || requestAbortController?.signal.aborted) throw error;
             let lastError = error;
             for (const fallbackConfig of getApiFallbackConfigsForFeature(apiFeature, apiConfig._nodeId || '', apiConfig)) {
                 triedRoleFallbacks.add(fallbackConfig._nodeId || 'system');
                 try {
                     const fallbackStream = fallbackConfig.streamEnabled ?? streamEnabled;
                     const next = prepareAiProviderRequest(fallbackConfig, unpreparedRequestBody, getApiConfigHeaders(fallbackConfig), getApiConfigEndpoint(fallbackConfig, fallbackStream), fallbackStream);
-                    response = await sendPrepared(next.endpoint, next.headers, next.body, fallbackConfig);
+                    response = await sendCandidate(next, fallbackConfig, fallbackStream);
                     if (response.ok) { streamEnabled = fallbackStream; provider = next.provider; apiConfig = { ...fallbackConfig, _roleBinding: { ...fallbackConfig._roleBinding, usedFallback: true } }; break; }
                 } catch (fallbackError) { lastError = fallbackError; if (requestAbortController?.signal.aborted) throw fallbackError; }
             }
@@ -1067,20 +1265,7 @@ async function getAiReply(chatId, chatType, isBackground = false, isSummary = fa
         }
         if (!response.ok) {
             const firstErrorText = await response.text();
-            let failureMode = activeCotRuntime?.prefillFailure;
-            if (response.status === 400 && failureMode === 'ask') {
-                failureMode = await resolveCotPerRequestChoice('预填不兼容处理', ['retry_without', 'retry_simulated', 'error']);
-            }
-            if (response.status === 400 && (failureMode === 'retry_without' || failureMode === 'retry_simulated')) {
-                const retryBody = JSON.parse(JSON.stringify(unpreparedRequestBody));
-                const last = retryBody.messages?.[retryBody.messages.length - 1];
-                if (last?.role === 'assistant') retryBody.messages.pop();
-                if (failureMode === 'retry_simulated') retryBody.messages.push({ role: 'user', content: activeCotRuntime.simulatedPrefillContent || '请遵循已配置的回复开头与格式要求。' });
-                const retryPrepared = prepareAiProviderRequest(apiConfig, retryBody, headers, endpoint, streamEnabled);
-                requestBody = retryPrepared.body; headers = retryPrepared.headers; endpoint = retryPrepared.endpoint; provider = retryPrepared.provider;
-                response = await sendPrepared(endpoint, headers, requestBody);
-            }
-            if (!response.ok) {
+            if (!manual) {
                 const fallbacks = typeof getApiFallbackConfigsForFeature === 'function' ? getApiFallbackConfigsForFeature(apiFeature, apiConfig._nodeId || '', apiConfig) : [];
                 for (const fallbackConfig of fallbacks) {
                     if (triedRoleFallbacks.has(fallbackConfig._nodeId || 'system')) continue;
@@ -1089,7 +1274,7 @@ async function getAiReply(chatId, chatType, isBackground = false, isSummary = fa
                         const fallbackEndpoint = getApiConfigEndpoint(fallbackConfig, fallbackStream);
                         const fallbackHeaders = getApiConfigHeaders(fallbackConfig);
                         const fallbackPrepared = prepareAiProviderRequest(fallbackConfig, unpreparedRequestBody, fallbackHeaders, fallbackEndpoint, fallbackStream);
-                        response = await sendPrepared(fallbackPrepared.endpoint, fallbackPrepared.headers, fallbackPrepared.body, fallbackConfig);
+                        response = await sendCandidate(fallbackPrepared, fallbackConfig, fallbackStream);
                         if (response.ok) { streamEnabled = fallbackStream; provider = fallbackPrepared.provider; apiConfig = { ...fallbackConfig, _roleBinding: fallbackConfig._roleBinding ? { ...fallbackConfig._roleBinding, usedFallback: true } : undefined }; break; }
                     } catch (fallbackError) { if (!apiConfig._roleBinding || requestAbortController?.signal.aborted) throw fallbackError; }
                 }
@@ -1103,7 +1288,7 @@ async function getAiReply(chatId, chatType, isBackground = false, isSummary = fa
         }
         
         if (streamEnabled) {
-            const streamedResponse = await processStream(response, chat, provider, chatId, chatType, isBackground, isCharBlockedMonologue, replyTask, requestAbortController ? requestAbortController.signal : null, touchReplyProgress);
+            const streamedResponse = await processStream(response, chat, provider, chatId, chatType, isBackground, isCharBlockedMonologue, replyTask, requestAbortController ? requestAbortController.signal : null, touchReplyProgress, requestChat);
             await finalizeReply(streamedResponse);
         } else {
             let result;
@@ -1125,8 +1310,8 @@ async function getAiReply(chatId, chatType, isBackground = false, isSummary = fa
             // === 【补丁：把被吃掉的开头补回来】 ===
             // 仅在 CoT 开启且检测到闭合标签时补全
             let isOfflineNode = false;
-            if (chatType === 'private' && chat.activeNodeId && chat.nodes) {
-                const activeNode = chat.nodes.find(n => n.id === chat.activeNodeId);
+            if (chatType === 'private' && requestChat.activeNodeId && requestChat.nodes) {
+                const activeNode = requestChat.nodes.find(n => n.id === requestChat.activeNodeId);
                 if (activeNode) {
                     let baseMode = (activeNode.customConfig && activeNode.customConfig.baseMode) ? activeNode.customConfig.baseMode : 
                                    (activeNode.type === 'offline' || (activeNode.type === 'spinoff' && activeNode.spinoffMode === 'offline') ? 'offline' : 'online');
@@ -1163,6 +1348,7 @@ async function getAiReply(chatId, chatType, isBackground = false, isSummary = fa
         return true;
 
     } catch (error) {
+        if (replyOptions.prepareOnly) { replyOptions.onError?.(error); return false; }
         if (replyOptions.memberTask) replyOptions.onError?.(error);
         if (replyTask && window.ReplyResilience) {
             try {
@@ -1179,12 +1365,20 @@ async function getAiReply(chatId, chatType, isBackground = false, isSummary = fa
             // 保存入口已统一提示；保留恢复任务和页面回复，避免再弹 API 错误。
             console.error('Reply persistence failed:', error);
         } else if (error.name === 'AbortError') {
-            if (!isBackground && typeof showToast === 'function') showToast('已暂停调用');
+            if (serverHandoff) window.OvoServerBackground.feedback('调用已停止', '本次请求已停止。', error);
+            else if (!isBackground && isCurrentReplyChat(chatId, chatType) && typeof showToast === 'function') showToast('已暂停调用');
+        } else if (manual && error.name === 'ReplyRedirectError') {
+            showToast(error.message);
+        } else if (manual && requestSent && (!error.response || error.response.status >= 500 || error.response.status === 408)) {
+            console.error('Manual reply did not finish:', error);
+            showToast('本次未取得可用回复，重新请求可能再次计费。');
         } else if (error.name === 'TimeoutError') {
-            if (!isBackground && typeof showToast === 'function') showToast(error.message || '回复等待超时，请重试');
+            if (serverHandoff) window.OvoServerBackground.feedback('服务器未接单', '后台请求等待超时，请重试。', error);
+            else if (!isBackground && typeof showToast === 'function') showToast(error.message || '回复等待超时，请重试');
             else console.error('Background Auto-Reply Timeout:', error);
         } else if (error.name !== 'FollowUpCancelledError') {
-            if (!isBackground) showApiError(error);
+            if (serverHandoff) window.OvoServerBackground.feedback('服务器未接单', window.OvoServerBackground.explain(error), error);
+            else if (!isBackground) showApiError(error);
             else console.error("Background Auto-Reply Error:", error);
         }
         return false;
@@ -1194,20 +1388,14 @@ async function getAiReply(chatId, chatType, isBackground = false, isSummary = fa
         if (replyTask && window.ReplyResilience) {
             try { await window.ReplyResilience.flush(replyTask); } catch (_) { /* best effort lifecycle checkpoint */ }
         }
-        if (!isBackground && !replyOptions.memberTask) {
-            if (currentReplyAbortController === requestAbortController) currentReplyAbortController = null;
-            isGenerating = false;
-            getReplyBtn.disabled = false;
-            regenerateBtn.disabled = false;
-            // 如果正在生成小剧场，不隐藏提示（让小剧场生成过程显示提示）
-            if (typingIndicator && typingIndicator.getAttribute('data-theater-generating') !== 'true') {
-                typingIndicator.style.display = 'none';
-            }
+        if (foregroundChatReplies.get(replyKey)?.controller === requestAbortController) {
+            foregroundChatReplies.delete(replyKey);
+            syncChatReplyControls(chatId, chatType, requestAbortController);
         }
     }
 }
 
-async function processStream(response, chat, apiType, targetChatId, targetChatType, isBackground = false, isCharBlockedMonologue = false, replyTask = null, signal = null, onProgress = null) {
+async function processStream(response, chat, apiType, targetChatId, targetChatType, isBackground = false, isCharBlockedMonologue = false, replyTask = null, signal = null, onProgress = null, requestChat = chat) {
     const reader = response.body.getReader(), decoder = new TextDecoder();
     let fullResponse = "", fullReasoning = "", accumulatedChunk = "";
     const tokenRecord = response._ovoTokenRecord || null;
@@ -1295,8 +1483,8 @@ async function processStream(response, chat, apiType, targetChatId, targetChatTy
     // === 【补丁：补全流式输出时丢失的开头标签】 ===
     // 无论前台后台，只要是CoT开启且被预填吃掉了开头，都要补回来
     let isOfflineNode = false;
-    if (targetChatType === 'private' && chat.activeNodeId && chat.nodes) {
-        const activeNode = chat.nodes.find(n => n.id === chat.activeNodeId);
+    if (targetChatType === 'private' && requestChat.activeNodeId && requestChat.nodes) {
+        const activeNode = requestChat.nodes.find(n => n.id === requestChat.activeNodeId);
         if (activeNode) {
             let baseMode = (activeNode.customConfig && activeNode.customConfig.baseMode) ? activeNode.customConfig.baseMode : 
                            (activeNode.type === 'offline' || (activeNode.type === 'spinoff' && activeNode.spinoffMode === 'offline') ? 'offline' : 'online');

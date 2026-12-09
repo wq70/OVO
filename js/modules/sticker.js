@@ -3,6 +3,173 @@
 let currentLongPressCategory = null;
 let categoryLongPressTimer = null;
 
+window.RoleStickerCollection = (() => {
+    const getCollection = chat => Array.isArray(chat.roleStickerCollection) ? chat.roleStickerCollection : [];
+    const enabled = chat => chat.roleStickerCollectionEnabled === true;
+    const isImage = data => typeof data === 'string' && /^(?:https?:\/\/|data:image\/)/i.test(data);
+
+    function sentSticker(message) {
+        if (message?.role !== 'user' || !message.id || message.isWithdrawn || message.isContextDisabled || message.excludeFromContext) return null;
+        const name = /^\[[^\n]+?发送的表情包[：:]([\s\S]+)\]$/.exec(message.content)?.[1].trim();
+        const part = message.parts?.find(item => item.type === 'sticker' && isImage(item.data));
+        const data = part?.data || message.stickerData;
+        return name && isImage(data) ? { id: message.id, name, data, description: part?.description || '' } : null;
+    }
+
+    function prepareRound(chat, history) {
+        if (!enabled(chat)) return null;
+        const nodeId = chat.activeNodeId || '';
+        const node = chat.nodes?.find(item => item.id === nodeId);
+        const mode = node?.customConfig?.baseMode ||
+            (node?.type === 'offline' || (node?.type === 'spinoff' && node.spinoffMode === 'offline') ? 'offline' : 'online');
+        if (mode === 'offline') return null;
+        const latestIds = new Set(getLatestConversationTurnIds(history));
+        const available = getCollection(chat);
+        const candidates = history.filter(message => latestIds.has(message.id)).map(sentSticker)
+            .filter(sticker => sticker && !available.some(saved => saved.data === sticker.data));
+        return { nodeId, candidates, available };
+    }
+
+    function snapshotRound(round) {
+        if (!round || (!round.candidates.length && !round.available.length)) return undefined;
+        return {
+            nodeId: round.nodeId,
+            candidates: round.candidates.map(sticker => sticker.id),
+            available: round.available.map(sticker => sticker.id)
+        };
+    }
+
+    function restoreRound(chat, snapshot) {
+        if (!snapshot || !enabled(chat) || (chat.activeNodeId || '') !== snapshot.nodeId) return null;
+        const candidates = new Set(snapshot.candidates);
+        const available = new Set(snapshot.available);
+        return {
+            nodeId: snapshot.nodeId,
+            candidates: chat.history.filter(message => candidates.has(message.id)).map(sentSticker).filter(Boolean),
+            available: getCollection(chat).filter(sticker => available.has(sticker.id))
+        };
+    }
+
+    function rules(chat, round) {
+        if (!round) return '';
+        const describe = (sticker, includeDescription) => {
+            const description = includeDescription && sticker.description ? `（画面：${sticker.description}）` : '';
+            return `${sticker.id}「${sticker.name}」${description}`;
+        };
+        const lines = [];
+        if (round.candidates.length) {
+            lines.push('当本轮收到的表情包符合角色的喜好、觉得好玩或想以后使用时，可以自行挑选一张收藏。收藏指令单独输出，不显示为聊天消息。');
+            lines.push(`本轮可收藏的表情包：${round.candidates.map(sticker => describe(sticker, true)).join('、')}。`);
+        }
+        if (round.available.length) {
+            lines.push('合适时可以发送自己收藏过的表情包，按收藏编号选图。偶尔使用，避免连续重复。');
+            lines.push(`已收藏的表情包：${round.available.map(sticker => describe(sticker, chat.stickerDescriptionEnabled)).join('、')}。`);
+        }
+        return lines.join('\n');
+    }
+
+    function formats(round) {
+        const lines = [];
+        if (round?.candidates.length) lines.push('- 收藏收到的表情包（可选，不显示）\n  [收藏表情：{本轮消息ID}]');
+        if (round?.available.length) lines.push('- 发送已收藏的表情包（可选）\n  [发送收藏表情：{收藏编号}]');
+        return lines.join('\n');
+    }
+
+    function readAction(text) {
+        const match = /^\[(收藏表情|发送收藏表情)[：:]([^\[\]\r\n]*)\]$/.exec(text.trim());
+        return match && { collect: match[1] === '收藏表情', id: match[2].trim() };
+    }
+
+    function stripActions(text) {
+        return text.replace(/\[(?:收藏表情|发送收藏表情)[：:][^\[\]\r\n]*\]/g, '');
+    }
+
+    function active(chat, round) {
+        return round && enabled(chat) && (chat.activeNodeId || '') === round.nodeId;
+    }
+
+    function canCollect(chat, round, id) {
+        if (!active(chat, round)) return false;
+        const candidate = round.candidates.find(sticker => sticker.id === id);
+        const original = candidate && sentSticker(chat.history.find(message => message.id === id));
+        return !!original && original.data === candidate.data
+            && !getCollection(chat).some(sticker => sticker.id === id || sticker.data === original.data);
+    }
+
+    function collect(chat, round, id) {
+        if (!canCollect(chat, round, id)) return null;
+        const sticker = sentSticker(chat.history.find(message => message.id === id));
+        chat.roleStickerCollection = [...getCollection(chat), sticker];
+        return sticker;
+    }
+
+    function findForReply(chat, round, id) {
+        if (!active(chat, round)) return null;
+        const offered = round.available.find(sticker => sticker.id === id);
+        return offered && getCollection(chat).includes(offered) && isImage(offered.data) ? offered : null;
+    }
+
+    function undoCollection(chat, sticker) {
+        chat.roleStickerCollection = getCollection(chat).filter(item => item !== sticker);
+    }
+
+    function loadSettings(chat) {
+        const checkbox = document.getElementById('setting-role-sticker-collection-enabled');
+        const list = document.getElementById('setting-role-sticker-collection-list');
+        if (!checkbox || !list) return;
+        checkbox.checked = enabled(chat);
+        list.replaceChildren();
+        for (const sticker of getCollection(chat)) {
+            const row = document.createElement('li');
+            const image = document.createElement('img');
+            image.alt = '';
+            image.loading = 'lazy';
+            if (isImage(sticker.data)) image.src = sticker.data;
+            const name = document.createElement('span');
+            name.textContent = sticker.name;
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'btn btn-neutral btn-small';
+            const setRemoved = removed => {
+                row.classList.toggle('is-removed', removed);
+                row.dataset.removed = String(removed);
+                button.textContent = removed ? '撤销' : '移除';
+                button.setAttribute('aria-label', `${button.textContent}${sticker.name}`);
+            };
+            setRemoved(false);
+            row.dataset.stickerId = sticker.id;
+            button.addEventListener('click', () => setRemoved(row.dataset.removed !== 'true'));
+            row.append(image, name, button);
+            list.appendChild(row);
+        }
+        document.getElementById('setting-role-sticker-collection-empty').hidden = list.childElementCount > 0;
+    }
+
+    function saveSettings(chat) {
+        const checkbox = document.getElementById('setting-role-sticker-collection-enabled');
+        if (!checkbox) return () => {};
+        const previousEnabled = chat.roleStickerCollectionEnabled;
+        const previousCollection = chat.roleStickerCollection;
+        const removedIds = new Set(Array.from(
+            document.querySelectorAll('#setting-role-sticker-collection-list [data-removed="true"]'),
+            row => row.dataset.stickerId
+        ));
+        chat.roleStickerCollectionEnabled = checkbox.checked;
+        if (removedIds.size) chat.roleStickerCollection = getCollection(chat).filter(sticker => !removedIds.has(sticker.id));
+        return () => {
+            chat.roleStickerCollectionEnabled = previousEnabled;
+            if (!removedIds.size) return;
+            const restored = new Set(getCollection(chat));
+            for (const sticker of previousCollection || []) {
+                if (removedIds.has(sticker.id)) restored.add(sticker);
+            }
+            chat.roleStickerCollection = [...restored];
+        };
+    }
+
+    return { prepareRound, snapshotRound, restoreRound, rules, formats, readAction, stripActions, canCollect, collect, findForReply, undoCollection, loadSettings, saveSettings };
+})();
+
 /**
  * 宽泛格式解析单行：支持 名称:URL、名称：URL、名称 URL、名称URL 等
  * 通过识别 http(s):// 提取 URL，其前为名称（自动去除末尾分隔符）
@@ -154,13 +321,7 @@ async function setupStickerSystem() {
         batchStickerGroupInput.value = '';
     });
 
-    document.getElementById('sticker-doc-import-open-btn').addEventListener('click', () => {
-        batchAddStickerModal.classList.remove('visible');
-        openStickerDocImportModal();
-    });
-
-    setupStickerDocImportModal();
-    setupStickerDocPreviewModal();
+    setupStickerDocImportModal(batchAddStickerModal, stickerMenuBtn);
 
     menuAddNewBtn.addEventListener('click', () => {
         stickerMenuActionSheet.classList.remove('visible');
@@ -445,7 +606,7 @@ async function setupStickerSystem() {
         saveData(); // 静默保存一下同步状态
 
         if (allCategories.size === 0) {
-            stickerCategoryManageList.innerHTML = '<div style="padding:15px; text-align:center; color:#999; font-size:13px;">暂无自定义分类</div>';
+            stickerCategoryManageList.innerHTML = '<div style="padding:15px; text-align:center; color:var(--ovo-night-muted, #999); font-size:13px;">暂无自定义分类</div>';
             return;
         }
 
@@ -863,7 +1024,8 @@ async function setupStickerSystem() {
             const item = document.createElement('div');
             item.className = 'sticker-smart-match-item';
             item.title = sticker.name;
-            item.innerHTML = `<img src="${sticker.data}" alt="${sticker.name}"><span class="sticker-smart-match-name">${sticker.name}</span>`;
+            item.innerHTML = `<img><span class="sticker-smart-match-name"></span>`;
+            setStickerThumbnail(item, sticker);
             item.addEventListener('click', () => {
                 sendSticker(sticker);
                 smartMatchBar.style.display = 'none';
@@ -1037,6 +1199,13 @@ function createCategoryItem(container, cat) {
     container.appendChild(item);
 }
 
+function setStickerThumbnail(item, sticker) {
+    const [image, label] = item.children;
+    image.src = sticker.data;
+    image.alt = sticker.name;
+    label.textContent = sticker.name;
+}
+
 function renderStickerGrid(searchQuery = '') {
     const container = document.getElementById('sticker-grid-container');
     container.innerHTML = '';
@@ -1049,7 +1218,7 @@ function renderStickerGrid(searchQuery = '') {
         stickersToShow = db.myStickers.filter(s => s.name.toLowerCase().includes(lowerQuery));
         
         if (stickersToShow.length === 0) {
-            container.innerHTML = '<p style="color:#aaa; text-align:center; grid-column:1/-1; padding:20px;">未找到匹配的表情</p>';
+            container.innerHTML = '<p style="color:var(--ovo-night-muted, #aaa); text-align:center; grid-column:1/-1; padding:20px;">未找到匹配的表情</p>';
             return;
         }
     } else {
@@ -1059,7 +1228,7 @@ function renderStickerGrid(searchQuery = '') {
                 .sort((a, b) => (b.lastUsedTime || 0) - (a.lastUsedTime || 0))
                 .slice(0, 20);
             if (stickersToShow.length === 0) {
-                container.innerHTML = '<p style="color:#aaa; text-align:center; grid-column:1/-1; padding:20px;">还没有使用过表情包哦</p>';
+                container.innerHTML = '<p style="color:var(--ovo-night-muted, #aaa); text-align:center; grid-column:1/-1; padding:20px;">还没有使用过表情包哦</p>';
                 return;
             }
         } else if (currentStickerCategory === 'all') {
@@ -1071,7 +1240,7 @@ function renderStickerGrid(searchQuery = '') {
         }
 
         if (stickersToShow.length === 0) {
-            container.innerHTML = '<p style="color:#aaa; text-align:center; grid-column:1/-1; padding:20px;">该分组下没有表情</p>';
+            container.innerHTML = '<p style="color:var(--ovo-night-muted, #aaa); text-align:center; grid-column:1/-1; padding:20px;">该分组下没有表情</p>';
             return;
         }
     }
@@ -1087,7 +1256,8 @@ function renderStickerGrid(searchQuery = '') {
             }
         }
         
-        item.innerHTML = `<img src="${sticker.data}" alt="${sticker.name}"><span style="font-size:10px; margin-top:4px; color:#888; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; width:100%; text-align:center;">${sticker.name}</span>`;
+        item.innerHTML = `<img><span style="font-size:10px; margin-top:4px; color:var(--ovo-night-muted, #888); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; width:100%; text-align:center;"></span>`;
+        setStickerThumbnail(item, sticker);
 
         // 长按触发编辑
         let touchTimer = null;
@@ -1150,7 +1320,8 @@ function openEditStickerModal(sticker) {
     stickerNameInput.value = sticker.name;
     stickerGroupInput.value = sticker.group || '';
     stickerDescInput.value = sticker.description || '';
-    stickerPreview.innerHTML = `<img src="${sticker.data}" alt="预览">`;
+    stickerPreview.innerHTML = '<img alt="预览">';
+    stickerPreview.firstElementChild.src = sticker.data;
     stickerUrlInput.value = '';
     stickerUrlInput.disabled = true; // 编辑时通常不改 URL
     
@@ -1269,231 +1440,310 @@ async function sendSticker(sticker) {
     showPanel('none');
 }
 
-// --- 文档导入表情包（TXT/DOCX/ZIP）---
-let stickerDocParsedList = []; // 解析结果，供预览弹窗使用
+// --- 文档导入表情包 ---
+function parseStickerJson(text) {
+    let payload;
+    try {
+        payload = JSON.parse(text.replace(/^\uFEFF/, ''));
+    } catch {
+        throw new Error('JSON 格式无效');
+    }
 
-function openStickerDocImportModal() {
-    const modal = document.getElementById('sticker-doc-import-modal');
-    const fileList = document.getElementById('sticker-doc-import-file-list');
-    const startBtn = document.getElementById('sticker-doc-import-start-btn');
-    const fileInput = document.getElementById('sticker-doc-import-file-input');
-    if (!modal) return;
-    fileList.innerHTML = '';
-    startBtn.disabled = true;
-    fileInput.value = '';
-    modal.classList.add('visible');
+    const entries = Array.isArray(payload) ? payload : payload?.stickers ?? payload?.myStickers;
+    if (!Array.isArray(entries)) throw new Error('JSON 需要包含表情列表');
+
+    const items = [];
+    for (const entry of entries) {
+        const name = typeof entry?.name === 'string' ? entry.name.trim() : '';
+        const image = entry?.url ?? entry?.data;
+        const url = typeof image === 'string' ? image.trim() : '';
+        if (!name || !url) continue;
+        if (/^data:image\/[a-z0-9.+-]+;base64,[a-z0-9+/=\s]+$/i.test(url)) {
+            items.push({ name, url });
+        } else if (/^https?:\/\//i.test(url)) {
+            try {
+                items.push({ name, url: new URL(url).href });
+            } catch {
+                // 跳过无效的图片地址。
+            }
+        }
+    }
+    if (!items.length) throw new Error('JSON 中没有同时包含名称和有效图片地址的表情');
+    return items;
 }
 
-function setupStickerDocImportModal() {
-    const modal = document.getElementById('sticker-doc-import-modal');
-    if (!modal) return;
-    const fileInput = document.getElementById('sticker-doc-import-file-input');
-    const dropZone = document.getElementById('sticker-doc-import-drop-zone');
-    const fileListEl = document.getElementById('sticker-doc-import-file-list');
-    const startBtn = document.getElementById('sticker-doc-import-start-btn');
-    const cancelBtn = document.getElementById('sticker-doc-import-cancel-btn');
-    const closeBtn = document.getElementById('sticker-doc-import-close-btn');
+async function readStickerImportFile(file) {
+    const extension = file.name.split('.').pop().toLowerCase();
+    if (extension === 'json') return parseStickerJson(await file.text());
+    if (extension === 'zip') {
+        const documents = await parseZipFile(file);
+        return documents.flatMap(({ content }) => parseStickerText(content));
+    }
+    const content = extension === 'docx' ? await parseDocxFile(file) : await readFileAsText(file);
+    return parseStickerText(content);
+}
+
+function setupStickerDocImportModal(batchModal, menuButton) {
+    const get = id => document.getElementById('sticker-doc-' + id);
+    const modal = get('import-modal');
+    const preview = get('preview-modal');
+    const openBtn = get('import-open-btn');
+    const fileInput = get('import-file-input');
+    const dropZone = get('import-drop-zone');
+    const fileList = get('import-file-list');
+    const startBtn = get('import-start-btn');
+    const confirmBtn = get('preview-confirm-btn');
+    const previewCancelBtn = get('preview-cancel-btn');
+    const groupInput = get('preview-group');
     let selectedFiles = [];
+    let parsedStickers = [];
+    let saving = false;
+    let returningThroughHistory = false;
+    let fileListScrollTop = 0;
+
+    function showDialog(current, next, focusTarget) {
+        current.classList.remove('visible');
+        next.classList.add('visible');
+        focusTarget.focus({ preventScroll: true });
+    }
 
     function renderFileList() {
-        fileListEl.innerHTML = '';
-        if (selectedFiles.length === 0) {
-            startBtn.disabled = true;
-            return;
-        }
-        startBtn.disabled = false;
-        selectedFiles.forEach((file, idx) => {
+        fileList.replaceChildren();
+        startBtn.disabled = selectedFiles.length === 0;
+        for (const file of selectedFiles) {
             const ext = file.name.split('.').pop().toLowerCase();
-            const icon = ext === 'zip' ? '🗜️' : ext === 'docx' ? '📝' : '📄';
             const item = document.createElement('div');
-            item.style.cssText = 'display:flex; align-items:center; gap:8px; padding:8px 10px; border-radius:8px; background:#f8f8f8; margin-bottom:6px;';
-            item.innerHTML = `
-                <span style="font-size:18px;">${icon}</span>
-                <span style="flex:1; font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${file.name}</span>
-                <button type="button" style="background:none; border:none; color:#ff4d4f; cursor:pointer; font-size:16px; padding:2px 6px;">×</button>
-            `;
-            const removeBtn = item.querySelector('button');
-            removeBtn.addEventListener('click', () => {
-                selectedFiles.splice(idx, 1);
+            item.style.cssText = 'display:flex; align-items:center; gap:8px; padding:8px 10px; border-radius:8px; background:var(--ovo-night-surface, #f8f8f8); margin-bottom:6px;';
+            item.innerHTML = [
+                '<span style="font-size:18px;"></span>',
+                '<span style="flex:1; font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"></span>',
+                '<button type="button" style="background:none; border:none; color:var(--ovo-night-danger, #ff4d4f); cursor:pointer; font-size:16px; padding:2px 6px;">×</button>'
+            ].join('');
+            const [icon, filename, remove] = item.children;
+            icon.textContent = ext === 'zip' ? '🗜️' : ext === 'docx' ? '📝' : '📄';
+            filename.textContent = file.name;
+            remove.setAttribute('aria-label', '移除 ' + file.name);
+            remove.addEventListener('click', () => {
+                selectedFiles = selectedFiles.filter(selected => selected !== file);
                 renderFileList();
+                dropZone.focus({ preventScroll: true });
             });
-            fileListEl.appendChild(item);
-        });
+            fileList.appendChild(item);
+        }
     }
 
     function handleFiles(files) {
-        const validExts = ['txt', 'docx', 'zip'];
-        const newFiles = Array.from(files).filter(f => {
-            const ext = f.name.split('.').pop().toLowerCase();
-            return validExts.includes(ext);
-        });
-        if (newFiles.length < Array.from(files).length) {
-            showToast('部分文件格式不支持，已过滤（仅支持 TXT/DOCX/ZIP）');
-        }
-        selectedFiles = [...selectedFiles, ...newFiles];
-        const seen = new Set();
-        selectedFiles = selectedFiles.filter(f => {
-            if (seen.has(f.name)) return false;
-            seen.add(f.name);
+        const incoming = Array.from(files);
+        const allowed = incoming.filter(file => /\.(txt|docx|zip|json)$/i.test(file.name));
+        if (allowed.length < incoming.length) showToast('请选择 TXT、DOCX、ZIP 或 JSON 文件');
+        if (allowed.length === 0) return;
+        const names = new Set(selectedFiles.map(file => file.name));
+        const additions = allowed.filter(file => {
+            if (names.has(file.name)) return false;
+            names.add(file.name);
             return true;
         });
+        if (additions.length === 0) return;
+        selectedFiles = selectedFiles.concat(additions);
         renderFileList();
     }
 
-    dropZone.addEventListener('click', () => fileInput.click());
-    fileInput.addEventListener('change', (e) => {
-        handleFiles(e.target.files);
-        e.target.value = '';
+    function markImportInHistory() {
+        if (history.state?.ovoStickerDocImport) return;
+        try {
+            history.pushState({ ...history.state, ovoStickerDocImport: true }, '');
+        } catch (error) {
+            if (error.name !== 'SecurityError') throw error;
+        }
+    }
+
+    function leaveImportHistory() {
+        if (!history.state?.ovoStickerDocImport) return;
+        returningThroughHistory = true;
+        history.back();
+    }
+
+    function closePicker() {
+        selectedFiles = [];
+        parsedStickers = [];
+        get('preview-list').replaceChildren();
+        showDialog(modal, batchModal, openBtn);
+        leaveImportHistory();
+    }
+
+    function closePreview() {
+        if (saving) return;
+        showDialog(preview, modal, startBtn);
+        fileList.scrollTop = fileListScrollTop;
+    }
+
+    function bindDismiss(dialog, close) {
+        dialog.addEventListener('click', event => {
+            if (event.target !== dialog) return;
+            event.stopPropagation();
+            close();
+        });
+        dialog.addEventListener('keydown', event => {
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                event.stopPropagation();
+                close();
+            } else if (event.key === 'Tab') {
+                const controls = dialog.querySelectorAll('button:not(:disabled), input:not([type="file"]):not(:disabled), [tabindex="0"]');
+                const edge = event.shiftKey ? controls[0] : controls[controls.length - 1];
+                if (event.target !== edge) return;
+                event.preventDefault();
+                (event.shiftKey ? controls[controls.length - 1] : controls[0]).focus();
+            }
+        });
+    }
+
+    window.addEventListener('popstate', event => {
+        returningThroughHistory = false;
+        if (event.state?.ovoStickerDocImport) return;
+        if (preview.classList.contains('visible')) {
+            closePreview();
+            markImportInHistory();
+        } else if (modal.classList.contains('visible')) {
+            closePicker();
+        }
     });
-    dropZone.addEventListener('dragover', (e) => {
-        e.preventDefault();
-        dropZone.style.borderColor = '#4a90e2';
-        dropZone.style.background = '#f0f7ff';
+
+    openBtn.addEventListener('click', () => {
+        if (returningThroughHistory) return;
+        selectedFiles = [];
+        parsedStickers = [];
+        groupInput.value = '';
+        fileInput.value = '';
+        renderFileList();
+        showDialog(batchModal, modal, dropZone);
+        markImportInHistory();
+    });
+    dropZone.addEventListener('click', () => fileInput.click());
+    dropZone.addEventListener('keydown', event => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        fileInput.click();
+    });
+    fileInput.addEventListener('change', () => {
+        handleFiles(fileInput.files);
+        fileInput.value = '';
+    });
+    dropZone.addEventListener('dragover', event => {
+        event.preventDefault();
+        dropZone.style.borderColor = 'var(--ovo-night-line, #4a90e2)';
     });
     dropZone.addEventListener('dragleave', () => {
-        dropZone.style.borderColor = '#ddd';
-        dropZone.style.background = '';
+        dropZone.style.borderColor = '';
     });
-    dropZone.addEventListener('drop', (e) => {
-        e.preventDefault();
-        dropZone.style.borderColor = '#ddd';
-        dropZone.style.background = '';
-        handleFiles(e.dataTransfer.files);
+    dropZone.addEventListener('drop', event => {
+        event.preventDefault();
+        dropZone.style.borderColor = '';
+        handleFiles(event.dataTransfer.files);
     });
 
-    [cancelBtn, closeBtn].forEach(btn => {
-        btn.addEventListener('click', () => {
-            modal.classList.remove('visible');
-            selectedFiles = [];
-        });
-    });
-    modal.addEventListener('click', (e) => {
-        if (e.target === modal) {
-            modal.classList.remove('visible');
-            selectedFiles = [];
-        }
-    });
+    get('import-cancel-btn').addEventListener('click', closePicker);
+    get('import-close-btn').addEventListener('click', closePicker);
+    previewCancelBtn.addEventListener('click', closePreview);
+    bindDismiss(modal, closePicker);
+    bindDismiss(preview, closePreview);
 
     startBtn.addEventListener('click', async () => {
-        if (selectedFiles.length === 0) return;
-        modal.classList.remove('visible');
+        const files = selectedFiles;
+        if (!files.length) return;
         startBtn.disabled = true;
-        showToast('正在解析文档…');
-        const allParsed = [];
-        const seenUrls = new Set();
-        try {
-            for (const file of selectedFiles) {
-                const ext = file.name.split('.').pop().toLowerCase();
-                if (ext === 'txt') {
-                    const content = await readFileAsText(file);
-                    const items = parseStickerText(content);
-                    items.forEach(it => {
-                        if (!seenUrls.has(it.url)) {
-                            seenUrls.add(it.url);
-                            allParsed.push(it);
-                        }
-                    });
-                } else if (ext === 'docx') {
-                    const content = await parseDocxFile(file);
-                    const items = parseStickerText(content);
-                    items.forEach(it => {
-                        if (!seenUrls.has(it.url)) {
-                            seenUrls.add(it.url);
-                            allParsed.push(it);
-                        }
-                    });
-                } else if (ext === 'zip') {
-                    const extracted = await parseZipFile(file);
-                    for (const { content } of extracted) {
-                        const items = parseStickerText(content);
-                        items.forEach(it => {
-                            if (!seenUrls.has(it.url)) {
-                                seenUrls.add(it.url);
-                                allParsed.push(it);
-                            }
-                        });
-                    }
+        dropZone.focus({ preventScroll: true });
+        const itemsByUrl = new Map();
+        for (const file of files) {
+            try {
+                const items = await readStickerImportFile(file);
+                if (selectedFiles !== files) return;
+                for (const item of items) {
+                    if (!itemsByUrl.has(item.url)) itemsByUrl.set(item.url, item);
                 }
+            } catch (error) {
+                if (selectedFiles !== files) return;
+                startBtn.disabled = false;
+                startBtn.focus({ preventScroll: true });
+                showToast(file.name + '：' + error.message);
+                return;
             }
-        } catch (err) {
-            console.error('文档解析失败:', err);
-            showToast('解析失败: ' + (err.message || '未知错误'));
-            startBtn.disabled = false;
-            return;
         }
-        selectedFiles = [];
         startBtn.disabled = false;
-        if (allParsed.length === 0) {
-            showToast('未从文档中解析到有效表情（需每行包含名称+http链接）');
+        if (!itemsByUrl.size) {
+            startBtn.focus({ preventScroll: true });
+            showToast('未解析到有效表情，请检查名称和图片链接');
             return;
         }
-        stickerDocParsedList = allParsed;
-        showStickerDocPreviewModal();
+        parsedStickers = [...itemsByUrl.values()];
+        get('preview-count').textContent = parsedStickers.length;
+        renderStickerImportPreview(get('preview-list'), parsedStickers);
+        fileListScrollTop = fileList.scrollTop;
+        showDialog(modal, preview, previewCancelBtn);
     });
-}
 
-function showStickerDocPreviewModal() {
-    const modal = document.getElementById('sticker-doc-preview-modal');
-    const listEl = document.getElementById('sticker-doc-preview-list');
-    const countEl = document.getElementById('sticker-doc-preview-count');
-    const groupInput = document.getElementById('sticker-doc-preview-group');
-    if (!modal || !listEl) return;
-    countEl.textContent = stickerDocParsedList.length;
-    groupInput.value = '';
-    listEl.innerHTML = '';
-    stickerDocParsedList.forEach((it, i) => {
-        const row = document.createElement('div');
-        row.style.cssText = 'display:flex; align-items:center; gap:10px; padding:6px 8px; border-radius:6px; background:#fff; margin-bottom:4px; border:1px solid #eee;';
-        row.innerHTML = `
-            <img src="${it.url}" alt="" style="width:40px; height:40px; object-fit:contain; border-radius:4px; flex-shrink:0;" onerror="this.style.background='#f0f0f0';this.src='';">
-            <div style="flex:1; min-width:0;">
-                <div style="font-size:13px; font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(it.name)}</div>
-                <div style="font-size:11px; color:#888; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(it.url)}</div>
-            </div>
-        `;
-        listEl.appendChild(row);
-    });
-    modal.classList.add('visible');
-}
-
-function setupStickerDocPreviewModal() {
-    const modal = document.getElementById('sticker-doc-preview-modal');
-    if (!modal) return;
-    const confirmBtn = document.getElementById('sticker-doc-preview-confirm-btn');
-    const cancelBtn = document.getElementById('sticker-doc-preview-cancel-btn');
-    const groupInput = document.getElementById('sticker-doc-preview-group');
-    cancelBtn.addEventListener('click', () => {
-        modal.classList.remove('visible');
-        stickerDocParsedList = [];
-    });
-    modal.addEventListener('click', (e) => {
-        if (e.target === modal) {
-            modal.classList.remove('visible');
-            stickerDocParsedList = [];
-        }
-    });
     confirmBtn.addEventListener('click', async () => {
-        const groupName = groupInput.value.trim();
-        const newStickers = stickerDocParsedList.map(({ name, url }) => ({
-            id: `sticker_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+        if (saving || !parsedStickers.length) return;
+        saving = true;
+        preview.querySelector('[role="dialog"]').focus({ preventScroll: true });
+        groupInput.readOnly = true;
+        confirmBtn.disabled = true;
+        previewCancelBtn.disabled = true;
+        const group = groupInput.value.trim();
+        const now = Date.now();
+        const newStickers = parsedStickers.map(({ name, url }) => ({
+            id: 'sticker_' + now + '_' + Math.random().toString(36).slice(2, 11),
             name,
             data: url,
-            group: groupName,
-            lastUsedTime: Date.now()
+            group,
+            lastUsedTime: now
         }));
-        db.myStickers.push(...newStickers);
-        await saveData();
-        modal.classList.remove('visible');
-        stickerDocParsedList = [];
-        showToast(`已导入 ${newStickers.length} 个表情`);
+        try {
+            await dexieDB.transaction('rw', dexieDB.myStickers, () => dexieDB.myStickers.bulkAdd(newStickers));
+            db.myStickers = db.myStickers.concat(newStickers);
+        } catch (error) {
+            console.error('表情包导入保存失败', error);
+            showToast('表情包保存失败，可重新确认导入');
+            return;
+        } finally {
+            saving = false;
+            groupInput.readOnly = false;
+            confirmBtn.disabled = false;
+            previewCancelBtn.disabled = false;
+        }
+
+        preview.classList.remove('visible');
+        leaveImportHistory();
+        menuButton.focus({ preventScroll: true });
+        selectedFiles = [];
+        parsedStickers = [];
+        get('preview-list').replaceChildren();
+        showToast('已导入 ' + newStickers.length + ' 个表情');
         renderStickerCategories();
         renderStickerGrid();
     });
 }
 
-function escapeHtml(str) {
-    if (!str) return '';
-    const div = document.createElement('div');
-    div.textContent = str;
-    return div.innerHTML;
+function renderStickerImportPreview(list, items) {
+    list.replaceChildren();
+    for (const { name, url } of items) {
+        const row = document.createElement('div');
+        row.style.cssText = 'display:flex; align-items:center; gap:10px; padding:6px 8px; border-radius:6px; background:var(--ovo-night-overlay, #fff); margin-bottom:4px; border:1px solid var(--ovo-night-line, #eee);';
+        row.innerHTML = [
+            '<img alt="" style="width:40px; height:40px; object-fit:contain; border-radius:4px; flex-shrink:0;">',
+            '<div style="flex:1; min-width:0;">',
+            '<div style="font-size:13px; font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"></div>',
+            '<div style="font-size:11px; color:var(--ovo-night-muted, #888); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"></div>',
+            '</div>'
+        ].join('');
+        const [image, details] = row.children;
+        image.addEventListener('error', () => {
+            image.style.background = 'var(--ovo-night-surface, #f0f0f0)';
+            image.removeAttribute('src');
+        }, { once: true });
+        image.src = url;
+        details.firstElementChild.textContent = name;
+        details.lastElementChild.textContent = /^data:/i.test(url) ? '内嵌图片' : url;
+        list.appendChild(row);
+    }
 }

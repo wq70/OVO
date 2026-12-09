@@ -4,8 +4,8 @@
 .favorites-tabs {
     display: flex;
     padding: 0 16px;
-    background: var(--panel-bg, #fff);
-    border-bottom: 1px solid var(--border-color, #eee);
+    background: var(--panel-bg, var(--ovo-night-surface, #fff));
+    border-bottom: 1px solid var(--border-color, var(--ovo-night-line, #eee));
 }
 
 .favorites-tab {
@@ -14,22 +14,22 @@
     background: none;
     border: none;
     border-bottom: 2px solid transparent;
-    color: #999;
+    color: var(--ovo-night-muted, #999);
     font-size: 14px;
     cursor: pointer;
     transition: all 0.2s;
 }
 
 .favorites-tab.active {
-    color: var(--primary-color, #e91e63);
-    border-bottom-color: var(--primary-color, #e91e63);
+    color: var(--primary-color, var(--ovo-night-danger, #e91e63));
+    border-bottom-color: var(--primary-color, var(--ovo-night-line, #e91e63));
     font-weight: 500;
 }
 
 #favorites-screen .favorites-content,
 #favorites-detail-screen .favorites-detail-content {
     padding: 15px;
-    background-color: #f9f9f9;
+    background-color: var(--ovo-night-surface, #f9f9f9);
 }
 
 .favorites-list-container {
@@ -40,11 +40,11 @@
 }
 
 .favorites-group {
-    background: #fdfdfd;
-    border: 1px solid #eee;
+    background: var(--ovo-night-surface, #fdfdfd);
+    border: 1px solid var(--ovo-night-line, #eee);
     border-radius: 12px;
     overflow: hidden;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+    box-shadow: 0 2px 8px var(--ovo-night-shadow, rgba(0,0,0,0.05));
     transition: all 0.3s ease;
 }
 
@@ -53,10 +53,10 @@
     align-items: center;
     gap: 10px;
     padding: 12px 16px;
-    background: linear-gradient(135deg, rgba(255,240,245,0.6) 0%, rgba(245,245,255,0.6) 100%);
-    border-bottom: 1px solid #f0f0f0;
+    background: linear-gradient(135deg, var(--ovo-night-surface, rgba(255,240,245,0.6)) 0%, var(--ovo-night-surface, rgba(245,245,255,0.6)) 100%);
+    border-bottom: 1px solid var(--ovo-night-line, #f0f0f0);
     font-weight: 600;
-    color: #333;
+    color: var(--ovo-night-text, #333);
 }
 
 .favorites-group-name {
@@ -68,8 +68,8 @@
     font-size: 11px;
     padding: 2px 8px;
     border-radius: 10px;
-    background: rgba(255,182,193,0.4);
-    color: #b76e79;
+    background: var(--ovo-night-danger-bg, rgba(255,182,193,0.4));
+    color: var(--ovo-night-danger, #b76e79);
 }
 
 .favorites-group-list {
@@ -80,7 +80,7 @@
 
 .favorite-card {
     padding: 14px 16px;
-    border-bottom: 1px solid #f5f5f5;
+    border-bottom: 1px solid var(--ovo-night-line, #f5f5f5);
     cursor: pointer;
     transition: background 0.2s ease;
 }
@@ -90,13 +90,13 @@
 }
 
 .favorite-card:hover {
-    background: rgba(255,240,245,0.3);
+    background: var(--ovo-night-hover, rgba(255,240,245,0.3));
 }
 
 .favorite-card-content {
     font-size: 15px;
     line-height: 1.5;
-    color: #444;
+    color: var(--ovo-night-text, #444);
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
@@ -110,7 +110,7 @@
     gap: 8px;
     margin-top: 8px;
     font-size: 12px;
-    color: #999;
+    color: var(--ovo-night-muted, #999);
 }
 
 .favorite-card-time {
@@ -118,13 +118,13 @@
 }
 
 .favorite-card-time-sep {
-    color: #bbb;
+    color: var(--ovo-night-muted, #bbb);
     margin: 0 2px;
     flex-shrink: 0;
 }
 
 .favorite-card-note-tag {
-    color: var(--primary-color, #e91e63);
+    color: var(--primary-color, var(--ovo-night-danger, #e91e63));
     font-size: 11px;
     max-width: 120px;
     overflow: hidden;
@@ -134,7 +134,7 @@
 
 /* 角色收藏卡片 */
 .favorite-card.character-favorite {
-    border-left: 3px solid var(--primary-color, #e91e63);
+    border-left: 3px solid var(--primary-color, var(--ovo-night-line, #e91e63));
 }
 
 .favorite-card-note {
@@ -143,10 +143,10 @@
     gap: 6px;
     margin-top: 8px;
     padding: 8px 10px;
-    background: rgba(255, 240, 245, 0.6);
+    background: var(--ovo-night-surface, rgba(255, 240, 245, 0.6));
     border-radius: 8px;
     font-size: 13px;
-    color: #666;
+    color: var(--ovo-night-muted, #666);
     font-style: italic;
     line-height: 1.4;
 }
@@ -157,15 +157,15 @@
 }
 
 .character-favorites-group .favorites-group-badge.character-favorite-badge {
-    background: linear-gradient(135deg, rgba(102, 126, 234, 0.25) 0%, rgba(118, 75, 162, 0.25) 100%);
-    color: #5a67d8;
+    background: linear-gradient(135deg, var(--ovo-night-info-bg, rgba(102, 126, 234, 0.25)) 0%, var(--ovo-night-violet-bg, rgba(118, 75, 162, 0.25)) 100%);
+    color: var(--ovo-night-link, #5a67d8);
 }
 
 /* 空状态 */
 .favorites-empty-placeholder {
     text-align: center;
     padding: 60px 20px;
-    color: #999;
+    color: var(--ovo-night-muted, #999);
 }
 
 .favorites-empty-icon {
@@ -181,15 +181,15 @@
 
 .favorites-empty-hint {
     font-size: 13px !important;
-    color: #bbb !important;
+    color: var(--ovo-night-muted, #bbb) !important;
     line-height: 1.5;
 }
 
 /* 收藏详情页 */
 .favorite-detail-meta {
     font-size: 12px;
-    color: #888;
-    border-bottom: 1px solid #eee;
+    color: var(--ovo-night-muted, #888);
+    border-bottom: 1px solid var(--ovo-night-line, #eee);
     padding-bottom: 12px;
     margin-bottom: 16px;
     line-height: 1.5;
@@ -199,13 +199,13 @@
     font-family: 'Georgia', 'Times New Roman', serif;
     font-size: 16px;
     line-height: 1.7;
-    color: #333;
+    color: var(--ovo-night-text, #333);
     white-space: pre-wrap;
     margin-bottom: 24px;
     padding: 16px;
-    background: #fff;
+    background: var(--ovo-night-surface, #fff);
     border-radius: 10px;
-    border: 1px solid #f0f0f0;
+    border: 1px solid var(--ovo-night-line, #f0f0f0);
 }
 
 .favorite-detail-note-section {
@@ -216,14 +216,14 @@
     display: block;
     font-size: 14px;
     font-weight: 600;
-    color: #555;
+    color: var(--ovo-night-muted, #555);
     margin-bottom: 8px;
 }
 
 .favorite-detail-note-input {
     width: 100%;
     padding: 12px;
-    border: 1px solid #eee;
+    border: 1px solid var(--ovo-night-control, #eee);
     border-radius: 10px;
     font-size: 14px;
     line-height: 1.5;
@@ -235,8 +235,8 @@
 
 .favorite-detail-note-input:focus {
     outline: none;
-    border-color: var(--primary-color, #e91e63);
-    box-shadow: 0 0 0 2px rgba(233, 30, 99, 0.1);
+    border-color: var(--primary-color, var(--ovo-night-control, #e91e63));
+    box-shadow: 0 0 0 2px var(--ovo-night-shadow, rgba(233, 30, 99, 0.1));
 }
 
 #favorites-detail-screen .favorites-detail-actions {
@@ -256,7 +256,7 @@
     display: none;
     width: 22px;
     height: 22px;
-    border: 2px solid #ccc;
+    border: 2px solid var(--ovo-night-line, #ccc);
     border-radius: 50%;
     flex-shrink: 0;
     margin-right: 12px;
@@ -284,12 +284,12 @@
 }
 
 #favorites-screen.favorites-multi-select-mode .favorite-checkbox.checked {
-    border-color: var(--primary-color, #e91e63);
-    background: var(--primary-color, #e91e63);
+    border-color: var(--primary-color, var(--ovo-night-control, #e91e63));
+    background: var(--primary-color, var(--ovo-night-danger-bg, #e91e63));
 }
 
 #favorites-screen.favorites-multi-select-mode .favorite-checkbox.checked::after {
-    background: #fff;
+    background: var(--ovo-night-selected, #fff);
     width: 6px;
     height: 6px;
 }
@@ -305,12 +305,12 @@
     bottom: 20px;
     left: 50%;
     transform: translateX(-50%);
-    background-color: rgba(255, 255, 255, 0.95);
+    background-color: var(--ovo-night-input, rgba(255, 255, 255, 0.95));
     backdrop-filter: blur(10px);
     -webkit-backdrop-filter: blur(10px);
     padding: 10px 20px;
     border-radius: 30px;
-    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.15);
+    box-shadow: 0 4px 15px var(--ovo-night-shadow, rgba(0, 0, 0, 0.15));
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -323,7 +323,7 @@
 
 .favorites-multi-select-bar #favorites-select-count {
     font-size: 14px;
-    color: #333;
+    color: var(--ovo-night-muted, #333);
     font-weight: 500;
 }
 
@@ -337,7 +337,7 @@
     border: none;
     padding: 6px;
     cursor: pointer;
-    color: var(--func-icon-color, #666);
+    color: var(--func-icon-color, var(--ovo-night-secondary, #666));
     display: flex;
     align-items: center;
     justify-content: center;

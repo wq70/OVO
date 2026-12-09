@@ -227,6 +227,7 @@
             return;
         }
         if (!pending || !['pending', 'retry_wait'].includes(pending.state)) return;
+        if (window.OvoServerBackground?.ownsFollowUp(character.id, pending.id)) return;
 
         const readyAt = Math.max(Number(pending.dueAt) || 0, Number(pending.retryAt) || 0);
         if (now < readyAt) return;
@@ -326,6 +327,7 @@
         hasPending,
         markOtherBackgroundSuccess,
         checkDue,
+        backgroundInvalid: validationFailure,
         _test: { chooseDelayMinutes, createPending, validationFailure, nextQuietEnd, processCharacter }
     };
 })();

@@ -1,0 +1,9 @@
+{
+    "display_name": "OVO 互通 · 同层小手机",
+    "loading_order": 120,
+    "js": "index.js",
+    "css": "style.css",
+    "version": "1.1.1",
+    "minimum_client_version": "1.13.2",
+    "homePage": "https://github.com/wq70/OVO-Tavern-Phone"
+}

@@ -2,23 +2,23 @@
 
 .msg-version-empty {
     text-align: center;
-    color: #999;
+    color: var(--ovo-night-muted, #999);
     padding: 40px 20px;
     font-size: 14px;
 }
 
 .msg-version-card {
-    background: #f8f9fa;
+    background: var(--ovo-night-surface, #f8f9fa);
     border-radius: 12px;
     padding: 14px;
     margin-bottom: 10px;
-    border: 1px solid #eee;
+    border: 1px solid var(--ovo-night-line, #eee);
     cursor: pointer;
     transition: background 0.2s;
 }
 
 .msg-version-card:active {
-    background: #f0f0f0;
+    background: var(--ovo-night-pressed, #f0f0f0);
 }
 
 .msg-version-card-header {
@@ -31,12 +31,12 @@
 .msg-version-card-role {
     font-size: 13px;
     font-weight: 600;
-    color: var(--primary-color, #6C8CD5);
+    color: var(--primary-color, var(--ovo-night-link, #6C8CD5));
 }
 
 .msg-version-card-count {
     font-size: 12px;
-    color: #999;
+    color: var(--ovo-night-muted, #999);
     background: rgba(0,0,0,0.05);
     padding: 2px 8px;
     border-radius: 10px;
@@ -44,7 +44,7 @@
 
 .msg-version-card-preview {
     font-size: 13px;
-    color: #666;
+    color: var(--ovo-night-text, #666);
     line-height: 1.5;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -55,17 +55,17 @@
 
 /* 版本详情列表 */
 .msg-version-item {
-    background: #f8f9fa;
+    background: var(--ovo-night-surface, #f8f9fa);
     border-radius: 12px;
     padding: 14px;
     margin-bottom: 10px;
-    border: 1px solid #eee;
+    border: 1px solid var(--ovo-night-line, #eee);
     position: relative;
 }
 
 .msg-version-item.active {
-    border-color: var(--primary-color, #6C8CD5);
-    background: rgba(108, 140, 213, 0.05);
+    border-color: var(--primary-color, var(--ovo-night-accent, #6C8CD5));
+    background: var(--ovo-night-info-bg, rgba(108, 140, 213, 0.05));
 }
 
 .msg-version-item-header {
@@ -78,17 +78,17 @@
 .msg-version-item-label {
     font-size: 12px;
     font-weight: 600;
-    color: var(--primary-color, #6C8CD5);
+    color: var(--primary-color, var(--ovo-night-link, #6C8CD5));
 }
 
 .msg-version-item-time {
     font-size: 11px;
-    color: #aaa;
+    color: var(--ovo-night-muted, #aaa);
 }
 
 .msg-version-item-content {
     font-size: 13px;
-    color: #444;
+    color: var(--ovo-night-text, #444);
     line-height: 1.6;
     max-height: 120px;
     overflow-y: auto;
@@ -110,8 +110,8 @@
 
 .msg-version-active-badge {
     display: inline-block;
-    background: var(--primary-color, #6C8CD5);
-    color: #fff;
+    background: var(--primary-color, var(--ovo-night-info-bg, #6C8CD5));
+    color: var(--ovo-night-text, #fff);
     font-size: 11px;
     padding: 1px 8px;
     border-radius: 8px;

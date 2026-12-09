@@ -24,9 +24,15 @@ const context = vm.createContext({
 vm.runInContext(fs.readFileSync(new URL('../js/modules/free-home.js', import.meta.url), 'utf8'), context);
 
 function evaluate(expression) { return vm.runInContext(expression, context); }
+const defaultAppIds = [
+    'couple-space-app', 'read-together-app', 'watch-together-app',
+    'script-app', 'arcade-app', 'observatory-app'
+];
+const asPlain = value => JSON.parse(JSON.stringify(value));
 
 assert.equal(evaluate('freeHomeData().pages.length'), 2);
-assert.equal(evaluate('freeHomeData().pages.flatMap(p => p.items).length'), 13);
+assert.equal(evaluate('freeHomeData().pages.flatMap(p => p.items).length'), 19);
+assert.deepEqual(asPlain(evaluate('freeHomeData().pages[1].items.slice(5).map(item => item.appId)')), defaultAppIds);
 assert.equal(evaluate('freeHomeValidLayout(freeHomeData())'), true);
 evaluate(`{
     const original = db.freeHomeLayout;
@@ -35,7 +41,49 @@ evaluate(`{
         { id: 'old-folder', type: 'folder', name: '旧文件夹', apps: ['xiaowu-app', 'biekan-app'] }
     ] }], dock: [] };
     const cleaned = freeHomeData();
-    if (cleaned.pages[0].items.length !== 1 || cleaned.pages[0].items[0].appId !== 'biekan-app') throw new Error('旧小屋图标未清除');
+    if (cleaned.pages[0].items.length !== 7 || cleaned.pages[0].items[0].appId !== 'biekan-app') throw new Error('旧小屋图标未清除');
+    db.freeHomeLayout = original;
+}`);
+
+evaluate(`{
+    const original = db.freeHomeLayout;
+    const apps = FREE_HOME_APPS.slice(0, 10).map((appId, i) => ({ id: appId, type: 'app', appId, row: Math.floor(i / 4), col: i % 4 }));
+    const folder = { id: 'folder', type: 'folder', name: '收藏', apps: ['couple-space-app', 'biekan-app'], row: 3, col: 0 };
+    const note = { id: 'note', type: 'widget', widget: 'note', row: 0, col: 1, settings: { text: '留下这条' } };
+    const photo = { id: 'photo', type: 'widget', widget: 'photo', row: 2, col: 2, settings: freeHomeWidgetSnapshot('photo') };
+    db.freeHomeLayout = { pages: [{ id: 'note-page', items: [note] }, { id: 'last-page', items: [...apps, folder, photo] }], dock: [] };
+    const before = JSON.stringify(db.freeHomeLayout.pages);
+    const upgraded = freeHomeData();
+    if (JSON.stringify([upgraded.pages[0], { ...upgraded.pages[1], items: upgraded.pages[1].items.slice(0, 12) }]) !== before) throw new Error('旧布局被移动');
+    if (upgraded.pages[1].items[12]?.appId !== 'read-together-app') throw new Error('没有使用最后一页的剩余空位');
+    const saved = JSON.stringify(upgraded);
+    if (JSON.stringify(freeHomeData()) !== saved) throw new Error('重复添加了占位应用');
+    if (!freeHomeValidLayout(upgraded)) throw new Error('升级后的布局无法导入');
+    db.freeHomeLayout = original;
+}`);
+assert.deepEqual(asPlain(evaluate(`{
+    const original = db.freeHomeLayout;
+    db.freeHomeLayout = { pages: [{ id: 'old-page', items: [
+        { id: 'old-folder', type: 'folder', apps: ['couple-space-app', 'watch-together-app'], row: 3, col: 1 },
+        { id: 'old-app', type: 'app', appId: 'read-together-app', row: 1, col: 2 }
+    ] }], dock: [] };
+    const before = JSON.stringify(db.freeHomeLayout.pages[0].items);
+    const page = freeHomeData().pages[0];
+    if (JSON.stringify(page.items.slice(0, 2)) !== before) throw new Error('已有的占位应用被移动');
+    const added = page.items.slice(2).map(item => item.appId);
+    db.freeHomeLayout = original;
+    added;
+}`)), defaultAppIds.slice(3));
+evaluate(`{
+    const original = db.freeHomeLayout;
+    const previousPageLimit = FREE_HOME_MAX_PAGES + 1;
+    db.freeHomeLayout = { pages: Array.from({ length: previousPageLimit }, (_, page) => ({
+        id: 'page-' + page, items: [0, 2].map(row => ({ id: 'clock-' + page + '-' + row, type: 'widget', widget: 'clock', row, col: 0 }))
+    })), dock: [] };
+    const before = JSON.stringify(db.freeHomeLayout.pages);
+    const upgraded = freeHomeData();
+    if (JSON.stringify(upgraded.pages.slice(0, previousPageLimit)) !== before) throw new Error('已占满的旧布局被移动');
+    if (upgraded.pages.at(-1).items.length !== 6 || !freeHomeValidLayout(upgraded)) throw new Error('已占满的旧布局缺少新增入口');
     db.freeHomeLayout = original;
 }`);
 assert.equal(evaluate('FREE_WIDGETS.clock.legacy && FREE_WIDGETS.note.legacy'), true);

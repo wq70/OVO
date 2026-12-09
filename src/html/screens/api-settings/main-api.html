@@ -6,6 +6,38 @@
                 </div>
                 <div class="placeholder"></div>
             </header>
+
+            <dialog id="api-main-test-dialog" class="settings-dialog" aria-labelledby="api-main-test-title" aria-describedby="api-main-test-warning" closedby="any">
+                <div class="settings-dialog-frame">
+                    <header class="settings-dialog-header">
+                        <h2 id="api-main-test-title" tabindex="-1" autofocus>确认测试调用</h2>
+                    </header>
+                    <div class="settings-dialog-body">
+                        <div id="api-main-test-warning" class="settings-subsection">
+                            <p class="settings-note">测试会向当前服务发送一次真实请求，可能消耗 Token（文本用量单位）、账户额度或调用次数，具体以服务商的规则为准。</p>
+                            <p class="settings-note"><strong>使用公益站或其他共享接口前，请先获得站长允许。</strong></p>
+                        </div>
+                        <label class="settings-field" for="api-main-test-prompt">
+                            请求文字
+                            <textarea id="api-main-test-prompt" rows="3" spellcheck="false"></textarea>
+                        </label>
+                        <p id="api-main-test-status" class="settings-note" role="status"></p>
+                        <section id="api-main-test-result" class="settings-subsection" hidden>
+                            <h3 id="api-main-test-result-title" tabindex="-1"></h3>
+                            <p id="api-main-test-explanation" class="settings-note" hidden></p>
+                            <pre id="api-main-test-output" class="api-main-test-output"></pre>
+                            <details id="api-main-test-raw" hidden>
+                                <summary>查看接口原文</summary>
+                                <pre id="api-main-test-raw-output" class="api-main-test-output"></pre>
+                            </details>
+                        </section>
+                    </div>
+                    <footer class="settings-dialog-footer">
+                        <button type="button" class="btn btn-neutral" id="api-main-test-close">取消</button>
+                        <button type="button" class="btn btn-primary" id="api-main-test-confirm">确认测试</button>
+                    </footer>
+                </div>
+            </dialog>
             
             <!-- iOS 灵动纯白搜索栏 -->
             <div id="api-settings-search-bar" class="api-search-container">
@@ -14,7 +46,7 @@
                         <circle cx="11" cy="11" r="8"></circle>
                         <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
                     </svg>
-                    <input type="text" id="api-settings-search-input" placeholder="搜索模型、地址或功能选项..." autocomplete="off">
+                    <input type="search" id="api-settings-search-input" placeholder="搜索模型、地址或功能选项" aria-label="搜索 API 设置" autocomplete="off">
                 </div>
             </div>
 
@@ -29,6 +61,7 @@
             </div>
 
             <main class="content api-settings-scroll-content">
+                <p id="api-settings-search-status" class="settings-search-status" role="status" hidden></p>
                 <div class="kkt-settings-container api-clean-container">
                     <!-- TAB 1: 核心对话 (Chat) -->
                     <div class="api-tab-pane active" id="api-pane-chat" data-category="chat">
@@ -39,20 +72,22 @@
                                     <h2 id="api-node-heading" class="api-card-title">多节点路由</h2>
                                     <p class="api-card-desc">创建节点并在不同功能间智能分流；未指定节点的功能使用默认配置</p>
                                 </div>
-                                <button type="button" class="btn btn-small btn-primary" id="api-node-add-btn">＋ 新建节点</button>
                             </div>
                             <div id="api-node-list" class="api-node-list"></div>
                             <div id="api-node-conflicts" class="api-node-conflicts"></div>
-                            <div class="role-api-toolbar"><button type="button" class="btn btn-small" data-role-api-open="bulk">按角色分配 API</button></div>
+                            <div class="role-api-toolbar">
+                                <button type="button" class="btn btn-small" data-role-api-open="bulk">按角色分配 API</button>
+                                <button type="button" class="btn btn-small btn-primary" id="api-node-add-btn">＋ 新建节点</button>
+                            </div>
                         </section>
 
                         <!-- 主 API 基础配置表单 -->
-                        <form id="api-form">
+                        <div id="api-form">
                             <section class="kkt-group api-section-card">
                                 <div class="api-card-header">
                                     <div>
                                         <h2 class="api-card-title">默认主 API</h2>
-                                        <p class="api-card-desc">系统的基础模型接口，用于角色私聊、群聊与通用对话</p>
+                                        <p class="api-card-desc">用于角色私聊、群聊与通用对话，设置更改后自动保存</p>
                                     </div>
                                 </div>
 
@@ -83,7 +118,7 @@
                                     </div>
                                 </div>
 
-                                <div class="kkt-item">
+                                <div class="kkt-item" id="api-main-model-row">
                                     <div class="kkt-item-label">选择模型</div>
                                     <div class="kkt-item-control">
                                         <select id="api-model" name="model">
@@ -93,6 +128,8 @@
                                             <span class="btn-text">拉取</span>
                                             <div class="spinner"></div>
                                         </button>
+                                        <button type="button" class="btn btn-small btn-secondary api-fetch-btn" id="api-model-search-open" aria-haspopup="dialog">搜索</button>
+                                        <button type="button" class="btn btn-small btn-secondary api-fetch-btn" id="api-main-test-open" aria-haspopup="dialog">测试调用</button>
                                     </div>
                                 </div>
                             </section>
@@ -167,25 +204,18 @@
 
                             </section>
 
-                            <section class="kkt-group api-section-card api-generation-card" aria-labelledby="api-generation-heading">
-                                <div class="api-card-header api-generation-header">
-                                    <div>
-                                        <h2 id="api-generation-heading" class="api-card-title">生成参数</h2>
-                                        <p class="api-card-desc">关闭参数后请求不会发送该字段，由当前渠道自行决定</p>
-                                    </div>
+                            <details class="kkt-group api-section-card api-generation-card" aria-labelledby="api-generation-heading">
+                                <summary class="api-card-header api-generation-header">
+                                    <h2 id="api-generation-heading" class="api-card-title">生成参数</h2>
                                     <span id="api-generation-summary" class="api-generation-summary">1 项启用</span>
-                                </div>
+                                </summary>
+                                <p class="api-card-desc">关闭参数后请求不会发送该字段，由当前渠道自行决定</p>
                                 <div class="api-generation-toolbar">
                                     <button type="button" class="btn btn-small btn-neutral" id="api-generation-reset-values">恢复建议值</button>
                                     <button type="button" class="btn btn-small btn-neutral" id="api-generation-disable-all">全部交给模型</button>
                                 </div>
                                 <div id="api-generation-params" class="api-generation-params"></div>
-                            </section>
-
-                            <button type="submit" class="btn btn-primary api-save-main-btn" id="save-btn">
-                                <span class="btn-text">保存默认主 API 设置</span>
-                                <div class="spinner"></div>
-                            </button>
+                            </details>
 
                             <!-- 主 API 预设紧凑管理 -->
                             <section class="kkt-group api-section-card api-presets-compact-card">
@@ -220,5 +250,5 @@
                                     </div>
                                 </div>
                             </section>
-                        </form>
+                        </div>
                     </div>

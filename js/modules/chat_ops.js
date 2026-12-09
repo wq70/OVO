@@ -1,6 +1,62 @@
 // --- 消息操作模块 (编辑、撤回、多选、截图、历史记录管理) ---
 
 let currentMultiSelectMode = 'delete'; // 'delete' or 'capture'
+let messageReadAloudRequest = null;
+
+function createMessageReadAloudAction(chat, messageId, text) {
+    const playKey = `read-aloud:${chat.id}:${messageId}`;
+    const service = window.TTSService;
+    const state = service?.getPlayState();
+    let label = '朗读';
+    if (state?.currentPlayKey === playKey) {
+        label = state.isPaused ? '继续朗读' : '暂停朗读';
+    } else if (messageReadAloudRequest?.playKey === playKey) {
+        label = '正在生成语音';
+    }
+
+    return {
+        label,
+        action: async () => {
+            if (!chat.ttsConfig?.chatTtsEnabled) {
+                showToast('请在当前聊天的「语音设置」中启用 TTS 语音');
+                return;
+            }
+            if (!service?.isConfigured()) {
+                showToast('请在 API 设置中开启并配置「角色语音合成 (TTS)」');
+                return;
+            }
+            if (service.getPlayState().currentPlayKey === playKey) {
+                service.togglePause();
+                return;
+            }
+            if (messageReadAloudRequest?.playKey === playKey) return;
+
+            const voice = window.VoiceSelector?.getVoiceConfig(chat.id);
+            if (!voice?.voiceId) {
+                showToast('请在当前聊天的「语音设置」中选择角色音色');
+                return;
+            }
+            if (!service.cleanText(text)) {
+                showToast('这条消息没有可朗读的文字');
+                return;
+            }
+
+            const request = { playKey };
+            messageReadAloudRequest = request;
+            showToast('正在生成语音…');
+            void service.activateAudioContext();
+            try {
+                await service.synthesizeAndPlay(text, voice.voiceId, voice.language, { playKey, speed: voice.speed });
+            } catch (error) {
+                if (messageReadAloudRequest === request && currentChatType === 'private' && currentChatId === chat.id) {
+                    showToast(error.name === 'NotAllowedError' ? '浏览器拦截了播放，请再次点击「朗读」' : '朗读失败，请检查语音服务后重试');
+                }
+            } finally {
+                if (messageReadAloudRequest === request) messageReadAloudRequest = null;
+            }
+        }
+    };
+}
 
 function handleMessageLongPress(messageWrapper, x, y) {
     if (isInMultiSelectMode) return;
@@ -62,6 +118,26 @@ function handleMessageLongPress(messageWrapper, x, y) {
         return;
     }
 
+    if (window.PollSystem?.isNotice(message)) {
+        createContextMenu([{ label: '删除', action: () => enterMultiSelectMode(messageId) }], x, y);
+        return;
+    }
+    if (window.PollSystem?.isPoll(message)) {
+        createContextMenu([
+            { label: '投票详情', action: () => window.PollSystem.showDetails(message, chat) },
+            { label: '删除', action: () => enterMultiSelectMode(messageId) }
+        ], x, y);
+        return;
+    }
+    if ((window.OvoChatFiles?.isBatch(message) || window.OvoChatForward?.isCard(message)) && !message.isWithdrawn) {
+        const actions = [{ label: '引用', action: () => startQuoteReply(messageId) }];
+        if (message.role === 'user') actions.push({ label: '撤回', action: () => withdrawMessage(messageId) });
+        actions.push({ label: '删除', action: () => enterMultiSelectMode(messageId) });
+        if (currentChatType !== 'private' || !window.OvoMessageReactions?.openMenu(messageWrapper, chat, message, actions)) {
+            createContextMenu(actions, x, y);
+        }
+        return;
+    }
     const isImageRecognitionMsg = message.parts && message.parts.some(p => p.type === 'image');
     const isVoiceMessage = /\[.*?的语音：.*?\]/.test(actionContent);
     const isStickerMessage = /\[.*?的表情包：.*?\]|\[.*?发送的表情包：.*?\]/.test(actionContent);
@@ -78,14 +154,28 @@ function handleMessageLongPress(messageWrapper, x, y) {
     }
     const isInvisibleMessage = invisibleRegex.test(actionContent);
     const isWithdrawn = message.isWithdrawn; 
+    const canRetryLocation = window.OvoChatLocation?.canRetry(message, chat.id, currentChatType);
+    const locationTrigger = canRetryLocation && messageWrapper.querySelector('.ovo-location-lookup button, .ovo-location-card-button');
 
     if (!isWithdrawn) {
+        const beautyImage = currentChatType === 'private' && !isInvisibleMessage
+            ? window.OvoBeautyRoom?.messageImage(message, messageWrapper) : null;
+        if (beautyImage) menuItems.push({ label: '用这张图美化', action: () => window.OvoBeautyRoom.openWithImage(chat.id, beautyImage) });
+
         if (!isImageRecognitionMsg && !isVoiceMessage && !isStickerMessage && !isPhotoVideoMessage && !isTransferMessage && !isGiftMessage && !isInvisibleMessage) {
             menuItems.push({label: '编辑', action: () => startMessageEdit(messageId)});
         }
         
         if (!isInvisibleMessage) {
             menuItems.push({label: '引用', action: () => startQuoteReply(messageId)});
+        }
+
+        if (currentChatType === 'private' && message.role === 'assistant' && actionContent &&
+            !isInvisibleMessage && !isImageRecognitionMsg && !message.isStatusUpdate && !message.hiddenFromDisplay) {
+            // 取气泡显示的正文，避开引用内容、译文和时间戳。
+            const body = messageWrapper.querySelector('.message-bubble.received > .bubble-content, .bilingual-bubble > span:first-of-type');
+            const text = body?.innerText.trim();
+            if (text) menuItems.push(createMessageReadAloudAction(chat, messageId, text));
         }
 
         if (message.role === 'user') {
@@ -186,37 +276,13 @@ function handleMessageLongPress(messageWrapper, x, y) {
         menuItems.push({
             label: isPhotoVideoMessage ? '重新生图' : '生成图片',
             action: async () => {
-                const gptSettings = db.gptImageSettings || {};
-                const naiSettings = db.novelAiSettings || {};
-                const googleSettings = db.googleImageSettings || {};
-                const stabilitySettings = db.stabilityImageSettings || {};
-                
-                const isGptOn = gptSettings.enabled;
-                const isNaiOn = naiSettings.enabled;
-                const isGoogleOn = googleSettings.enabled;
-                const isStabilityOn = stabilitySettings.enabled;
-                
-                if (!isGptOn && !isNaiOn && !isGoogleOn && !isStabilityOn) {
+                const providers = getImageProviderOrder();
+                if (!providers.length) {
                     showToast('未开启生图功能，请先在设置中开启生图引擎');
                     return;
                 }
-                
-                const activeProvider = db.activeImageProvider || (isGptOn ? 'gpt' : isNaiOn ? 'novelai' : isGoogleOn ? 'google' : 'stability');
-                if (activeProvider === 'gpt') {
-                    if (!gptSettings.url || !gptSettings.key) {
-                        showToast('已开启 GPT 生图，但未填写 URL 或 API Key');
-                        return;
-                    }
-                } else if (activeProvider === 'novelai') {
-                    if (!naiSettings.token && naiSettings.authMode !== 'none') {
-                        showToast('已开启 NovelAI 生图，但未填写 Token');
-                        return;
-                    }
-                } else if (activeProvider === 'google' && (!googleSettings.url || !googleSettings.key)) {
-                    showToast('已开启 Google 生图，但未填写地址或 API Key');
-                    return;
-                } else if (activeProvider === 'stability' && (!stabilitySettings.url || !stabilitySettings.key)) {
-                    showToast('已开启 Stability 生图，但未填写地址或 API Key');
+                if (!providers.some(isImageProviderConfigured)) {
+                    showToast('请在 API 设置中填写并保存至少一项生图服务的连接配置');
                     return;
                 }
 
@@ -242,10 +308,20 @@ function handleMessageLongPress(messageWrapper, x, y) {
             enterMultiSelectMode(messageId, 'forward');
         }
     });
+    if (canRetryLocation) {
+        const type = currentChatType;
+        menuItems.unshift({
+            label: '重新查询',
+            action: () => window.OvoChatLocation.retry(message, chat.id, type, locationTrigger)
+        });
+    }
 
     if (menuItems.length > 0) {
         triggerHapticFeedback('medium');
-        createContextMenu(menuItems, x, y);
+        if (currentChatType !== 'private' || isInvisibleMessage
+            || !window.OvoMessageReactions?.openMenu(messageWrapper, chat, message, menuItems, locationTrigger)) {
+            createContextMenu(menuItems, x, y, locationTrigger);
+        }
     }
 }
 
@@ -830,7 +906,7 @@ async function generateCapture() {
     tempContainer.style.top = '-9999px';
     tempContainer.style.left = '0';
     tempContainer.style.width = '400px'; // 固定宽度模拟手机
-    tempContainer.style.backgroundColor = '#f5f5f5'; // 默认背景
+    tempContainer.style.backgroundColor = 'var(--ovo-night-surface, #f5f5f5)'; // 默认背景
     if (chat.chatBg) {
         tempContainer.style.backgroundImage = `url(${chat.chatBg})`;
         tempContainer.style.backgroundSize = 'cover';
@@ -1025,7 +1101,7 @@ function openDeleteChunkModal() {
     updateHiddenRangesInfo(chat);
     
     document.getElementById('delete-chunk-form').reset();
-    document.getElementById('delete-chunk-preview-box').innerHTML = '<p style="color: #999; text-align: center; margin-top: 30px;">输入范围以预览内容</p>';
+    document.getElementById('delete-chunk-preview-box').innerHTML = '<p style="color: var(--ovo-night-muted, #999); text-align: center; margin-top: 30px;">输入范围以预览内容</p>';
     
     document.getElementById('delete-chunk-modal').classList.add('visible');
 }
@@ -1073,7 +1149,7 @@ function generateRangePreview(chat, startIndex, endIndex) {
     if (!previewBox) return;
 
     if (startIndex < 0 || endIndex > chat.history.length || startIndex >= endIndex) {
-        previewBox.innerHTML = '<p style="color: #999; text-align: center; margin-top: 30px;">无效的范围</p>';
+        previewBox.innerHTML = '<p style="color: var(--ovo-night-muted, #999); text-align: center; margin-top: 30px;">无效的范围</p>';
         return;
     }
 
@@ -1082,7 +1158,7 @@ function generateRangePreview(chat, startIndex, endIndex) {
     let previewHtml = '';
 
     if (totalToPreview === 0) {
-        previewBox.innerHTML = '<p style="color: #999; text-align: center; margin-top: 30px;">范围为空</p>';
+        previewBox.innerHTML = '<p style="color: var(--ovo-night-muted, #999); text-align: center; margin-top: 30px;">范围为空</p>';
         return;
     }
 
@@ -1092,9 +1168,9 @@ function generateRangePreview(chat, startIndex, endIndex) {
         text = text.replace(/</g, '<').replace(/>/g, '>'); // Escape HTML
         const sender = msg.role === 'user' ? '我' : (chat.remarkName || chat.name || '对方');
         const status = msg.isContextDisabled ? ' <span style="color:red; font-size:10px;">(已隐藏)</span>' : '';
-        return `<div style="margin-bottom:4px; padding-bottom:4px; border-bottom:1px solid #eee;">
-            <span style="font-weight:600; color:#555;">${sender}</span>${status}: 
-            <span style="color:#666;">${text.substring(0, 60)}${text.length > 60 ? '...' : ''}</span>
+        return `<div style="margin-bottom:4px; padding-bottom:4px; border-bottom:1px solid var(--ovo-night-line, #eee);">
+            <span style="font-weight:600; color:var(--ovo-night-text, #555);">${sender}</span>${status}:
+            <span style="color:var(--ovo-night-text, #666);">${text.substring(0, 60)}${text.length > 60 ? '...' : ''}</span>
         </div>`;
     };
 
@@ -1105,7 +1181,7 @@ function generateRangePreview(chat, startIndex, endIndex) {
         const lastTwo = messagesToPreview.slice(-2);
         
         previewHtml = firstThree.map(renderMsg).join('') + 
-                      `<div style="text-align: center; color: #999; margin: 8px 0; font-size: 10px;">... 共 ${totalToPreview} 条 ...</div>` + 
+                      `<div style="text-align: center; color: var(--ovo-night-muted, #999); margin: 8px 0; font-size: 10px;">... 共 ${totalToPreview} 条 ...</div>` +
                       lastTwo.map(renderMsg).join('');
     }
     
@@ -1534,7 +1610,7 @@ function openForwardModal() {
     const renderList = (targets) => {
         targetList.innerHTML = '';
         if (targets.length === 0) {
-            targetList.innerHTML = '<div style="text-align: center; color: #999; padding: 20px;">没有找到联系人</div>';
+            targetList.innerHTML = '<div style="text-align: center; color: var(--ovo-night-muted, #999); padding: 20px;">没有找到联系人</div>';
             return;
         }
 

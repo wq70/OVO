@@ -194,11 +194,43 @@ function initDatabase() {
         pendingReplies: '&id,chatId,chatType,state,updatedAt'
     });
     dexieDB.version(10).stores({ musicAssets: '&id', importMusicAssets: '&id' });
+    dexieDB.version(11).stores({
+        importSelfHostedData: '++ordinal,table',
+        selfHostedBackupState: '&id'
+    });
+    dexieDB.version(12).stores({ chatFileAssets: '&id', importChatFileAssets: '&id' });
 }
 
 // 数据保存与加载。旧调用入口保持不变；并发触发时合并为同一个有序写入队列，
 // 防止大数据下多个全量 bulkPut 同时排队、重复结构化克隆整库。
 let saveDataPromise = null;
+let worldBookStorageQueue = Promise.resolve();
+let categoryCleanupStorageWrite = null;
+
+function queueWorldBookStorage(write) {
+    const task = worldBookStorageQueue.then(write);
+    worldBookStorageQueue = task.catch(() => {});
+    return task;
+}
+
+function queueCategoryCleanupStorage(write) {
+    const ongoing = [
+        categoryCleanupStorageWrite, saveDataPromise,
+        ...Array.from(characterSaveQueues.values(), state => state.promise),
+        ...Array.from(groupSaveQueues.values(), state => state.promise)
+    ];
+    const task = Promise.allSettled(ongoing).then(write);
+    categoryCleanupStorageWrite = task;
+    return task.finally(() => {
+        if (categoryCleanupStorageWrite === task) categoryCleanupStorageWrite = null;
+    });
+}
+
+async function waitForCategoryCleanupStorage() {
+    while (categoryCleanupStorageWrite) {
+        await categoryCleanupStorageWrite.catch(() => {});
+    }
+}
 let saveDataRequestedWhileRunning = false;
 let lastQuotaWarningAt = -Infinity;
 
@@ -267,15 +299,20 @@ const performFullSave = async () => {
             await dexieDB.characters.bulkPut(db.characters);
             await dexieDB.groups.bulkPut(db.groups);
         }
-        await dexieDB.worldBooks.bulkPut(db.worldBooks);
+        await queueWorldBookStorage(async () => {
+            await dexieDB.worldBooks.bulkPut(db.worldBooks);
+            for (const key of ['worldBookCollections', 'worldBookGroups']) {
+                if (db[key] !== undefined) await dexieDB.globalSettings.put({ key, value: db[key] });
+            }
+        });
         await dexieDB.myStickers.bulkPut(db.myStickers);
         if (dexieDB.archives) await dexieDB.archives.bulkPut(db.archives || []);
 
-        const allSettingKeys = [...globalSettingKeys, 'worldBookCategoryOrder'];
+        const allSettingKeys = globalSettingKeys.filter(key => !['worldBookCollections', 'worldBookGroups', 'moments', 'characterRelationships'].includes(key));
         const settingsPromises = allSettingKeys.map(key => {
             if (db[key] !== undefined) {
                 if (key === 'statusStorageSettings' && window.StatusStorage) return window.StatusStorage.persistSetting(db[key]);
-                return dexieDB.globalSettings.put({ key: key, value: db[key] });
+                return persistGlobalSetting(key, db[key]);
             }
             return null;
         }).filter(p => p);
@@ -284,6 +321,7 @@ const performFullSave = async () => {
         window.StorageSaveHealth.success('full');
         window.StorageSaveHealth.success('settings');
         (db.characters || []).forEach(chat => window.StorageSaveHealth.success('private:' + chat.id));
+        for (const chat of db.characters || []) window.OvoServerBackground?.syncChatTasks?.(chat.id)?.catch(() => {});
         (db.groups || []).forEach(chat => window.StorageSaveHealth.success('group:' + chat.id));
         return true;
     } catch (e) {
@@ -294,6 +332,7 @@ const performFullSave = async () => {
 };
 
 const saveData = async () => {
+    if (categoryCleanupStorageWrite) await waitForCategoryCleanupStorage();
     if (saveDataPromise) {
         saveDataRequestedWhileRunning = true;
         return saveDataPromise;
@@ -355,29 +394,249 @@ const saveSingleChatRecord = async (table, collection, id, queueMap, label) => {
 };
 
 const saveCharacter = async (characterId) => {
-    return saveSingleChatRecord(dexieDB.characters, db.characters, characterId, characterSaveQueues, 'saveCharacter');
+    if (categoryCleanupStorageWrite) await waitForCategoryCleanupStorage();
+    const saved = await saveSingleChatRecord(dexieDB.characters, db.characters, characterId, characterSaveQueues, 'saveCharacter');
+    if (saved) window.OvoServerBackground?.syncChatTasks?.(characterId)?.catch(() => {});
+    return saved;
 };
+
+function prepareCharacterCopy(source) {
+    const character = structuredClone(source);
+    delete character.chatDisplayMode;
+    const sourceId = source.id;
+    const copyId = 'char_' + generateUUID();
+    const baseName = source.remarkName || source.realName || source.name || '未命名';
+    const names = new Set(db.characters.map(chat => chat.remarkName));
+    let copyName = baseName + '（副本）';
+    for (let number = 2; names.has(copyName); number++) copyName = `${baseName}（副本 ${number}）`;
+
+    const archives = (db.archives || []).filter(item => item.characterId === sourceId).map(item => ({
+        ...structuredClone(item), id: 'archive_' + generateUUID(), characterId: copyId
+    }));
+    const snapshots = [character, ...archives.map(item => item.snapshot).filter(Boolean)];
+
+    const favorites = (db.favorites || []).filter(item =>
+        (item.chatId === sourceId && (!item.chatType || item.chatType === 'private'))
+        || (item.favoriteBy === 'character' && item.characterId === sourceId)
+    ).map(item => ({ ...structuredClone(item), id: 'fav_' + generateUUID() }));
+
+    const scenarioIds = new Map();
+    const scenarios = new Map();
+    for (const key of ['theaterScenarios', 'theaterHtmlScenarios']) {
+        const owned = (db[key] || []).filter(item => item.charId === sourceId);
+        if (!owned.length) continue;
+        scenarios.set(key, owned.map(item => {
+            const id = 'theater_' + generateUUID();
+            scenarioIds.set(item.id, id);
+            return { ...structuredClone(item), id, charId: copyId };
+        }));
+    }
+
+    // A live message and its archived versions must resolve to the same new ID.
+    const roots = [...snapshots, ...favorites];
+    const fileIds = new Map([...(window.OvoChatFiles?.references(roots) || [])].map(id => [id, 'file_' + generateUUID()]));
+    const messageIds = new Map();
+    for (const snapshot of snapshots) {
+        for (const message of snapshot.history || []) {
+            if (message?.id != null && !messageIds.has(message.id)) messageIds.set(message.id, 'msg_' + generateUUID());
+        }
+    }
+
+    const linked = source.source === 'forum' && db.characters.find(chat => chat.id === source.linkedCharId);
+    const bank = db.piggyBank || {};
+    const fromCharacter = (bank.familyCards || []).filter(card => card.targetCharId === sourceId);
+    const orders = (bank.orders || []).filter(order => order.buyerType === 'character' && order.buyerId === sourceId);
+    const cards = new Map([...fromCharacter, ...(bank.receivedFamilyCards || []).filter(card => card.fromCharId === sourceId)]
+        .map(card => [card.id, card]));
+    for (const snapshot of snapshots) {
+        snapshot.id = copyId;
+        snapshot.remarkName = copyName;
+        delete snapshot._statusStorageRevision;
+        if (snapshot.autoReply) snapshot.autoReply.enabled = false;
+        if (snapshot.followUpReply) {
+            snapshot.followUpReply.enabled = false;
+            snapshot.followUpReply.pending = null;
+        }
+        if (snapshot.autoJournalState === 'running') snapshot.autoJournalState = 'idle';
+        if (snapshot.autoJournalPending) snapshot.autoJournalPending = false;
+        if (snapshot.vectorMemory?.autoSummaryState === 'running') snapshot.vectorMemory.autoSummaryState = 'idle';
+        if (snapshot.vectorMemory?.autoSummaryPending) snapshot.vectorMemory.autoSummaryPending = false;
+        for (const reminder of snapshot.reminders || []) {
+            if (!reminder.done) reminder.triggered = true;
+        }
+        if (snapshot.source === 'forum') {
+            if (linked) {
+                for (const key of ['worldBookIds', 'offlineWorldBookIds', 'offlineWorldBookSelectionExplicit']) {
+                    snapshot[key] = structuredClone(linked[key]);
+                }
+            }
+            delete snapshot.linkedCharId;
+            delete snapshot.forumUserId;
+            delete snapshot.forumAccountId;
+        }
+        if (fromCharacter.length && !snapshot.walletFamilyCardHistory) {
+            const card = fromCharacter.find(item => item.status === 'active') || fromCharacter[0];
+            snapshot.walletFamilyCardHistory = structuredClone(card);
+        }
+        if (orders.length) snapshot.walletOrderHistory = [...(snapshot.walletOrderHistory || []), ...structuredClone(orders)];
+        for (const message of snapshot.history || []) {
+            if (messageIds.has(message.id)) message.id = messageIds.get(message.id);
+        }
+    }
+
+    const chatReferences = ['chatId', 'characterId', 'charId', 'senderId', 'creatorId', 'actorId', 'targetCharId', 'fromCharId', 'buyerId'];
+    const messageReferences = ['messageId', 'msgId', 'pollId', 'lastSummarizedMsgId', 'sourceMessageId', 'targetMessageId', 'startMessageId', 'endMessageId'];
+    const processed = new WeakSet();
+    const stack = [...roots];
+    while (stack.length) {
+        const item = stack.pop();
+        if (!item || typeof item !== 'object' || ArrayBuffer.isView(item) || item instanceof ArrayBuffer || processed.has(item)) continue;
+        processed.add(item);
+        for (const key of chatReferences) {
+            if (item[key] === sourceId) item[key] = copyId;
+        }
+        for (const key of messageReferences) {
+            if (messageIds.has(item[key])) item[key] = messageIds.get(item[key]);
+        }
+        if (Array.isArray(item.participants) && item.chatType === 'private' && Array.isArray(item.options)) {
+            for (const participant of item.participants) {
+                if (participant.id === sourceId) participant.id = copyId;
+            }
+            if (item.votes && Object.hasOwn(item.votes, sourceId)) {
+                item.votes[copyId] = item.votes[sourceId];
+                delete item.votes[sourceId];
+            }
+        }
+        if (window.OvoChatFiles?.isBatch(item)) {
+            for (const file of item.attachments) {
+                file.id = fileIds.get(file.id) || file.id;
+                if (file.sourceFileId) file.sourceFileId = fileIds.get(file.sourceFileId) || file.sourceFileId;
+            }
+        }
+        if (item.familyCardId || item.receivedFamilyCardId) {
+            const card = cards.get(item.familyCardId || item.receivedFamilyCardId);
+            item.familyCardSnapshot = card ? structuredClone(card) : { id: item.familyCardId || item.receivedFamilyCardId };
+            if ((item.familyCardStatus || item.receivedFamilyCardStatus || 'pending') === 'pending') item.familyCardStatus = 'archived';
+            delete item.familyCardId;
+            delete item.receivedFamilyCardId;
+        }
+        if (item.transferStatus === 'pending') item.transferStatus = 'archived';
+        if (typeof item.content === 'string') {
+            if (!item.transferStatus && item.role && /\[.*?(?:给你|的)转账[：:][\d.,]+元[；;]备注[：:]/.test(item.content)) {
+                item.transferStatus = 'archived';
+            }
+            if (/发起了代付请求[：:]/.test(item.content) && !item.payStatus && item.role) item.payStatus = 'archived';
+            const share = item.content.match(/^\[小剧场分享[：:](.+?)\]$/);
+            if (share && scenarioIds.has(share[1])) {
+                const original = item.content;
+                item.content = original.replace(share[1], scenarioIds.get(share[1]));
+                for (const part of item.parts || []) {
+                    if (part.text === original) part.text = item.content;
+                }
+            }
+        }
+        for (const [key, child] of Object.entries(item)) {
+            if (key !== 'interactive' && child && typeof child === 'object') stack.push(child);
+        }
+    }
+    for (const item of favorites) {
+        if (item.chatId === copyId) item.chatName = copyName;
+    }
+    return { character, archives, favorites, scenarios, fileIds };
+}
+
+async function duplicateCharacter(sourceId) {
+    return queueCategoryCleanupStorage(async () => {
+        const source = db.characters.find(item => item.id === sourceId);
+        if (!source) throw Object.assign(new Error('Missing character'), { copyMessage: '原角色已不存在' });
+        const { character, archives, favorites, scenarios, fileIds } = prepareCharacterCopy(source);
+        const bindings = new Map();
+        for (const preset of db.myPersonaPresets || []) {
+            if (preset.bindings && Object.hasOwn(preset.bindings, sourceId)) {
+                bindings.set(preset.id, structuredClone(preset.bindings[sourceId]));
+            }
+        }
+        const withBindings = presets => presets.map(preset => bindings.has(preset.id)
+            ? { ...preset, bindings: { ...preset.bindings, [character.id]: bindings.get(preset.id) } }
+            : preset);
+        const additions = new Map(scenarios);
+        if (favorites.length) additions.set('favorites', favorites);
+        const tables = [dexieDB.characters, dexieDB.archives, dexieDB.globalSettings];
+        if (fileIds.size) tables.push(dexieDB.chatFileAssets);
+
+        // Publish the copy to the UI only after all of its records are durable.
+        await dexieDB.transaction('rw', tables, async () => {
+            if (!(await dexieDB.characters.get(sourceId))) {
+                throw Object.assign(new Error('Missing character on disk'), { copyMessage: '原角色尚未保存或已被删除' });
+            }
+            for (const [oldId, id] of fileIds) {
+                const asset = await dexieDB.chatFileAssets.get(oldId);
+                if (!asset) throw Object.assign(new Error('Missing attachment: ' + oldId), { copyMessage: '原角色有附件缺失，无法完整复制' });
+                await dexieDB.chatFileAssets.add({ ...asset, id });
+            }
+            await dexieDB.characters.add(character);
+            if (archives.length) await dexieDB.archives.bulkAdd(archives);
+            for (const [key, items] of additions) {
+                const stored = await dexieDB.globalSettings.get(key);
+                await dexieDB.globalSettings.put({ key, value: [...(stored?.value || db[key] || []), ...items] });
+            }
+            if (bindings.size) {
+                const key = 'myPersonaPresets';
+                const stored = await dexieDB.globalSettings.get(key);
+                await dexieDB.globalSettings.put({ key, value: withBindings(stored?.value || db[key]) });
+            }
+        });
+        db.characters.push(character);
+        if (archives.length) (db.archives ||= []).push(...archives);
+        for (const [key, items] of additions) (db[key] ||= []).push(...items);
+        if (bindings.size) db.myPersonaPresets = withBindings(db.myPersonaPresets);
+        window.ChatTokenStats?.changed(character.id, 'private');
+        return character;
+    });
+}
 
 /**
  * 只保存单个群组到 IndexedDB（群消息写入、群配置修改时使用），
  * 同一群组的并发保存会按顺序合并。
  */
 const saveGroup = async (groupId) => {
+    if (categoryCleanupStorageWrite) await waitForCategoryCleanupStorage();
     return saveSingleChatRecord(dexieDB.groups, db.groups, groupId, groupSaveQueues, 'saveGroup');
 };
+
+let apiSettingsWrite = Promise.resolve();
 
 /**
  * 只保存全局设置（apiSettings、壁纸、主题等），不写角色/群
  */
-const saveGlobalSettings = async (keys) => {
+function persistGlobalSetting(key, value, apiSettingsChanges) {
+    if (key === 'apiSettings') {
+        // 全量保存与局部编辑都在队列中读取最新主 API 配置。
+        const write = apiSettingsWrite.then(async () => {
+            const next = apiSettingsChanges ? { ...db.apiSettings, ...apiSettingsChanges } : db.apiSettings;
+            await dexieDB.globalSettings.put({ key, value: next });
+            if (apiSettingsChanges) db.apiSettings = next;
+        });
+        apiSettingsWrite = write.catch(() => {});
+        return write;
+    }
+    const write = dexieDB.globalSettings.put({ key, value });
+    if (key !== 'nightModeSettings' || !window.OvoAppearance) return write;
+    // Snapshot the fields before the write settles so a subsequent edit cannot change this cache entry.
+    const appearance = { ...value };
+    return write.then(() => window.OvoAppearance.remember(appearance));
+}
+
+const saveGlobalSettings = async (keys, { apiSettings } = {}) => {
     try {
+        if (categoryCleanupStorageWrite) await waitForCategoryCleanupStorage();
         const allSettingKeys = Array.isArray(keys) && keys.length
             ? Array.from(new Set(keys))
-            : [...globalSettingKeys, 'worldBookCategoryOrder'];
+            : globalSettingKeys.filter(key => key !== 'moments' && key !== 'characterRelationships');
         const promises = allSettingKeys
-            .filter(key => db[key] !== undefined)
+            .filter(key => db[key] !== undefined || (key === 'apiSettings' && apiSettings))
             .map(key => key === 'statusStorageSettings' && window.StatusStorage
-                ? window.StatusStorage.persistSetting(db[key]) : dexieDB.globalSettings.put({ key, value: db[key] }));
+                ? window.StatusStorage.persistSetting(db[key]) : persistGlobalSetting(key, db[key], apiSettings));
         await Promise.all(promises);
         window.ChatTokenStats?.changed(null);
         window.StorageSaveHealth.success('settings');
@@ -388,6 +647,72 @@ const saveGlobalSettings = async (keys) => {
         return false;
     }
 };
+
+async function updateStoredMoments(update) {
+    if (categoryCleanupStorageWrite) await waitForCategoryCleanupStorage();
+    const table = dexieDB.globalSettings;
+    // Read and write together so another tab's published posts survive this change.
+    const next = await dexieDB.transaction('rw', table, async () => {
+        const stored = await table.get('moments');
+        const current = stored?.value;
+        const value = update(current && typeof current === 'object' ? current : {});
+        await table.put({ key: 'moments', value });
+        return value;
+    });
+    db.moments = next;
+    return next;
+}
+
+async function updateStoredCharacterRelationships(update) {
+    if (categoryCleanupStorageWrite) await waitForCategoryCleanupStorage();
+    const table = dexieDB.globalSettings;
+    const saved = await dexieDB.transaction('rw', table, async () => {
+        const row = await table.get('characterRelationships');
+        const current = row?.value;
+        const next = update(current);
+        if (next === undefined || next === current) return { value: current, changed: false };
+        await table.put({ key: 'characterRelationships', value: next });
+        return { value: next, changed: true };
+    });
+    db.characterRelationships = saved.value;
+    return saved.changed;
+}
+
+async function settleCharacterGroupInvite(characterId, messageId, decision) {
+    if (decision !== 'joined' && decision !== 'declined') return null;
+    if (categoryCleanupStorageWrite) await waitForCategoryCleanupStorage();
+    const { characters, groups, globalSettings } = dexieDB;
+    const result = await dexieDB.transaction('rw', characters, groups, globalSettings, async () => {
+        const character = await characters.get(characterId);
+        const message = character?.history?.find(item => item.id === messageId);
+        if (!window.CharacterGroupInvites.isInvite(message, character)) return null;
+        const value = (await globalSettings.get('characterRelationships'))?.value || {};
+        const decisions = value.groupInviteDecisions || {};
+        const invite = message.groupInvite;
+        const existing = await groups.get(invite.group.id);
+        if (Object.hasOwn(decisions, messageId)) return { value, group: existing };
+        const alreadyJoined = existing || Object.values(decisions).some(item => item.groupId === invite.group.id && item.status === 'joined');
+        const status = alreadyJoined ? 'joined' : decision;
+        let group = existing;
+        if (status === 'joined' && !alreadyJoined) {
+            const now = Date.now();
+            const content = window.CharacterGroupInvites.summary(message, 'joined');
+            group = { ...invite.group, me: { ...invite.group.me, nickname: invite.invitee }, history: [...invite.group.history, {
+                id: 'group_join_' + messageId, type: 'character_group_join', role: 'system',
+                timestamp: now, content: '[system: ' + content + ']', parts: [{ type: 'text', text: '[system: ' + content + ']' }]
+            }] };
+            await groups.add(group);
+        }
+        const next = { ...value, groupInviteDecisions: { ...decisions, [messageId]: { status, groupId: invite.group.id } } };
+        await globalSettings.put({ key: 'characterRelationships', value: next });
+        return { value: next, group };
+    });
+    if (result) {
+        db.characterRelationships = result.value;
+        if (result.group && !db.groups.some(group => group.id === result.group.id)) db.groups.push(result.group);
+    }
+    return result;
+}
 
 window.saveCharacter = saveCharacter;
 window.saveGroup = saveGroup;
@@ -542,8 +867,6 @@ const loadData = async () => {
         return acc;
     }, {});
 
-    db.worldBookCategoryOrder = settings.worldBookCategoryOrder || null;
-
     globalSettingKeys.forEach(key => {
         const defaultValue = {
             apiSettings: {},
@@ -560,6 +883,7 @@ const loadData = async () => {
             wallpaper: 'https://i.postimg.cc/W4Z9R9x4/ins-1.jpg',
             globalChatWallpaper: '',
             globalCallWallpaper: '',
+            wallpaperAppearance: {},
             homeScreenMode: 'night',
             fontUrl: '',
             localFontName: '',
@@ -576,6 +900,7 @@ const loadData = async () => {
             stickerRecognitionApiPresets: [],
             bubbleCssPresets: [],
             chatAppearancePresets: [],
+            beautyRoomPresets: [],
             chatKeyboardSettings: { enabled: false, automatic: true, extraOffset: 0, manualHeight: 300 },
             myPersonaPresets: [],
             fontPresets: [],
@@ -673,6 +998,13 @@ const loadData = async () => {
     };
     db[key] = settings[key] !== undefined ? settings[key] : (defaultValue[key] !== undefined ? JSON.parse(JSON.stringify(defaultValue[key])) : undefined);
 });
+    window.OvoAppearance?.remember(db.nightModeSettings);
+    if (window.OvoAppearance && typeof applyNightMode === 'function') applyNightMode();
+    try {
+        await window.CharacterRelationships?.migrateLegacy();
+    } catch (error) {
+        console.warn('[CharacterRelationships] Could not migrate legacy contacts:', error);
+    }
 
     if (!Array.isArray(db.stickerCategories)) db.stickerCategories = [];
     if (!Array.isArray(db.vectorMemoryTemplates)) db.vectorMemoryTemplates = [];

@@ -1,7 +1,7 @@
 (function () {
     'use strict';
 
-    function config(values) {
+    function config(values, anonymous = false) {
         let url;
         try { url = new URL(values.url); } catch (_) { throw new Error('请填写已部署的 OVO 推送服务地址'); }
         const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
@@ -9,26 +9,35 @@
             throw new Error('推送服务必须使用 HTTPS（本机调试除外）');
         }
         if (url.username || url.password || url.search || url.hash) throw new Error('服务地址不能包含账号、查询参数或锚点');
-        if (!values.key?.trim()) throw new Error('请填写推送服务的客户端 Token');
-        return { url: url.href.replace(/\/$/, ''), key: values.key.trim() };
+        if (!values.key?.trim() && !anonymous) throw new Error('请填写推送服务的客户端 Token');
+        return { url: url.href.replace(/\/$/, ''), key: values.key?.trim() || '' };
     }
 
-    async function request(values, route, method = 'GET', body) {
-        const settings = config(values);
+    async function request(values, route, method = 'GET', body, options = {}) {
+        const anonymous = values.mode === 'public' && options.anonymous === true;
+        const settings = config(values, anonymous);
+        const address = settings.url + (values.mode === 'public' ? '/public' : '') + route;
+        const payload = body ? JSON.stringify(body) : undefined;
+        const timeout = AbortSignal.timeout(12000);
         let response;
         try {
-            response = await fetch(settings.url + route, {
+            response = await fetch(address, {
                 method, credentials: 'omit', redirect: 'error', cache: 'no-store',
-                headers: { Authorization: 'Bearer ' + settings.key, ...(body ? { 'Content-Type': 'application/json' } : {}) },
-                body: body ? JSON.stringify(body) : undefined,
-                signal: AbortSignal.timeout(12000)
+                headers: { ...(anonymous ? {} : { Authorization: 'Bearer ' + settings.key }), ...(body ? { 'Content-Type': 'application/json' } : {}) },
+                body: payload, keepalive: options.keepalive === true && (!payload || new TextEncoder().encode(payload).byteLength <= 60_000),
+                signal: options.signal ? (AbortSignal.any ? AbortSignal.any([options.signal, timeout]) : options.signal) : timeout
             });
         } catch (error) {
-            throw new Error(error.name === 'TimeoutError' ? '推送服务器响应超时' : '无法连接推送服务器，请检查地址、网络及服务器允许的网站来源');
+            if (options.signal?.aborted) throw options.signal.reason || error;
+            throw Object.assign(new Error(error.name === 'TimeoutError' ? '推送服务器响应超时' : '无法连接推送服务器，请检查地址、网络及服务器允许的网站来源'), { raw: error.name + ': ' + error.message });
         }
         if (!response.ok) {
+            if (values.mode === 'public' || route.startsWith('/background/')) {
+                const error = await response.json().catch(() => null);
+                if (typeof error?.error === 'string') throw Object.assign(new Error(error.error.slice(0, 180)), { status: response.status, code: error.code, raw: `HTTP ${response.status} ${response.statusText}: ${error.error}` });
+            }
             const messages = { 401: '推送服务器 Token 无效', 403: '服务器未允许当前网站来源', 404: '推送接口或设备登记不存在，请检查服务地址或重新连接' };
-            throw new Error(messages[response.status] || `推送服务器请求失败（${response.status}）`);
+            throw Object.assign(new Error(messages[response.status] || `推送服务器请求失败（${response.status}）`), { status: response.status, raw: `HTTP ${response.status} ${response.statusText}` });
         }
         let result;
         try { result = await response.json(); } catch (_) { throw new Error('服务器返回格式不正确，请使用配套的 OVO 推送服务'); }
@@ -42,9 +51,17 @@
         }
         let timer;
         try {
+            const worker = navigator.serviceWorker;
+            const ensureRegistration = async () => {
+                if (worker.getRegistration && worker.register && !await worker.getRegistration()) {
+                    const script = new URL('sw.js', window.OVOFileUpdate?.baseUrl || location.href);
+                    await worker.register(script.href, { updateViaCache: 'none' });
+                }
+                return worker.ready;
+            };
             return await Promise.race([
-                navigator.serviceWorker.ready,
-                new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('通知服务尚未就绪，请刷新网页后重试')), 12000); })
+                ensureRegistration(),
+                new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('通知服务初始化超时，请确认网络正常再重试')), 60000); })
             ]);
         } finally { clearTimeout(timer); }
     }
@@ -94,13 +111,14 @@
         return '已断开服务器推送';
     }
 
-    async function test(values, deviceId) {
+    async function test(values, deviceId, appearance) {
         if (!deviceId) throw new Error('请先连接并登记当前设备');
         const reg = await registration();
         if (!await reg.pushManager.getSubscription()) throw new Error('本机推送订阅已失效，请重新连接');
-        const result = await request(values, '/test', 'POST', { deviceId });
+        const result = await request(values, '/test', 'POST', { deviceId, ...(appearance ? { appearance } : {}) });
         if (result.accepted !== true) throw new Error('推送服务未确认发送成功');
+        return result;
     }
 
-    window.OvoPush = { connect, disconnect, test, config };
+    window.OvoPush = { connect, disconnect, test, config, request };
 })();

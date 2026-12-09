@@ -1,7 +1,7 @@
 /* 记忆存档库样式 */
 
 #archive-screen {
-    background-color: #f2f2f2;
+    background-color: var(--ovo-night-page, #f2f2f2);
 }
 
 #archive-screen .content {
@@ -24,7 +24,7 @@
     border: none;
     background: rgba(0, 0, 0, 0.06);
     border-radius: 8px;
-    color: var(--title-color, #333);
+    color: var(--title-color, var(--ovo-night-text, #333));
     cursor: pointer;
     white-space: nowrap;
     display: inline-flex;
@@ -42,8 +42,8 @@
     align-items: center;
     justify-content: space-between;
     padding: 10px 16px;
-    background: #fff;
-    border-bottom: 1px solid #eee;
+    background: var(--ovo-night-input, #fff);
+    border-bottom: 1px solid var(--ovo-night-control, #eee);
     gap: 10px;
 }
 
@@ -67,10 +67,10 @@
 }
 
 .archive-item {
-    background: #fff;
+    background: var(--ovo-night-surface, #fff);
     border-radius: 12px;
     padding: 14px 16px;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+    box-shadow: 0 2px 8px var(--ovo-night-shadow, rgba(0, 0, 0, 0.06));
     transition: all 0.2s ease;
 }
 
@@ -82,22 +82,22 @@
 }
 
 .archive-item.selectable:active {
-    background: #f8f8f8;
+    background: var(--ovo-night-pressed, #f8f8f8);
 }
 
 .archive-checkbox {
     flex-shrink: 0;
     width: 22px;
     height: 22px;
-    border: 2px solid #ccc;
+    border: 2px solid var(--ovo-night-line, #ccc);
     border-radius: 6px;
     margin-top: 2px;
     transition: all 0.2s;
 }
 
 .archive-checkbox.checked {
-    background: var(--primary-color, #007aff);
-    border-color: var(--primary-color, #007aff);
+    background: var(--primary-color, var(--ovo-night-info-bg, #007aff));
+    border-color: var(--primary-color, var(--ovo-night-accent, #007aff));
 }
 
 .archive-checkbox.checked::after {
@@ -106,7 +106,7 @@
     text-align: center;
     line-height: 18px;
     font-size: 14px;
-    color: #fff;
+    color: var(--ovo-night-selected-text, #fff);
 }
 
 .archive-item-main {
@@ -121,19 +121,19 @@
 .archive-name {
     font-size: 16px;
     font-weight: 600;
-    color: var(--title-color, #333);
+    color: var(--title-color, var(--ovo-night-text, #333));
     word-break: break-word;
 }
 
 .archive-timestamp {
     font-size: 12px;
-    color: #999;
+    color: var(--ovo-night-muted, #999);
     margin-bottom: 6px;
 }
 
 .archive-stats {
     font-size: 13px;
-    color: #666;
+    color: var(--ovo-night-text, #666);
     margin-bottom: 10px;
 }
 
@@ -160,24 +160,24 @@
 }
 
 .archive-btn-load {
-    background: #34c759;
-    color: #fff;
+    background: var(--ovo-night-success-bg, #34c759);
+    color: var(--ovo-night-text, #fff);
 }
 
 .archive-btn-rename {
-    background: #007aff;
-    color: #fff;
+    background: var(--ovo-night-info-bg, #007aff);
+    color: var(--ovo-night-text, #fff);
 }
 
 .archive-btn-delete {
-    background: #ff3b30;
-    color: #fff;
+    background: var(--ovo-night-danger-bg, #ff3b30);
+    color: var(--ovo-night-text, #fff);
 }
 
 #no-archives-placeholder.placeholder-text {
     text-align: center;
     padding: 40px 20px;
-    color: #999;
+    color: var(--ovo-night-muted, #999);
     font-size: 14px;
 }
 
@@ -198,13 +198,13 @@
     display: block;
     margin-bottom: 6px;
     font-size: 14px;
-    color: #333;
+    color: var(--ovo-night-secondary, #333);
 }
 
 #create-archive-modal #archive-name-input {
     width: 100%;
     padding: 10px 12px;
-    border: 1px solid #eee;
+    border: 1px solid var(--ovo-night-control, #eee);
     border-radius: 8px;
     font-size: 15px;
     box-sizing: border-box;
@@ -212,7 +212,7 @@
 
 .archive-info {
     font-size: 13px;
-    color: #666;
+    color: var(--ovo-night-text, #666);
     margin: 8px 0 0;
 }
 

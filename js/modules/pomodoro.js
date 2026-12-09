@@ -177,6 +177,8 @@ function setupPomodoroApp() {
     const createTaskBtn = document.getElementById('pomodoro-create-task-btn');
     const createModal = document.getElementById('pomodoro-create-modal');
     const createForm = document.getElementById('pomodoro-create-form');
+    const createMessage = createForm.querySelector('.pomodoro-create-message');
+    const taskNameInput = document.getElementById('pomodoro-task-name');
     const modeRadios = document.querySelectorAll('input[name="pomodoro-mode"]');
     const durationOptions = document.getElementById('pomodoro-duration-options');
     const durationPills = durationOptions.querySelectorAll('.duration-pill');
@@ -603,23 +605,23 @@ function setupPomodoroApp() {
 
             // 收集全局世界书 + 真正的全局世界书（isGlobal）
             const configuredGlobalIds = db.pomodoroSettings?.globalWorldBookIds || [];
-            const isGlobalBooks = db.worldBooks.filter(wb => wb.isGlobal && !wb.disabled);
+            const isGlobalBooks = db.worldBooks.filter(wb => wb.isGlobal && isWorldBookEntryEnabled(wb));
             const isGlobalIds = isGlobalBooks.map(wb => wb.id);
             const allGlobalIds = [...new Set([...configuredGlobalIds, ...isGlobalIds])];
             
             const globalWorldBooksBefore = allGlobalIds
                 .map(id => db.worldBooks.find(wb => wb.id === id && wb.position === 'before'))
-                .filter(wb => wb && !wb.disabled)
+                .filter(isWorldBookEntryEnabled)
                 .map(wb => wb.content)
                 .join('\n\n');
             const globalWorldBooksMiddle = allGlobalIds
                 .map(id => db.worldBooks.find(wb => wb.id === id && wb.position === 'middle'))
-                .filter(wb => wb && !wb.disabled)
+                .filter(isWorldBookEntryEnabled)
                 .map(wb => wb.content)
                 .join('\n\n');
             const globalWorldBooksAfter = allGlobalIds
                 .map(id => db.worldBooks.find(wb => wb.id === id && wb.position === 'after'))
-                .filter(wb => wb && !wb.disabled)
+                .filter(isWorldBookEntryEnabled)
                 .map(wb => wb.content)
                 .join('\n\n');
 
@@ -679,46 +681,46 @@ function setupPomodoroApp() {
     }
 
 
-    if (createTaskBtn) {
-        createTaskBtn.addEventListener('click', () => {
-            editingTaskId = null;
-            createForm.reset();
-            byId('pomodoro-create-title').textContent = '创建专注任务';
-            byId('pomodoro-create-submit').textContent = '创建任务';
-            loadCreateCharacters(db.pomodoroSettings.boundCharId);
-            durationOptions.classList.add('visible');
-            durationPills.forEach(p => p.classList.remove('active'));
-            if (durationPills.length > 0) {
-                durationPills[0].classList.add('active');
-            }
-            customDurationInput.style.display = 'none';
-            document.getElementById('mode-countdown').checked = true;
-            document.getElementById('mode-stopwatch').checked = false;
+    function openTaskForm(trigger, task) {
+        if (savingTask || createModal.open) return;
+        editingTaskId = task?.id ?? null;
+        const mode = task?.mode === 'stopwatch' ? 'stopwatch' : 'countdown';
+        const duration = task?.duration ?? Number(durationPills[0].dataset.duration);
+        const preset = Array.from(durationPills).find(pill => Number(pill.dataset.duration) === duration);
+        const activePill = preset || durationOptions.querySelector('[data-duration="custom"]');
 
-            createModal.classList.add('visible');
-        });
+        createForm.reset();
+        createMessage.textContent = '';
+        byId('pomodoro-create-title').textContent = task ? '编辑专注任务' : '创建专注任务';
+        byId('pomodoro-create-submit').textContent = task ? '保存任务' : '创建任务';
+        taskNameInput.value = task?.name ?? '';
+        byId(`mode-${mode}`).checked = true;
+        durationOptions.hidden = mode === 'stopwatch';
+        durationPills.forEach(pill => pill.classList.toggle('active', pill === activePill));
+        customDurationInput.hidden = Boolean(preset);
+        customDurationInput.value = task?.duration ?? '';
+        loadCreateCharacters(task ? task.settings?.boundCharId : db.pomodoroSettings.boundCharId);
+
+        trigger.focus({ preventScroll: true });
+        createModal.showModal();
+        createModal.scrollTop = 0;
     }
+
+    createTaskBtn?.addEventListener('click', () => openTaskForm(createTaskBtn));
+    createForm.addEventListener('input', () => { createMessage.textContent = ''; });
 
     modeRadios.forEach(radio => {
         radio.addEventListener('change', () => {
-            if (radio.value === 'countdown') {
-                durationOptions.classList.add('visible');
-            } else {
-                durationOptions.classList.remove('visible');
-            }
+            durationOptions.hidden = radio.value !== 'countdown';
         });
     });
 
     durationPills.forEach(pill => {
         pill.addEventListener('click', () => {
-            durationPills.forEach(p => p.classList.remove('active'));
-            pill.classList.add('active');
-            if (pill.dataset.duration === 'custom') {
-                customDurationInput.style.display = 'block';
-                customDurationInput.focus();
-            } else {
-                customDurationInput.style.display = 'none';
-            }
+            durationPills.forEach(option => option.classList.toggle('active', option === pill));
+            customDurationInput.hidden = pill.dataset.duration !== 'custom';
+            createMessage.textContent = '';
+            if (!customDurationInput.hidden) customDurationInput.focus();
         });
     });
 
@@ -726,9 +728,10 @@ function setupPomodoroApp() {
         createForm.addEventListener('submit', async (e) => {
             e.preventDefault();
             if (savingTask) return;
-            const taskName = document.getElementById('pomodoro-task-name').value.trim();
+            const taskName = taskNameInput.value.trim();
             if (!taskName) {
-                showToast('请输入任务名称');
+                createMessage.textContent = '请输入任务名称';
+                taskNameInput.focus();
                 return;
             }
 
@@ -740,7 +743,8 @@ function setupPomodoroApp() {
                 if (activePill.dataset.duration === 'custom') {
                     duration = parseInt(customDurationInput.value, 10);
                     if (isNaN(duration) || duration <= 0) {
-                        showToast('请输入有效的自定义分钟数');
+                        createMessage.textContent = '请输入有效的自定义分钟数';
+                        customDurationInput.focus();
                         return;
                     }
                 } else {
@@ -767,17 +771,26 @@ function setupPomodoroApp() {
             if (!db.pomodoroTasks) {
                 db.pomodoroTasks = [];
             }
-            if (pomodoroSession?.task.id === editingTaskId && pomodoroSession.status !== 'done') { showToast('请结束当前一轮后再编辑任务'); return; }
+            if (pomodoroSession?.task.id === editingTaskId && pomodoroSession.status !== 'done') {
+                createMessage.textContent = '请结束当前一轮后再编辑任务';
+                return;
+            }
+            createMessage.textContent = '';
             savingTask = true; byId('pomodoro-create-submit').disabled = true;
             if (existingTask) Object.assign(existingTask, newTask); else db.pomodoroTasks.push(newTask);
             const saved = await saveGlobalSettings(['pomodoroTasks']);
             savingTask = false; byId('pomodoro-create-submit').disabled = false;
-            if (!saved) return;
+            if (!saved) {
+                createMessage.textContent = '任务保存失败，请重试';
+                return;
+            }
 
+            const editSelector = existingTask && `#pomodoro-task-list [data-id="${CSS.escape(newTask.id)}"] .task-card-edit-btn`;
+            const restoreEditFocus = editSelector && (createModal.open || document.activeElement.matches(editSelector));
+            createModal.close();
             showToast(existingTask ? '任务已更新' : `任务 "${taskName}" 已创建`);
             renderPomodoroTasks();
-
-            createModal.classList.remove('visible');
+            if (restoreEditFocus) document.querySelector(editSelector)?.focus({ preventScroll: true });
         });
     }
 
@@ -786,8 +799,21 @@ function setupPomodoroApp() {
         db.characters.forEach(c => select.add(new Option(c.remarkName || c.realName, c.id)));
         select.value = selected || '';
     }
-    byId('pomodoro-create-close').addEventListener('click', () => createModal.classList.remove('visible'));
-    createModal.addEventListener('click', e => { if (e.target === createModal) createModal.classList.remove('visible'); });
+    byId('pomodoro-create-close').addEventListener('click', () => createModal.close());
+    if (!('closedBy' in createModal)) {
+        const isBackdrop = event => {
+            if (event.target !== createModal) return false;
+            const rect = createModal.getBoundingClientRect();
+            return event.clientX < rect.left || event.clientX >= rect.right ||
+                event.clientY < rect.top || event.clientY >= rect.bottom;
+        };
+        let pressedBackdrop = false;
+        createModal.addEventListener('pointerdown', event => { pressedBackdrop = isBackdrop(event); });
+        createModal.addEventListener('click', event => {
+            if (pressedBackdrop && isBackdrop(event)) createModal.close();
+            pressedBackdrop = false;
+        });
+    }
 
     const screen = document.getElementById('pomodoro-screen');
     if (screen) {
@@ -902,15 +928,7 @@ function setupPomodoroApp() {
                 const task = db.pomodoroTasks.find(t => t.id === cardWrapper.dataset.id);
                 if (!task) return;
                 if (pomodoroSession?.task.id === task.id && pomodoroSession.status !== 'done') { showToast('请结束当前一轮后再编辑任务'); return; }
-                createTaskBtn.click(); editingTaskId = task.id;
-                byId('pomodoro-create-title').textContent = '编辑专注任务'; byId('pomodoro-create-submit').textContent = '保存任务';
-                byId('pomodoro-task-name').value = task.name;
-                document.querySelector('input[name="pomodoro-mode"][value="' + task.mode + '"]').checked = true;
-                durationOptions.classList.toggle('visible', task.mode === 'countdown');
-                const match = Array.from(durationPills).find(pill => Number(pill.dataset.duration) === task.duration);
-                durationPills.forEach(pill => pill.classList.toggle('active', pill === (match || Array.from(durationPills).find(p => p.dataset.duration === 'custom'))));
-                customDurationInput.style.display = match ? 'none' : 'block'; customDurationInput.value = task.duration;
-                loadCreateCharacters(task.settings?.boundCharId);
+                openTaskForm(editBtn, task);
             } else if (deleteBtn && cardWrapper) {
                 const taskId = cardWrapper.dataset.id;
                 if (pomodoroSession?.task.id === taskId && pomodoroSession.status !== 'done') { showToast('请结束当前一轮后再删除任务'); return; }

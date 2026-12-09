@@ -280,7 +280,7 @@
             <div id="shop-delivery-modal" class="modal-overlay">
                 <div class="modal-window">
                     <h3 id="shop-delivery-item-name">确认订单</h3>
-                    <p style="color: #666; font-size: 14px; margin-bottom: 15px;">请选择配送方式：</p>
+                    <p style="color: var(--ovo-night-text, #666); font-size: 14px; margin-bottom: 15px;">请选择配送方式：</p>
                     <div class="delivery-options">
                         <div class="delivery-option-card active" data-type="timed"
                             onclick="selectDeliveryOption('timed')">
@@ -319,13 +319,13 @@
                     </div>
 
                     <div id="pickup-code-input-container" style="display: none; margin-top: 15px;">
-                        <label style="font-size: 12px; color: #666; display: block; margin-bottom: 5px;">自提口令</label>
+                        <label style="font-size: 12px; color: var(--ovo-night-secondary, #666); display: block; margin-bottom: 5px;">自提口令</label>
                         <input type="text" id="shop-pickup-code" placeholder="输入取货码/口令"
-                            style="width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 6px; outline: none;">
+                            style="width: 100%; padding: 8px; border: 1px solid var(--ovo-night-line, #ddd); border-radius: 6px; outline: none;">
                     </div>
 
                     <div class="form-group" id="shop-payment-method-group" style="margin-top: 15px;">
-                        <label style="font-size: 12px; color: #666;">支付方式</label>
+                        <label style="font-size: 12px; color: var(--ovo-night-secondary, #666);">支付方式</label>
                         <div class="payment-method-list" id="shop-payment-methods"></div>
                     </div>
 
@@ -350,23 +350,23 @@
                 <div class="modal-window" style="max-height: 85vh; overflow-y: auto;">
                     <h3>商城分类管理</h3>
                     <div
-                        style="font-size: 12px; color: #666; margin-bottom: 10px; background: #f9f9f9; padding: 8px; border-radius: 6px;">
+                        style="font-size: 12px; color: var(--ovo-night-text, #666); margin-bottom: 10px; background: var(--ovo-night-surface, #f9f9f9); padding: 8px; border-radius: 6px;">
                         添加自定义分类后，下次进货时 AI 将会根据你的提示词生成对应商品。
                     </div>
 
                     <div class="form-group"
-                        style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid #eee;">
+                        style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--ovo-night-line, #eee);">
                         <label for="shop-item-count" style="margin: 0;">每个分类生成数量</label>
                         <input type="number" id="shop-item-count" value="8" min="1" max="20"
                             style="width: 60px; text-align: center;">
                     </div>
 
                     <div id="shop-category-list"
-                        style="margin-bottom: 15px; border: 1px solid #eee; border-radius: 8px; padding: 10px; min-height: 100px;">
+                        style="margin-bottom: 15px; border: 1px solid var(--ovo-night-line, #eee); border-radius: 8px; padding: 10px; min-height: 100px;">
                         <!-- JS populated list -->
                     </div>
 
-                    <div class="form-group" style="border-top: 1px solid #eee; padding-top: 15px;">
+                    <div class="form-group" style="border-top: 1px solid var(--ovo-night-line, #eee); padding-top: 15px;">
                         <label style="font-weight: bold; margin-bottom: 10px; display: block;">添加新分类</label>
                         <div style="display: flex; gap: 10px; margin-bottom: 10px;">
                             <input type="text" id="shop-cat-id" placeholder="英文id (如: flower)"
@@ -390,10 +390,10 @@
             <div id="shop-pickup-modal" class="modal-overlay">
                 <div class="modal-window">
                     <h3>提取商品</h3>
-                    <p style="color: #666; font-size: 14px; margin-bottom: 15px;">请输入订单中的自提口令或暗号：</p>
+                    <p style="color: var(--ovo-night-text, #666); font-size: 14px; margin-bottom: 15px;">请输入订单中的自提口令或暗号：</p>
                     <div class="form-group">
                         <input type="text" id="shop-pickup-input" placeholder="例如：888888 或 汪汪汪"
-                            style="width: 100%; padding: 12px; border: 1px solid #ddd; border-radius: 8px; outline: none; font-size: 16px; text-align: center;">
+                            style="width: 100%; padding: 12px; border: 1px solid var(--ovo-night-control, #ddd); border-radius: 8px; outline: none; font-size: 16px; text-align: center;">
                     </div>
                     <div style="display: flex; gap: 10px; margin-top: 20px;">
                         <button id="shop-pickup-confirm" class="btn btn-primary" style="flex: 1;">确认提取</button>
@@ -419,7 +419,7 @@
                         <label for="pomodoro-user-persona-select">选择你的设定</label>
                         <select id="pomodoro-user-persona-select" class="form-group"></select>
                     </div>
-                    <hr style="margin: 15px 0; border: 0; border-top: 1px solid #eee;">
+                    <hr style="margin: 15px 0; border: 0; border-top: 1px solid var(--ovo-night-line, #eee);">
                     <div class="form-group">
                         <label for="pomodoro-encouragement-minutes">鼓励机制 (分钟)</label>
                         <input type="number" id="pomodoro-encouragement-minutes" class="form-group"
@@ -430,7 +430,7 @@
                         <input type="number" id="pomodoro-poke-limit" class="form-group" placeholder="每次专注允许戳几次"
                             min="0">
                     </div>
-                    <hr style="margin: 15px 0; border: 0; border-top: 1px solid #eee;">
+                    <hr style="margin: 15px 0; border: 0; border-top: 1px solid var(--ovo-night-line, #eee);">
                     <div class="form-group">
                         <label for="pomodoro-focus-bg-url">专注界面背景 URL</label>
                         <input type="url" id="pomodoro-focus-bg-url" class="form-group" placeholder="粘贴图片URL">
@@ -439,7 +439,7 @@
                         <label for="pomodoro-focus-bg-upload" class="btn btn-secondary">或从本地上传</label>
                         <input type="file" id="pomodoro-focus-bg-upload" accept="image/*" style="display:none;">
                     </div>
-                    <hr style="margin: 15px 0; border: 0; border-top: 1px solid #eee;">
+                    <hr style="margin: 15px 0; border: 0; border-top: 1px solid var(--ovo-night-line, #eee);">
                     <div class="form-group">
                         <label for="pomodoro-task-card-bg-url">任务卡片背景 URL</label>
                         <input type="url" id="pomodoro-task-card-bg-url" class="form-group" placeholder="粘贴图片URL">
@@ -461,7 +461,7 @@
         <div id="pomodoro-global-settings-actionsheet" class="action-sheet-overlay">
             <div class="action-sheet">
                 <div
-                    style="padding: 15px; text-align: center; color: #888; font-size: 12px; border-bottom: 1px solid #eee;">
+                    style="padding: 15px; text-align: center; color: var(--ovo-night-muted, #888); font-size: 12px; border-bottom: 1px solid var(--ovo-night-line, #eee);">
                     全局专注设置<br>
                     (作用于所有番茄钟任务)
                 </div>
@@ -476,7 +476,7 @@
             <div class="modal-window" style="text-align: center;">
                 <h3 id="pomodoro-cert-title">专注完成！</h3>
                 <div id="pomodoro-certificate-content"
-                    style="border: 2px dashed var(--primary-color); padding: 20px; margin: 15px 0; border-radius: 10px; background: #fff8fa;">
+                    style="border: 2px dashed var(--primary-color); padding: 20px; margin: 15px 0; border-radius: 10px; background: var(--ovo-night-surface, #fff8fa);">
                     <p id="cert-status" class="pomodoro-setting-note">本轮完成</p>
                     <p><strong>任务名称:</strong> <span id="cert-task-name"></span></p>
                     <p><strong>专注时长:</strong> <span id="cert-duration"></span></p>
@@ -499,38 +499,42 @@
         <!-- Pomodoro Record Detail Modal -->
 
         <!-- Pomodoro Create Task Modal -->
-        <div id="pomodoro-create-modal" class="modal-overlay">
-            <div class="modal-window">
-                <h3 id="pomodoro-create-title">创建专注任务</h3>
-                <form id="pomodoro-create-form">
-                    <div class="form-group">
-                        <label for="pomodoro-task-name">任务名称</label>
-                        <input type="text" id="pomodoro-task-name" class="form-group"
-                            placeholder="例如：阅读一章《JavaScript高级程序设计》" required>
+        <dialog id="pomodoro-create-modal" class="modal-window" aria-labelledby="pomodoro-create-title" closedby="any">
+            <h3 id="pomodoro-create-title">创建专注任务</h3>
+            <form id="pomodoro-create-form">
+                <div class="form-group">
+                    <label for="pomodoro-task-name">任务名称</label>
+                    <input type="text" id="pomodoro-task-name"
+                        placeholder="例如：阅读一章《JavaScript高级程序设计》" required>
+                </div>
+                <fieldset class="form-group">
+                    <legend>计时模式</legend>
+                    <div class="radio-group-pills">
+                        <input type="radio" id="mode-countdown" name="pomodoro-mode" value="countdown" checked>
+                        <label for="mode-countdown">倒计时</label>
+                        <input type="radio" id="mode-stopwatch" name="pomodoro-mode" value="stopwatch">
+                        <label for="mode-stopwatch">正计时</label>
                     </div>
-                    <div class="form-group">
-                        <label>计时模式</label>
-                        <div class="radio-group-pills">
-                            <input type="radio" id="mode-countdown" name="pomodoro-mode" value="countdown" checked>
-                            <label for="mode-countdown">倒计时</label>
-                            <input type="radio" id="mode-stopwatch" name="pomodoro-mode" value="stopwatch">
-                            <label for="mode-stopwatch">正计时</label>
-                        </div>
-                    </div>
-                    <div id="pomodoro-duration-options" class="visible">
+                    <div id="pomodoro-duration-options">
                         <button type="button" class="duration-pill active" data-duration="25">25分钟</button>
                         <button type="button" class="duration-pill" data-duration="30">30分钟</button>
                         <button type="button" class="duration-pill" data-duration="45">45分钟</button>
                         <button type="button" class="duration-pill" data-duration="60">60分钟</button>
                         <button type="button" class="duration-pill" data-duration="custom">自定义</button>
-                        <input type="number" id="pomodoro-custom-duration-input" class="form-group" placeholder="输入分钟数">
+                        <input type="number" id="pomodoro-custom-duration-input" aria-label="自定义分钟数" placeholder="输入分钟数" hidden>
                     </div>
-                    <div class="form-group"><label for="pomodoro-create-char">陪伴角色</label><select id="pomodoro-create-char"><option value="">不绑定角色</option></select></div>
-                    <button id="pomodoro-create-submit" type="submit" class="btn btn-primary" style="margin-top: 20px;">创建任务</button>
-                    <button id="pomodoro-create-close" type="button" class="btn btn-neutral">取消</button>
-                </form>
-            </div>
-        </div>
+                </fieldset>
+                <div class="form-group">
+                    <label for="pomodoro-create-char">陪伴角色</label>
+                    <select id="pomodoro-create-char"><option value="">不绑定角色</option></select>
+                </div>
+                <p class="pomodoro-create-message" role="alert"></p>
+                <div class="pomodoro-create-actions">
+                    <button id="pomodoro-create-close" type="button" class="btn btn-neutral" autofocus>取消</button>
+                    <button id="pomodoro-create-submit" type="submit" class="btn btn-primary">创建任务</button>
+                </div>
+            </form>
+        </dialog>
         <div id="peek-photo-modal" class="modal-overlay">
             <div class="modal-window">
                 <div id="peek-photo-image-container">
@@ -563,7 +567,7 @@
         <div id="regen-save-confirm-modal" class="modal-overlay">
             <div class="modal-window" style="max-width: 320px; padding: 24px 20px;">
                 <h3 style="margin-top: 0; margin-bottom: 12px; text-align: center;">保留当前回复？</h3>
-                <p style="font-size: 13px; color: #666; text-align: center; margin-bottom: 20px;">重说前是否保存当前AI回复为历史版本？</p>
+                <p style="font-size: 13px; color: var(--ovo-night-text, #666); text-align: center; margin-bottom: 20px;">重说前是否保存当前AI回复为历史版本？</p>
                 <div style="display: flex; flex-direction: column; gap: 10px;">
                     <button type="button" class="btn btn-primary" id="regen-save-yes-btn" style="padding: 12px;">保存并重说</button>
                     <button type="button" class="btn btn-secondary" id="regen-save-no-btn" style="padding: 12px;">直接重说</button>

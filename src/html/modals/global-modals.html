@@ -1,41 +1,96 @@
+    <dialog id="ovo-avatar-frame-picker" class="settings-dialog ovo-avatar-frame-dialog" aria-labelledby="ovo-avatar-frame-title">
+        <section class="ovo-avatar-frame-panel">
+            <header class="settings-dialog-header">
+                <h2 id="ovo-avatar-frame-title">头像框</h2>
+                <button type="button" class="ovo-avatar-frame-close" aria-label="关闭" autofocus>×</button>
+            </header>
+            <div class="ovo-avatar-frame-demo">
+                <span class="ovo-avatar-frame">
+                    <span class="ovo-avatar-frame-demo-fallback" aria-hidden="true" hidden></span>
+                    <img class="ovo-avatar-frame-demo-photo" alt="" hidden>
+                </span>
+                <p class="ovo-avatar-frame-status" role="status"></p>
+            </div>
+            <div class="ovo-avatar-frame-size" hidden>
+                <label class="ovo-avatar-frame-size-label">
+                    <span>头像框大小</span>
+                    <input type="range" min="60" max="150" step="1" value="100">
+                </label>
+                <output aria-hidden="true">100%</output>
+                <button type="button" class="ovo-avatar-frame-reset">恢复默认</button>
+            </div>
+            <div class="ovo-avatar-frame-grid" role="group" aria-label="可选头像框"></div>
+            <footer class="settings-dialog-footer ovo-avatar-frame-actions">
+                <button type="button" class="btn btn-neutral" data-frame-action="remove">卸下</button>
+                <button type="button" class="btn btn-primary" data-frame-action="wear">戴上</button>
+            </footer>
+        </section>
+    </dialog>
+
+    <dialog id="expanded-text-editor" class="settings-dialog" aria-labelledby="expanded-text-editor-title">
+        <div class="settings-dialog-frame">
+            <header class="settings-dialog-header">
+                <h2 id="expanded-text-editor-title" tabindex="-1" autofocus></h2>
+            </header>
+            <textarea id="expanded-text-editor-draft" aria-labelledby="expanded-text-editor-title"></textarea>
+            <footer class="settings-dialog-footer">
+                <button type="button" class="btn btn-neutral" id="expanded-text-editor-cancel">取消</button>
+                <button type="button" class="btn btn-primary" id="expanded-text-editor-apply">完成</button>
+            </footer>
+        </div>
+    </dialog>
     <!-- Full Image Viewer Modal -->
+    <dialog id="api-model-search-dialog" class="settings-dialog" aria-labelledby="api-model-search-title">
+        <div class="settings-dialog-frame">
+            <header class="settings-dialog-header"><h2 id="api-model-search-title">搜索模型</h2></header>
+            <div class="settings-dialog-body">
+                <input type="search" id="api-model-search-input" class="settings-list-search" aria-label="按名称筛选模型" placeholder="输入模型名称" autocomplete="off">
+                <p id="api-model-search-status" class="settings-search-status" role="status"></p>
+                <div id="api-model-search-results" class="api-model-search-results"></div>
+            </div>
+            <footer class="settings-dialog-footer"><button type="button" class="btn btn-neutral" id="api-model-search-close">关闭</button></footer>
+        </div>
+    </dialog>
     <div id="role-api-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="role-api-title">
         <div class="modal-window role-api-window">
             <div class="role-api-modal-header"><h3 id="role-api-title">API 绑定</h3><button type="button" id="role-api-close" class="btn btn-small" aria-label="关闭绑定设置">关闭</button></div>
             <div id="role-api-body" class="role-api-body"></div>
-            <p id="role-api-status" class="role-api-hint" role="status" aria-live="polite"></p>
-            <div class="role-api-footer"><button type="button" id="role-api-save" class="btn btn-primary">保存绑定</button></div>
+            <div class="role-api-footer">
+                <p id="role-api-status" class="role-api-hint" role="status" aria-live="polite"></p>
+                <p id="role-api-bulk-preview" class="role-api-preview" aria-live="polite" hidden></p>
+                <button type="button" id="role-api-save" class="btn btn-primary">保存绑定</button>
+            </div>
         </div>
     </div>
-    <div id="full-image-modal" class="modal-overlay" style="z-index: 20000; background: rgba(0,0,0,0.95);">
+    <div id="full-image-modal" class="modal-overlay" style="z-index: 20000; background: var(--ovo-night-scrim, rgba(0,0,0,0.95));">
         <div class="modal-window"
             style="background: transparent; box-shadow: none; width: 100%; height: 100%; max-width: none; padding: 0; display: flex; align-items: center; justify-content: center; position: relative;">
             <img id="full-image-view" src=""
                 style="max-width: 100%; max-height: 100%; object-fit: contain; transition: transform 0.3s ease;">
             
             <div id="full-image-version-switcher" class="image-version-switcher" style="position: absolute; bottom: 30px; left: 50%; transform: translateX(-50%); display: none; align-items: center; background: rgba(0,0,0,0.6); border-radius: 12px; padding: 4px 10px; z-index: 5;">
-                <button id="full-image-prev-version-btn" style="background:none;border:none;color:#fff;font-size:16px;cursor:pointer;padding:2px 8px;">‹</button>
-                <span id="full-image-version-text" style="color:#fff;font-size:14px;margin:0 8px;">1 / 1</span>
-                <button id="full-image-next-version-btn" style="background:none;border:none;color:#fff;font-size:16px;cursor:pointer;padding:2px 8px;">›</button>
+                <button id="full-image-prev-version-btn" style="background:none;border:none;color:var(--ovo-night-text, #fff);font-size:16px;cursor:pointer;padding:2px 8px;">‹</button>
+                <span id="full-image-version-text" style="color:var(--ovo-night-text, #fff);font-size:14px;margin:0 8px;">1 / 1</span>
+                <button id="full-image-next-version-btn" style="background:none;border:none;color:var(--ovo-night-text, #fff);font-size:16px;cursor:pointer;padding:2px 8px;">›</button>
             </div>
 
             <div class="full-image-actions" style="position: absolute; right: 20px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 15px;">
                 <button id="close-full-image-btn"
-                    style="background: rgba(255,255,255,0.2); border: none; color: white; width: 44px; height: 44px; border-radius: 50%; font-size: 24px; cursor: pointer; display: flex; align-items: center; justify-content: center; backdrop-filter: blur(5px);" title="关闭">✕</button>
+                    style="background: rgba(255,255,255,0.2); border: none; color: var(--ovo-night-text, white); width: 44px; height: 44px; border-radius: 50%; font-size: 24px; cursor: pointer; display: flex; align-items: center; justify-content: center; backdrop-filter: blur(5px);" title="关闭">✕</button>
                 <button id="regen-full-image-btn"
-                    style="background: rgba(255,255,255,0.2); border: none; color: white; width: 44px; height: 44px; border-radius: 50%; cursor: pointer; display: none; align-items: center; justify-content: center; backdrop-filter: blur(5px);" title="重新生成">
+                    style="background: rgba(255,255,255,0.2); border: none; color: var(--ovo-night-text, white); width: 44px; height: 44px; border-radius: 50%; cursor: pointer; display: none; align-items: center; justify-content: center; backdrop-filter: blur(5px);" title="重新生成">
                     <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.92-10.26l5.58 2.69"/></svg>
                 </button>
                 <button id="edit-full-image-btn"
-                    style="background: rgba(255,255,255,0.2); border: none; color: white; width: 44px; height: 44px; border-radius: 50%; cursor: pointer; display: none; align-items: center; justify-content: center; backdrop-filter: blur(5px);" title="编辑提示词">
+                    style="background: rgba(255,255,255,0.2); border: none; color: var(--ovo-night-text, white); width: 44px; height: 44px; border-radius: 50%; cursor: pointer; display: none; align-items: center; justify-content: center; backdrop-filter: blur(5px);" title="编辑提示词">
                     <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
                 </button>
                 <button id="logs-full-image-btn"
-                    style="background: rgba(255,255,255,0.2); border: none; color: white; width: 44px; height: 44px; border-radius: 50%; cursor: pointer; display: none; align-items: center; justify-content: center; backdrop-filter: blur(5px);" title="查看报错/提示词">
+                    style="background: rgba(255,255,255,0.2); border: none; color: var(--ovo-night-text, white); width: 44px; height: 44px; border-radius: 50%; cursor: pointer; display: none; align-items: center; justify-content: center; backdrop-filter: blur(5px);" title="查看报错/提示词">
                     <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
                 </button>
                 <button id="download-full-image-btn"
-                    style="background: rgba(255,255,255,0.2); border: none; color: white; width: 44px; height: 44px; border-radius: 50%; cursor: pointer; display: flex; align-items: center; justify-content: center; backdrop-filter: blur(5px);" title="下载图片">
+                    style="background: rgba(255,255,255,0.2); border: none; color: var(--ovo-night-text, white); width: 44px; height: 44px; border-radius: 50%; cursor: pointer; display: flex; align-items: center; justify-content: center; backdrop-filter: blur(5px);" title="下载图片">
                     <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                 </button>
             </div>
@@ -46,9 +101,9 @@
     <div id="edit-image-prompt-modal" class="modal-overlay" style="z-index: 20001;">
         <div class="modal-window">
             <h3>编辑生图提示词</h3>
-            <p id="edit-image-face-lock-note" style="font-size:12px;color:#999;line-height:1.5;margin:8px 0;" hidden>重新生成时会沿用这张图的锁脸对象，使用对应的已启用参考图。</p>
+            <p id="edit-image-face-lock-note" style="font-size:12px;color:var(--ovo-night-muted, #999);line-height:1.5;margin:8px 0;" hidden>重新生成时会沿用这张图的锁脸对象，使用对应的已启用参考图。</p>
             <div class="form-group">
-                <textarea id="edit-image-prompt-textarea" rows="6" style="width: 100%; padding: 10px; border-radius: 8px; border: 1px solid #ddd; resize: vertical;"></textarea>
+                <textarea id="edit-image-prompt-textarea" rows="6" style="width: 100%; padding: 10px; border-radius: 8px; border: 1px solid var(--ovo-night-control, #ddd); resize: vertical;"></textarea>
             </div>
             <div style="display: flex; gap: 10px; margin-top: 15px;">
                 <button id="edit-image-prompt-cancel-btn" class="btn btn-neutral" style="flex: 1;">取消</button>
@@ -59,9 +114,9 @@
 
     <!-- Image Log Modal -->
     <div id="image-log-modal" class="modal-overlay" style="z-index: 20001;">
-        <div class="modal-window" style="background: #2b2b2b; color: #eee; max-width: 90%; width: 400px;">
-            <h3 style="color: #fff; margin-bottom: 15px;">生图信息</h3>
-            <div id="image-log-content" style="font-family: monospace; font-size: 13px; white-space: pre-wrap; word-break: break-all; max-height: 50vh; overflow-y: auto; background: #1e1e1e; padding: 10px; border-radius: 8px; border: 1px solid #444;"></div>
+        <div class="modal-window" style="background: var(--ovo-night-overlay, #2b2b2b); color: var(--ovo-night-text, #eee); max-width: 90%; width: 400px;">
+            <h3 style="color: var(--ovo-night-text, #fff); margin-bottom: 15px;">生图信息</h3>
+            <div id="image-log-content" style="font-family: monospace; font-size: 13px; white-space: pre-wrap; word-break: break-all; max-height: 50vh; overflow-y: auto; background: #1e1e1e; padding: 10px; border-radius: 8px; border: 1px solid var(--ovo-night-line, #444);"></div>
             <button id="close-image-log-btn" class="btn btn-primary" style="margin-top: 15px; width: 100%;">关闭</button>
         </div>
     </div>
@@ -72,14 +127,14 @@
             <h3>自定义拍立得</h3>
             <form id="heart-photo-form">
                 <div id="heart-photo-preview"
-                    style="width: 150px; height: 150px; border: 2px dashed #ddd; border-radius: 10px; margin: 0 auto 15px; display: flex; align-items: center; justify-content: center; color: #aaa; background-color: #f9f9f9; background-size: cover; background-position: center;">
+                    style="width: 150px; height: 150px; border: 2px dashed var(--ovo-night-line, #ddd); border-radius: 10px; margin: 0 auto 15px; display: flex; align-items: center; justify-content: center; color: var(--ovo-night-muted, #aaa); background-color: var(--ovo-night-surface, #f9f9f9); background-size: cover; background-position: center;">
                     <span>预览</span>
                 </div>
                 <div class="form-group">
                     <label for="heart-photo-url-input">图片URL</label>
                     <input type="url" id="heart-photo-url-input" class="form-group" placeholder="粘贴图片URL">
                 </div>
-                <p style="text-align:center; color:#888; margin: -10px 0 15px;">或</p>
+                <p style="text-align:center; color:var(--ovo-night-muted, #888); margin: -10px 0 15px;">或</p>
                 <input type="file" id="heart-photo-file-upload" accept="image/*" style="display:none;">
                 <label for="heart-photo-file-upload" class="btn btn-secondary"
                     style="width:100%; margin-bottom: 20px;">从本地上传</label>
@@ -150,7 +205,7 @@
             <h3>指定总结范围</h3>
             <form id="generate-journal-form">
                 <div id="journal-range-info"
-                    style="font-size: 12px; color: #888; text-align: center; margin-bottom: 15px;"></div>
+                    style="font-size: 12px; color: var(--ovo-night-muted, #888); text-align: center; margin-bottom: 15px;"></div>
                 <div class="form-group">
                     <label for="journal-range-start">起始消息 (序号)</label>
                     <input type="number" id="journal-range-start" placeholder="例如：1" required>
@@ -161,7 +216,7 @@
                 </div>
                 <div class="form-group"
                     style="display: flex; align-items: center; justify-content: space-between; margin-top: 15px;">
-                    <label for="journal-include-favorited" style="font-size: 14px; color: #555;">参考已收藏的日记</label>
+                    <label for="journal-include-favorited" style="font-size: 14px; color: var(--ovo-night-secondary, #555);">参考已收藏的日记</label>
                     <label class="kkt-switch">
                         <input type="checkbox" id="journal-include-favorited">
                         <span class="kkt-slider"></span>
@@ -212,10 +267,10 @@
     <div id="memory-template-editor-modal" class="modal-overlay">
         <div class="modal-window" style="width:min(92vw, 720px); max-height:80vh; overflow:hidden; display:flex; flex-direction:column;">
             <h3 style="margin:0 0 10px 0;">模板 JSON 编辑器</h3>
-            <p style="font-size:12px; color:#888; margin:0 0 12px 0; line-height:1.5;">
+            <p style="font-size:12px; color:var(--ovo-night-muted, #888); margin:0 0 12px 0; line-height:1.5;">
                 这里支持 100% 自定义模板。你可以直接编辑 JSON，字段类型支持 text / longtext / number / enum / tags / progress / date / boolean。
             </p>
-            <textarea id="memory-template-json" style="width:100%; min-height:340px; flex:1; border:1px solid #ececec; border-radius:12px; padding:12px; font-size:13px; line-height:1.6; font-family:Consolas, monospace; resize:vertical;"></textarea>
+            <textarea id="memory-template-json" style="width:100%; min-height:340px; flex:1; border:1px solid var(--ovo-night-line, #ececec); border-radius:12px; padding:12px; font-size:13px; line-height:1.6; font-family:Consolas, monospace; resize:vertical;"></textarea>
             <div style="display:flex; gap:10px; margin-top:14px; flex-wrap:wrap;">
                 <button type="button" id="memory-template-editor-starter-btn" class="btn btn-secondary">填入骨架模板</button>
                 <button type="button" id="memory-template-editor-cancel-btn" class="btn btn-neutral">取消</button>
@@ -229,7 +284,7 @@
             <div style="display:flex; justify-content:space-between; gap:12px; align-items:flex-start; margin-bottom:12px;">
                 <div>
                     <h3 id="memory-template-designer-title" style="margin:0;">模板设计器</h3>
-                    <p style="font-size:12px; color:#888; margin:6px 0 0; line-height:1.5;">这里是第二版可视化编辑器。你可以直接增删表格、字段、选项、规则，不需要手写 JSON。</p>
+                    <p style="font-size:12px; color:var(--ovo-night-muted, #888); margin:6px 0 0; line-height:1.5;">这里是第二版可视化编辑器。你可以直接增删表格、字段、选项、规则，不需要手写 JSON。</p>
                 </div>
                 <button type="button" class="btn btn-small btn-secondary" data-action="designer-open-json">切到 JSON</button>
             </div>
@@ -278,14 +333,14 @@
             <div id="journal-custom-style-container"
                 style="display: none; flex: 1; min-height: 200px; flex-direction: column; margin-top: 10px;">
                 <label
-                    style="display: block; font-weight: bold; margin-bottom: 10px; font-size: 14px; color: #666;">选择作为风格定义的世界书</label>
+                    style="display: block; font-weight: bold; margin-bottom: 10px; font-size: 14px; color: var(--ovo-night-secondary, #666);">选择作为风格定义的世界书</label>
                 <ul id="journal-style-worldbook-list" class="list-container"
-                    style="flex: 1; overflow-y: auto; padding: 0; margin: 0; border: 1px solid #eee; border-radius: 8px; padding: 5px;">
+                    style="flex: 1; overflow-y: auto; padding: 0; margin: 0; border: 1px solid var(--ovo-night-line, #eee); border-radius: 8px; padding: 5px;">
                     <!-- World book items will be rendered here -->
                 </ul>
             </div>
 
-            <p style="font-size: 12px; color: #999; margin-top: 10px; text-align: center;">* 生成时会自动包含聊天室绑定的通用世界书作为背景</p>
+            <p style="font-size: 12px; color: var(--ovo-night-muted, #999); margin-top: 10px; text-align: center;">* 生成时会自动包含聊天室绑定的通用世界书作为背景</p>
 
             <button class="btn btn-primary" id="save-journal-style-btn" style="margin-top: 10px;">保存设置</button>
         </div>
@@ -296,9 +351,9 @@
         <div class="modal-window" style="max-height: 80vh; display: flex; flex-direction: column;">
             <h3>记录管理</h3>
             <div id="delete-chunk-range-info"
-                style="font-size: 12px; color: #888; text-align: center; margin-bottom: 5px;"></div>
+                style="font-size: 12px; color: var(--ovo-night-muted, #888); text-align: center; margin-bottom: 5px;"></div>
             <div id="delete-chunk-hidden-info"
-                style="font-size: 12px; color: #d32f2f; text-align: center; margin-bottom: 15px; min-height: 18px;">
+                style="font-size: 12px; color: var(--ovo-night-danger, #d32f2f); text-align: center; margin-bottom: 15px; min-height: 18px;">
             </div>
 
             <form id="delete-chunk-form" onsubmit="event.preventDefault();">
@@ -315,8 +370,8 @@
             </form>
 
             <div id="delete-chunk-preview-box"
-                style="flex: 1; overflow-y: auto; background: #f9f9f9; border-radius: 8px; padding: 10px; margin: 10px 0; font-size: 12px; line-height: 1.5; min-height: 100px; border: 1px solid #eee;">
-                <p style="color: #999; text-align: center; margin-top: 30px;">输入范围以预览内容</p>
+                style="flex: 1; overflow-y: auto; background: var(--ovo-night-surface, #f9f9f9); border-radius: 8px; padding: 10px; margin: 10px 0; font-size: 12px; line-height: 1.5; min-height: 100px; border: 1px solid var(--ovo-night-line, #eee);">
+                <p style="color: var(--ovo-night-muted, #999); text-align: center; margin-top: 30px;">输入范围以预览内容</p>
             </div>
 
             <div style="display: flex; gap: 8px; margin-top: 10px;">
@@ -376,11 +431,11 @@
     <div id="delete-chunk-confirm-modal" class="modal-overlay">
         <div class="modal-window">
             <h3>⚠️ 极度危险</h3>
-            <p style="margin: 15px 0; line-height: 1.6; color: #d32f2f; font-weight: bold;">
+            <p style="margin: 15px 0; line-height: 1.6; color: var(--ovo-night-danger, #d32f2f); font-weight: bold;">
                 您即将永久删除选定范围内的聊天记录。<br>
                 此操作不可撤销！
             </p>
-            <p style="font-size: 13px; color: #666;">如果只是不想让 AI 读取这些记录，建议使用“屏蔽”功能。</p>
+            <p style="font-size: 13px; color: var(--ovo-night-text, #666);">如果只是不想让 AI 读取这些记录，建议使用“屏蔽”功能。</p>
 
             <div style="display: flex; gap: 10px; margin-top: 25px;">
                 <button id="confirm-delete-chunk-btn" class="btn btn-danger" style="flex: 1;">确认删除</button>
@@ -393,11 +448,11 @@
     <div id="import-chat-history-modal" class="modal-overlay">
         <div class="modal-window" style="max-width:400px;">
             <h3>导入聊天记录</h3>
-            <p style="font-size:13px; color:#666; margin:10px 0;">请选择之前导出的聊天记录文件（.json）</p>
+            <p style="font-size:13px; color:var(--ovo-night-text, #666); margin:10px 0;">请选择之前导出的聊天记录文件（.json）</p>
             <input type="file" id="import-chat-history-file" accept=".json" style="display:none;">
-            <div id="import-chat-file-drop-zone" style="margin:15px 0; border:2px dashed #ccc; border-radius:12px; padding:20px; text-align:center; cursor:pointer; transition:all 0.2s;">
+            <div id="import-chat-file-drop-zone" style="margin:15px 0; border:2px dashed var(--ovo-night-line, #ccc); border-radius:12px; padding:20px; text-align:center; cursor:pointer; transition:all 0.2s;">
                 <div style="font-size:28px; margin-bottom:8px;">📂</div>
-                <div id="import-chat-file-name" style="font-size:14px; color:#999;">点击选择文件或拖拽到此处</div>
+                <div id="import-chat-file-name" style="font-size:14px; color:var(--ovo-night-muted, #999);">点击选择文件或拖拽到此处</div>
             </div>
             <div style="margin:15px 0;">
                 <label style="font-size:14px; font-weight:600; margin-bottom:8px; display:block;">导入模式</label>
@@ -411,7 +466,7 @@
                         <span>覆盖导入</span>
                     </label>
                 </div>
-                <p id="import-chat-mode-hint" style="font-size:12px; color:#999; margin-top:6px;">追加：将导入的记录添加到现有记录后面</p>
+                <p id="import-chat-mode-hint" style="font-size:12px; color:var(--ovo-night-muted, #999); margin-top:6px;">追加：将导入的记录添加到现有记录后面</p>
             </div>
             <div style="display:flex; gap:10px; margin-top:20px;">
                 <button id="confirm-import-chat-btn" class="btn btn-primary" style="flex:1;">确认导入</button>
@@ -434,7 +489,8 @@
     <div id="chat-appearance-manage-modal" class="modal-overlay chat-appearance-modal" role="dialog" aria-modal="true" aria-labelledby="chat-appearance-manage-title">
         <div class="modal-window chat-appearance-window">
             <h3 id="chat-appearance-manage-title">管理美化预设</h3>
-            <div id="chat-appearance-manage-list" class="chat-appearance-manage-list"></div>
+            <input type="search" id="chat-appearance-manage-search" class="settings-list-search" placeholder="搜索美化预设" aria-label="搜索美化预设" autocomplete="off">
+            <div id="chat-appearance-manage-list" class="chat-appearance-manage-list" aria-live="polite"></div>
             <div class="chat-appearance-modal-actions">
                 <button type="button" id="chat-appearance-manage-close" class="btn btn-primary">关闭</button>
             </div>
@@ -464,9 +520,9 @@
         </div>
     </div>
     <div id="bubble-presets-modal" class="modal-overlay"
-        style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.35);justify-content:center;align-items:center;z-index:9999;">
+        style="display:none;position:fixed;inset:0;background:var(--ovo-night-scrim, rgba(0,0,0,0.35));justify-content:center;align-items:center;z-index:9999;">
         <div class="modal-window"
-            style="max-width:520px;background:var(--panel-bg,#fff);padding:14px;border-radius:10px;box-shadow:0 12px 36px rgba(10,10,20,0.12);">
+            style="max-width:520px;background:var(--panel-bg,var(--ovo-night-overlay, #fff));padding:14px;border-radius:10px;box-shadow:0 12px 36px var(--ovo-night-shadow, rgba(10,10,20,0.12));">
             <h3 style="margin:0 0 10px 0;font-size:16px;">管理气泡预设</h3>
             <div id="bubble-presets-list" style="max-height:340px; overflow:auto; margin-bottom:12px;"></div>
             <div style="display:flex;gap:8px;justify-content:flex-end;"><button type="button" id="close-presets-modal"
@@ -474,16 +530,16 @@
         </div>
     </div>
     <div id="bubble-add-theme-modal" class="modal-overlay"
-        style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.35);justify-content:center;align-items:center;z-index:10000;">
-        <div class="modal-window" style="max-width:400px;background:var(--panel-bg,#fff);padding:16px;border-radius:12px;box-shadow:0 12px 36px rgba(10,10,20,0.12);">
+        style="display:none;position:fixed;inset:0;background:var(--ovo-night-scrim, rgba(0,0,0,0.35));justify-content:center;align-items:center;z-index:10000;">
+        <div class="modal-window" style="max-width:400px;background:var(--panel-bg,var(--ovo-night-overlay, #fff));padding:16px;border-radius:12px;box-shadow:0 12px 36px var(--ovo-night-shadow, rgba(10,10,20,0.12));">
             <h3 style="margin:0 0 12px 0;font-size:15px;">添加对话主题</h3>
             <div style="margin-bottom:10px;">
-                <label style="font-size:13px;color:#666;">选择预设</label>
-                <select id="bubble-add-theme-preset-select" style="width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid var(--border-color,#eee);"></select>
+                <label style="font-size:13px;color:var(--ovo-night-secondary, #666);">选择预设</label>
+                <select id="bubble-add-theme-preset-select" style="width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid var(--border-color,var(--ovo-night-control, #eee));"></select>
             </div>
             <div style="margin-bottom:12px;">
-                <label style="font-size:13px;color:#666;">描述（选填，给角色看）</label>
-                <input type="text" id="bubble-add-theme-desc-input" placeholder="例如：温馨、夜晚氛围" style="width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid var(--border-color,#eee);box-sizing:border-box;">
+                <label style="font-size:13px;color:var(--ovo-night-secondary, #666);">描述（选填，给角色看）</label>
+                <input type="text" id="bubble-add-theme-desc-input" placeholder="例如：温馨、夜晚氛围" style="width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid var(--border-color,var(--ovo-night-control, #eee));box-sizing:border-box;">
             </div>
             <div style="display:flex;gap:8px;justify-content:flex-end;">
                 <button type="button" id="bubble-add-theme-cancel-btn" class="btn btn-neutral" style="padding:8px 14px;border-radius:8px;">取消</button>
@@ -492,9 +548,9 @@
         </div>
     </div>
     <div id="mypersona-presets-modal" class="modal-overlay"
-        style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.35);justify-content:center;align-items:center;z-index:9999;">
+        style="display:none;position:fixed;inset:0;background:var(--ovo-night-scrim, rgba(0,0,0,0.35));justify-content:center;align-items:center;z-index:9999;">
         <div class="modal-window"
-            style="max-width:520px;background:var(--panel-bg,#fff);padding:14px;border-radius:10px;box-shadow:0 12px 36px rgba(10,10,20,0.12);">
+            style="max-width:520px;background:var(--panel-bg,var(--ovo-night-overlay, #fff));padding:14px;border-radius:10px;box-shadow:0 12px 36px var(--ovo-night-shadow, rgba(10,10,20,0.12));">
             <h3 style="margin:0 0 10px 0;font-size:16px;">管理我的人设预设</h3>
             <div id="mypersona-presets-list" style="max-height:340px; overflow:auto; margin-bottom:12px;"></div>
             <div style="display:flex;gap:8px;justify-content:flex-end;"><button type="button" id="mypersona-close-modal"
@@ -502,9 +558,9 @@
         </div>
     </div>
     <div id="global-css-presets-modal" class="modal-overlay"
-        style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.35);justify-content:center;align-items:center;z-index:9999;">
+        style="display:none;position:fixed;inset:0;background:var(--ovo-night-scrim, rgba(0,0,0,0.35));justify-content:center;align-items:center;z-index:9999;">
         <div class="modal-window"
-            style="max-width:520px;background:var(--panel-bg,#fff);padding:14px;border-radius:10px;box-shadow:0 12px 36px rgba(10,10,20,0.12);">
+            style="max-width:520px;background:var(--panel-bg,var(--ovo-night-overlay, #fff));padding:14px;border-radius:10px;box-shadow:0 12px 36px var(--ovo-night-shadow, rgba(10,10,20,0.12));">
             <h3 style="margin:0 0 10px 0;font-size:16px;">管理全局CSS预设</h3>
             <div id="global-css-presets-list" style="max-height:340px; overflow:auto; margin-bottom:12px;"></div>
             <div style="display:flex;gap:8px;justify-content:flex-end;"><button type="button"
@@ -513,9 +569,9 @@
         </div>
     </div>
     <div id="font-presets-modal" class="modal-overlay"
-        style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.35);justify-content:center;align-items:center;z-index:9999;">
+        style="display:none;position:fixed;inset:0;background:var(--ovo-night-scrim, rgba(0,0,0,0.35));justify-content:center;align-items:center;z-index:9999;">
         <div class="modal-window"
-            style="max-width:520px;background:var(--panel-bg,#fff);padding:14px;border-radius:10px;box-shadow:0 12px 36px rgba(10,10,20,0.12);">
+            style="max-width:520px;background:var(--panel-bg,var(--ovo-night-overlay, #fff));padding:14px;border-radius:10px;box-shadow:0 12px 36px var(--ovo-night-shadow, rgba(10,10,20,0.12));">
             <h3 style="margin:0 0 10px 0;font-size:16px;">管理字体预设</h3>
             <div id="font-presets-list" style="max-height:340px; overflow:auto; margin-bottom:12px;"></div>
             <div style="display:flex;gap:8px;justify-content:flex-end;"><button type="button" id="font-close-modal"
@@ -523,9 +579,9 @@
         </div>
     </div>
     <div id="sound-presets-modal" class="modal-overlay"
-        style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.35);justify-content:center;align-items:center;z-index:9999;">
+        style="display:none;position:fixed;inset:0;background:var(--ovo-night-scrim, rgba(0,0,0,0.35));justify-content:center;align-items:center;z-index:9999;">
         <div class="modal-window"
-            style="max-width:520px;background:var(--panel-bg,#fff);padding:14px;border-radius:10px;box-shadow:0 12px 36px rgba(10,10,20,0.12);">
+            style="max-width:520px;background:var(--panel-bg,var(--ovo-night-overlay, #fff));padding:14px;border-radius:10px;box-shadow:0 12px 36px var(--ovo-night-shadow, rgba(10,10,20,0.12));">
             <h3 style="margin:0 0 10px 0;font-size:16px;">管理提示音预设</h3>
             <div id="sound-presets-list" style="max-height:340px; overflow:auto; margin-bottom:12px;"></div>
             <div style="display:flex;gap:8px;justify-content:flex-end;"><button type="button" id="sound-close-modal"
@@ -533,9 +589,9 @@
         </div>
     </div>
     <div id="icon-presets-modal" class="modal-overlay"
-        style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.35);justify-content:center;align-items:center;z-index:9999;">
+        style="display:none;position:fixed;inset:0;background:var(--ovo-night-scrim, rgba(0,0,0,0.35));justify-content:center;align-items:center;z-index:9999;">
         <div class="modal-window"
-            style="max-width:520px;background:var(--panel-bg,#fff);padding:14px;border-radius:10px;box-shadow:0 12px 36px rgba(10,10,20,0.12);">
+            style="max-width:520px;background:var(--panel-bg,var(--ovo-night-overlay, #fff));padding:14px;border-radius:10px;box-shadow:0 12px 36px var(--ovo-night-shadow, rgba(10,10,20,0.12));">
             <h3 style="margin:0 0 10px 0;font-size:16px;">管理图标预设</h3>
             <div id="icon-presets-list" style="max-height:340px; overflow:auto; margin-bottom:12px;"></div>
             <div style="display:flex;gap:8px;justify-content:flex-end;"><button type="button" id="icon-presets-close-modal"
@@ -543,9 +599,9 @@
         </div>
     </div>
     <div id="voice-presets-modal" class="modal-overlay"
-        style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.35);justify-content:center;align-items:center;z-index:9999;">
+        style="display:none;position:fixed;inset:0;background:var(--ovo-night-scrim, rgba(0,0,0,0.35));justify-content:center;align-items:center;z-index:9999;">
         <div class="modal-window"
-            style="max-width:520px;background:var(--panel-bg,#fff);padding:14px;border-radius:10px;box-shadow:0 12px 36px rgba(10,10,20,0.12);">
+            style="max-width:520px;background:var(--panel-bg,var(--ovo-night-overlay, #fff));padding:14px;border-radius:10px;box-shadow:0 12px 36px var(--ovo-night-shadow, rgba(10,10,20,0.12));">
             <h3 style="margin:0 0 10px 0;font-size:16px;">管理音色预设</h3>
             <div id="voice-presets-list" style="max-height:340px; overflow:auto; margin-bottom:12px;"></div>
             <div style="display:flex;gap:8px;justify-content:flex-end;"><button type="button" id="voice-presets-close-modal"
@@ -553,9 +609,9 @@
         </div>
     </div>
     <div id="name-presets-modal" class="modal-overlay"
-        style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.35);justify-content:center;align-items:center;z-index:9999;">
+        style="display:none;position:fixed;inset:0;background:var(--ovo-night-scrim, rgba(0,0,0,0.35));justify-content:center;align-items:center;z-index:9999;">
         <div class="modal-window"
-            style="max-width:520px;background:var(--panel-bg,#fff);padding:14px;border-radius:10px;box-shadow:0 12px 36px rgba(10,10,20,0.12);">
+            style="max-width:520px;background:var(--panel-bg,var(--ovo-night-overlay, #fff));padding:14px;border-radius:10px;box-shadow:0 12px 36px var(--ovo-night-shadow, rgba(10,10,20,0.12));">
             <h3 style="margin:0 0 10px 0;font-size:16px;">管理名称预设</h3>
             <div id="name-presets-list" style="max-height:340px; overflow:auto; margin-bottom:12px;"></div>
             <div style="display:flex;gap:8px;justify-content:flex-end;"><button type="button" id="name-presets-close-modal"
@@ -563,9 +619,9 @@
         </div>
     </div>
     <div id="widget-presets-modal" class="modal-overlay"
-        style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.35);justify-content:center;align-items:center;z-index:9999;">
+        style="display:none;position:fixed;inset:0;background:var(--ovo-night-scrim, rgba(0,0,0,0.35));justify-content:center;align-items:center;z-index:9999;">
         <div class="modal-window"
-            style="max-width:520px;background:var(--panel-bg,#fff);padding:14px;border-radius:10px;box-shadow:0 12px 36px rgba(10,10,20,0.12);">
+            style="max-width:520px;background:var(--panel-bg,var(--ovo-night-overlay, #fff));padding:14px;border-radius:10px;box-shadow:0 12px 36px var(--ovo-night-shadow, rgba(10,10,20,0.12));">
             <h3 style="margin:0 0 10px 0;font-size:16px;">管理小组件预设</h3>
             <div id="widget-presets-list" style="max-height:340px; overflow:auto; margin-bottom:12px;"></div>
             <div style="display:flex;gap:8px;justify-content:flex-end;"><button type="button" id="widget-presets-close-modal"
@@ -573,9 +629,9 @@
         </div>
     </div>
     <div id="widget-wallpaper-presets-modal" class="modal-overlay"
-        style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.35);justify-content:center;align-items:center;z-index:9999;">
+        style="display:none;position:fixed;inset:0;background:var(--ovo-night-scrim, rgba(0,0,0,0.35));justify-content:center;align-items:center;z-index:9999;">
         <div class="modal-window"
-            style="max-width:520px;background:var(--panel-bg,#fff);padding:14px;border-radius:10px;box-shadow:0 12px 36px rgba(10,10,20,0.12);">
+            style="max-width:520px;background:var(--panel-bg,var(--ovo-night-overlay, #fff));padding:14px;border-radius:10px;box-shadow:0 12px 36px var(--ovo-night-shadow, rgba(10,10,20,0.12));">
             <h3 style="margin:0 0 10px 0;font-size:16px;">管理主屏幕预设方案</h3>
             <div id="widget-wallpaper-presets-list" style="max-height:340px; overflow:auto; margin-bottom:12px;"></div>
             <div style="display:flex;gap:8px;justify-content:flex-end;"><button type="button" id="widget-wallpaper-presets-close-modal"
@@ -594,14 +650,14 @@
             <form id="ins-widget-avatar-form">
                 <input type="hidden" id="ins-widget-avatar-target">
                 <div id="ins-widget-avatar-preview"
-                    style="width: 100px; height: 100px; border: 2px dashed #ddd; border-radius: 50%; margin: 0 auto 15px; display: flex; align-items: center; justify-content: center; color: #aaa; background-color: #f9f9f9; background-size: cover; background-position: center;">
+                    style="width: 100px; height: 100px; border: 2px dashed var(--ovo-night-line, #ddd); border-radius: 50%; margin: 0 auto 15px; display: flex; align-items: center; justify-content: center; color: var(--ovo-night-muted, #aaa); background-color: var(--ovo-night-surface, #f9f9f9); background-size: cover; background-position: center;">
                     <span>预览</span>
                 </div>
                 <div class="form-group">
                     <label for="ins-widget-avatar-url-input">头像URL</label>
                     <input type="url" id="ins-widget-avatar-url-input" class="form-group" placeholder="粘贴图片URL">
                 </div>
-                <p style="text-align:center; color:#888; margin: -10px 0 15px;">或</p>
+                <p style="text-align:center; color:var(--ovo-night-muted, #888); margin: -10px 0 15px;">或</p>
                 <input type="file" id="ins-widget-avatar-file-upload" accept="image/*" style="display:none;">
                 <label for="ins-widget-avatar-file-upload" class="btn btn-secondary"
                     style="width:100%; margin-bottom: 20px;">从本地上传</label>
@@ -618,14 +674,14 @@
             <h3>更换个人卡片背景</h3>
             <form id="more-card-bg-form">
                 <div id="more-card-bg-preview"
-                    style="width: 100%; height: 150px; border: 2px dashed #ddd; border-radius: 10px; margin: 0 auto 15px; display: flex; align-items: center; justify-content: center; color: #aaa; background-size: cover; background-position: center;">
+                    style="width: 100%; height: 150px; border: 2px dashed var(--ovo-night-line, #ddd); border-radius: 10px; margin: 0 auto 15px; display: flex; align-items: center; justify-content: center; color: var(--ovo-night-muted, #aaa); background-size: cover; background-position: center;">
                     <span>预览</span>
                 </div>
                 <div class="form-group">
                     <label for="more-card-bg-url-input">图片URL</label>
                     <input type="url" id="more-card-bg-url-input" class="form-group" placeholder="粘贴图片URL">
                 </div>
-                <p style="text-align:center; color:#888; margin: -10px 0 15px;">或</p>
+                <p style="text-align:center; color:var(--ovo-night-muted, #888); margin: -10px 0 15px;">或</p>
                 <input type="file" id="more-card-bg-file-upload" accept="image/*" style="display:none;">
                 <label for="more-card-bg-file-upload" class="btn btn-secondary"
                     style="width:100%; margin-bottom: 20px;">从本地上传</label>
@@ -651,7 +707,7 @@
                                 d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z" />
                         </svg>
                     </button>
-                    <div style="width: 1px; background: #eee; margin: 0 4px;"></div>
+                    <div style="width: 1px; background: var(--ovo-night-surface, #eee); margin: 0 4px;"></div>
                     <button id="load-gallery-preset-btn" class="icon-btn-simple" title="加载预设">
                         <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
                             <path
@@ -664,7 +720,7 @@
                                 d="M17 3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V7l-4-4zm-5 16c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm3-10H5V5h10v4z" />
                         </svg>
                     </button>
-                    <div style="width: 1px; background: #eee; margin: 0 4px;"></div>
+                    <div style="width: 1px; background: var(--ovo-night-surface, #eee); margin: 0 4px;"></div>
                     <button id="export-gallery-btn" class="icon-btn-simple" title="导出相册">
                         <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
                             <path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z" />
@@ -674,15 +730,15 @@
             </div>
 
             <div
-                style="font-size: 12px; color: #666; margin-bottom: 10px; background: #f9f9f9; padding: 8px; border-radius: 6px;">
+                style="font-size: 12px; color: var(--ovo-night-text, #666); margin-bottom: 10px; background: var(--ovo-night-surface, #f9f9f9); padding: 8px; border-radius: 6px;">
                 此处添加的照片将作为角色的“真实相册”。<br>
                 开启“真实相册匹配”后，当 AI 发送的 [照片/视频：内容] 中的“内容”与相册中的【图片名称】匹配时，将直接显示图片。
             </div>
 
             <div id="gallery-list-container"
-                style="flex: 1; overflow-y: auto; margin-bottom: 15px; border: 1px solid #eee; border-radius: 8px; padding: 10px; min-height: 200px;">
+                style="flex: 1; overflow-y: auto; margin-bottom: 15px; border: 1px solid var(--ovo-night-line, #eee); border-radius: 8px; padding: 10px; min-height: 200px;">
                 <!-- JS populated list -->
-                <p class="placeholder-text" style="text-align: center; color: #999; margin-top: 20px;">相册空空如也~</p>
+                <p class="placeholder-text" style="text-align: center; color: var(--ovo-night-muted, #999); margin-top: 20px;">相册空空如也~</p>
             </div>
 
             <div style="margin-top: 5px; display: flex; justify-content: flex-end; gap: 10px;">
@@ -697,7 +753,7 @@
         <div class="modal-window" style="max-width: 520px;">
             <h3 style="margin: 0 0 15px 0;">相册预设库</h3>
             <div id="gallery-presets-list"
-                style="max-height: 340px; overflow: auto; margin-bottom: 15px; border: 1px solid #f0f0f0; padding: 8px; border-radius: 6px; min-height: 100px;">
+                style="max-height: 340px; overflow: auto; margin-bottom: 15px; border: 1px solid var(--ovo-night-line, #f0f0f0); padding: 8px; border-radius: 6px; min-height: 100px;">
                 <!-- JS populated -->
             </div>
             <div style="display: flex; justify-content: flex-end;">
@@ -728,7 +784,7 @@
             <form id="gallery-item-form">
                 <input type="hidden" id="gallery-item-id">
                 <div id="gallery-item-preview"
-                    style="width: 100%; height: 150px; background-color: #f9f9f9; border-radius: 8px; margin-bottom: 15px; background-size: contain; background-repeat: no-repeat; background-position: center; border: 1px dashed #ddd; display: flex; align-items: center; justify-content: center; color: #aaa;">
+                    style="width: 100%; height: 150px; background-color: var(--ovo-night-surface, #f9f9f9); border-radius: 8px; margin-bottom: 15px; background-size: contain; background-repeat: no-repeat; background-position: center; border: 1px dashed var(--ovo-night-line, #ddd); display: flex; align-items: center; justify-content: center; color: var(--ovo-night-muted, #aaa);">
                     预览
                 </div>
 
@@ -742,7 +798,7 @@
                     <input type="url" id="gallery-item-url" placeholder="粘贴图片链接">
                 </div>
 
-                <p style="text-align:center; color:#888; margin: -10px 0 15px;">或</p>
+                <p style="text-align:center; color:var(--ovo-night-muted, #888); margin: -10px 0 15px;">或</p>
                 <input type="file" id="gallery-item-upload" accept="image/*" style="display:none;">
                 <label for="gallery-item-upload" class="btn btn-secondary"
                     style="width:100%; margin-bottom: 15px;">本地上传</label>
@@ -762,7 +818,7 @@
                 <label>格式：名称:URL (每行一个)</label>
                 <textarea id="batch-gallery-textarea" rows="10"
                     placeholder="海边自拍:https://example.com/1.jpg&#10;猫猫:https://example.com/2.png"
-                    style="width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px;"></textarea>
+                    style="width: 100%; padding: 8px; border: 1px solid var(--ovo-night-control, #ddd); border-radius: 4px;"></textarea>
             </div>
             <input type="file" id="batch-gallery-file-input" accept=".txt" style="display:none;">
             <button id="import-gallery-file-btn" class="btn btn-secondary"
@@ -775,7 +831,7 @@
     <div id="burnout-update-modal" class="modal-overlay">
         <div class="modal-window" style="max-height: 80vh; overflow-y: auto;">
             <h3 style="margin-bottom: 20px;">更新说明</h3>
-            <div class="update-log-content" style="text-align: left; line-height: 1.6; font-size: 14px; color: #333;">
+            <div class="update-log-content" style="text-align: left; line-height: 1.6; font-size: 14px; color: var(--ovo-night-text, #333);">
 
                 <h4 style="margin: 15px 0 10px; color: var(--primary-color);">时间感知</h4>
                 <ul style="padding-left: 20px; margin: 0;">
@@ -889,3 +945,134 @@
     </div>
 
 
+    <dialog id="ovo-beauty-room" class="settings-dialog" aria-labelledby="ovo-beauty-heading">
+        <header class="settings-dialog-header obr-header">
+            <button type="button" class="obr-text-button" data-obr-action="close" autofocus><span aria-hidden="true">‹</span> 返回</button>
+            <h2 id="ovo-beauty-heading">美化室</h2>
+            <button type="button" class="obr-text-button" data-obr-action="undo" disabled>撤销</button>
+        </header>
+        <div class="settings-dialog-body obr-body">
+            <figure class="obr-preview kkt-group">
+                <div class="obr-preview-heading">
+                    <h3>聊天预览</h3>
+                    <div class="obr-segments" role="group" aria-label="预览光线">
+                        <button type="button" data-obr-mode="light" aria-pressed="true">浅色</button>
+                        <button type="button" data-obr-mode="dark" aria-pressed="false">深色</button>
+                    </div>
+                </div>
+                <p class="obr-source" data-obr-source></p>
+                <iframe class="obr-scene" title="聊天样式预览" sandbox="allow-same-origin"></iframe>
+                <figcaption>
+                    <label class="obr-select-row"><span>消息示例</span><span class="obr-select-value"><select aria-label="消息示例" data-obr-preview>
+                        <option value="normal">日常聊天</option><option value="long">长消息</option>
+                        <option value="burst">连续消息</option><option value="image">图片消息</option>
+                    </select><span class="kkt-arrow" aria-hidden="true">›</span></span></label>
+                </figcaption>
+            </figure>
+            <div class="obr-editing">
+                <details class="obr-section kkt-group" open data-obr-panel="colors">
+                    <summary>调色与参数</summary>
+                    <div class="obr-color-grid" data-obr-colors></div>
+                    <div class="obr-sliders" data-obr-shape></div>
+                    <label class="obr-select-row"><span>配色滤镜</span><span class="obr-select-value"><select aria-label="配色滤镜" data-obr-filter-mode>
+                        <option value="none">原色</option><option value="warm">暖色</option><option value="cool">冷色</option>
+                        <option value="soft">柔和</option><option value="gray">黑白</option><option value="custom">自定义</option>
+                    </select><span class="kkt-arrow" aria-hidden="true">›</span></span></label>
+                    <div class="obr-filter-controls" data-obr-filter-controls hidden>
+                        <div class="obr-color-grid" data-obr-filter-tint hidden></div>
+                        <div class="obr-sliders" data-obr-filter-sliders></div>
+                    </div>
+                    <div class="obr-row obr-tools">
+                        <button type="button" class="btn btn-small btn-secondary" data-obr-action="palette">从当前素材取色</button>
+                        <button type="button" class="btn btn-small btn-secondary" data-obr-action="palette-file">选图取色</button>
+                        <button type="button" class="obr-text-button" data-obr-action="reset-colors">重置配色</button>
+                        <button type="button" class="obr-text-button" data-obr-action="reset-shape">重置形状</button>
+                    </div>
+                    <div class="obr-row obr-tools obr-readability"><span data-obr-contrast></span><button type="button" class="obr-text-button" data-obr-action="contrast" hidden>提高文字对比度</button></div>
+                </details>
+                <details class="obr-section kkt-group" open data-obr-panel="layers">
+                    <summary>壁纸与装饰</summary>
+                    <button type="button" class="obr-link kkt-item" data-obr-action="wallpaper"><span class="kkt-item-label">上传壁纸</span><span class="kkt-arrow" aria-hidden="true">›</span></button>
+                    <button type="button" class="obr-link kkt-item" data-obr-action="decoration"><span class="kkt-item-label">上传装饰</span><span class="kkt-arrow" aria-hidden="true">›</span></button>
+                    <div data-obr-wallpaper-editor hidden>
+                        <div class="obr-row obr-tools">
+                            <button type="button" class="btn btn-small btn-secondary" data-obr-action="move-wallpaper" aria-pressed="false">拖动壁纸</button>
+                        </div>
+                        <div class="obr-sliders" data-obr-wallpaper-controls></div>
+                    </div>
+                    <div class="obr-row obr-tools">
+                        <button type="button" class="obr-text-button" data-obr-action="reset-wallpaper">还原壁纸</button>
+                    </div>
+                    <div class="obr-row obr-tools" data-obr-picked hidden>
+                        <span class="obr-muted">聊天图片</span><button type="button" class="btn btn-small btn-secondary" data-obr-action="use-picked-wallpaper">当壁纸</button>
+                        <button type="button" class="btn btn-small btn-secondary" data-obr-action="use-picked-layer">当装饰</button><button type="button" class="btn btn-small btn-secondary" data-obr-action="use-picked-palette">取配色</button>
+                    </div>
+                    <p class="obr-empty" data-obr-layer-hint hidden>按住预览中的装饰可移动。</p>
+                    <div class="obr-layer-list" aria-label="选择装饰" data-obr-layers></div>
+                    <div data-obr-layer-editor hidden>
+                        <div class="obr-sliders" data-obr-layer-controls></div>
+                        <label class="obr-select-row"><span>叠放</span><span class="obr-select-value"><select aria-label="叠放" data-obr-layer-field="plane"><option value="back">消息后面</option><option value="front">消息前面</option></select><span class="kkt-arrow" aria-hidden="true">›</span></span></label>
+                        <label class="obr-select-row"><span>轻点效果</span><span class="obr-select-value"><select aria-label="轻点效果" data-obr-layer-field="effect"><option value="none">静止</option><option value="glint">轻微闪光</option><option value="sweep">玻璃反光</option></select><span class="kkt-arrow" aria-hidden="true">›</span></span></label>
+                        <div class="obr-row obr-tools">
+                            <button type="button" class="obr-text-button" data-obr-action="layer-back">下移一层</button><button type="button" class="obr-text-button" data-obr-action="layer-front">上移一层</button>
+                            <button type="button" class="obr-text-button" data-obr-action="layer-copy">复制到另一光线</button><button type="button" class="obr-text-button obr-danger" data-obr-action="layer-delete">移除装饰</button>
+                        </div>
+                    </div>
+                </details>
+                <details class="obr-section kkt-group" open data-obr-panel="mix">
+                    <summary>预设与混搭</summary>
+                    <label class="obr-select-row" data-obr-mix-options hidden><span>取用部件</span><span class="obr-select-value"><select aria-label="取用部件" data-obr-mix-part>
+                            <option value="all">整套方案</option><option value="wallpaper">当前光线的壁纸</option>
+                            <option value="bubbles">当前光线的气泡</option><option value="header">当前光线的标题栏</option>
+                            <option value="composer">当前光线的输入框</option><option value="layers">当前光线的装饰</option>
+                    </select><span class="kkt-arrow" aria-hidden="true">›</span></span></label>
+                    <div data-obr-presets></div>
+                    <p class="obr-empty" data-obr-presets-empty>还没有保存的方案</p>
+                    <button type="button" class="obr-link kkt-item" data-obr-action="import"><span class="kkt-item-label">导入方案</span><span class="kkt-arrow" aria-hidden="true">›</span></button>
+                </details>
+                <details class="obr-section kkt-group" data-obr-panel="advanced">
+                    <summary>高级设置</summary>
+                    <button type="button" class="obr-link kkt-item" data-obr-action="reset"><span class="kkt-item-label">重置整套草稿</span><span class="kkt-arrow" aria-hidden="true">›</span></button>
+                    <button type="button" class="obr-link kkt-item" data-obr-action="original"><span class="kkt-item-label">清除美化调整</span><span class="kkt-arrow" aria-hidden="true">›</span></button>
+                    <button type="button" class="obr-link kkt-item" data-obr-action="legacy"><span class="kkt-item-label">查看此聊天 CSS 和文档导入</span><span class="kkt-arrow" aria-hidden="true">›</span></button>
+                </details>
+            </div>
+        </div>
+        <p class="obr-status" role="status" aria-live="polite"></p>
+        <footer class="settings-dialog-footer obr-footer">
+            <button type="button" class="btn btn-neutral" data-obr-action="save">另存方案</button><button type="button" class="btn btn-neutral" data-obr-action="export">导出</button>
+            <button type="button" class="btn btn-primary" data-obr-action="apply" disabled>应用到当前聊天</button>
+        </footer>
+        <input type="file" data-obr-image-file accept="image/png,image/jpeg,image/webp,image/gif,image/avif" hidden>
+        <input type="file" data-obr-import-file accept=".json,.ovo-theme,application/json" hidden>
+
+        <dialog class="settings-dialog" data-obr-color-dialog>
+            <form class="settings-dialog-frame" novalidate>
+                <header class="settings-dialog-header"><h2></h2></header>
+                <div class="settings-dialog-body obr-color-body">
+                    <div class="obr-color-board" data-obr-color-board tabindex="0" role="group" aria-label="色板，左右键调整颜色浓淡，上下键调整明暗" autofocus>
+                        <span class="obr-color-marker" aria-hidden="true"></span>
+                    </div>
+                    <label class="obr-color-hue"><span>色相</span><input type="range" min="0" max="359" step="1" data-obr-color-hue></label>
+                    <label class="obr-color-value"><span>颜色值</span><span class="obr-color-sample" aria-hidden="true"></span><input type="text" data-obr-color-value autocapitalize="off" autocomplete="off" spellcheck="false"></label>
+                    <p class="obr-color-error" role="status" hidden>请输入正确的颜色值，例如 #6490b9。</p>
+                </div>
+                <footer class="settings-dialog-footer obr-footer">
+                    <button type="button" class="btn btn-neutral" data-obr-color-reset>重置</button>
+                    <button type="button" class="btn btn-neutral" data-obr-color-cancel>取消</button>
+                    <button type="submit" class="btn btn-primary">确定</button>
+                </footer>
+            </form>
+        </dialog>
+    </dialog>
+
+    <dialog id="ovo-beauty-name" class="settings-dialog" aria-labelledby="ovo-beauty-name-title">
+        <form class="settings-dialog-frame obr-name-form">
+            <header class="settings-dialog-header"><h2 id="ovo-beauty-name-title">另存方案</h2></header>
+            <div class="settings-dialog-body">
+                <label>方案名称 <input name="name" required maxlength="40" autofocus></label>
+                <p class="obr-name-status" role="status"></p>
+            </div>
+            <footer class="settings-dialog-footer obr-footer"><button type="button" class="btn btn-neutral" data-obr-action="cancel-name">取消</button><button type="submit" class="btn btn-primary">保存</button></footer>
+        </form>
+    </dialog>

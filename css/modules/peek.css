@@ -21,7 +21,7 @@
 
 .peek-context-hint,
 .peek-context-count {
-    color: color-mix(in srgb, var(--text-color) 70%, transparent);
+    color: var(--ovo-night-secondary, color-mix(in srgb, var(--text-color) 70%, transparent));
     font-size: 12px;
     font-weight: 400;
 }
@@ -119,7 +119,7 @@ body.night-mode-active .peek-context-settings {
 #peek-screen .time-widget .date,
 #peek-screen .app-icon .app-name {
     color: var(--white-color);
-    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+    text-shadow: 0 1px 3px var(--ovo-night-shadow, rgba(0, 0, 0, 0.4));
 }
 
 #peek-screen .time-widget {
@@ -147,14 +147,14 @@ body.night-mode-active .peek-context-settings {
 
 /* Peek Unlock Screen (Social Media) */
 #peek-unlock-screen {
-    background-color: #fff;
-    color: #262626;
+    background-color: var(--ovo-night-page, #fff);
+    color: var(--ovo-night-text, #262626);
 }
 
 #peek-unlock-screen .app-header .title,
 #peek-unlock-screen .app-header .back-btn,
 #peek-unlock-screen .app-header .action-btn {
-    color: #262626;
+    color: var(--ovo-night-text, #262626);
 }
 
 #peek-unlock-screen .content {
@@ -187,7 +187,7 @@ body.night-mode-active .peek-context-settings {
 
 .unlock-profile-handle {
     font-size: 14px;
-    color: #8e8e8e;
+    color: var(--ovo-night-muted, #8e8e8e);
     margin: 0;
 }
 
@@ -202,8 +202,8 @@ body.night-mode-active .peek-context-settings {
     justify-content: space-around;
     text-align: center;
     padding: 12px 0;
-    border-top: 1px solid #efefef;
-    border-bottom: 1px solid #efefef;
+    border-top: 1px solid var(--ovo-night-line, #efefef);
+    border-bottom: 1px solid var(--ovo-night-line, #efefef);
 }
 
 .unlock-profile-stat {
@@ -216,17 +216,17 @@ body.night-mode-active .peek-context-settings {
 }
 
 .unlock-profile-stat .label {
-    color: #8e8e8e;
+    color: var(--ovo-night-muted, #8e8e8e);
 }
 
 .unlock-post-feed {
     padding: 0;
-    background-color: #f9f9f9;
+    background-color: var(--ovo-night-surface, #f9f9f9);
 }
 
 .unlock-post-card {
-    background-color: #fff;
-    border-bottom: 1px solid #efefef;
+    background-color: var(--ovo-night-surface, #fff);
+    border-bottom: 1px solid var(--ovo-night-line, #efefef);
     padding: 16px;
 }
 
@@ -255,7 +255,7 @@ body.night-mode-active .peek-context-settings {
 
 .unlock-post-card-author-info .timestamp {
     font-size: 12px;
-    color: #8e8e8e;
+    color: var(--ovo-night-muted, #8e8e8e);
 }
 
 .unlock-post-card-content {
@@ -267,10 +267,10 @@ body.night-mode-active .peek-context-settings {
 .unlock-post-card-actions {
     display: flex;
     justify-content: space-around;
-    color: #8e8e8e;
+    color: var(--ovo-night-muted, #8e8e8e);
     font-size: 13px;
     padding-top: 12px;
-    border-top: 1px solid #f5f5f5;
+    border-top: 1px solid var(--ovo-night-line, #f5f5f5);
 }
 
 .unlock-post-card-actions .action {
@@ -282,7 +282,7 @@ body.night-mode-active .peek-context-settings {
 .unlock-post-card-actions .action svg {
     width: 20px;
     height: 20px;
-    fill: #8e8e8e;
+    fill: var(--ovo-night-muted, #8e8e8e);
 }
 
 .unlock-post-card[data-has-comments="true"] {
@@ -290,7 +290,7 @@ body.night-mode-active .peek-context-settings {
 }
 
 .unlock-comments-section {
-    border-top: 1px solid #eee;
+    border-top: 1px solid var(--ovo-night-line, #eee);
     padding-top: 12px;
 }
 
@@ -302,7 +302,7 @@ body.night-mode-active .peek-context-settings {
 
 .unlock-comment-item {
     padding: 10px 0;
-    border-bottom: 1px solid #f0f0f0;
+    border-bottom: 1px solid var(--ovo-night-line, #f0f0f0);
 }
 
 .unlock-comment-item:last-child {
@@ -312,26 +312,26 @@ body.night-mode-active .peek-context-settings {
 .unlock-comment-author {
     font-size: 14px;
     font-weight: 600;
-    color: #333;
+    color: var(--ovo-night-text, #333);
     margin-bottom: 4px;
 }
 
 .unlock-comment-content {
     font-size: 14px;
-    color: #555;
+    color: var(--ovo-night-text, #555);
     line-height: 1.5;
 }
 
 .unlock-comment-time {
     font-size: 12px;
-    color: #999;
+    color: var(--ovo-night-muted, #999);
     margin-top: 4px;
 }
 
 .unlock-comment-item-reply {
     margin-left: 8px;
     padding-left: 12px;
-    border-left: 3px solid #c8e6f5;
+    border-left: 3px solid var(--ovo-night-line, #c8e6f5);
     background: rgba(200, 230, 245, 0.2);
     border-radius: 0 8px 8px 0;
     padding-top: 10px;
@@ -341,7 +341,7 @@ body.night-mode-active .peek-context-settings {
 
 .unlock-comment-reply-to {
     font-size: 12px;
-    color: #666;
+    color: var(--ovo-night-text, #666);
     margin-bottom: 4px;
 }
 
@@ -357,7 +357,7 @@ body.night-mode-active .peek-context-settings {
     position: relative;
     width: 100%;
     padding-bottom: 100%;
-    background-color: #e9ecef;
+    background-color: var(--ovo-night-surface, #e9ecef);
     cursor: pointer;
 }
 
@@ -386,7 +386,7 @@ body.night-mode-active .peek-context-settings {
 .video-indicator svg {
     width: 14px;
     height: 14px;
-    fill: white;
+    fill: var(--ovo-night-text, white);
     margin-left: 2px;
 }
 
@@ -394,7 +394,7 @@ body.night-mode-active .peek-context-settings {
     width: 90%;
     max-width: 420px;
     padding: 15px;
-    background-color: #fff;
+    background-color: var(--ovo-night-overlay, #fff);
     border-radius: 15px;
 }
 
@@ -405,7 +405,7 @@ body.night-mode-active .peek-context-settings {
     align-items: center;
     justify-content: center;
     margin-bottom: 15px;
-    background-color: #f0f0f0;
+    background-color: var(--ovo-night-surface, #f0f0f0);
     border-radius: 10px;
     overflow: hidden;
 }
@@ -419,11 +419,11 @@ body.night-mode-active .peek-context-settings {
 #peek-photo-description {
     font-size: 15px;
     line-height: 1.6;
-    color: #333;
+    color: var(--ovo-night-muted, #333);
     text-align: left;
     white-space: pre-wrap;
     padding: 0 5px 5px 5px;
-    border-top: 1px solid #eee;
+    border-top: 1px solid var(--ovo-night-line, #eee);
     margin-top: 15px;
     padding-top: 15px;
 }
@@ -431,20 +431,20 @@ body.night-mode-active .peek-context-settings {
 /* Peek Messages Screen */
 #peek-messages-screen .list-item:hover,
 #peek-conversation-screen {
-    background-color: #f8f9fa;
+    background-color: var(--ovo-night-hover, #f8f9fa);
 }
 
 #peek-messages-screen .app-header,
 #peek-conversation-screen .app-header {
-    background-color: rgba(248, 249, 250, 0.85);
-    border-bottom-color: rgba(0, 0, 0, 0.08);
+    background-color: var(--ovo-night-raised, rgba(248, 249, 250, 0.85));
+    border-bottom-color: var(--ovo-night-line, rgba(0, 0, 0, 0.08));
 }
 
 #peek-messages-screen .back-btn,
 #peek-conversation-screen .back-btn,
 #peek-messages-screen .title,
 #peek-conversation-screen .title {
-    color: #212529;
+    color: var(--ovo-night-text, #212529);
 }
 
 #peek-messages-screen .chat-avatar {
@@ -457,32 +457,32 @@ body.night-mode-active .peek-context-settings {
 #peek-transfer-station-screen .app-header .action-btn,
 #peek-browser-screen .app-header .action-btn,
 #peek-drafts-screen .app-header .action-btn {
-    color: #212529;
+    color: var(--ovo-night-text, #212529);
 }
 
 #peek-conversation-screen .message-bubble {
-    box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+    box-shadow: 0 2px 5px var(--ovo-night-shadow, rgba(0,0,0,0.05));
 }
 
 #peek-conversation-screen .message-bubble.received {
-    background-color: #e9ecef;
-    color: #343a40;
+    background-color: var(--ovo-night-surface, #e9ecef);
+    color: var(--ovo-night-text, #343a40);
 }
 
 #peek-conversation-screen .message-bubble.sent {
-    background-color: #007bff;
-    color: white;
+    background-color: var(--ovo-night-info-bg, #007bff);
+    color: var(--ovo-night-text, white);
 }
 
 /* Peek Memos Screen */
 #peek-memos-screen {
-    background-color: #f9f9f9;
+    background-color: var(--ovo-night-page, #f9f9f9);
 }
 
 #peek-memos-screen .app-header .title,
 #peek-memos-screen .app-header .back-btn,
 #peek-memos-screen .app-header .action-btn {
-    color: #212529;
+    color: var(--ovo-night-text, #212529);
 }
 
 #peek-memos-screen .content {
@@ -497,19 +497,19 @@ body.night-mode-active .peek-context-settings {
 
 .memo-item {
     padding: 15px 20px;
-    border-bottom: 1px solid #eee;
+    border-bottom: 1px solid var(--ovo-night-line, #eee);
     cursor: pointer;
     transition: background-color 0.2s;
 }
 
 .memo-item:hover {
-    background-color: #f0f0f0;
+    background-color: var(--ovo-night-hover, #f0f0f0);
 }
 
 .memo-item-title {
     font-weight: 600;
     font-size: 16px;
-    color: #333;
+    color: var(--ovo-night-text, #333);
     margin: 0 0 5px 0;
     white-space: nowrap;
     overflow: hidden;
@@ -518,7 +518,7 @@ body.night-mode-active .peek-context-settings {
 
 .memo-item-preview {
     font-size: 14px;
-    color: #777;
+    color: var(--ovo-night-muted, #777);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -526,13 +526,13 @@ body.night-mode-active .peek-context-settings {
 
 /* Peek Memo Detail Screen */
 #peek-memo-detail-screen {
-    background-color: #fff;
+    background-color: var(--ovo-night-page, #fff);
 }
 
 #peek-memo-detail-screen .app-header .title,
 #peek-memo-detail-screen .app-header .back-btn,
 #peek-memo-detail-screen .app-header .action-btn {
-    color: #212529;
+    color: var(--ovo-night-text, #212529);
 }
 
 #peek-memo-detail-screen .content {
@@ -547,7 +547,7 @@ body.night-mode-active .peek-context-settings {
     font-size: 22px;
     font-weight: bold;
     outline: none;
-    border-bottom: 1px solid #eee;
+    border-bottom: 1px solid var(--ovo-night-control, #eee);
 }
 
 #memo-content-textarea {
@@ -563,12 +563,12 @@ body.night-mode-active .peek-context-settings {
 
 /* Peek Cart Screen */
 #peek-cart-screen {
-    background-color: #f8f9fa;
+    background-color: var(--ovo-night-page, #f8f9fa);
 }
 
 #peek-cart-screen .app-header .title,
 #peek-cart-screen .app-header .back-btn {
-    color: #212529;
+    color: var(--ovo-night-text, #212529);
 }
 
 #peek-cart-screen .content {
@@ -585,8 +585,8 @@ body.night-mode-active .peek-context-settings {
     display: flex;
     align-items: center;
     padding: 15px 20px;
-    background-color: #fff;
-    border-bottom: 1px solid #eee;
+    background-color: var(--ovo-night-surface, #fff);
+    border-bottom: 1px solid var(--ovo-night-line, #eee);
 }
 
 .cart-item-image {
@@ -595,7 +595,7 @@ body.night-mode-active .peek-context-settings {
     border-radius: 10px;
     object-fit: cover;
     margin-right: 15px;
-    background-color: #eee;
+    background-color: var(--ovo-night-surface, #eee);
 }
 
 .cart-item-details {
@@ -605,20 +605,20 @@ body.night-mode-active .peek-context-settings {
 .cart-item-title {
     font-weight: 600;
     font-size: 15px;
-    color: #333;
+    color: var(--ovo-night-text, #333);
     margin: 0 0 5px 0;
 }
 
 .cart-item-spec {
     font-size: 13px;
-    color: #888;
+    color: var(--ovo-night-muted, #888);
     margin-bottom: 8px;
 }
 
 .cart-item-price {
     font-size: 16px;
     font-weight: bold;
-    color: #e53935;
+    color: var(--ovo-night-danger, #e53935);
 }
 
 .cart-footer {
@@ -627,26 +627,26 @@ body.night-mode-active .peek-context-settings {
     align-items: center;
     padding: 15px 20px;
     padding-bottom: 15px;
-    background-color: #fff;
-    border-top: 1px solid #eee;
+    background-color: var(--ovo-night-surface, #fff);
+    border-top: 1px solid var(--ovo-night-line, #eee);
     flex-shrink: 0;
 }
 
 .cart-total-price {
     font-size: 18px;
     font-weight: bold;
-    color: #e53935;
+    color: var(--ovo-night-danger, #e53935);
 }
 
 .cart-total-price .label {
     font-size: 14px;
     font-weight: normal;
-    color: #333;
+    color: var(--ovo-night-muted, #333);
 }
 
 .checkout-btn {
-    background-color: #e53935;
-    color: white;
+    background-color: var(--ovo-night-danger-bg, #e53935);
+    color: var(--ovo-night-text, white);
     border: none;
     padding: 12px 30px;
     border-radius: 20px;
@@ -657,17 +657,17 @@ body.night-mode-active .peek-context-settings {
 
 /* Peek Transfer Station Screen */
 #peek-transfer-station-screen {
-    background-color: #ededed;
+    background-color: var(--ovo-night-page, #ededed);
 }
 
 #peek-transfer-station-screen .app-header {
-    background-color: #ededed;
-    border-bottom: 1px solid #dcdcdc;
+    background-color: var(--ovo-night-raised, #ededed);
+    border-bottom: 1px solid var(--ovo-night-line, #dcdcdc);
 }
 
 #peek-transfer-station-screen .app-header .title,
 #peek-transfer-station-screen .app-header .back-btn {
-    color: #000;
+    color: var(--ovo-night-text, #000);
 }
 
 #peek-transfer-station-screen .content {
@@ -714,16 +714,16 @@ body.night-mode-active .peek-context-settings {
 .transfer-station-input-area {
     flex-shrink: 0;
     padding: 8px;
-    background-color: #f7f7f7;
-    border-top: 1px solid #e0e0e0;
+    background-color: var(--ovo-night-input, #f7f7f7);
+    border-top: 1px solid var(--ovo-night-control, #e0e0e0);
     display: flex;
     align-items: center;
 }
 
 .transfer-station-input-area .fake-input {
     flex-grow: 1;
-    background-color: #fff;
-    border: 1px solid #e0e0e0;
+    background-color: var(--ovo-night-input, #fff);
+    border: 1px solid var(--ovo-night-control, #e0e0e0);
     border-radius: 5px;
     height: 36px;
 }
@@ -736,18 +736,18 @@ body.night-mode-active .peek-context-settings {
     background-size: 24px;
     background-position: center;
     background-repeat: no-repeat;
-    background-color: #f7f7f7;
+    background-color: var(--ovo-night-input, #f7f7f7);
     border: none;
 }
 
 /* Peek Browser Screen */
 #peek-browser-screen {
-    background-color: #ffffff;
+    background-color: var(--ovo-night-page, #ffffff);
 }
 
 #peek-browser-screen .app-header .title,
 #peek-browser-screen .app-header .back-btn {
-    color: #212529;
+    color: var(--ovo-night-text, #212529);
 }
 
 #peek-browser-screen .content {
@@ -762,7 +762,7 @@ body.night-mode-active .peek-context-settings {
 
 .browser-history-item {
     padding: 12px 20px;
-    border-bottom: 1px solid #f0f0f0;
+    border-bottom: 1px solid var(--ovo-night-line, #f0f0f0);
 }
 
 .browser-history-item:last-child {
@@ -772,7 +772,7 @@ body.night-mode-active .peek-context-settings {
 .history-item-title {
     font-weight: 500;
     font-size: 16px;
-    color: #0056b3;
+    color: var(--ovo-night-link, #0056b3);
     margin: 0 0 4px 0;
     white-space: nowrap;
     overflow: hidden;
@@ -781,7 +781,7 @@ body.night-mode-active .peek-context-settings {
 
 .history-item-url {
     font-size: 13px;
-    color: #555;
+    color: var(--ovo-night-text, #555);
     margin-bottom: 10px;
     white-space: nowrap;
     overflow: hidden;
@@ -790,8 +790,8 @@ body.night-mode-active .peek-context-settings {
 
 .history-item-annotation {
     font-size: 14px;
-    color: #444;
-    background-color: #f5f5f5;
+    color: var(--ovo-night-text, #444);
+    background-color: var(--ovo-night-surface, #f5f5f5);
     padding: 8px 12px;
     border-radius: 8px;
     line-height: 1.5;
@@ -801,7 +801,7 @@ body.night-mode-active .peek-context-settings {
 .history-item-annotation::before {
     content: '批注：';
     font-weight: 600;
-    color: #888;
+    color: var(--ovo-night-muted, #888);
     font-size: 12px;
     display: block;
     margin-bottom: 4px;
@@ -814,19 +814,19 @@ body.night-mode-active .peek-context-settings {
 .browser-history-item.has-detail::after {
     content: '›';
     float: right;
-    color: #ccc;
+    color: var(--ovo-night-text, #ccc);
     font-size: 20px;
     margin-top: -20px;
 }
 
 /* Peek Browser Detail Screen */
 #peek-browser-detail-screen {
-    background-color: #ffffff;
+    background-color: var(--ovo-night-page, #ffffff);
 }
 
 #peek-browser-detail-screen .app-header .title,
 #peek-browser-detail-screen .app-header .back-btn {
-    color: #212529;
+    color: var(--ovo-night-text, #212529);
 }
 
 #peek-browser-detail-screen .app-header {
@@ -862,7 +862,7 @@ body.night-mode-active .peek-context-settings {
 
 .browser-detail-url {
     font-size: 13px;
-    color: #888;
+    color: var(--ovo-night-muted, #888);
     margin-bottom: 16px;
     word-break: break-all;
 }
@@ -870,14 +870,14 @@ body.night-mode-active .peek-context-settings {
 .browser-detail-body {
     font-size: 15px;
     line-height: 1.8;
-    color: #333;
+    color: var(--ovo-night-text, #333);
     margin-bottom: 20px;
 }
 
 .browser-detail-annotation {
     font-size: 14px;
-    color: #444;
-    background-color: #f5f5f5;
+    color: var(--ovo-night-text, #444);
+    background-color: var(--ovo-night-surface, #f5f5f5);
     padding: 8px 12px;
     border-radius: 8px;
     line-height: 1.5;
@@ -886,7 +886,7 @@ body.night-mode-active .peek-context-settings {
 .browser-detail-annotation::before {
     content: '批注：';
     font-weight: 600;
-    color: #888;
+    color: var(--ovo-night-muted, #888);
     font-size: 12px;
     display: block;
     margin-bottom: 4px;
@@ -894,30 +894,30 @@ body.night-mode-active .peek-context-settings {
 
 /* Peek Drafts Screen */
 #peek-drafts-screen {
-    background-color: #fff;
+    background-color: var(--ovo-night-page, #fff);
     flex-direction: column;
 }
 
 #peek-drafts-screen .app-header .title,
 #peek-drafts-screen .app-header .back-btn {
-    color: #212529;
+    color: var(--ovo-night-text, #212529);
 }
 
 #peek-drafts-screen .content {
     padding: 30px 25px;
     font-family: 'Georgia', 'Times New Roman', serif;
     line-height: 1.8;
-    color: #333;
+    color: var(--ovo-night-text, #333);
     flex-grow: 1;
     overflow-y: auto;
 }
 
 .draft-paper {
-    background-color: #fdfdfd;
-    border: 1px solid #eee;
+    background-color: var(--ovo-night-surface, #fdfdfd);
+    border: 1px solid var(--ovo-night-line, #eee);
     padding: 25px;
     border-radius: 5px;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+    box-shadow: 0 2px 8px var(--ovo-night-shadow, rgba(0,0,0,0.05));
 }
 
 .draft-to {
@@ -933,7 +933,7 @@ body.night-mode-active .peek-context-settings {
 
 .strikethrough {
     text-decoration: line-through;
-    color: #999;
+    color: var(--ovo-night-muted, #999);
 }
 
 /* INS Style Widget */
@@ -969,18 +969,18 @@ body.night-mode-active .peek-context-settings {
     border-radius: 50%;
     object-fit: cover;
     flex-shrink: 0;
-    border: 2px solid white;
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+    border: 2px solid var(--ovo-night-line, white);
+    box-shadow: 0 2px 6px var(--ovo-night-shadow, rgba(0, 0, 0, 0.15));
 }
 
 .ins-widget-bubble {
     position: relative;
-    background-color: #fff;
+    background-color: var(--ovo-night-surface, #fff);
     border-radius: 15px;
     padding: 6px 10px;
     font-size: 12px;
-    color: #333;
-    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.07);
+    color: var(--ovo-night-text, #333);
+    box-shadow: 0 3px 10px var(--ovo-night-shadow, rgba(0, 0, 0, 0.07));
     max-width: 70%;
 }
 
@@ -1005,7 +1005,7 @@ body.night-mode-active .peek-context-settings {
     left: -5.5px;
     margin-top: -4px;
     border-width: 4px 6px 4px 0;
-    border-color: transparent #fff transparent transparent;
+    border-color: transparent var(--ovo-night-line, #fff) transparent transparent;
 }
 
 .ins-widget-row.character .ins-widget-bubble::after {
@@ -1013,13 +1013,13 @@ body.night-mode-active .peek-context-settings {
     right: -5.5px;
     margin-top: -6px;
     border-width: 6px 0 6px 8px;
-    border-color: transparent transparent transparent #fff;
+    border-color: transparent transparent transparent var(--ovo-night-line, #fff);
 }
 
 .ins-widget-divider {
     width: 90%;
     text-align: center;
-    border-bottom: 1.5px dashed #d3d3d3;
+    border-bottom: 1.5px dashed var(--ovo-night-line, #d3d3d3);
     line-height: 0.1em;
     margin: 12px 0;
 }
@@ -1027,25 +1027,25 @@ body.night-mode-active .peek-context-settings {
 .ins-widget-divider span {
     background: transparent;
     padding: 0 10px;
-    color: #b0b0b0;
+    color: var(--ovo-night-muted, #b0b0b0);
     font-size: 14px;
     font-weight: bold;
 }
 
 /* === 时光想说 - 便签墙样式 === */
 #peek-time-thoughts-screen {
-    background: #ffffff;
+    background: var(--ovo-night-page, #ffffff);
     overflow-y: auto;
 }
 
 #peek-time-thoughts-screen .app-header {
-    background: #fff;
+    background: var(--ovo-night-raised, #fff);
 }
 
 #peek-time-thoughts-screen .app-header .title,
 #peek-time-thoughts-screen .app-header .back-btn,
 #peek-time-thoughts-screen .app-header .action-btn {
-    color: #333;
+    color: var(--ovo-night-muted, #333);
 }
 
 .time-thoughts-container {
@@ -1072,9 +1072,9 @@ body.night-mode-active .peek-context-settings {
     width: calc(50% - 6px);
     max-width: 140px;
     aspect-ratio: 1;
-    background: #feffcc;
+    background: var(--ovo-night-warning-bg, #feffcc);
     border-radius: 3px;
-    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.12);
+    box-shadow: 0 3px 10px var(--ovo-night-shadow, rgba(0, 0, 0, 0.12));
     cursor: pointer;
     transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     overflow: hidden;
@@ -1096,38 +1096,38 @@ body.night-mode-active .peek-context-settings {
 
 .time-thought-note:hover {
     transform: translateY(-4px) scale(1.03);
-    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.18);
+    box-shadow: 0 6px 16px var(--ovo-night-shadow, rgba(0, 0, 0, 0.18));
     z-index: 10;
 }
 
 .time-thought-note:nth-child(6n+1) {
     transform: rotate(-2deg);
-    background: #feffcc;
+    background: var(--ovo-night-warning-bg, #feffcc);
 }
 
 .time-thought-note:nth-child(6n+2) {
     transform: rotate(1.5deg);
-    background: #ffe4e1;
+    background: var(--ovo-night-surface, #ffe4e1);
 }
 
 .time-thought-note:nth-child(6n+3) {
     transform: rotate(-1deg);
-    background: #e0f7fa;
+    background: var(--ovo-night-surface, #e0f7fa);
 }
 
 .time-thought-note:nth-child(6n+4) {
     transform: rotate(2deg);
-    background: #f3e5f5;
+    background: var(--ovo-night-surface, #f3e5f5);
 }
 
 .time-thought-note:nth-child(6n+5) {
     transform: rotate(-1.5deg);
-    background: #fff9c4;
+    background: var(--ovo-night-warning-bg, #fff9c4);
 }
 
 .time-thought-note:nth-child(6n) {
     transform: rotate(1deg);
-    background: #ffe0b2;
+    background: var(--ovo-night-warning-bg, #ffe0b2);
 }
 
 .time-thought-note:hover {
@@ -1146,7 +1146,7 @@ body.night-mode-active .peek-context-settings {
 .note-age-tag {
     display: inline-block;
     background: rgba(0, 0, 0, 0.08);
-    color: #666;
+    color: var(--ovo-night-muted, #666);
     font-size: 10px;
     font-weight: 600;
     padding: 2px 6px;
@@ -1159,7 +1159,7 @@ body.night-mode-active .peek-context-settings {
 .note-title {
     font-size: 12px;
     font-weight: 600;
-    color: #333;
+    color: var(--ovo-night-muted, #333);
     margin-bottom: 4px;
     line-height: 1.35;
     display: -webkit-box;
@@ -1171,7 +1171,7 @@ body.night-mode-active .peek-context-settings {
 
 .note-preview {
     font-size: 11px;
-    color: #555;
+    color: var(--ovo-night-muted, #555);
     line-height: 1.45;
     display: -webkit-box;
     -webkit-line-clamp: 3;
@@ -1184,7 +1184,7 @@ body.night-mode-active .peek-context-settings {
 .note-emotion-tag {
     display: inline-block;
     font-size: 10px;
-    color: #999;
+    color: var(--ovo-night-muted, #999);
     font-style: italic;
     margin-top: 4px;
     flex-shrink: 0;
@@ -1211,13 +1211,13 @@ body.night-mode-active .peek-context-settings {
 }
 
 .detail-modal-content {
-    background: #fff;
+    background: var(--ovo-night-surface, #fff);
     border-radius: 16px;
     max-width: 500px;
     width: 100%;
     max-height: 80vh;
     overflow-y: auto;
-    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+    box-shadow: 0 20px 60px var(--ovo-night-shadow, rgba(0, 0, 0, 0.3));
     animation: modalSlideIn 0.3s ease-out;
 }
 
@@ -1234,7 +1234,7 @@ body.night-mode-active .peek-context-settings {
 
 .detail-modal-header {
     padding: 20px 20px 15px;
-    border-bottom: 1px solid #eee;
+    border-bottom: 1px solid var(--ovo-night-line, #eee);
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -1243,7 +1243,7 @@ body.night-mode-active .peek-context-settings {
 .detail-modal-title {
     font-size: 18px;
     font-weight: 600;
-    color: #333;
+    color: var(--ovo-night-text, #333);
     flex: 1;
 }
 
@@ -1251,10 +1251,10 @@ body.night-mode-active .peek-context-settings {
     width: 32px;
     height: 32px;
     border-radius: 50%;
-    background: #f5f5f5;
+    background: var(--ovo-night-surface, #f5f5f5);
     border: none;
     font-size: 20px;
-    color: #666;
+    color: var(--ovo-night-text, #666);
     cursor: pointer;
     display: flex;
     align-items: center;
@@ -1263,8 +1263,8 @@ body.night-mode-active .peek-context-settings {
 }
 
 .detail-modal-close:hover {
-    background: #e0e0e0;
-    color: #333;
+    background: var(--ovo-night-hover, #e0e0e0);
+    color: var(--ovo-night-text, #333);
 }
 
 .detail-modal-body {
@@ -1278,7 +1278,7 @@ body.night-mode-active .peek-context-settings {
 .detail-section-title {
     font-size: 13px;
     font-weight: 600;
-    color: #999;
+    color: var(--ovo-night-muted, #999);
     text-transform: uppercase;
     letter-spacing: 1px;
     margin-bottom: 10px;
@@ -1286,7 +1286,7 @@ body.night-mode-active .peek-context-settings {
 
 .detail-section-content {
     font-size: 15px;
-    color: #333;
+    color: var(--ovo-night-text, #333);
     line-height: 1.8;
     white-space: pre-wrap;
     word-wrap: break-word;
@@ -1300,8 +1300,8 @@ body.night-mode-active .peek-context-settings {
 }
 
 .detail-age-badge {
-    background: #5a5a5a;
-    color: #fff;
+    background: var(--ovo-night-surface, #5a5a5a);
+    color: var(--ovo-night-text, #fff);
     padding: 8px 16px;
     border-radius: 20px;
     font-size: 13px;
@@ -1310,23 +1310,23 @@ body.night-mode-active .peek-context-settings {
 
 .placeholder-text-thoughts {
     text-align: center;
-    color: #666;
+    color: var(--ovo-night-muted, #666);
     font-size: 15px;
     padding: 60px 20px;
-    background: #f5f5f5;
+    background: var(--ovo-night-surface, #f5f5f5);
     border-radius: 12px;
 }
 
 /* --- Peek Wallet (钱包) 样式 --- */
 #peek-wallet-screen {
-    background: linear-gradient(180deg, #fff5f8 0%, #fafafa 100%);
-    color: #333;
+    background: linear-gradient(180deg, var(--ovo-night-page, #fff5f8) 0%, var(--ovo-night-page, #fafafa) 100%);
+    color: var(--ovo-night-text, #333);
 }
 
 #peek-wallet-screen .app-header .title,
 #peek-wallet-screen .app-header .back-btn,
 #peek-wallet-screen .app-header .action-btn {
-    color: #333;
+    color: var(--ovo-night-text, #333);
 }
 
 #peek-wallet-screen .wallet-header-icon {
@@ -1347,43 +1347,43 @@ body.night-mode-active .peek-context-settings {
 }
 
 .wallet-summary-card {
-    background: linear-gradient(135deg, rgba(255, 240, 245, 0.95) 0%, rgba(255, 250, 252, 0.98) 100%);
-    border: 1px solid rgba(255, 182, 193, 0.35);
+    background: linear-gradient(135deg, var(--ovo-night-surface, rgba(255, 240, 245, 0.95)) 0%, var(--ovo-night-surface, rgba(255, 250, 252, 0.98)) 100%);
+    border: 1px solid var(--ovo-night-line, rgba(255, 182, 193, 0.35));
     border-radius: 16px;
     padding: 16px 20px;
-    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.04);
+    box-shadow: 0 2px 12px var(--ovo-night-shadow, rgba(0, 0, 0, 0.04));
 }
 
 .wallet-summary-card.balance {
-    background: linear-gradient(135deg, rgba(255, 228, 235, 0.95) 0%, rgba(255, 240, 245, 0.98) 100%);
-    border-color: rgba(255, 182, 193, 0.5);
+    background: linear-gradient(135deg, var(--ovo-night-surface, rgba(255, 228, 235, 0.95)) 0%, var(--ovo-night-surface, rgba(255, 240, 245, 0.98)) 100%);
+    border-color: var(--ovo-night-line, rgba(255, 182, 193, 0.5));
 }
 
 .wallet-summary-label {
     font-size: 12px;
-    color: #b76e79;
+    color: var(--ovo-night-danger, #b76e79);
     margin-bottom: 4px;
 }
 
 .wallet-summary-value {
     font-size: 22px;
     font-weight: 600;
-    color: #333;
+    color: var(--ovo-night-text, #333);
 }
 
 .wallet-summary-value.income {
-    color: #2e7d5e;
+    color: var(--ovo-night-success, #2e7d5e);
 }
 
 .wallet-summary-value.expense {
-    color: #c62828;
+    color: var(--ovo-night-danger, #c62828);
 }
 
 .wallet-tabs {
     display: flex;
     padding: 0 4px;
     margin-bottom: 12px;
-    border-bottom: 1px solid #eee;
+    border-bottom: 1px solid var(--ovo-night-line, #eee);
 }
 
 .wallet-tab {
@@ -1392,15 +1392,15 @@ body.night-mode-active .peek-context-settings {
     background: none;
     border: none;
     border-bottom: 2px solid transparent;
-    color: #999;
+    color: var(--ovo-night-muted, #999);
     font-size: 14px;
     cursor: pointer;
     transition: all 0.2s;
 }
 
 .wallet-tab.active {
-    color: #e91e63;
-    border-bottom-color: #e91e63;
+    color: var(--ovo-night-danger, #e91e63);
+    border-bottom-color: var(--ovo-night-line, #e91e63);
     font-weight: 500;
 }
 
@@ -1415,11 +1415,11 @@ body.night-mode-active .peek-context-settings {
     align-items: center;
     justify-content: space-between;
     padding: 14px 16px;
-    background: #fff;
+    background: var(--ovo-night-surface, #fff);
     border-radius: 12px;
     margin-bottom: 8px;
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
-    border: 1px solid #f5f5f5;
+    box-shadow: 0 1px 4px var(--ovo-night-shadow, rgba(0, 0, 0, 0.05));
+    border: 1px solid var(--ovo-night-line, #f5f5f5);
 }
 
 .wallet-list-item .left {
@@ -1429,13 +1429,13 @@ body.night-mode-active .peek-context-settings {
 
 .wallet-list-item .remark {
     font-size: 15px;
-    color: #333;
+    color: var(--ovo-night-text, #333);
     margin-bottom: 2px;
 }
 
 .wallet-list-item .meta {
     font-size: 12px;
-    color: #999;
+    color: var(--ovo-night-muted, #999);
 }
 
 .wallet-list-item .amount {
@@ -1445,16 +1445,16 @@ body.night-mode-active .peek-context-settings {
 }
 
 .wallet-list-item .amount.income {
-    color: #2e7d5e;
+    color: var(--ovo-night-success, #2e7d5e);
 }
 
 .wallet-list-item .amount.expense {
-    color: #c62828;
+    color: var(--ovo-night-danger, #c62828);
 }
 
 .wallet-empty-hint {
     text-align: center;
-    color: #999;
+    color: var(--ovo-night-muted, #999);
     font-size: 14px;
     padding: 30px 20px;
 }
@@ -1463,12 +1463,12 @@ body.night-mode-active .peek-context-settings {
 #peek-wallet-screen[data-wallet-theme="ins"] .app-header .title,
 #peek-wallet-screen[data-wallet-theme="ins"] .app-header .back-btn,
 #peek-wallet-screen[data-wallet-theme="ins"] .app-header .action-btn {
-    color: #111;
+    color: var(--ovo-night-text, #111);
 }
 
 #peek-wallet-screen[data-wallet-theme="ins"] .wallet-content {
     padding: 24px 20px 32px;
-    background: #fff;
+    background: var(--ovo-night-surface, #fff);
     min-height: calc(100vh - 56px);
 }
 
@@ -1478,7 +1478,7 @@ body.night-mode-active .peek-context-settings {
     gap: 0;
     margin-bottom: 28px;
     padding-bottom: 24px;
-    border-bottom: 1px solid #e5e5e5;
+    border-bottom: 1px solid var(--ovo-night-line, #e5e5e5);
 }
 
 #peek-wallet-screen[data-wallet-theme="ins"] .wallet-summary-card {
@@ -1499,7 +1499,7 @@ body.night-mode-active .peek-context-settings {
 
 #peek-wallet-screen[data-wallet-theme="ins"] .wallet-summary-card.balance .wallet-summary-label {
     font-size: 11px;
-    color: #999;
+    color: var(--ovo-night-muted, #999);
     letter-spacing: 0.08em;
     text-transform: uppercase;
     margin-bottom: 6px;
@@ -1508,7 +1508,7 @@ body.night-mode-active .peek-context-settings {
 #peek-wallet-screen[data-wallet-theme="ins"] .wallet-summary-card.balance .wallet-summary-value {
     font-size: 36px;
     font-weight: 300;
-    color: #111;
+    color: var(--ovo-night-text, #111);
     letter-spacing: -0.02em;
 }
 
@@ -1526,7 +1526,7 @@ body.night-mode-active .peek-context-settings {
 
 #peek-wallet-screen[data-wallet-theme="ins"] .wallet-summary-card:not(.balance) .wallet-summary-label {
     font-size: 10px;
-    color: #999;
+    color: var(--ovo-night-muted, #999);
     text-transform: uppercase;
     letter-spacing: 0.06em;
     margin-bottom: 2px;
@@ -1535,15 +1535,15 @@ body.night-mode-active .peek-context-settings {
 #peek-wallet-screen[data-wallet-theme="ins"] .wallet-summary-card:not(.balance) .wallet-summary-value {
     font-size: 16px;
     font-weight: 500;
-    color: #111;
+    color: var(--ovo-night-text, #111);
 }
 
 #peek-wallet-screen[data-wallet-theme="ins"] .wallet-summary-card:not(.balance) .wallet-summary-value.income {
-    color: #111;
+    color: var(--ovo-night-text, #111);
 }
 
 #peek-wallet-screen[data-wallet-theme="ins"] .wallet-summary-card:not(.balance) .wallet-summary-value.expense {
-    color: #111;
+    color: var(--ovo-night-text, #111);
 }
 
 /* INS：收入/支出两栏并排放在余额下方一行 */
@@ -1567,20 +1567,20 @@ body.night-mode-active .peek-context-settings {
 #peek-wallet-screen[data-wallet-theme="ins"] .wallet-tabs {
     padding: 0;
     margin-bottom: 0;
-    border-bottom: 1px solid #e5e5e5;
+    border-bottom: 1px solid var(--ovo-night-line, #e5e5e5);
 }
 
 #peek-wallet-screen[data-wallet-theme="ins"] .wallet-tab {
     padding: 14px 0;
-    color: #999;
+    color: var(--ovo-night-muted, #999);
     font-size: 13px;
     font-weight: 400;
     letter-spacing: 0.02em;
 }
 
 #peek-wallet-screen[data-wallet-theme="ins"] .wallet-tab.active {
-    color: #111;
-    border-bottom-color: #111;
+    color: var(--ovo-night-selected-text, #111);
+    border-bottom-color: var(--ovo-night-line, #111);
     font-weight: 500;
 }
 
@@ -1595,38 +1595,38 @@ body.night-mode-active .peek-context-settings {
     margin-bottom: 0;
     box-shadow: none;
     border: none;
-    border-bottom: 1px solid #eee;
+    border-bottom: 1px solid var(--ovo-night-line, #eee);
     padding: 18px 0;
 }
 
 #peek-wallet-screen[data-wallet-theme="ins"] .wallet-list-item .remark {
     font-size: 15px;
-    color: #111;
+    color: var(--ovo-night-text, #111);
     font-weight: 400;
 }
 
 #peek-wallet-screen[data-wallet-theme="ins"] .wallet-list-item .meta {
     font-size: 11px;
-    color: #999;
+    color: var(--ovo-night-muted, #999);
     letter-spacing: 0.02em;
 }
 
 #peek-wallet-screen[data-wallet-theme="ins"] .wallet-list-item .amount {
     font-size: 15px;
     font-weight: 500;
-    color: #111;
+    color: var(--ovo-night-text, #111);
 }
 
 #peek-wallet-screen[data-wallet-theme="ins"] .wallet-list-item .amount.income {
-    color: #111;
+    color: var(--ovo-night-text, #111);
 }
 
 #peek-wallet-screen[data-wallet-theme="ins"] .wallet-list-item .amount.expense {
-    color: #333;
+    color: var(--ovo-night-text, #333);
 }
 
 #peek-wallet-screen[data-wallet-theme="ins"] .wallet-empty-hint {
-    color: #999;
+    color: var(--ovo-night-muted, #999);
     font-size: 13px;
     padding: 40px 20px;
 }
@@ -1634,8 +1634,8 @@ body.night-mode-active .peek-context-settings {
 /* 代发消息（冒充）输入栏 */
 #peek-conversation-screen .peek-impersonate-bar {
     padding: 10px 12px;
-    background: var(--panel-bg, #f8f8f8);
-    border-top: 1px solid #eee;
+    background: var(--panel-bg, var(--ovo-night-surface, #f8f8f8));
+    border-top: 1px solid var(--ovo-night-line, #eee);
     flex-shrink: 0;
 }
 .peek-impersonate-input-row {
@@ -1648,13 +1648,13 @@ body.night-mode-active .peek-context-settings {
     flex: 1 1 70%;
     min-width: 0;
     padding: 8px 12px;
-    border: 1px solid #ddd;
+    border: 1px solid var(--ovo-night-control, #ddd);
     border-radius: 20px;
     font-size: 14px;
     outline: none;
 }
 .peek-impersonate-input-row input:focus {
-    border-color: var(--primary-color, #5b8ef4);
+    border-color: var(--primary-color, var(--ovo-night-accent, #5b8ef4));
 }
 .peek-impersonate-input-row .btn {
     flex: 0 0 30%;
@@ -1681,7 +1681,7 @@ body.night-mode-active .peek-context-settings {
     padding: 10px 12px 8px;
 }
 
-.peek-memo-title-translation { padding: 5px 20px 0; font-size: 12px; color: #888; }
+.peek-memo-title-translation { padding: 5px 20px 0; font-size: 12px; color: var(--ovo-night-muted, #888); }
 .peek-memo-title-translation:empty { display: none; }
 
 /* 历史与知晓分别从首页、联系人页进入，沿用手机的圆角卡片与主题色。 */
@@ -1703,11 +1703,11 @@ body.night-mode-active .peek-context-settings {
 }
 .peek-memory-overlay { z-index: 10005; padding: 16px; }
 .peek-memory-sheet {
-    --peek-paper: #fff;
-    --peek-soft: #f5f6f7;
-    --peek-line: #e9ecee;
-    --peek-ink: var(--text-color, #2a3032);
-    --peek-muted: #777f85;
+    --peek-paper: var(--ovo-night-surface, #fff);
+    --peek-soft: var(--ovo-night-surface, #f5f6f7);
+    --peek-line: var(--ovo-night-line, #e9ecee);
+    --peek-ink: var(--text-color, var(--ovo-night-text, #2a3032));
+    --peek-muted: var(--ovo-night-muted, #777f85);
     background: var(--peek-paper);
     color: var(--peek-ink);
     width: 100%;
@@ -1733,14 +1733,14 @@ body.night-mode-active .peek-context-settings {
 .peek-memory-modes label { flex: 1; position: relative; padding: 4px; cursor: pointer; }
 .peek-memory-modes input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .peek-memory-modes span { display: block; text-align: center; border-radius: 9px; padding: 9px 2px; font-size: 13px; }
-.peek-memory-modes input:checked + span { background: var(--peek-paper); color: var(--peek-ink); box-shadow: 0 1px 5px #0000000a; font-weight: 600; }
+.peek-memory-modes input:checked + span { background: var(--peek-paper); color: var(--peek-ink); box-shadow: 0 1px 5px var(--ovo-night-shadow, #0000000a); font-weight: 600; }
 .peek-memory-switch { display: flex; gap: 16px; justify-content: space-between; align-items: center; padding: 13px 0; border-bottom: 1px solid var(--peek-line); font-size: 13px; cursor: pointer; }
 .peek-memory-switch > span { flex: 1; min-width: 0; }
 .peek-memory-switch strong { display: block; font-size: 13px; font-weight: 500; }
 .peek-memory-switch small { display: block; color: var(--peek-muted); font-size: 11px; line-height: 1.6; margin-top: 5px; }
-.peek-memory-sheet .peek-memory-switch input { appearance: none; flex: 0 0 36px; width: 36px; height: 21px; border: 0; border-radius: 20px; background: #cbd0d3; padding: 3px; margin: 0; cursor: pointer; }
-.peek-memory-switch input::after { content: ''; display: block; width: 15px; height: 15px; border-radius: 50%; background: #fff; transition: transform .18s; box-shadow: 0 1px 3px #0002; }
-.peek-memory-switch input:checked { background: var(--primary-color, #cee4f1); }
+.peek-memory-sheet .peek-memory-switch input { appearance: none; flex: 0 0 36px; width: 36px; height: 21px; border: 0; border-radius: 20px; background: var(--ovo-night-control, #cbd0d3); padding: 3px; margin: 0; cursor: pointer; }
+.peek-memory-switch input::after { content: ''; display: block; width: 15px; height: 15px; border-radius: 50%; background: var(--ovo-night-input, #fff); transition: transform .18s; box-shadow: 0 1px 3px var(--ovo-night-shadow, #0002); }
+.peek-memory-switch input:checked { background: var(--primary-color, var(--ovo-night-accent, #cee4f1)); }
 .peek-memory-switch input:checked::after { transform: translateX(15px); }
 .peek-memory-limit { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; padding: 14px 0; }
 .peek-memory-sheet .peek-memory-limit input { width: 62px; padding: 7px; border: 1px solid var(--peek-line); border-radius: 8px; background: var(--peek-soft); color: var(--peek-ink); font: inherit; }
@@ -1789,7 +1789,7 @@ body.night-mode-active .peek-memory-sheet { --peek-paper: #24272b; --peek-soft: 
     align-items: flex-start;
     gap: 8px;
     min-width: 0;
-    color: #555;
+    color: var(--ovo-night-text, #555);
     font-size: 13px;
     line-height: 1.5;
     cursor: pointer;
@@ -1801,25 +1801,25 @@ body.night-mode-active .peek-memory-sheet { --peek-paper: #24272b; --peek-soft: 
     width: 17px;
     height: 17px;
     margin: 1px 0 0;
-    border: 1px solid #bbb;
+    border: 1px solid var(--ovo-night-control, #bbb);
     border-radius: 4px;
-    background: #fff;
+    background: var(--ovo-night-input, #fff);
     cursor: pointer;
 }
 .peek-clear-order-option input[type="checkbox"]:checked {
-    border-color: var(--primary-color, #e91e63);
-    background: var(--primary-color, #e91e63);
+    border-color: var(--primary-color, var(--ovo-night-control, #e91e63));
+    background: var(--primary-color, var(--ovo-night-danger-bg, #e91e63));
 }
 .peek-clear-order-option input[type="checkbox"]:checked::after {
     content: '✓';
     display: block;
-    color: #fff;
+    color: var(--ovo-night-selected-text, #fff);
     font-size: 13px;
     line-height: 15px;
     text-align: center;
 }
 .peek-clear-order-option input[type="checkbox"]:focus-visible {
-    outline: 2px solid var(--primary-color, #e91e63);
+    outline: 2px solid var(--primary-color, var(--ovo-night-focus, #e91e63));
     outline-offset: 2px;
 }
 .peek-clear-order-option input[type="checkbox"]:disabled {

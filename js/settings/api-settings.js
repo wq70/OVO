@@ -1,5 +1,3 @@
-const saveMainApiSettings = () => saveGlobalSettings(['apiSettings', 'gptImageSettings', 'imageRecognitionEnabled', 'weatherApiSettings']);
-
 function apiProviderToGenerationProtocol(provider) {
     if (provider === 'claude') return 'anthropic';
     if (provider === 'gemini') return 'gemini';
@@ -13,34 +11,53 @@ function createApiGenerationParameterEditor(container, initialParams, options = 
     const controls = new Map();
     let params = normalizeApiGenerationParams(initialParams, nodeMode, options.legacyTemperature);
     let protocol = options.protocol || 'openai_chat';
+    let nodeStrategy;
+    let inheritedParams;
 
     const readValue = (input, def) => {
-        if (def.type === 'integer' || def.type === 'number') {
-            const parsed = def.type === 'integer' ? Number.parseInt(input.value, 10) : Number.parseFloat(input.value);
-            const fallback = Number(def.defaultValue);
-            if (!Number.isFinite(parsed)) return fallback;
-            return Math.min(Number(def.max), Math.max(Number(def.min), parsed));
-        }
-        return input.value;
+        const parsed = def.type === 'integer' ? Number.parseInt(input.value, 10) : Number.parseFloat(input.value);
+        if (!Number.isFinite(parsed)) return def.defaultValue;
+        return Math.min(def.max, Math.max(def.min, parsed));
     };
     const notify = () => {
         if (typeof options.onChange === 'function') options.onChange(controller.get());
+    };
+    const usesInheritedValue = state => nodeStrategy === 'inherit' || (nodeStrategy === 'custom' && state.value === 'inherit');
+    const syncValue = ({ input, rangeInput }, value) => {
+        input.value = value;
+        if (rangeInput) rangeInput.value = input.value;
     };
     const updateRow = (key) => {
         const control = controls.get(key);
         if (!control) return;
         const active = nodeMode ? control.state.value === 'on' : control.state.checked;
-        const inherited = nodeMode && control.state.value === 'inherit';
-        control.input.disabled = !active;
-        if (control.rangeInput) control.rangeInput.disabled = !active;
-        control.row.classList.toggle('is-disabled', !active);
-        control.row.classList.toggle('is-inherited', inherited);
+        const inherited = nodeStrategy ? usesInheritedValue(control.state) : nodeMode && control.state.value === 'inherit';
         const supported = API_GENERATION_PARAMETER_DEFINITIONS[key].support.includes(protocol) || protocol === 'custom';
-        const isRequiredAnthropicMax = protocol === 'anthropic' && key === 'maxOutputTokens' && !active && !inherited;
+        const editable = nodeStrategy ? nodeStrategy === 'custom' && supported && (active || inherited) : active;
+        control.input.disabled = !editable;
+        if (control.rangeInput) control.rangeInput.disabled = !editable;
+        if (nodeStrategy) {
+            control.state.disabled = nodeStrategy !== 'custom' || !supported;
+            control.reset.disabled = !editable || !active;
+        }
+        control.row.classList.toggle('is-disabled', !editable);
+        control.row.classList.toggle('is-inherited', inherited);
+        const isRequiredAnthropicMax = protocol === 'anthropic' && key === 'maxOutputTokens'
+            && (nodeStrategy === 'provider' || (inherited && nodeStrategy ? !inheritedParams[key].enabled : !active && !inherited));
         control.support.textContent = isRequiredAnthropicMax
             ? 'Anthropic 必填，关闭时使用兼容值 4096'
-            : supported ? (inherited ? '继承' : active ? '将发送' : '不发送') : '当前协议不支持，将忽略';
+            : !supported ? '当前协议不支持，将忽略'
+            : nodeStrategy === 'provider' ? '交给渠道'
+            : inherited ? (nodeStrategy ? '继承主 API' : '继承') : active ? '将发送' : '不发送';
         control.support.classList.toggle('is-warning', !supported && active);
+    };
+    const refreshRow = key => {
+        const control = controls.get(key);
+        if (nodeStrategy === 'inherit') control.state.value = 'inherit';
+        if (nodeStrategy === 'provider') control.state.value = 'off';
+        if (nodeStrategy === 'custom') control.state.value = params[key].mode;
+        syncValue(control, usesInheritedValue(control.state) ? inheritedParams[key].value : params[key].value);
+        updateRow(key);
     };
     const build = () => {
         container.replaceChildren();
@@ -56,6 +73,7 @@ function createApiGenerationParameterEditor(container, initialParams, options = 
             const state = nodeMode ? document.createElement('select') : document.createElement('input');
             state.className = 'api-generation-state';
             if (nodeMode) {
+                state.setAttribute('aria-label', `${def.label}策略`);
                 [['inherit', '继承'], ['on', '启用'], ['off', '禁用']].forEach(([value, label]) => {
                     const option = document.createElement('option'); option.value = value; option.textContent = label; state.appendChild(option);
                 });
@@ -67,42 +85,63 @@ function createApiGenerationParameterEditor(container, initialParams, options = 
             const actions = document.createElement('div'); actions.className = 'api-generation-row-actions'; actions.append(state, reset);
             heading.append(titleBox, actions);
 
-            let input;
-            if (def.type === 'select') {
-                input = document.createElement('select');
-                def.options.forEach(([value, label]) => { const option = document.createElement('option'); option.value = value; option.textContent = label; input.appendChild(option); });
-            } else if (def.type === 'text') {
-                input = document.createElement('textarea'); input.rows = 2; input.placeholder = '每行一个停止序列';
-            } else {
-                input = document.createElement('input'); input.type = 'number'; input.min = def.min; input.max = def.max; input.step = def.step;
-            }
-            input.className = 'api-generation-value'; input.value = entry.value;
+            const input = document.createElement('input');
+            input.type = 'number';
+            input.min = def.min;
+            input.max = def.max;
+            input.step = def.step;
+            input.className = 'api-generation-value';
+            input.setAttribute('aria-label', def.label);
             const valueWrap = document.createElement('div'); valueWrap.className = 'api-generation-value-wrap';
             let rangeInput = null;
             if (key === 'temperature') {
                 valueWrap.classList.add('has-range');
                 rangeInput = document.createElement('input'); rangeInput.type = 'range'; rangeInput.className = 'api-generation-range';
-                rangeInput.min = def.min; rangeInput.max = def.max; rangeInput.step = def.step; rangeInput.value = entry.value;
-                rangeInput.addEventListener('input', () => { input.value = rangeInput.value; entry.value = readValue(input, def); notify(); });
+                rangeInput.min = def.min; rangeInput.max = def.max; rangeInput.step = def.step;
+                rangeInput.setAttribute('aria-label', def.label + '滑块');
                 valueWrap.append(rangeInput);
             }
             valueWrap.append(input);
             const support = document.createElement('div'); support.className = 'api-generation-support';
-            input.addEventListener('input', () => { entry.value = readValue(input, def); if (rangeInput) rangeInput.value = entry.value; notify(); });
-            input.addEventListener('change', () => { entry.value = readValue(input, def); input.value = entry.value; if (rangeInput) rangeInput.value = entry.value; notify(); });
+            const control = { row, state, input, rangeInput, support, reset };
+            const updateValue = (commit = false) => {
+                if (nodeStrategy && input.disabled) return;
+                entry.value = readValue(input, def);
+                if (nodeStrategy === 'custom' && state.value === 'inherit') {
+                    state.value = entry.mode = 'on';
+                    updateRow(key);
+                }
+                if (commit) syncValue(control, entry.value);
+                else if (rangeInput) rangeInput.value = entry.value;
+                notify();
+                if (commit) options.onCommit?.();
+            };
+            rangeInput?.addEventListener('input', () => { input.value = rangeInput.value; updateValue(); });
+            if (options.onCommit) rangeInput?.addEventListener('change', () => updateValue(true));
+            input.addEventListener('input', () => updateValue());
+            input.addEventListener('change', () => updateValue(true));
             state.addEventListener('change', () => {
                 if (nodeMode) entry.mode = state.value; else entry.enabled = state.checked;
-                updateRow(key); notify();
+                if (nodeStrategy) refreshRow(key);
+                else updateRow(key);
+                notify();
+                options.onCommit?.();
             });
-            reset.addEventListener('click', () => { entry.value = cloneApiGenerationValue(def.defaultValue); input.value = entry.value; if (rangeInput) rangeInput.value = entry.value; notify(); });
+            reset.addEventListener('click', () => {
+                entry.value = cloneApiGenerationValue(def.defaultValue);
+                syncValue(control, entry.value);
+                notify();
+                options.onCommit?.();
+            });
             row.append(heading, valueWrap, support); container.appendChild(row);
-            controls.set(key, { row, state, input, rangeInput, support });
-            updateRow(key);
+            controls.set(key, control);
+            refreshRow(key);
         });
     };
     const controller = {
         get() {
             const result = normalizeApiGenerationParams(params, nodeMode);
+            if (nodeStrategy) return result;
             controls.forEach((control, key) => {
                 const def = API_GENERATION_PARAMETER_DEFINITIONS[key];
                 result[key].value = readValue(control.input, def);
@@ -112,6 +151,11 @@ function createApiGenerationParameterEditor(container, initialParams, options = 
         },
         set(nextParams, legacyTemperature) { params = normalizeApiGenerationParams(nextParams, nodeMode, legacyTemperature); build(); notify(); },
         setProtocol(nextProtocol) { protocol = nextProtocol || 'openai_chat'; controls.forEach((_, key) => updateRow(key)); },
+        setNodeStrategy(mode, mainSettings) {
+            nodeStrategy = mode;
+            inheritedParams = normalizeApiGenerationParams(mainSettings?.generationParams, false, mainSettings?.temperature);
+            controls.forEach((_, key) => refreshRow(key));
+        },
         resetValues() {
             Object.entries(API_GENERATION_PARAMETER_DEFINITIONS).forEach(([key, def]) => { params[key].value = cloneApiGenerationValue(def.defaultValue); });
             build(); notify();
@@ -131,20 +175,32 @@ function createApiGenerationParameterEditor(container, initialParams, options = 
 }
 
 function setupApiSettingsApp() {
-    const e = document.getElementById('api-form'), t = document.getElementById('fetch-models-btn'),
-        a = document.getElementById('api-model'), n = document.getElementById('api-provider'),
-        r = document.getElementById('api-url'), s = document.getElementById('api-key'), c = {
-            newapi: '',
-            deepseek: 'https://api.deepseek.com',
-            claude: 'https://api.anthropic.com',
-            gemini: 'https://generativelanguage.googleapis.com'
-        };
-    db.apiSettings && (n.value = db.apiSettings.provider || 'newapi', r.value = db.apiSettings.url || '', s.value = db.apiSettings.key || '', db.apiSettings.model && (a.innerHTML = `<option value="${db.apiSettings.model}">${db.apiSettings.model}</option>`));
-    if (db.apiSettings && typeof db.apiSettings.onlineRoleEnabled !== 'undefined') { document.getElementById('online-role-switch').checked = db.apiSettings.onlineRoleEnabled; } else { document.getElementById('online-role-switch').checked = true; }
-    if (db.apiSettings && typeof db.apiSettings.timePerceptionEnabled !== 'undefined') { document.getElementById('time-perception-switch').checked = db.apiSettings.timePerceptionEnabled; }
-    if (db.apiSettings && typeof db.apiSettings.streamEnabled !== 'undefined') { document.getElementById('stream-switch').checked = db.apiSettings.streamEnabled; } else { document.getElementById('stream-switch').checked = true; }
-    if (db.apiSettings && typeof db.apiSettings.quickReplyEnabled !== 'undefined') { document.getElementById('quick-reply-switch').checked = db.apiSettings.quickReplyEnabled; } else { document.getElementById('quick-reply-switch').checked = false; }
-    if (db.apiSettings && typeof db.apiSettings.latestTurnProtectionEnabled !== 'undefined') { document.getElementById('latest-turn-protection-switch').checked = db.apiSettings.latestTurnProtectionEnabled; } else { document.getElementById('latest-turn-protection-switch').checked = false; }
+    const fetchBtn = document.getElementById('fetch-models-btn');
+    const modelSelect = document.getElementById('api-model');
+    const providerSelect = document.getElementById('api-provider');
+    const urlInput = document.getElementById('api-url');
+    const keyInput = document.getElementById('api-key');
+    const providerUrls = {
+        newapi: '',
+        deepseek: 'https://api.deepseek.com',
+        claude: 'https://api.anthropic.com',
+        gemini: 'https://generativelanguage.googleapis.com'
+    };
+    const behaviorControls = [
+        ['onlineRoleEnabled', document.getElementById('online-role-switch'), true],
+        ['timePerceptionEnabled', document.getElementById('time-perception-switch'), false],
+        ['streamEnabled', document.getElementById('stream-switch'), true],
+        ['quickReplyEnabled', document.getElementById('quick-reply-switch'), false],
+        ['latestTurnProtectionEnabled', document.getElementById('latest-turn-protection-switch'), false]
+    ];
+    const settings = db.apiSettings || {};
+    providerSelect.value = settings.provider || 'newapi';
+    urlInput.value = settings.url || '';
+    keyInput.value = settings.key || '';
+    if (settings.model) modelSelect.replaceChildren(new Option(settings.model, settings.model));
+    for (const [key, control, defaultValue] of behaviorControls) {
+        control.checked = settings[key] === undefined ? defaultValue : settings[key];
+    }
 
     const generationSummary = document.getElementById('api-generation-summary');
     const updateGenerationSummary = params => {
@@ -154,41 +210,81 @@ function setupApiSettingsApp() {
     };
     const mainGenerationEditor = createApiGenerationParameterEditor(
         document.getElementById('api-generation-params'),
-        db.apiSettings?.generationParams,
-        { legacyTemperature: db.apiSettings?.temperature, protocol: apiProviderToGenerationProtocol(n.value), onChange: updateGenerationSummary }
+        settings.generationParams,
+        {
+            legacyTemperature: settings.temperature,
+            protocol: apiProviderToGenerationProtocol(providerSelect.value),
+            onChange: updateGenerationSummary,
+            onCommit: saveMainApiSettings
+        }
     );
     updateGenerationSummary(mainGenerationEditor?.get());
     window.setMainApiGenerationParams = (params, legacyTemperature) => mainGenerationEditor?.set(params, legacyTemperature);
     window.getMainApiGenerationParams = () => mainGenerationEditor?.get();
     window.updateMainApiGenerationProtocol = provider => mainGenerationEditor?.setProtocol(apiProviderToGenerationProtocol(provider));
-    document.getElementById('api-generation-reset-values')?.addEventListener('click', () => { mainGenerationEditor?.resetValues(); showToast('生成参数已恢复建议值，保存后生效'); });
-    document.getElementById('api-generation-disable-all')?.addEventListener('click', () => { mainGenerationEditor?.disableAll(); showToast('已关闭全部生成参数，保存后由模型决定'); });
+
+    async function saveMainApiSettings() {
+        if (!modelSelect.value) {
+            showToast('请选择模型后保存！');
+            return false;
+        }
+        if (BLOCKED_API_DOMAINS.some(domain => urlInput.value.includes(domain))) {
+            showToast('该 API 站点已被屏蔽，无法保存！');
+            return false;
+        }
+        const generationParams = mainGenerationEditor?.get() || normalizeApiGenerationParams(null, false);
+        const changes = {
+            provider: providerSelect.value,
+            url: urlInput.value,
+            key: keyInput.value,
+            model: modelSelect.value,
+            generationParams,
+            temperature: Number(generationParams.temperature.value)
+        };
+        for (const [key, control] of behaviorControls) changes[key] = control.checked;
+
+        return saveGlobalSettings(['apiSettings'], { apiSettings: changes });
+    }
+    window.saveMainApiSettings = saveMainApiSettings;
+
+    document.getElementById('api-generation-reset-values')?.addEventListener('click', async () => {
+        mainGenerationEditor?.resetValues();
+        if (await saveMainApiSettings()) showToast('生成参数已恢复建议值');
+    });
+    document.getElementById('api-generation-disable-all')?.addEventListener('click', async () => {
+        mainGenerationEditor?.disableAll();
+        if (await saveMainApiSettings()) showToast('已关闭全部生成参数，由模型决定');
+    });
 
     populateApiSelect();
-    n?.addEventListener('change', () => {
-        if (r) r.value = c[n.value] || '';
-        mainGenerationEditor?.setProtocol(apiProviderToGenerationProtocol(n.value));
+    providerSelect.addEventListener('change', () => {
+        urlInput.value = providerUrls[providerSelect.value] || '';
+        mainGenerationEditor?.setProtocol(apiProviderToGenerationProtocol(providerSelect.value));
+        saveMainApiSettings();
     });
+    for (const control of [urlInput, keyInput, modelSelect, ...behaviorControls.map(([, input]) => input)]) {
+        control.addEventListener('change', saveMainApiSettings);
+    }
 
     // 提取为全局函数以便复用
     window.fetchAndPopulateModels = async (showToastFlag = true) => {
-        const provider = n.value;
-        let apiUrl = r.value.trim();
-        const apiKey = s.value.trim();
-        const modelSelect = a;
-        const fetchBtn = t;
+        const provider = providerSelect.value;
+        const enteredUrl = urlInput.value.trim();
+        const apiKey = keyInput.value.trim();
+        const connectionUnchanged = () => providerSelect.value === provider
+            && urlInput.value.trim() === enteredUrl && keyInput.value.trim() === apiKey;
 
-        if (!apiUrl || !apiKey) {
+        if (!enteredUrl || !apiKey) {
             if (showToastFlag) showToast('请先填写API地址和密钥！');
             return;
         }
 
-        if (BLOCKED_API_DOMAINS.some(domain => apiUrl.includes(domain))) {
+        if (BLOCKED_API_DOMAINS.some(domain => enteredUrl.includes(domain))) {
             if (showToastFlag) showToast('该 API 站点已被屏蔽，无法使用！');
             return;
         }
 
-        if (apiUrl.endsWith('/')) apiUrl = apiUrl.slice(0, -1);
+        const apiUrl = enteredUrl.replace(/\/$/, '');
         
         const endpoint = provider === 'gemini' 
             ? `${apiUrl}/v1beta/models?key=${getRandomValue(apiKey)}` 
@@ -210,6 +306,7 @@ function setupApiSettingsApp() {
             }
 
             const data = await response.json();
+            if (!connectionUnchanged()) return;
             let models = [];
             
             if (provider !== 'gemini' && data.data) {
@@ -218,36 +315,21 @@ function setupApiSettingsApp() {
                 models = data.models.map(e => e.name.replace('models/', ''));
             }
 
-            // 保留当前选中的值（如果仍在列表中）
-            const currentVal = modelSelect.value;
-            
-            modelSelect.innerHTML = '';
-            if (models.length > 0) {
-                models.forEach(m => {
-                    const opt = document.createElement('option');
-                    opt.value = m;
-                    opt.textContent = m;
-                    modelSelect.appendChild(opt);
-                });
-                
-                // 尝试恢复之前的选择，或者使用设置中的值
-                if (models.includes(currentVal)) {
-                    modelSelect.value = currentVal;
-                } else if (db.apiSettings && db.apiSettings.model && models.includes(db.apiSettings.model)) {
-                    modelSelect.value = db.apiSettings.model;
-                }
-                
-                if (showToastFlag) showToast('模型列表拉取成功！');
-            } else {
-                modelSelect.innerHTML = '<option value="">未找到任何模型</option>';
-                if (showToastFlag) showToast('未找到任何模型');
+            const currentModel = modelSelect.value;
+            const options = models.map(model => new Option(model, model));
+            if (!currentModel) {
+                const placeholder = new Option(models.length ? '请选择模型' : '未找到任何模型', '');
+                placeholder.disabled = true;
+                options.unshift(placeholder);
+            } else if (!models.includes(currentModel)) {
+                options.unshift(new Option(currentModel, currentModel));
             }
+            modelSelect.replaceChildren(...options);
+            modelSelect.value = currentModel;
+            if (showToastFlag) showToast(models.length ? '模型列表拉取成功！' : '未找到任何模型');
         } catch (err) {
             console.error(err);
-            if (showToastFlag) {
-                showApiError(err);
-                modelSelect.innerHTML = '<option value="">拉取失败</option>';
-            }
+            if (showToastFlag && connectionUnchanged()) showApiError(err);
         } finally {
             if (fetchBtn) {
                 fetchBtn.classList.remove('loading');
@@ -256,37 +338,13 @@ function setupApiSettingsApp() {
         }
     };
 
-    t?.addEventListener('click', () => window.fetchAndPopulateModels(true));
-    e?.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        if (!a.value) return showToast('请选择模型后保存！');
-        if (BLOCKED_API_DOMAINS.some(domain => r.value.includes(domain))) {
-            return showToast('该 API 站点已被屏蔽，无法保存！');
-        }
-        const generationParams = mainGenerationEditor?.get() || normalizeApiGenerationParams(null, false);
-        db.apiSettings = {
-            provider: n.value,
-            url: r.value,
-            key: s.value,
-            model: a.value,
-            onlineRoleEnabled: document.getElementById('online-role-switch').checked,
-            timePerceptionEnabled: document.getElementById('time-perception-switch').checked,
-            streamEnabled: document.getElementById('stream-switch').checked,
-            quickReplyEnabled: document.getElementById('quick-reply-switch').checked,
-            latestTurnProtectionEnabled: document.getElementById('latest-turn-protection-switch').checked,
-            generationParams,
-            temperature: Number(generationParams.temperature.value)
-        };
-        
-        // 保存自动识图全局开关
-        const irSwitch = document.getElementById('imageRecognition-enabled-switch');
-        if (irSwitch) {
-            db.imageRecognitionEnabled = irSwitch.checked;
-        }
-
-        await saveMainApiSettings();
-        showToast('API设置已保存！')
-    });
+    fetchBtn?.addEventListener('click', () => window.fetchAndPopulateModels(true));
+    setupMainApiTest(() => ({
+        provider: providerSelect.value,
+        url: urlInput.value.trim(),
+        key: keyInput.value.trim(),
+        model: modelSelect.value
+    }));
     
     // === 副API设置：总结API ===
     setupSubApiSettings('summary', 'summaryApiSettings', 'summaryApiPresets');
@@ -344,7 +402,7 @@ function setupApiSettingsApp() {
                     provider: weatherProviderEl.value,
                     key: weatherKeyEl ? weatherKeyEl.value.trim() : ''
                 };
-                await saveMainApiSettings();
+                await saveGlobalSettings(['weatherApiSettings']);
                 showToast('全局天气 API 设置已保存！');
             });
         }
@@ -358,82 +416,335 @@ function setupApiSettingsApp() {
 
     // === Google、Stability 与跨平台氛围组 ===
     setupAdditionalImageProviders();
+    setupImageProviderOrder();
     setupImageAtmosphereGroups();
 
     // 自定义 API 节点与功能路由（旧 API 配置继续保留并作为未分配时的兼容路径）
     setupApiNodeManager();
 
-    // === iOS 分段场景控制器 (Segmented Tab) 交互 ===
-    const segButtons = document.querySelectorAll('#api-settings-screen .api-seg-btn');
-    const tabPanes = document.querySelectorAll('#api-settings-screen .api-tab-pane');
+    setupApiSettingsSearch();
+    setupApiModelSearch();
+}
 
-    segButtons.forEach(btn => {
-        btn.addEventListener('click', () => {
-            const targetTab = btn.getAttribute('data-tab');
-            segButtons.forEach(b => b.classList.toggle('active', b === btn));
-            tabPanes.forEach(pane => {
-                const paneCategory = pane.getAttribute('data-category');
-                pane.classList.toggle('active', paneCategory === targetTab);
-            });
-            const scrollContainer = document.querySelector('#api-settings-screen .api-settings-scroll-content');
-            if (scrollContainer) scrollContainer.scrollTop = 0;
-        });
+function setupMainApiTest(readSettings) {
+    const trigger = document.getElementById('api-main-test-open');
+    const dialog = document.getElementById('api-main-test-dialog');
+    if (!dialog || !trigger) return;
+
+    const prompt = document.getElementById('api-main-test-prompt');
+    const status = document.getElementById('api-main-test-status');
+    const result = document.getElementById('api-main-test-result');
+    const title = document.getElementById('api-main-test-result-title');
+    const explanation = document.getElementById('api-main-test-explanation');
+    const output = document.getElementById('api-main-test-output');
+    const rawDetails = document.getElementById('api-main-test-raw');
+    const rawOutput = document.getElementById('api-main-test-raw-output');
+    const confirm = document.getElementById('api-main-test-confirm');
+    const cancel = document.getElementById('api-main-test-close');
+    const body = dialog.querySelector('.settings-dialog-body');
+    let activeRequest;
+    let returningThroughHistory = false;
+    let pressedBackdrop = false;
+
+    function resetResult() {
+        result.hidden = true;
+        output.textContent = rawOutput.textContent = '';
+        rawDetails.open = false;
+        status.textContent = '';
+    }
+
+    function showResult({ content, raw = '', reason = '' }, key) {
+        const success = !reason;
+        title.textContent = success ? '连接成功，模型已回复' : '测试失败';
+        explanation.textContent = reason;
+        explanation.hidden = success;
+        output.textContent = maskMainApiTestKey(success ? content : raw, key);
+        output.hidden = !output.textContent;
+        rawOutput.textContent = success ? maskMainApiTestKey(raw, key) : '';
+        rawDetails.hidden = !rawOutput.textContent;
+        status.textContent = '';
+        result.hidden = false;
+        title.focus();
+    }
+
+    function closeDialog() {
+        if (!dialog.open) return;
+        activeRequest?.abort();
+        activeRequest = null;
+        dialog.close();
+        trigger.focus({ preventScroll: true });
+        resetResult();
+        prompt.value = '';
+        if (history.state?.ovoMainApiTest) {
+            returningThroughHistory = true;
+            history.back();
+        }
+    }
+
+    trigger.addEventListener('click', () => {
+        if (dialog.open || returningThroughHistory) return;
+        resetResult();
+        pressedBackdrop = false;
+        prompt.value = '请回复 OK';
+        prompt.removeAttribute('aria-invalid');
+        prompt.readOnly = confirm.disabled = false;
+        confirm.textContent = '确认测试';
+        cancel.textContent = '取消';
+        dialog.showModal();
+        body.scrollTop = 0;
+        if (!history.state?.ovoMainApiTest) {
+            try {
+                history.pushState({ ...history.state, ovoMainApiTest: true }, '');
+            } catch (error) {
+                if (error.name !== 'SecurityError') throw error;
+            }
+        }
     });
 
-    // === 灵动全局过滤搜索 ===
-    const searchInput = document.getElementById('api-settings-search-input');
-    if (searchInput) {
-        searchInput.addEventListener('input', (e) => {
-            const keyword = e.target.value.trim().toLowerCase();
-            const cards = document.querySelectorAll('#api-settings-screen .api-section-card');
-
-            if (!keyword) {
-                // 恢复当前 Tab 显示
-                const activeBtn = document.querySelector('#api-settings-screen .api-seg-btn.active');
-                const currentTab = activeBtn ? activeBtn.getAttribute('data-tab') : 'chat';
-                tabPanes.forEach(pane => {
-                    pane.classList.toggle('active', pane.getAttribute('data-category') === currentTab);
-                });
-                cards.forEach(c => {
-                    c.style.display = '';
-                    c.querySelectorAll('.kkt-item, .api-generation-row').forEach(i => i.style.display = '');
-                });
-                return;
-            }
-
-            // 搜索态：全分类联动检索
-            tabPanes.forEach(pane => pane.classList.add('active'));
-
-            cards.forEach(card => {
-                const titleText = card.querySelector('.api-card-title')?.textContent.toLowerCase() || '';
-                const descText = card.querySelector('.api-card-desc')?.textContent.toLowerCase() || '';
-                const cardHeaderMatch = titleText.includes(keyword) || descText.includes(keyword);
-
-                let hasItemMatch = false;
-                const items = card.querySelectorAll('.kkt-item, .api-generation-row');
-                items.forEach(item => {
-                    const text = item.textContent.toLowerCase();
-                    if (cardHeaderMatch || text.includes(keyword)) {
-                        item.style.display = '';
-                        hasItemMatch = true;
-                    } else {
-                        item.style.display = 'none';
-                    }
-                });
-
-                if (cardHeaderMatch || hasItemMatch) {
-                    card.style.display = '';
-                } else {
-                    card.style.display = 'none';
-                }
-            });
+    prompt.addEventListener('input', () => {
+        if (prompt.getAttribute('aria-invalid') !== 'true') return;
+        prompt.removeAttribute('aria-invalid');
+        status.textContent = '';
+    });
+    cancel.addEventListener('click', closeDialog);
+    dialog.addEventListener('cancel', event => {
+        event.preventDefault();
+        closeDialog();
+    });
+    if (!('closedBy' in dialog)) {
+        dialog.addEventListener('pointerdown', event => { pressedBackdrop = event.target === dialog; });
+        dialog.addEventListener('click', event => {
+            if (pressedBackdrop && event.target === dialog) closeDialog();
+            pressedBackdrop = false;
         });
     }
+    window.addEventListener('popstate', event => {
+        returningThroughHistory = false;
+        if (dialog.open && !event.state?.ovoMainApiTest) closeDialog();
+    });
+
+    confirm.addEventListener('click', async () => {
+        if (!dialog.open || activeRequest) return;
+        resetResult();
+        const text = prompt.value;
+        if (!text.trim()) {
+            status.textContent = '请填写要发送的请求文字。';
+            prompt.setAttribute('aria-invalid', 'true');
+            prompt.focus();
+            return;
+        }
+
+        const settings = readSettings();
+        const request = new AbortController();
+        activeRequest = request;
+        prompt.readOnly = confirm.disabled = true;
+        confirm.textContent = '测试中…';
+        cancel.textContent = '关闭';
+        status.textContent = '正在等待模型回复…';
+        const timer = setTimeout(() => request.abort(new DOMException('测试请求超时（30 秒）', 'TimeoutError')), 30_000);
+        try {
+            const report = await requestMainApiTest(settings, text, request.signal);
+            if (activeRequest === request) showResult(report, settings.key);
+        } catch (error) {
+            if (activeRequest === request) showResult({
+                reason: request.signal.aborted
+                    ? '30 秒内未收到完整回复。服务可能仍在处理这次请求。'
+                    : '浏览器未能取得服务返回。请检查网络和接口地址，并确认服务允许从当前网页发起请求。',
+                raw: String(error)
+            }, settings.key);
+        } finally {
+            clearTimeout(timer);
+            if (activeRequest === request) {
+                activeRequest = null;
+                prompt.readOnly = confirm.disabled = false;
+                confirm.textContent = '确认测试';
+            }
+        }
+    });
+}
+
+function maskMainApiTestKey(text, keys) {
+    const secrets = keys.split(',').map(key => key.trim()).filter(Boolean)
+        .flatMap(key => [key, encodeURIComponent(key), JSON.stringify(key).slice(1, -1)])
+        .sort((first, second) => second.length - first.length);
+    // Replace in a single pass, so short keys cannot alter the masking text.
+    const pattern = [...new Set(secrets)].map(secret => secret.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+    return pattern ? text.replace(new RegExp(pattern, 'g'), '【密钥已隐藏】') : text;
+}
+
+async function requestMainApiTest(settings, text, signal) {
+    if (!settings.url || !settings.key || !settings.model) {
+        return { reason: '请先填写接口地址和密钥，并选择模型。' };
+    }
+    let address;
+    try { address = new URL(settings.url); } catch { /* Show the form hint below. */ }
+    if (!address || !['http:', 'https:'].includes(address.protocol) || address.username || address.password || address.search || address.hash) {
+        return { reason: '请输入以 https:// 或 http:// 开头的接口地址，把密钥填在密钥栏。' };
+    }
+    if (BLOCKED_API_DOMAINS.some(domain => settings.url.includes(domain) || address.href.includes(domain))) {
+        return { reason: '该站点已被屏蔽。' };
+    }
+
+    // The official Claude address uses its native interface. Custom addresses retain the default chat format.
+    const apiProtocol = settings.provider === 'claude' && address.hostname === 'api.anthropic.com'
+        ? 'anthropic' : settings.provider === 'gemini' ? 'gemini' : 'openai_chat';
+    const config = { ...settings, apiProtocol, streamEnabled: false };
+    const messages = [{ role: 'user', content: text }];
+    const requestBody = apiProtocol === 'gemini'
+        ? { messages, generationConfig: { maxOutputTokens: 256 } }
+        : { model: config.model, messages, max_tokens: 256, stream: false };
+    const prepared = prepareAiProviderRequest(config, requestBody, getApiConfigHeaders(config), getApiConfigEndpoint(config));
+    const response = await fetch(prepared.endpoint, {
+        method: 'POST',
+        headers: prepared.headers,
+        body: JSON.stringify(prepared.body),
+        signal,
+        redirect: 'manual'
+    });
+    if (response.type === 'opaqueredirect' || [301, 302, 303, 307, 308].includes(response.status)) {
+        return {
+            reason: '接口地址发生了跳转。请在设置里填写服务商提供的最终地址。',
+            raw: response.status ? ['HTTP', response.status, response.statusText].filter(Boolean).join(' ') : response.type
+        };
+    }
+    const raw = await response.text();
+    let data;
+    try { data = JSON.parse(raw); } catch { /* Some gateways return plain text or event streams. */ }
+    if (!response.ok || data?.error) {
+        const statusLine = ['HTTP', response.status, response.statusText].filter(Boolean).join(' ');
+        return { reason: explainMainApiTestError(response, data?.error), raw: raw ? `${statusLine}\n\n${raw}` : statusLine };
+    }
+
+    let content;
+    try {
+        if (data !== undefined) {
+            content = extractAiProviderResponse(data, prepared.provider).content;
+        } else if (/^data:/m.test(raw)) {
+            content = await readStreamResponse(new Response(raw.replace(/\r\n/g, '\n')), prepared.provider);
+        } else if (raw) {
+            return { reason: '服务返回的数据格式无法识别。请检查接口地址和服务商设置。', raw };
+        }
+    } catch {
+        return { reason: '服务返回的数据格式无法识别。请检查接口地址和服务商设置。', raw };
+    }
+    if (typeof content === 'string' && content.trim()) return { content, raw };
+    return {
+        reason: data?.promptFeedback?.blockReason
+            ? '服务已经响应，但拦截了这次发送的文字。'
+            : '服务已经响应，但没有返回可显示的模型文字。',
+        raw: raw || `HTTP ${response.status}（空响应）`
+    };
+}
+
+function explainMainApiTestError(response, error) {
+    const code = [error?.code, error?.type, error?.status].join(' ');
+    if (response.status === 402 || /insufficient_(?:\w+_)?quota|insufficient_balance|billing_hard_limit|quota_exceeded/i.test(code)) {
+        return '服务商提示额度或余额不足，请检查账户的用量和余额。';
+    }
+    if (/model_not_found|invalid_model/i.test(code) || response.status === 404) {
+        return '服务商找不到请求的模型或接口，请检查所选模型和接口地址。';
+    }
+    if (response.status === 429) return '请求频率或用量达到了服务商的限制，具体情况请查看原始报错。';
+    if (response.ok) return '服务商返回了报错，具体原因请查看原始报错。';
+    return getFriendlyErrorMessage({ response });
+}
+
+function setupApiSettingsSearch() {
+    const screen = document.getElementById('api-settings-screen');
+    const search = document.getElementById('api-settings-search-input');
+    const status = document.getElementById('api-settings-search-status');
+    if (!search || !status) return;
+    const tabs = Array.from(screen.querySelectorAll('.api-seg-btn'));
+    const panes = screen.querySelectorAll('.api-tab-pane');
+    const cards = screen.querySelectorAll('.api-section-card');
+    const scroller = screen.querySelector('.api-settings-scroll-content');
+    const generationCard = screen.querySelector('details.api-generation-card');
+    let generationOpenBeforeSearch;
+
+    function renderSearch() {
+        const query = search.value.trim().toLowerCase();
+        const activeTab = tabs.find(tab => tab.classList.contains('active'))?.dataset.tab || 'chat';
+        let matches = 0;
+        for (const card of cards) {
+            const values = Array.from(card.querySelectorAll('input[id$="-url"]:not([type="password"]), input[id$="-model"]:not([type="password"])'), input => input.value);
+            const matching = !query || (!card.hidden && [card.textContent, ...values].some(text => text.toLowerCase().includes(query)));
+            card.classList.toggle('settings-search-hidden', !matching);
+            if (card === generationCard) {
+                if (query && matching && generationOpenBeforeSearch === undefined) {
+                    generationOpenBeforeSearch = generationCard.open;
+                    generationCard.open = true;
+                } else if ((!query || !matching) && generationOpenBeforeSearch !== undefined) {
+                    generationCard.open = generationOpenBeforeSearch;
+                    generationOpenBeforeSearch = undefined;
+                }
+            }
+            if (matching) matches++;
+        }
+        for (const pane of panes) {
+            pane.classList.toggle('active', query ? !!pane.querySelector('.api-section-card:not(.settings-search-hidden)') : pane.dataset.category === activeTab);
+        }
+        status.hidden = !query;
+        status.textContent = matches ? `找到 ${matches} 组相关设置` : '没有找到匹配的 API 设置';
+    }
+
+    search.addEventListener('input', () => { renderSearch(); scroller.scrollTop = 0; });
+    tabs.forEach(tab => tab.addEventListener('click', () => {
+        tabs.forEach(button => button.classList.toggle('active', button === tab));
+        search.value = '';
+        renderSearch();
+        scroller.scrollTop = 0;
+    }));
+    new MutationObserver(records => {
+        if (search.value.trim() && records.some(record => record.target.closest?.('.api-section-card'))) renderSearch();
+    }).observe(scroller, { childList: true, subtree: true, characterData: true });
+}
+
+function setupApiModelSearch() {
+    const dialog = document.getElementById('api-model-search-dialog');
+    if (!dialog) return;
+    const search = document.getElementById('api-model-search-input');
+    const status = document.getElementById('api-model-search-status');
+    const results = document.getElementById('api-model-search-results');
+    let modelSelect;
+    const modelsObserver = new MutationObserver(renderModels);
+
+    function renderModels() {
+        const query = search.value.trim().toLowerCase();
+        const models = Array.from(modelSelect.options).filter(option => option.value && !option.disabled);
+        const matches = models.filter(option => option.label.toLowerCase().includes(query) || option.value.toLowerCase().includes(query));
+        status.textContent = !models.length ? '请先拉取模型列表' : !matches.length ? '没有找到匹配的模型' : `显示 ${matches.length} / ${models.length} 个模型`;
+        results.replaceChildren(...matches.map(option => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = option.label;
+            button.setAttribute('aria-pressed', String(option.selected));
+            button.addEventListener('click', () => {
+                modelSelect.value = option.value;
+                modelSelect.dispatchEvent(new Event('change', { bubbles: true }));
+                dialog.close();
+            });
+            return button;
+        }));
+    }
+
+    for (const [buttonId, selectId] of [['api-model-search-open', 'api-model'], ['api-node-model-search-open', 'api-node-model-results']]) {
+        document.getElementById(buttonId)?.addEventListener('click', () => {
+            modelSelect = document.getElementById(selectId);
+            search.value = '';
+            renderModels();
+            modelsObserver.observe(modelSelect, { childList: true, subtree: true });
+            dialog.showModal();
+            search.focus();
+        });
+    }
+    search.addEventListener('input', renderModels);
+    dialog.addEventListener('close', () => modelsObserver.disconnect());
+    document.getElementById('api-model-search-close').addEventListener('click', () => dialog.close());
 }
 
 const API_NODE_FEATURE_GROUPS = [
     ['聊天', ['chat', 'groupChat', 'background', 'call']],
-    ['内容', ['summary', 'journal', 'forum', 'moments', 'theater', 'peek', 'shop', 'pomodoro', 'battery']],
+    ['内容', ['summary', 'journal', 'forum', 'theater', 'peek', 'shop', 'pomodoro', 'battery']],
     ['图片', ['imageChat', 'stickerVision', 'avatarVision', 'callVision']],
     ['扩展', ['memorySummary', 'webSearch']]
 ];
@@ -470,7 +781,7 @@ function setupApiNodeManager() {
         id: 'api-node-id', name: 'api-node-name', protocol: 'api-node-protocol', url: 'api-node-url',
         key: 'api-node-key', model: 'api-node-model', enabled: 'api-node-enabled', streamMode: 'api-node-stream', authMode: 'api-node-auth',
         chatEndpoint: 'api-node-chat-endpoint', modelEndpoint: 'api-node-model-endpoint',
-        customHeaders: 'api-node-headers', customBody: 'api-node-body', imageMode: 'api-node-image-mode', generationParamMode: 'api-node-generation-mode'
+        customHeaders: 'api-node-headers', customBody: 'api-node-body', generationParamMode: 'api-node-generation-mode'
     };
     const el = key => document.getElementById(fields[key]);
     const status = document.getElementById('api-node-form-status');
@@ -482,23 +793,35 @@ function setupApiNodeManager() {
         document.getElementById('api-node-generation-params'), null,
         { nodeMode: true, protocol: 'openai_chat' }
     );
-    const updateNodeGenerationVisibility = () => {
-        const mode = el('generationParamMode')?.value || 'inherit';
-        document.getElementById('api-node-generation-params')?.classList.toggle('is-readonly', mode !== 'custom');
-        document.getElementById('api-node-generation-reset')?.toggleAttribute('disabled', mode !== 'custom');
+    const generationStrategy = el('generationParamMode');
+    const generationHint = document.createElement('p');
+    generationHint.id = 'api-node-generation-hint';
+    generationHint.className = 'api-node-generation-hint';
+    generationHint.setAttribute('aria-live', 'polite');
+    generationStrategy.setAttribute('aria-describedby', generationHint.id);
+    generationStrategy.closest('label').after(generationHint);
+    const generationReset = document.getElementById('api-node-generation-reset');
+    const updateNodeGenerationControls = () => {
+        const mode = generationStrategy.value || 'inherit';
+        nodeGenerationEditor?.setNodeStrategy(mode, db.apiSettings);
+        generationReset.disabled = mode !== 'custom';
+        generationHint.textContent = {
+            inherit: '使用默认主 API 的参数。切换到「节点独立设置」可调整。',
+            custom: '直接修改支持的参数即可启用该项，其他参数可继续继承。',
+            provider: '生成参数由渠道决定。切换到「节点独立设置」可调整。'
+        }[mode];
     };
-    el('generationParamMode')?.addEventListener('change', updateNodeGenerationVisibility);
+    generationStrategy.addEventListener('change', updateNodeGenerationControls);
     el('protocol')?.addEventListener('change', () => nodeGenerationEditor?.setProtocol(el('protocol').value || 'openai_chat'));
-    document.getElementById('api-node-generation-reset')?.addEventListener('click', () => { nodeGenerationEditor?.inheritAll(); showToast('节点参数已恢复为逐项继承'); });
+    generationReset.addEventListener('click', () => { nodeGenerationEditor?.inheritAll(); showToast('节点参数已恢复为逐项继承'); });
+    updateNodeGenerationControls();
     let editorSnapshot = '';
     let roleEditorContext = null;
+    let ownerCharacterId = null;
     const snapshotEditor = () => JSON.stringify({
         fields: Object.keys(fields).map(key => el(key)?.value || ''),
         features: Array.from(document.querySelectorAll('input[name="api-node-feature"]')).map(input => input.checked),
-        generationParams: nodeGenerationEditor?.get(),
-        roleOwner: document.getElementById('api-node-owner-id')?.value,
-        roleVisibility: document.getElementById('api-node-role-visibility')?.value,
-        capabilities: Array.from(document.querySelectorAll('input[name="api-node-capability"]')).map(input => input.checked)
+        generationParams: nodeGenerationEditor?.get()
     });
     const close = async (force = false, savedNode = null) => {
         if (!force && editorScreen.classList.contains('active') && snapshotEditor() !== editorSnapshot) {
@@ -514,10 +837,8 @@ function setupApiNodeManager() {
     };
     const open = (node, context = null) => {
         roleEditorContext = context;
+        ownerCharacterId = node?.ownerCharacterId || context?.ownerCharacterId || null;
         form.reset();
-        document.getElementById('api-node-owner-id').value = node?.ownerCharacterId || context?.ownerCharacterId || '';
-        document.getElementById('api-node-role-visibility').value = node?.ownerCharacterId || context?.ownerCharacterId ? 'private' : 'shared';
-        document.querySelectorAll('input[name="api-node-capability"]').forEach(input => { input.checked = !!node?.capabilities?.includes(input.value); });
         const resultRow = document.getElementById('api-node-model-results-row');
         if (resultRow) resultRow.hidden = true;
         Object.keys(fields).forEach(key => { if (el(key)) el(key).value = ''; });
@@ -542,7 +863,7 @@ function setupApiNodeManager() {
             nodeGenerationEditor?.set(null);
         }
         nodeGenerationEditor?.setProtocol(el('protocol').value || 'openai_chat');
-        updateNodeGenerationVisibility();
+        updateNodeGenerationControls();
         if (typeof switchScreen === 'function') switchScreen('api-node-editor-screen');
         const content = editorScreen.querySelector('.content');
         if (content) content.scrollTop = 0;
@@ -561,10 +882,9 @@ function setupApiNodeManager() {
         streamEnabled: el('streamMode').value === 'enabled' ? true : el('streamMode').value === 'disabled' ? false : undefined,
         authMode: el('authMode').value, chatEndpoint: el('chatEndpoint').value.trim(), modelEndpoint: el('modelEndpoint').value.trim(),
         customHeaders: parseJson(el('customHeaders').value, '自定义请求头'),
-        customBody: parseJson(el('customBody').value, '自定义请求体'), imageMode: el('imageMode').value,
+        customBody: parseJson(el('customBody').value, '自定义请求体'),
         generationParamMode: el('generationParamMode').value || 'inherit',
-        ownerCharacterId: document.getElementById('api-node-role-visibility').value === 'private' ? document.getElementById('api-node-owner-id').value || null : null,
-        capabilities: Array.from(document.querySelectorAll('input[name="api-node-capability"]:checked')).map(input => input.value),
+        ownerCharacterId,
         generationParams: nodeGenerationEditor?.get() || normalizeApiGenerationParams(null, true),
         features: Array.from(document.querySelectorAll('input[name="api-node-feature"]:checked')).map(input => input.value)
     });
@@ -603,11 +923,13 @@ function setupApiNodeManager() {
             }
             const actions = document.createElement('div'); actions.className = 'api-node-card-actions';
             const button = (text, handler) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn btn-small'; b.textContent = text; b.addEventListener('click', handler); return b; };
+            const bindButton = button('绑定', event => node.ownerCharacterId
+                ? window.RoleApiSettings.open('role', { target: db.characters.find(char => char.id === node.ownerCharacterId) })
+                : window.RoleApiSettings.open('bulk', { nodeId: node.id, trigger: event.currentTarget }));
+            bindButton.dataset.apiNodeBind = node.id;
             actions.append(
                 button('编辑', () => open(node)),
-                button('绑定', () => node.ownerCharacterId
-                    ? window.RoleApiSettings.open('role', { target: db.characters.find(char => char.id === node.ownerCharacterId) })
-                    : window.RoleApiSettings.open('bulk', { nodeId: node.id })),
+                bindButton,
                 button('复制', async () => { db.apiNodes.push({ ...JSON.parse(JSON.stringify(node)), id: `api_node_${Date.now()}`, name: `${node.name} 副本`, features: [] }); await saveGlobalSettings(['apiNodes']); render(); showToast('已复制，功能分配留空'); }),
                 button('删除', async e => {
                     if (e.currentTarget.dataset.confirm !== '1') {
@@ -634,7 +956,6 @@ function setupApiNodeManager() {
             const draft = readDraft();
             const previous = db.apiNodes.find(item => item.id === draft.id);
             const node = { ...previous, ...draft };
-            if (document.getElementById('api-node-role-visibility').value === 'private' && !node.ownerCharacterId) throw new Error('仅所属角色的配置请从角色设置中新建');
             if (!node.name || !node.protocol || !node.url || !node.model || !el('enabled').value || !node.streamMode) throw new Error('请完成所有必选项');
             if (typeof BLOCKED_API_DOMAINS !== 'undefined' && BLOCKED_API_DOMAINS.some(domain => node.url.includes(domain))) throw new Error('该 API 站点已被屏蔽');
             const index = db.apiNodes.findIndex(item => item.id === node.id);

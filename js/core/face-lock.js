@@ -3,14 +3,11 @@
     'use strict';
     const clone = value => JSON.parse(JSON.stringify(value || {}));
     const el = id => document.getElementById(id);
-    const settingKeys = { gpt: 'gptImageSettings', novelai: 'novelAiSettings', google: 'googleImageSettings', stability: 'stabilityImageSettings' };
     const referenceCache = new Map();
     const drafts = new Map();
 
     function provider() {
-        const active = db.activeImageProvider;
-        return settingKeys[active] && db[settingKeys[active]]?.enabled ? active
-            : Object.keys(settingKeys).find(key => db[settingKeys[key]]?.enabled) || '';
+        return getImageProviderOrder()[0] || '';
     }
 
     function supported(engine, settings = {}) {
@@ -66,7 +63,7 @@
     }
 
     function capture(character, subject, engine = provider()) {
-        const settings = clone(db[settingKeys[engine]]);
+        const settings = clone(db[IMAGE_PROVIDERS[engine]?.settingsKey]);
         settings._hasCharacterContext = true;
         settings._character = character ? { id: character.id, gptArtistPrompt: character.gptArtistPrompt || '', gptImageSizeOverride: character.gptImageSizeOverride || '' } : null;
         const references = enabledReferences(character, subject);
@@ -75,6 +72,10 @@
             settings._referenceSnapshot = { vibe: clone(db.novelAiVibeSettings), precise: clone(db.novelAiPreciseReferenceSettings) };
         }
         return { provider: engine, settings };
+    }
+
+    function captureAttempts(character, subject, providers = getImageProviderOrder()) {
+        return providers.map(engine => capture(character, subject, engine));
     }
 
     async function normalizeImage(source, signal) {
@@ -136,9 +137,9 @@
         control('change').textContent = draft.referenceImage ? '更换' : '上传参考图';
         control('change').disabled = draft.busy;
         control('enabled').disabled = draft.busy;
-        const engine = provider();
-        const settings = { ...db[settingKeys[engine]] };
-        if (engine === 'novelai' && el('novelai-model')?.value) settings.model = el('novelai-model').value;
+        const order = getImageProviderOrder();
+        const engine = order.find(key => supported(key, db[IMAGE_PROVIDERS[key].settingsKey] || {})) || order[0];
+        const settings = db[IMAGE_PROVIDERS[engine]?.settingsKey] || {};
         control('status').textContent = draft.busy ? '正在处理参考图片…'
             : !engine ? '请先在 API 设置中启用生图服务。'
             : !supported(engine, settings) ? '当前模型不支持锁脸，请在 API 设置中选择支持人物参考的模型。'
@@ -233,5 +234,5 @@
         }
     }
 
-    window.OvoFaceLock = { provider, supported, parsePrompt, subjectInstruction, messageCharacter, enabledReferences, capture, reference, loadSettings, saveSettings };
+    window.OvoFaceLock = { provider, supported, parsePrompt, subjectInstruction, messageCharacter, enabledReferences, capture, captureAttempts, reference, loadSettings, saveSettings };
 })();

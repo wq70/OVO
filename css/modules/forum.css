@@ -7,87 +7,87 @@
     max-width: 100%;
     margin: 0 0 9px;
     padding: 4px 9px 4px 5px;
-    border: 1px solid #ddd;
-    border-color: color-mix(in srgb, var(--primary-color) 24%, #ddd);
+    border: 1px solid var(--ovo-night-line, #ddd);
+    border-color: color-mix(in srgb, var(--primary-color) 24%, var(--ovo-night-line, #ddd));
     border-radius: 16px;
-    background: var(--panel-bg, #fff);
+    background: var(--panel-bg, var(--ovo-night-surface, #fff));
     color: inherit;
     font-size: 12px;
     line-height: 1;
 }
 .forum-identity-chip img { width: 22px; height: 22px; border-radius: 50%; object-fit: cover; flex-shrink: 0; }
 .forum-identity-chip span { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.forum-identity-chip small { color: #999; font-size: 10px; flex-shrink: 0; }
+.forum-identity-chip small { color: var(--ovo-night-muted, #999); font-size: 10px; flex-shrink: 0; }
 .forum-filter-tabs { overflow-x: auto; scrollbar-width: none; flex-wrap: nowrap; }
 .forum-filter-tabs::-webkit-scrollbar { display: none; }
 .forum-filter-tab { flex: 0 0 auto; white-space: nowrap; }
-.forum-post-meta { margin-top: 6px; color: #999; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.forum-post-meta { margin-top: 6px; color: var(--ovo-night-muted, #999); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .forum-author-actions { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
 .forum-author-actions .btn { padding: 4px 9px; font-size: 12px; border-radius: 14px; white-space: nowrap; }
 .forum-range-control { display: flex; align-items: center; gap: 7px; min-width: 0; }
 .forum-range-control input { width: 92px; max-width: 24vw; accent-color: var(--primary-color); }
 .forum-range-control span { min-width: 24px; color: var(--primary-color); font-size: 12px; text-align: right; }
-.forum-setting-hint { margin: 2px 10px 8px; color: #999; font-size: 11px; line-height: 1.45; }
-.forum-quiet-hours-row { display: none; align-items: center; justify-content: flex-end; gap: 7px; padding: 5px 12px 10px; color: #888; font-size: 12px; }
-.forum-quiet-hours-row input { width: 84px; padding: 5px; border: 1px solid #ddd; border-radius: 7px; background: var(--panel-bg, #fff); color: inherit; }
+.forum-setting-hint { margin: 2px 10px 8px; color: var(--ovo-night-muted, #999); font-size: 11px; line-height: 1.45; }
+.forum-quiet-hours-row { display: none; align-items: center; justify-content: flex-end; gap: 7px; padding: 5px 12px 10px; color: var(--ovo-night-muted, #888); font-size: 12px; }
+.forum-quiet-hours-row input { width: 84px; padding: 5px; border: 1px solid var(--ovo-night-control, #ddd); border-radius: 7px; background: var(--panel-bg, var(--ovo-night-input, #fff)); color: inherit; }
 .forum-notice-window { max-width: 360px; max-height: min(72vh, 560px); overflow: hidden; }
 .forum-notice-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .forum-notice-head h3 { margin: 0; font-size: 17px; }
-.forum-notice-close { width: 30px; height: 30px; border: 0; border-radius: 50%; background: #f2f2f2; color: #666; font-size: 21px; line-height: 1; }
+.forum-notice-close { width: 30px; height: 30px; border: 0; border-radius: 50%; background: var(--ovo-night-surface, #f2f2f2); color: var(--ovo-night-text, #666); font-size: 21px; line-height: 1; }
 #forum-notice-list { max-height: calc(min(72vh, 560px) - 54px); overflow-y: auto; margin-top: 10px; }
-.forum-notice-item { display: flex; width: 100%; min-width: 0; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 4px; border: 0; border-bottom: 1px solid rgba(128,128,128,.16); background: transparent; color: inherit; text-align: left; }
+.forum-notice-item { display: flex; width: 100%; min-width: 0; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 4px; border: 0; border-bottom: 1px solid var(--ovo-night-line, rgba(128,128,128,.16)); background: transparent; color: inherit; text-align: left; }
 .forum-notice-item span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
-.forum-notice-item small { color: #999; font-size: 10px; flex-shrink: 0; }
+.forum-notice-item small { color: var(--ovo-night-muted, #999); font-size: 10px; flex-shrink: 0; }
 .forum-npc-profile-window { position: relative; max-width: 370px; max-height: 78vh; overflow-y: auto; }
-.forum-npc-profile-close { position: absolute; top: 8px; right: 8px; width: 29px; height: 29px; border: 0; border-radius: 50%; background: #f2f2f2; color: #666; font-size: 20px; }
+.forum-npc-profile-close { position: absolute; top: 8px; right: 8px; width: 29px; height: 29px; border: 0; border-radius: 50%; background: var(--ovo-night-surface, #f2f2f2); color: var(--ovo-night-text, #666); font-size: 20px; }
 .forum-npc-profile-head { display: flex; gap: 11px; min-width: 0; padding-right: 28px; }
 .forum-npc-profile-head img { width: 54px; height: 54px; border-radius: 50%; object-fit: cover; flex-shrink: 0; }
 .forum-npc-profile-head div { min-width: 0; }
 .forum-npc-profile-head h3 { margin: 2px 0 4px; font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.forum-npc-profile-head p { margin: 0; color: #777; font-size: 12px; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.forum-npc-profile-meta { display: flex; gap: 12px; margin: 12px 0 9px; color: #888; font-size: 11px; }
+.forum-npc-profile-head p { margin: 0; color: var(--ovo-night-muted, #777); font-size: 12px; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.forum-npc-profile-meta { display: flex; gap: 12px; margin: 12px 0 9px; color: var(--ovo-night-muted, #888); font-size: 11px; }
 .forum-npc-profile-actions { display: flex; gap: 7px; }
-.forum-npc-profile-posts { margin-top: 12px; border-top: 1px solid rgba(128,128,128,.16); }
-.forum-npc-profile-posts button { display: flex; align-items: center; justify-content: space-between; gap: 9px; width: 100%; min-width: 0; padding: 10px 2px; border: 0; border-bottom: 1px solid rgba(128,128,128,.12); background: transparent; color: inherit; text-align: left; }
+.forum-npc-profile-posts { margin-top: 12px; border-top: 1px solid var(--ovo-night-line, rgba(128,128,128,.16)); }
+.forum-npc-profile-posts button { display: flex; align-items: center; justify-content: space-between; gap: 9px; width: 100%; min-width: 0; padding: 10px 2px; border: 0; border-bottom: 1px solid var(--ovo-night-line, rgba(128,128,128,.12)); background: transparent; color: inherit; text-align: left; }
 .forum-npc-profile-posts strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500; }
-.forum-npc-profile-posts small { flex-shrink: 0; color: #999; font-size: 10px; }
+.forum-npc-profile-posts small { flex-shrink: 0; color: var(--ovo-night-muted, #999); font-size: 10px; }
 .forum-post-compose-row { display: flex; gap: 9px; margin-bottom: 12px; }
-.forum-post-compose-row label { flex: 1; min-width: 0; color: #666; font-size: 12px; }
-.forum-compose-select { display: block; width: 100%; min-width: 0; margin-top: 4px; padding: 8px 28px 8px 9px; border: 1px solid #ddd; border-radius: 8px; background: var(--panel-bg, #fff); color: inherit; font: inherit; appearance: none; background-image: linear-gradient(45deg, transparent 50%, #888 50%), linear-gradient(135deg, #888 50%, transparent 50%); background-position: calc(100% - 14px) 50%, calc(100% - 10px) 50%; background-size: 4px 4px, 4px 4px; background-repeat: no-repeat; }
-.forum-compose-anonymous { display: flex; align-items: center; justify-content: space-between; padding: 6px 0; color: #555; font-size: 13px; }
+.forum-post-compose-row label { flex: 1; min-width: 0; color: var(--ovo-night-secondary, #666); font-size: 12px; }
+.forum-compose-select { display: block; width: 100%; min-width: 0; margin-top: 4px; padding: 8px 28px 8px 9px; border: 1px solid var(--ovo-night-control, #ddd); border-radius: 8px; background: var(--panel-bg, var(--ovo-night-input, #fff)); color: inherit; font: inherit; appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--ovo-night-input, #888) 50%), linear-gradient(135deg, var(--ovo-night-input, #888) 50%, transparent 50%); background-position: calc(100% - 14px) 50%, calc(100% - 10px) 50%; background-size: 4px 4px, 4px 4px; background-repeat: no-repeat; }
+.forum-compose-anonymous { display: flex; align-items: center; justify-content: space-between; padding: 6px 0; color: var(--ovo-night-text, #555); font-size: 13px; }
 .forum-compose-draft-actions { display: flex; justify-content: flex-end; gap: 7px; margin-top: 7px; }
 .forum-drafts-window { max-width: 370px; max-height: 70vh; overflow: hidden; }
 .forum-draft-list { max-height: calc(70vh - 48px); overflow-y: auto; margin-top: 9px; }
-.forum-draft-item { display: flex; align-items: center; gap: 6px; border-bottom: 1px solid rgba(128,128,128,.14); }
+.forum-draft-item { display: flex; align-items: center; gap: 6px; border-bottom: 1px solid var(--ovo-night-line, rgba(128,128,128,.14)); }
 .forum-draft-item > button:first-child { display: flex; flex: 1; min-width: 0; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 2px; border: 0; background: transparent; color: inherit; text-align: left; }
 .forum-draft-item strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500; }
-.forum-draft-item small { flex-shrink: 0; color: #999; font-size: 10px; }
-.forum-draft-delete { flex-shrink: 0; padding: 4px 6px; border: 0; border-radius: 6px; background: transparent; color: #d55; font-size: 11px; }
+.forum-draft-item small { flex-shrink: 0; color: var(--ovo-night-muted, #999); font-size: 10px; }
+.forum-draft-delete { flex-shrink: 0; padding: 4px 6px; border: 0; border-radius: 6px; background: transparent; color: var(--ovo-night-danger, #d55); font-size: 11px; }
 .forum-post-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; }
 .forum-post-tags span { padding: 3px 7px; border-radius: 10px; background: color-mix(in srgb, var(--primary-color) 10%, transparent); color: var(--primary-color); font-size: 11px; }
 .forum-poll { display: grid; gap: 7px; margin-top: 12px; }
-.forum-poll-option { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-width: 0; padding: 9px 11px; border: 1px solid #ddd; border-radius: 9px; background: var(--panel-bg, #fff); color: inherit; text-align: left; }
-.forum-poll-option.selected { border-color: var(--primary-color); background: color-mix(in srgb, var(--primary-color) 8%, var(--panel-bg, #fff)); }
+.forum-poll-option { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-width: 0; padding: 9px 11px; border: 1px solid var(--ovo-night-line, #ddd); border-radius: 9px; background: var(--panel-bg, var(--ovo-night-surface, #fff)); color: inherit; text-align: left; }
+.forum-poll-option.selected { border-color: var(--primary-color); background: color-mix(in srgb, var(--primary-color) 8%, var(--panel-bg, var(--ovo-night-selected, #fff))); }
 .forum-poll-option span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
-.forum-poll-option small { flex-shrink: 0; color: #888; font-size: 10px; }
+.forum-poll-option small { flex-shrink: 0; color: var(--ovo-night-muted, #888); font-size: 10px; }
 .forum-post-edit-window { max-width: 390px; }
-.forum-post-edit-window label { display: block; margin-top: 10px; color: #666; font-size: 12px; }
-.forum-post-edit-window input, .forum-post-edit-window textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; padding: 9px; border: 1px solid #ddd; border-radius: 8px; background: var(--panel-bg, #fff); color: inherit; font: inherit; resize: vertical; }
+.forum-post-edit-window label { display: block; margin-top: 10px; color: var(--ovo-night-secondary, #666); font-size: 12px; }
+.forum-post-edit-window input, .forum-post-edit-window textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; padding: 9px; border: 1px solid var(--ovo-night-control, #ddd); border-radius: 8px; background: var(--panel-bg, var(--ovo-night-input, #fff)); color: inherit; font: inherit; resize: vertical; }
 .forum-edit-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 13px; }
-.comment-edited-mark { margin-top: 2px; color: #aaa; font-size: 9px; }
+.comment-edited-mark { margin-top: 2px; color: var(--ovo-night-muted, #aaa); font-size: 9px; }
 .comment-inline-actions { display: flex; gap: 10px; margin-top: 4px; }
-.comment-inline-btn { padding: 0; border: 0; background: transparent; color: #999; font-size: 11px; }
-.forum-dm-presence { position: absolute; left: 0; right: 0; top: calc(50% + 7px); display: block; color: #999; font-size: 10px; line-height: 1.2; text-align: center; pointer-events: none; }
+.comment-inline-btn { padding: 0; border: 0; background: transparent; color: var(--ovo-night-muted, #999); font-size: 11px; }
+.forum-dm-presence { position: absolute; left: 0; right: 0; top: calc(50% + 7px); display: block; color: var(--ovo-night-muted, #999); font-size: 10px; line-height: 1.2; text-align: center; pointer-events: none; }
 #forum-dm-conversation-screen .title-container { position: relative; min-width: 0; }
 .post-author-info .author-details { flex: 1; min-width: 0; }
 .post-author-info .author-details > div { flex-wrap: nowrap !important; min-width: 0; }
 .post-author-info .author-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dm-message-body { display: flex; flex-direction: column; min-width: 0; max-width: min(76%, 480px); }
 .dm-message-body .dm-message-bubble { max-width: 100%; }
-.dm-message-time { margin-top: 3px; color: #aaa; font-size: 9px; }
+.dm-message-time { margin-top: 3px; color: var(--ovo-night-muted, #aaa); font-size: 9px; }
 .dm-message-user .dm-message-time { text-align: right; }
 #forum-notifications-btn { position: relative; }
-#forum-notifications-btn .forum-dm-badge { position: absolute; top: -4px; right: -4px; background: #ff4757; color: #fff; font-size: 10px; padding: 2px 5px; border-radius: 10px; line-height: 1; }
+#forum-notifications-btn .forum-dm-badge { position: absolute; top: -4px; right: -4px; background: var(--ovo-night-danger-bg, #ff4757); color: var(--ovo-night-text, #fff); font-size: 10px; padding: 2px 5px; border-radius: 10px; line-height: 1; }
 
 /* 论坛顶栏返回按钮美化：纯色、无渐变、无 Emoji，流畅微触控效果 */
 .forum-top-back-btn {
@@ -100,7 +100,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    color: var(--func-icon-color, #222);
+    color: var(--func-icon-color, var(--ovo-night-text, #222));
     transition: background-color 0.15s ease, transform 0.1s ease;
     padding: 0;
 }
@@ -131,9 +131,9 @@
     right: 6px;
     width: 8px;
     height: 8px;
-    background-color: #ff4757;
+    background-color: var(--ovo-night-surface, #ff4757);
     border-radius: 50%;
-    border: 1.5px solid #fff;
+    border: 1.5px solid var(--ovo-night-line, #fff);
     pointer-events: none;
 }
 
@@ -143,11 +143,11 @@
     max-width: 340px;
     max-height: calc(100vh - 32px);
     overflow-y: auto;
-    background: #ffffff;
+    background: var(--ovo-night-overlay, #ffffff);
     border-radius: 16px;
     padding: 16px;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.16);
-    border: 1px solid #eeeeee;
+    box-shadow: 0 10px 30px var(--ovo-night-shadow, rgba(0, 0, 0, 0.16));
+    border: 1px solid var(--ovo-night-line, #eeeeee);
     box-sizing: border-box;
 }
 
@@ -156,7 +156,7 @@
     align-items: center;
     justify-content: space-between;
     padding-bottom: 12px;
-    border-bottom: 1px solid #f0f0f0;
+    border-bottom: 1px solid var(--ovo-night-line, #f0f0f0);
     margin-bottom: 8px;
 }
 
@@ -164,13 +164,13 @@
     margin: 0;
     font-size: 16px;
     font-weight: 600;
-    color: var(--text-color, #222);
+    color: var(--text-color, var(--ovo-night-text, #222));
 }
 
 .forum-more-modal-close {
     border: none;
-    background: #f4f4f5;
-    color: #666;
+    background: var(--ovo-night-surface, #f4f4f5);
+    color: var(--ovo-night-text, #666);
     border-radius: 50%;
     width: 28px;
     height: 28px;
@@ -183,8 +183,8 @@
 }
 
 .forum-more-modal-close:hover {
-    background: #e4e4e7;
-    color: #111;
+    background: var(--ovo-night-hover, #e4e4e7);
+    color: var(--ovo-night-text, #111);
 }
 
 .forum-more-modal-close:active {
@@ -205,7 +205,7 @@
     padding: 10px 12px;
     border: 1px solid transparent;
     border-radius: 12px;
-    background: #ffffff;
+    background: var(--ovo-night-surface, #ffffff);
     color: inherit;
     text-align: left;
     cursor: pointer;
@@ -214,12 +214,12 @@
 }
 
 .forum-more-modal-item:hover {
-    background: #f8f9fa;
-    border-color: #ededed;
+    background: var(--ovo-night-hover, #f8f9fa);
+    border-color: var(--ovo-night-line, #ededed);
 }
 
 .forum-more-modal-item:active {
-    background: #f1f2f4;
+    background: var(--ovo-night-pressed, #f1f2f4);
     transform: scale(0.98);
 }
 
@@ -227,8 +227,8 @@
     width: 36px;
     height: 36px;
     border-radius: 10px;
-    background: #f3f4f6;
-    color: var(--primary-color, #ff80ab);
+    background: var(--ovo-night-surface, #f3f4f6);
+    color: var(--primary-color, var(--ovo-night-danger, #ff80ab));
     display: flex;
     align-items: center;
     justify-content: center;
@@ -250,20 +250,20 @@
 .forum-more-item-name {
     font-size: 14px;
     font-weight: 600;
-    color: #222;
+    color: var(--ovo-night-text, #222);
 }
 
 .forum-more-item-desc {
     font-size: 11px;
-    color: #888;
+    color: var(--ovo-night-muted, #888);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
 }
 
 .forum-more-item-badge {
-    background: #ff4757;
-    color: #fff;
+    background: var(--ovo-night-danger-bg, #ff4757);
+    color: var(--ovo-night-text, #fff);
     font-size: 11px;
     font-weight: 600;
     padding: 2px 7px;
@@ -353,11 +353,11 @@ body.night-mode-active .forum-more-badge {
 }
 
 #forum-screen {
-    background-color: #ffffff;
+    background-color: var(--ovo-night-page, #ffffff);
 }
 
 #forum-screen .app-header {
-    background-color: rgba(255, 255, 255, 0.95);
+    background-color: var(--ovo-night-raised, rgba(255, 255, 255, 0.95));
 }
 
 .forum-search-bar {
@@ -377,25 +377,25 @@ body.night-mode-active .forum-more-badge {
 #forum-search-input {
     flex-grow: 1;
     min-width: 0;
-    border: 1px solid rgba(255, 192, 203, 0.3);
-    background-color: rgba(255, 255, 255, 0.7);
+    border: 1px solid var(--ovo-night-line, rgba(255, 192, 203, 0.3));
+    background-color: var(--ovo-night-input, rgba(255, 255, 255, 0.7));
     backdrop-filter: blur(8px);
     padding: 12px 18px;
     font-size: 15px;
     border-radius: 22px;
     outline: none;
-    color: var(--text-color, #444);
-    box-shadow: 0 2px 10px rgba(200, 150, 160, 0.1);
+    color: var(--text-color, var(--ovo-night-text, #444));
+    box-shadow: 0 2px 10px var(--ovo-night-shadow, rgba(200, 150, 160, 0.1));
     transition: box-shadow 0.3s ease, border-color 0.3s ease;
 }
 
 #forum-search-input:focus {
-    border-color: rgba(255, 128, 171, 0.5);
-    box-shadow: 0 3px 15px rgba(255, 128, 171, 0.15);
+    border-color: var(--ovo-night-control, rgba(255, 128, 171, 0.5));
+    box-shadow: 0 3px 15px var(--ovo-night-shadow, rgba(255, 128, 171, 0.15));
 }
 
 #forum-search-input::placeholder {
-    color: #b0aab3;
+    color: var(--ovo-night-muted, #b0aab3);
 }
 
 .forum-search-bar .action-btn {
@@ -406,27 +406,27 @@ body.night-mode-active .forum-more-badge {
     align-items: center;
     justify-content: center;
     border-radius: 50%;
-    background-color: rgba(255, 255, 255, 0.7);
+    background-color: var(--ovo-night-input, rgba(255, 255, 255, 0.7));
     backdrop-filter: blur(8px);
-    box-shadow: 0 2px 10px rgba(200, 150, 160, 0.1);
-    border: 1px solid rgba(255, 192, 203, 0.3);
+    box-shadow: 0 2px 10px var(--ovo-night-shadow, rgba(200, 150, 160, 0.1));
+    border: 1px solid var(--ovo-night-line, rgba(255, 192, 203, 0.3));
     transition: all 0.2s ease;
     cursor: pointer;
 }
 
 .forum-search-bar .action-btn svg {
-    fill: var(--primary-color, #ff80ab);
+    fill: var(--primary-color, var(--ovo-night-danger, #ff80ab));
 }
 
 .forum-search-bar .action-btn:hover {
     transform: translateY(-2px);
-    box-shadow: 0 4px 12px rgba(200, 150, 160, 0.15);
-    background-color: rgba(255, 255, 255, 0.9);
+    box-shadow: 0 4px 12px var(--ovo-night-shadow, rgba(200, 150, 160, 0.15));
+    background-color: var(--ovo-night-hover, rgba(255, 255, 255, 0.9));
 }
 
 .forum-search-bar .action-btn:active {
     transform: translateY(0);
-    box-shadow: 0 1px 6px rgba(200, 150, 160, 0.12);
+    box-shadow: 0 1px 6px var(--ovo-night-shadow, rgba(200, 150, 160, 0.12));
 }
 
 /* 论坛帖子列表 */
@@ -442,10 +442,10 @@ body.night-mode-active .forum-more-badge {
     gap: 10px;
     margin-bottom: 15px;
     padding: 8px;
-    background: rgba(255, 255, 255, 0.7);
+    background: var(--ovo-night-surface, rgba(255, 255, 255, 0.7));
     backdrop-filter: blur(8px);
     border-radius: 12px;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+    box-shadow: 0 2px 8px var(--ovo-night-shadow, rgba(0, 0, 0, 0.05));
 }
 
 .forum-filter-tab {
@@ -456,7 +456,7 @@ body.night-mode-active .forum-more-badge {
     border-radius: 8px;
     font-size: 14px;
     font-weight: 500;
-    color: #666;
+    color: var(--ovo-night-text, #666);
     cursor: pointer;
     transition: all 0.3s ease;
     position: relative;
@@ -468,9 +468,9 @@ body.night-mode-active .forum-more-badge {
 }
 
 .forum-filter-tab.active {
-    background: var(--primary-color);
-    color: #fff;
-    box-shadow: 0 2px 8px rgba(255, 128, 171, 0.3);
+    background: var(--ovo-night-selected, var(--primary-color));
+    color: var(--ovo-night-selected-text, #fff);
+    box-shadow: 0 2px 8px var(--ovo-night-shadow, rgba(255, 128, 171, 0.3));
 }
 
 .forum-filter-tab.active::after {
@@ -483,41 +483,41 @@ body.night-mode-active .forum-more-badge {
     height: 0;
     border-left: 6px solid transparent;
     border-right: 6px solid transparent;
-    border-top: 6px solid var(--primary-color);
+    border-top: 6px solid var(--ovo-night-selected, var(--primary-color));
 }
 
 .forum-post-card {
-    background-color: #ffffff;
+    background-color: var(--ovo-night-surface, #ffffff);
     border-radius: 12px;
     padding: 18px;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+    box-shadow: 0 4px 12px var(--ovo-night-shadow, rgba(0, 0, 0, 0.08));
     transition: transform 0.2s ease, box-shadow 0.2s ease;
     cursor: pointer;
 }
 
 .forum-post-card:hover {
     transform: translateY(-3px);
-    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.12);
+    box-shadow: 0 6px 16px var(--ovo-night-shadow, rgba(0, 0, 0, 0.12));
 }
 
 .forum-post-card .post-title {
     font-size: 18px;
     font-weight: 600;
-    color: #333;
+    color: var(--ovo-night-text, #333);
     margin: 0 0 8px 0;
 }
 
 .forum-post-card .post-summary {
     font-size: 14px;
-    color: #888;
+    color: var(--ovo-night-muted, #888);
     margin: 0 0 12px 0;
-    border-left: 3px solid var(--primary-color, #ff80ab);
+    border-left: 3px solid var(--primary-color, var(--ovo-night-line, #ff80ab));
     padding-left: 10px;
 }
 
 .forum-post-card .post-content {
     font-size: 15px;
-    color: #555;
+    color: var(--ovo-night-text, #555);
     line-height: 1.75;
     white-space: pre-wrap;
     display: none;
@@ -527,18 +527,18 @@ body.night-mode-active .forum-more-badge {
     display: block;
     margin-top: 15px;
     padding-top: 15px;
-    border-top: 1px solid #f0f0f0;
+    border-top: 1px solid var(--ovo-night-line, #f0f0f0);
 }
 
 /* 论坛分享卡片 (嵌入在聊天中) */
 .forum-share-card {
     width: 250px;
-    background-color: #ffffff;
+    background-color: var(--ovo-night-surface, #ffffff);
     border-radius: var(--border-radius);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+    box-shadow: 0 4px 12px var(--ovo-night-shadow, rgba(0, 0, 0, 0.08));
     padding: 12px 15px;
     cursor: pointer;
-    border: 1px solid #f0f0f0;
+    border: 1px solid var(--ovo-night-line, #f0f0f0);
     margin: 0 8px;
     position: relative;
     overflow: visible;
@@ -547,7 +547,7 @@ body.night-mode-active .forum-more-badge {
 
 .forum-share-card:hover {
     transform: translateY(-2px);
-    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.1);
+    box-shadow: 0 6px 16px var(--ovo-night-shadow, rgba(0, 0, 0, 0.1));
 }
 
 .forum-share-header {
@@ -555,23 +555,23 @@ body.night-mode-active .forum-more-badge {
     align-items: center;
     gap: 8px;
     font-size: 13px;
-    color: #888;
+    color: var(--ovo-night-muted, #888);
     margin-bottom: 10px;
     padding-bottom: 8px;
-    border-bottom: 1px solid #f5f5f5;
+    border-bottom: 1px solid var(--ovo-night-line, #f5f5f5);
 }
 
 .forum-share-header svg {
     width: 18px;
     height: 18px;
-    fill: #aaa;
+    fill: var(--ovo-night-muted, #aaa);
     flex-shrink: 0;
 }
 
 .forum-share-content .forum-share-title {
     font-size: 15px;
     font-weight: 600;
-    color: #333;
+    color: var(--ovo-night-text, #333);
     margin: 0 0 5px 0;
     line-height: 1.4;
     overflow: hidden;
@@ -583,7 +583,7 @@ body.night-mode-active .forum-more-badge {
 
 .forum-share-content .forum-share-summary {
     font-size: 13px;
-    color: #666;
+    color: var(--ovo-night-text, #666);
     line-height: 1.5;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -595,15 +595,15 @@ body.night-mode-active .forum-more-badge {
 .forum-share-comment-card .forum-share-comment-block {
     margin-top: 10px;
     padding-top: 10px;
-    border-top: 1px solid #f0f0f0;
+    border-top: 1px solid var(--ovo-night-line, #f0f0f0);
     font-size: 13px;
-    color: #555;
+    color: var(--ovo-night-text, #555);
     line-height: 1.5;
 }
 
 .forum-share-comment-card .forum-share-comment-author {
     font-weight: 600;
-    color: var(--primary-color, #6366f1);
+    color: var(--primary-color, var(--ovo-night-link, #6366f1));
 }
 
 .forum-share-comment-card .forum-share-comment-text {
@@ -612,7 +612,7 @@ body.night-mode-active .forum-more-badge {
 
 /* 论坛详情页 */
 #forum-post-detail-screen {
-    background-color: #ffffff;
+    background-color: var(--ovo-night-page, #ffffff);
 }
 
 #forum-post-detail-screen .content {
@@ -620,9 +620,9 @@ body.night-mode-active .forum-more-badge {
 }
 
 .post-detail-container {
-    background-color: #ffffff;
+    background-color: var(--ovo-night-surface, #ffffff);
     border-radius: 8px;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+    box-shadow: 0 1px 3px var(--ovo-night-shadow, rgba(0, 0, 0, 0.08));
     margin-bottom: 10px;
     overflow: hidden;
 }
@@ -642,7 +642,7 @@ body.night-mode-active .forum-more-badge {
     height: 40px;
     border-radius: 50%;
     background-color: var(--primary-color);
-    color: white;
+    color: var(--ovo-night-text, white);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -657,15 +657,27 @@ body.night-mode-active .forum-more-badge {
     flex-direction: column;
 }
 
+div:is(.author-avatar, .comment-author-avatar) {
+    background-color: var(--forum-avatar-color, var(--primary-color));
+}
+
+body.night-mode-active div:is(.author-avatar, .comment-author-avatar) {
+    background-color: color-mix(
+        in srgb,
+        var(--forum-avatar-color, var(--primary-color)) var(--ovo-night-avatar-tint),
+        var(--ovo-night-surface)
+    );
+}
+
 .author-name {
     font-size: 15px;
     font-weight: 600;
-    color: #333;
+    color: var(--ovo-night-text, #333);
 }
 
 .post-meta-data {
     font-size: 12px;
-    color: #999;
+    color: var(--ovo-night-muted, #999);
 }
 
 .post-detail-title {
@@ -673,16 +685,16 @@ body.night-mode-active .forum-more-badge {
     font-weight: 700;
     margin: 0 0 15px 0;
     line-height: 1.4;
-    color: #1a1a1a;
+    color: var(--ovo-night-text, #1a1a1a);
 }
 
 .post-detail-content-body {
     font-size: 16px;
     line-height: 1.75;
-    color: #333;
+    color: var(--ovo-night-text, #333);
     white-space: pre-wrap;
     padding-bottom: 15px;
-    border-bottom: 1px solid #f0f0f0;
+    border-bottom: 1px solid var(--ovo-night-line, #f0f0f0);
 }
 
 .post-detail-actions {
@@ -695,7 +707,7 @@ body.night-mode-active .forum-more-badge {
     display: flex;
     align-items: center;
     gap: 6px;
-    color: #666;
+    color: var(--ovo-night-text, #666);
     font-size: 14px;
     cursor: pointer;
     padding: 5px 10px;
@@ -704,29 +716,29 @@ body.night-mode-active .forum-more-badge {
 }
 
 .post-detail-actions .action-item:hover {
-    background-color: #f5f5f5;
+    background-color: var(--ovo-night-hover, #f5f5f5);
 }
 
 .post-detail-actions .action-item svg {
     width: 20px;
     height: 20px;
-    fill: #888;
+    fill: var(--ovo-night-muted, #888);
 }
 
 /* 评论区样式 */
 .comments-section {
-    background-color: #ffffff;
+    background-color: var(--ovo-night-surface, #ffffff);
     border-radius: 8px;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+    box-shadow: 0 1px 3px var(--ovo-night-shadow, rgba(0, 0, 0, 0.08));
     padding: 15px;
 }
 
 .comments-header {
     font-size: 16px;
     font-weight: 600;
-    color: #333;
+    color: var(--ovo-night-text, #333);
     padding-bottom: 10px;
-    border-bottom: 1px solid #f0f0f0;
+    border-bottom: 1px solid var(--ovo-night-line, #f0f0f0);
     margin-bottom: 10px;
 }
 
@@ -739,7 +751,7 @@ body.night-mode-active .forum-more-badge {
 .comment-item {
     display: flex;
     padding: 12px 0;
-    border-bottom: 1px solid #f5f5f5;
+    border-bottom: 1px solid var(--ovo-night-line, #f5f5f5);
 }
 
 .comment-item:last-child {
@@ -751,7 +763,7 @@ body.night-mode-active .forum-more-badge {
     height: 36px;
     border-radius: 50%;
     background-color: var(--accent-color);
-    color: white;
+    color: var(--ovo-night-text, white);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -767,7 +779,7 @@ body.night-mode-active .forum-more-badge {
 .comment-author-name {
     font-size: 14px;
     font-weight: 600;
-    color: #555;
+    color: var(--ovo-night-text, #555);
     display: flex;
     align-items: center;
     gap: 6px;
@@ -776,8 +788,8 @@ body.night-mode-active .forum-more-badge {
 
 .author-badge {
     display: inline-block;
-    background: rgba(206, 228, 241, 0.7);
-    color: #5a98db;
+    background: var(--ovo-night-surface, rgba(206, 228, 241, 0.7));
+    color: var(--ovo-night-link, #5a98db);
     font-size: 11px;
     padding: 2px 8px;
     border-radius: 10px;
@@ -787,14 +799,14 @@ body.night-mode-active .forum-more-badge {
 
 .comment-content {
     font-size: 15px;
-    color: #333;
+    color: var(--ovo-night-text, #333);
     margin-top: 4px;
     line-height: 1.6;
 }
 
 .comment-timestamp {
     font-size: 12px;
-    color: #aaa;
+    color: var(--ovo-night-muted, #aaa);
     margin-top: 6px;
 }
 
@@ -805,7 +817,7 @@ body.night-mode-active .forum-more-badge {
 
 .forum-binding-tabs {
     display: flex;
-    border-bottom: 2px solid #eee;
+    border-bottom: 2px solid var(--ovo-night-line, #eee);
     margin-bottom: 15px;
 }
 
@@ -816,7 +828,7 @@ body.night-mode-active .forum-more-badge {
     border: none;
     font-size: 15px;
     font-weight: 500;
-    color: #888;
+    color: var(--ovo-night-muted, #888);
     cursor: pointer;
     border-bottom: 3px solid transparent;
     transition: all 0.2s ease-in-out;
@@ -856,7 +868,7 @@ body.night-mode-active .forum-more-badge {
     display: flex;
     align-items: center;
     padding: 12px 5px;
-    border-bottom: 1px solid #f2f2f2;
+    border-bottom: 1px solid var(--ovo-night-line, #f2f2f2);
 }
 
 .binding-list-item:last-child {
@@ -889,7 +901,7 @@ body.night-mode-active .forum-more-badge {
     align-items: center;
     justify-content: center;
     cursor: pointer;
-    color: var(--func-icon-color, #333);
+    color: var(--func-icon-color, var(--ovo-night-secondary, #333));
 }
 
 #forum-dm-list-screen .app-header-icon-only:hover {
@@ -909,19 +921,19 @@ body.night-mode-active .forum-more-badge {
     display: flex;
     align-items: center;
     padding: 12px 15px;
-    background: #fff;
+    background: var(--ovo-night-surface, #fff);
     border-radius: 12px;
     margin-bottom: 10px;
     cursor: pointer;
     transition: all 0.2s ease;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+    box-shadow: 0 2px 8px var(--ovo-night-shadow, rgba(0, 0, 0, 0.05));
     gap: 12px;
 }
 
 .forum-dm-item:hover {
     transform: translateY(-2px);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-    background: #fafafa;
+    box-shadow: 0 4px 12px var(--ovo-night-shadow, rgba(0, 0, 0, 0.1));
+    background: var(--ovo-night-hover, #fafafa);
 }
 
 .forum-dm-item:active {
@@ -939,20 +951,20 @@ body.night-mode-active .forum-more-badge {
 .dm-name {
     font-size: 15px;
     font-weight: 600;
-    color: #333;
+    color: var(--ovo-night-text, #333);
 }
 
 .dm-last-message {
     font-size: 13px;
-    color: #888;
+    color: var(--ovo-night-muted, #888);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
 .dm-unread-badge {
-    background: #ff4757;
-    color: #fff;
+    background: var(--ovo-night-danger-bg, #ff4757);
+    color: var(--ovo-night-text, #fff);
     font-size: 11px;
     padding: 3px 8px;
     border-radius: 12px;
@@ -967,8 +979,8 @@ body.night-mode-active .forum-more-badge {
     justify-content: center;
     gap: 12px;
     padding: 10px 15px;
-    background: #f5f5f5;
-    border-bottom: 1px solid #eee;
+    background: var(--ovo-night-raised, #f5f5f5);
+    border-bottom: 1px solid var(--ovo-night-line, #eee);
     flex-shrink: 0;
 }
 
@@ -979,26 +991,26 @@ body.night-mode-active .forum-more-badge {
 .forum-dm-item .dm-select-checkbox {
     width: 22px;
     height: 22px;
-    border: 2px solid #ccc;
+    border: 2px solid var(--ovo-night-control, #ccc);
     border-radius: 6px;
     margin-right: 10px;
     flex-shrink: 0;
     display: flex;
     align-items: center;
     justify-content: center;
-    background: #fff;
+    background: var(--ovo-night-input, #fff);
 }
 
 .forum-dm-item.dm-selected .dm-select-checkbox {
-    background: var(--accent-color, #007aff);
-    border-color: var(--accent-color, #007aff);
+    background: var(--accent-color, var(--ovo-night-info-bg, #007aff));
+    border-color: var(--accent-color, var(--ovo-night-accent, #007aff));
 }
 
 .forum-dm-item.dm-selected .dm-select-checkbox::after {
     content: '';
     width: 6px;
     height: 11px;
-    border: solid #fff;
+    border: solid var(--ovo-night-control, #fff);
     border-width: 0 2px 2px 0;
     transform: rotate(45deg);
     margin-bottom: 3px;
@@ -1040,7 +1052,7 @@ body.night-mode-active .forum-more-badge {
     display: flex;
     align-items: center;
     justify-content: center;
-    color: #fff;
+    color: var(--ovo-night-text, #fff);
     font-size: 16px;
     font-weight: 600;
 }
@@ -1056,20 +1068,20 @@ body.night-mode-active .forum-more-badge {
 
 .dm-message-user .dm-message-bubble {
     background: var(--primary-color);
-    color: #fff;
+    color: var(--ovo-night-text, #fff);
     border-bottom-right-radius: 4px;
 }
 
 .dm-message-npc .dm-message-bubble {
-    background: #f0f0f0;
-    color: #333;
+    background: var(--ovo-night-surface, #f0f0f0);
+    color: var(--ovo-night-text, #333);
     border-bottom-left-radius: 4px;
 }
 
 /* AI回复按钮样式 */
 .ai-reply-btn {
-    background: #f0f0f0;
-    color: #666;
+    background: var(--ovo-night-surface, #f0f0f0);
+    color: var(--ovo-night-text, #666);
     border: none;
     border-radius: 50%;
     width: 40px;
@@ -1083,12 +1095,12 @@ body.night-mode-active .forum-more-badge {
 }
 
 .ai-reply-btn:hover {
-    background: #e0e0e0;
-    color: #333;
+    background: var(--ovo-night-hover, #e0e0e0);
+    color: var(--ovo-night-text, #333);
 }
 
 .ai-reply-btn:active {
-    background: #d0d0d0;
+    background: var(--ovo-night-pressed, #d0d0d0);
     transform: scale(0.95);
 }
 
@@ -1099,9 +1111,9 @@ body.night-mode-active .forum-more-badge {
 
 /* 小号管理与弹窗样式 */
 .forum-alt-edit-window {
-    background: #ffffff;
+    background: var(--ovo-night-surface, #ffffff);
     border-radius: var(--border-radius, 16px);
-    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.2);
+    box-shadow: 0 8px 30px var(--ovo-night-shadow, rgba(0, 0, 0, 0.2));
     box-sizing: border-box;
 }
 
@@ -1131,10 +1143,10 @@ body.night-mode-active .forum-alt-edit-window textarea {
     align-items: center;
     gap: 12px;
     padding: 12px 15px;
-    background: #fff;
+    background: var(--ovo-night-surface, #fff);
     border-radius: 12px;
     margin-bottom: 8px;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+    box-shadow: 0 2px 8px var(--ovo-night-shadow, rgba(0,0,0,0.05));
     cursor: pointer;
     transition: all 0.2s ease;
     position: relative;
@@ -1142,12 +1154,12 @@ body.night-mode-active .forum-alt-edit-window textarea {
 
 .forum-alt-identity-card:hover {
     transform: translateY(-1px);
-    box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+    box-shadow: 0 4px 12px var(--ovo-night-shadow, rgba(0,0,0,0.1));
 }
 
 .forum-alt-identity-card.forum-alt-identity-active {
-    border: 2px solid var(--primary-color, #ff80ab);
-    background: rgba(255,128,171,0.05);
+    border: 2px solid var(--primary-color, var(--ovo-night-line, #ff80ab));
+    background: var(--ovo-night-danger-bg, rgba(255,128,171,0.05));
 }
 
 .forum-alt-identity-avatar {
@@ -1156,11 +1168,11 @@ body.night-mode-active .forum-alt-edit-window textarea {
     border-radius: 50%;
     object-fit: cover;
     flex-shrink: 0;
-    border: 2px solid #e0e0e0;
+    border: 2px solid var(--ovo-night-line, #e0e0e0);
 }
 
 .forum-alt-identity-active .forum-alt-identity-avatar {
-    border-color: var(--primary-color, #ff80ab);
+    border-color: var(--primary-color, var(--ovo-night-line, #ff80ab));
 }
 
 .forum-alt-identity-info {
@@ -1171,12 +1183,12 @@ body.night-mode-active .forum-alt-edit-window textarea {
 .forum-alt-identity-name {
     font-size: 15px;
     font-weight: 600;
-    color: #333;
+    color: var(--ovo-night-text, #333);
 }
 
 .forum-alt-identity-bio {
     font-size: 12px;
-    color: #999;
+    color: var(--ovo-night-muted, #999);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -1187,8 +1199,8 @@ body.night-mode-active .forum-alt-edit-window textarea {
     font-size: 11px;
     padding: 3px 10px;
     border-radius: 12px;
-    background: var(--primary-color, #ff80ab);
-    color: #fff;
+    background: var(--ovo-night-selected, var(--primary-color, #ff80ab));
+    color: var(--ovo-night-text, #fff);
     font-weight: 600;
     flex-shrink: 0;
 }
@@ -1201,42 +1213,42 @@ body.night-mode-active .forum-alt-edit-window textarea {
 
 .forum-alt-identity-actions button {
     background: none;
-    border: 1px solid #e0e0e0;
+    border: 1px solid var(--ovo-night-line, #e0e0e0);
     border-radius: 8px;
     padding: 4px 10px;
     font-size: 12px;
     cursor: pointer;
-    color: #666;
+    color: var(--ovo-night-text, #666);
     transition: all 0.2s;
 }
 
 .forum-alt-identity-actions button:hover {
-    background: #f5f5f5;
+    background: var(--ovo-night-hover, #f5f5f5);
 }
 
 .forum-alt-identity-actions .alt-delete-btn:hover {
-    background: #fee;
-    color: #e74c3c;
-    border-color: #e74c3c;
+    background: var(--ovo-night-hover, #fee);
+    color: var(--ovo-night-danger, #e74c3c);
+    border-color: var(--ovo-night-line, #e74c3c);
 }
 
 .forum-alt-empty-hint {
     text-align: center;
     padding: 30px 15px;
-    color: #bbb;
+    color: var(--ovo-night-muted, #bbb);
     font-size: 14px;
 }
 
 /* 评论回复引用 */
 .comment-reply-ref {
     font-size: 12px;
-    color: #999;
+    color: var(--ovo-night-muted, #999);
     margin-top: 2px;
     margin-bottom: 2px;
 }
 
 .comment-reply-ref-name {
-    color: var(--primary-color, #ff80ab);
+    color: var(--primary-color, var(--ovo-night-danger, #ff80ab));
     font-weight: 500;
 }
 
@@ -1247,9 +1259,9 @@ body.night-mode-active .forum-alt-edit-window textarea {
     justify-content: space-between;
     padding: 8px 15px;
     background: rgba(255, 128, 171, 0.08);
-    border-bottom: 1px solid rgba(255, 128, 171, 0.15);
+    border-bottom: 1px solid var(--ovo-night-line, rgba(255, 128, 171, 0.15));
     font-size: 13px;
-    color: #666;
+    color: var(--ovo-night-text, #666);
 }
 
 .forum-reply-bar-text {
@@ -1261,7 +1273,7 @@ body.night-mode-active .forum-alt-edit-window textarea {
 }
 
 .forum-reply-bar-text span {
-    color: var(--primary-color, #ff80ab);
+    color: var(--primary-color, var(--ovo-night-danger, #ff80ab));
     font-weight: 600;
 }
 
@@ -1269,7 +1281,7 @@ body.night-mode-active .forum-alt-edit-window textarea {
     background: none;
     border: none;
     font-size: 18px;
-    color: #999;
+    color: var(--ovo-night-muted, #999);
     cursor: pointer;
     padding: 0 4px;
     line-height: 1;
@@ -1277,7 +1289,7 @@ body.night-mode-active .forum-alt-edit-window textarea {
 }
 
 .forum-reply-bar-close:hover {
-    color: #666;
+    color: var(--ovo-night-text, #666);
 }
 
 /* 评论私信按钮 */
@@ -1286,8 +1298,8 @@ body.night-mode-active .forum-alt-edit-window textarea {
     padding: 2px 10px;
     border-radius: 16px;
     border: none;
-    background: var(--primary-color, #ff80ab);
-    color: #fff;
+    background: var(--primary-color, var(--ovo-night-danger-bg, #ff80ab));
+    color: var(--ovo-night-text, #fff);
     cursor: pointer;
     transition: all 0.2s ease;
     flex-shrink: 0;
@@ -1317,10 +1329,10 @@ body.night-mode-active .forum-alt-edit-window textarea {
 
 /* 卡片化设计 */
 .forum-setting-group {
-    background: #ffffff;
+    background: var(--ovo-night-surface, #ffffff);
     border-radius: 16px;
     padding: 16px;
-    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.04), 0 1px 3px rgba(0, 0, 0, 0.02);
+    box-shadow: 0 4px 15px var(--ovo-night-shadow, rgba(0, 0, 0, 0.04)), 0 1px 3px var(--ovo-night-shadow, rgba(0, 0, 0, 0.02));
     margin: 0;
     border: 1px solid rgba(0, 0, 0, 0.03);
     transition: transform 0.2s ease, box-shadow 0.2s ease;
@@ -1328,14 +1340,14 @@ body.night-mode-active .forum-alt-edit-window textarea {
 
 .forum-setting-group:hover {
     transform: translateY(-2px);
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.06), 0 2px 5px rgba(0, 0, 0, 0.03);
+    box-shadow: 0 6px 20px var(--ovo-night-shadow, rgba(0, 0, 0, 0.06)), 0 2px 5px var(--ovo-night-shadow, rgba(0, 0, 0, 0.03));
 }
 
 /* 标题美化 */
 .forum-setting-group .kkt-group-title {
     font-size: 16px;
     font-weight: 600;
-    color: #2c3e50;
+    color: var(--ovo-night-text, #2c3e50);
     margin-bottom: 16px;
     padding-bottom: 12px;
     border-bottom: 1px solid rgba(0, 0, 0, 0.05);
@@ -1358,7 +1370,7 @@ body.night-mode-active .forum-alt-edit-window textarea {
 
 .forum-setting-group .kkt-item-label {
     font-size: 14.5px;
-    color: #34495e;
+    color: var(--ovo-night-secondary, #34495e);
     font-weight: 500;
 }
 
@@ -1368,19 +1380,19 @@ body.night-mode-active .forum-alt-edit-window textarea {
 .forum-setting-group input[type="password"],
 .forum-setting-group textarea,
 .forum-setting-group select {
-    background-color: #f8f9fa !important;
-    border: 1px solid #e9ecef !important;
+    background-color: var(--ovo-night-input, #f8f9fa) !important;
+    border: 1px solid var(--ovo-night-control, #e9ecef) !important;
     border-radius: 8px !important;
     padding: 8px 12px !important;
     font-size: 14px;
-    color: #2c3e50;
+    color: var(--ovo-night-text, #2c3e50);
     transition: all 0.2s ease;
 }
 
 .forum-setting-group input:focus,
 .forum-setting-group textarea:focus,
 .forum-setting-group select:focus {
-    background-color: #fff !important;
+    background-color: var(--ovo-night-input, #fff) !important;
     border-color: var(--primary-color) !important;
     box-shadow: 0 0 0 3px rgba(var(--primary-rgb, 255, 128, 171), 0.15) !important;
     outline: none;
@@ -1397,7 +1409,7 @@ body.night-mode-active .forum-alt-edit-window textarea {
 
 /* 按钮优化 */
 .forum-setting-group .btn-primary {
-    background: linear-gradient(135deg, var(--primary-color), var(--primary-hover, #ff6b9d));
+    background: linear-gradient(135deg, var(--primary-color), var(--primary-hover, var(--ovo-night-accent, #ff6b9d)));
     border: none;
     box-shadow: 0 4px 12px rgba(var(--primary-rgb, 255, 128, 171), 0.3);
     border-radius: 20px;
@@ -1419,7 +1431,7 @@ body.night-mode-active .forum-alt-edit-window textarea {
 /* 辅助说明文字 */
 .forum-setting-group p {
     line-height: 1.5;
-    color: #7f8c8d !important;
+    color: var(--ovo-night-muted, #7f8c8d) !important;
     padding: 0 4px;
 }
 
@@ -1427,7 +1439,7 @@ body.night-mode-active .forum-alt-edit-window textarea {
 .forum-setting-group input[type="range"] {
     -webkit-appearance: none;
     height: 6px;
-    background: #e9ecef;
+    background: var(--ovo-night-input, #e9ecef);
     border-radius: 3px;
     outline: none;
     margin: 10px 0;
@@ -1439,7 +1451,7 @@ body.night-mode-active .forum-alt-edit-window textarea {
     height: 18px;
     border-radius: 50%;
     background: var(--primary-color);
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+    box-shadow: 0 2px 6px var(--ovo-night-shadow, rgba(0, 0, 0, 0.2));
     cursor: pointer;
     transition: transform 0.1s;
 }
@@ -1450,21 +1462,21 @@ body.night-mode-active .forum-alt-edit-window textarea {
 
 /* 小号列表样式优化 */
 .forum-char-alt-list {
-    background: #f8f9fa !important;
-    border: 1px solid #e9ecef !important;
-    box-shadow: inset 0 2px 4px rgba(0,0,0,0.02);
+    background: var(--ovo-night-surface, #f8f9fa) !important;
+    border: 1px solid var(--ovo-night-line, #e9ecef) !important;
+    box-shadow: inset 0 2px 4px var(--ovo-night-shadow, rgba(0,0,0,0.02));
 }
 
 .forum-char-alt-list li {
     padding: 8px 12px !important;
-    border-bottom: 1px solid #eee;
+    border-bottom: 1px solid var(--ovo-night-line, #eee);
     transition: background-color 0.2s;
 }
 .forum-char-alt-list li:last-child {
     border-bottom: none;
 }
 .forum-char-alt-list li:hover {
-    background-color: #fff;
+    background-color: var(--ovo-night-hover, #fff);
 }
 
 
@@ -1475,10 +1487,10 @@ body.night-mode-active .forum-alt-edit-window textarea {
     justify-content: center;
     gap: 12px;
     padding: 10px 15px;
-    background: #f5f5f5;
+    background: var(--ovo-night-raised, #f5f5f5);
     border-radius: 10px;
     margin-bottom: 12px;
-    box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+    box-shadow: 0 1px 4px var(--ovo-night-shadow, rgba(0,0,0,0.06));
 }
 
 .forum-post-card.forum-post-delete-mode {
@@ -1489,27 +1501,27 @@ body.night-mode-active .forum-alt-edit-window textarea {
 .forum-post-select-checkbox {
     width: 22px;
     height: 22px;
-    border: 2px solid #ccc;
+    border: 2px solid var(--ovo-night-control, #ccc);
     border-radius: 6px;
     flex-shrink: 0;
     display: flex;
     align-items: center;
     justify-content: center;
-    background: #fff;
+    background: var(--ovo-night-input, #fff);
     margin-top: 2px;
     transition: all 0.2s ease;
 }
 
 .forum-post-card.forum-post-selected .forum-post-select-checkbox {
-    background: var(--accent-color, #007aff);
-    border-color: var(--accent-color, #007aff);
+    background: var(--accent-color, var(--ovo-night-info-bg, #007aff));
+    border-color: var(--accent-color, var(--ovo-night-accent, #007aff));
 }
 
 .forum-post-card.forum-post-selected .forum-post-select-checkbox::after {
     content: '';
     width: 6px;
     height: 11px;
-    border: solid #fff;
+    border: solid var(--ovo-night-control, #fff);
     border-width: 0 2px 2px 0;
     transform: rotate(45deg);
     margin-bottom: 3px;

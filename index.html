@@ -4,8 +4,12 @@
 <head>
     <meta charset="UTF-8">
     <title>章鱼喷墨机</title>
-    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#121212" media="(prefers-color-scheme: dark)" />
+    <!-- Keep the tab icon available when opening the app offline. -->
+    <link rel="icon" type="image/png" sizes="180x180"
+        href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAALQAAAC0AgMAAABAo+6hAAAAAXNSR0IArs4c6QAAAAxQTFRFTGlx////AAAA5N/fcYeliAAAAAF0Uk5TAEDm2GYAAAELSURBVGje7ZjBDcIwDEVTMUPnoUPEZYcuwRQdojAELMESzIAIrpO0aUmjHhHf/4CQ+nyx7G/HxqhUqn9RRaxG6SXdDdRITJBVeqRZ3SWoLyUUiO4E8hoTqnSCKp1WldJbdMimNXXehuDo1ICozdoQGN0uDGijvMDoVBKp9DdNpHTQ2bkH03affyPQJ/dk+xm2dl8sOswnpofCewmJbses+T9+OBUnNwrdSwDFHqvzzQZB17Ge5l8r54bsNgNCxyHNRuzekkS/0FxzLQdF+23Xf5Y35C0GI9IR7afzU1XIIATtLwvrw1NVeB3B0NP6cnB3U/ZvCJqSpf/IDfYK1Uaw9Eoxg/uEQatUP6kPcSihtIEgkCYAAAAASUVORK5CYII=">
+    <meta name="theme-color" content="#ffffff" />
+    <script src="js/core/appearance.js"></script>
+    <style>html[data-ovo-theme="dark"] { color-scheme: dark; background: #101417; }</style>
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="UwU" />
     <meta name="mobile-web-app-capable" content="yes" />
@@ -14,9 +18,8 @@
     <meta name="viewport"
         content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <meta name="referrer" content="no-referrer" />
-    <meta name="ovo-reading-service" content="https://anovoone.xyz">
 
-    <script src="https://unpkg.com/dexie/dist/dexie.js"></script>
+    <script src="js/vendor/reading/dexie.min.js"></script>
     <script src="https://unpkg.com/dompurify@2.3.8/dist/purify.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
     <script src="https://cdn.bootcdn.net/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
@@ -26,6 +29,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/lxgwwenkai-regular.css" media="print" onload="this.media='all'">
     <link rel="manifest" href="manifest.json">
     <!-- CSS Split: Base & Layout -->
     <link rel="stylesheet" href="css/base.css">
@@ -34,6 +38,13 @@
     <!-- CSS Split: Core Features -->
     <link rel="stylesheet" href="css/chat.css">
     <link rel="stylesheet" href="css/settings.css">
+    <link rel="stylesheet" href="css/modules/character-relationships.css">
+    <link rel="stylesheet" href="css/modules/beauty-room.css">
+    <link rel="stylesheet" href="css/modules/avatar-frames.css">
+    <link rel="stylesheet" href="css/modules/wallpaper.css">
+    <link rel="stylesheet" href="css/modules/polls.css">
+    <link rel="stylesheet" href="css/modules/chat-files.css">
+    <link rel="stylesheet" href="css/modules/chat-forward.css">
 
     <!-- Weather Module -->
     <script src="js/modules/weather.js"></script>
@@ -44,6 +55,7 @@
     <link rel="stylesheet" href="css/modules/pomodoro.css">
     <link rel="stylesheet" href="css/modules/music.css">
     <link rel="stylesheet" href="css/modules/read-together.css">
+    <link rel="stylesheet" href="css/modules/couple-space.css">
     <link rel="stylesheet" href="css/modules/forum.css">
     <link rel="stylesheet" href="css/modules/moments.css">
     <link rel="stylesheet" href="css/modules/theater.css">
@@ -81,9 +93,11 @@
     <link rel="stylesheet" href="css/modules/block_system.css">
     <link rel="stylesheet" href="css/modules/voice_selector.css">
     <link rel="stylesheet" href="css/modules/character_import.css">
+    <link rel="stylesheet" href="css/modules/tavern-bridge.css">
 </head>
 
 <body>
+    <script>window.OvoAppearance?.mountBody();</script>
     <svg width="0" height="0" style="position:absolute;">
         <defs>
             <clipPath id="heart-clip" clipPathUnits="objectBoundingBox">
@@ -130,10 +144,16 @@
     <!-- [1. 基础层] -->
     <script src="js/core/file-download.js"></script>
     <script src="js/core/ui-and-content-utils.js"></script>
+    <script src="js/core/avatar-frames.js"></script>
+    <script src="js/generated/notification-policy.js"></script>
+    <script src="js/core/notification-runtime.js"></script>
     <script src="js/core/push-notifications.js"></script>
+    <script src="js/core/background-service-config.js"></script>
+    <script src="js/core/server-background.js"></script>
     <script src="js/modules/interactive-messages.js"></script>
     <script src="js/modules/interactive-message-examples.js"></script>
     <script src="js/core/centered-select.js"></script> <!-- 统一居中选择弹窗：接管原生 select 展开交互 -->
+    <script src="js/core/expanded-text-editor.js"></script>
     <script src="js/core/novelai-compat.js"></script> <!-- NovelAI 请求格式、预设与参考图适配 -->
     <script src="js/core/face-lock.js"></script> <!-- 角色人物参考与生图任务上下文 -->
     <script src="js/core/api-and-image-utils.js"></script> <!-- 工具函数：图片压缩、Toast提示、随机数等 -->
@@ -152,9 +172,14 @@
     <script src="js/modules/free-home.js"></script> <!-- 自由主屏幕布局与触屏编辑 -->
     <!-- Chat Modules -->
     <script src="js/modules/chat_list.js"></script>
+    <script src="js/modules/chat-map-browser.js"></script>
+    <script src="js/modules/chat-location-search.js"></script>
+    <script src="js/modules/chat-location.js"></script>
     <script src="js/modules/character_import.js"></script>
+    <script src="js/modules/chat-views.js"></script>
     <script src="js/modules/chat-render/message-list.js"></script>
     <script src="js/modules/chat-render/message-bubble.js"></script>
+    <script src="js/modules/chat-render/message-reactions.js"></script>
     <script src="js/modules/chat-render/message-actions.js"></script>
     <script src="js/modules/chat-render/image-generation.js"></script>
     <script src="js/modules/chat-ai/context-and-image.js"></script>
@@ -172,6 +197,9 @@
     <script src="js/modules/chat-ai/call-reply.js"></script>
     <script src="js/modules/chat_features.js"></script>
     <script src="js/modules/poke.js"></script> <!-- 拍一拍：单聊/群聊轻互动 -->
+    <script src="js/modules/polls.js"></script> <!-- 投票：原生卡片与按需角色互动 -->
+    <script src="js/modules/chat-files.js"></script>
+    <script src="js/modules/chat-forward.js"></script>
     <script src="js/modules/character-profile.js"></script>
     <script src="js/modules/avatar_recognition.js"></script>
     <script src="js/modules/chat_ops.js"></script>
@@ -181,6 +209,7 @@
     <script src="js/contacts.js"></script> <!-- 联系人：好友列表、名片 -->
     <script src="js/settings/chat-settings.js"></script>
     <script src="js/settings/prompt-studio-settings.js"></script>
+    <script src="js/settings/notification-settings.js"></script>
     <script src="js/settings/magic-room-settings.js"></script>
     <script src="js/modules/vector-memory-core.js"></script>
     <script src="js/settings/api-settings.js"></script>
@@ -189,8 +218,13 @@
     <script src="js/settings/api-presets.js"></script>
     <script src="js/settings/image-api-settings.js"></script>
     <script src="js/settings/style-presets.js"></script>
+    <script src="js/settings/beauty-room-art.js"></script>
+    <script src="js/settings/beauty-room-style.js"></script>
+    <script src="js/settings/beauty-room.js"></script>
     <script src="js/settings/chat-appearance-presets.js"></script>
     <script src="js/settings/general-presets.js"></script>
+    <script src="js/settings/wallpaper.js"></script>
+    <script src="js/settings/wallpaper-scene-preview.js"></script>
     <script src="js/settings/widget-presets.js"></script>
     <script src="js/settings/customize-settings.js"></script>
     <script src="js/settings/appearance-status-settings.js"></script>
@@ -207,8 +241,6 @@
     <script src="js/modules/forum/settings-and-profile.js"></script>
     <script src="js/modules/forum/direct-messages.js"></script>
     <script src="js/modules/forum/ai-interactions.js"></script> <!-- 虚拟论坛功能 -->
-    <script src="js/modules/moments-controls.js"></script> <!-- 用户自定义动态调用与接话 -->
-    <script src="js/modules/moments.js"></script> <!-- 熟人动态与限时动态 -->
     <script src="js/modules/theater/data-and-render.js"></script>
     <script src="js/modules/theater/editor-and-generation.js"></script>
     <script src="js/modules/theater/share-and-edit.js"></script>
@@ -239,7 +271,16 @@
     <script src="js/modules/feedback.js"></script> <!-- UWU 反馈与许愿 -->
     <script src="js/modules/tutorial/backup-and-restore.js"></script>
     <script src="js/modules/tutorial/github-backup.js"></script> <!-- 教程、更新日志、GitHub备份 -->
+    <script src="js/modules/tutorial/self-hosted-backup-format.js"></script>
+    <script src="js/modules/tutorial/self-hosted-backup.js"></script>
+    <script src="js/modules/tutorial/self-hosted-backup-ui.js"></script>
+    <script src="js/modules/moments-publishing.js"></script> <!-- 动态发布 -->
+    <script src="js/modules/character-relationships.js"></script>
+    <script src="js/modules/character-group-invites.js"></script>
+    <script src="js/modules/character-relationships-ui.js"></script>
     <script src="js/modules/more_menu.js"></script> <!-- 更多菜单与状态栏管理 -->
+    <script src="tavern-extension/transport.js"></script>
+    <script src="js/modules/tavern-bridge.js"></script>
     <script src="js/modules/regex_filter.js"></script> <!-- 正则过滤模块 -->
     <script src="js/modules/favorites.js"></script> <!-- 消息收藏 -->
     <script src="js/modules/search.js"></script> <!-- 聊天记录搜索模块 -->
@@ -261,11 +302,13 @@
     <script src="js/modules/picture-in-picture-media.js"></script>
     <script src="js/modules/picture-in-picture.js"></script>
     <script src="js/modules/music/core.js"></script>
+    <script src="js/modules/music/together-chat.js"></script>
     <script src="js/modules/music/providers.js"></script>
     <script src="js/modules/music/library.js"></script>
     <script src="js/modules/music/player.js"></script>
     <script src="js/modules/music/ui.js"></script>
     <script src="js/modules/read-together/entry.js"></script>
+    <script src="js/modules/couple-space.js"></script>
     <script src="js/modules/follow_up_reply.js"></script> <!-- 角色回复后追发消息 -->
 
     <!-- [4. 程序入口] -->

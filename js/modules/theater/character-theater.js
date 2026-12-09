@@ -49,7 +49,7 @@ async function generateCharTheater(charId) {
     const wbIds = Array.isArray(char.charTheaterWorldBookIds) ? char.charTheaterWorldBookIds : [];
     let worldBookText = '';
     if (wbIds.length > 0 && Array.isArray(db.worldBooks)) {
-        const selectedBooks = db.worldBooks.filter(wb => wbIds.includes(wb.id) && !wb.disabled);
+        const selectedBooks = db.worldBooks.filter(wb => wbIds.includes(wb.id) && isWorldBookEntryEnabled(wb));
         if (selectedBooks.length > 0) {
             worldBookText = selectedBooks
                 .map(wb => `【${wb.name || wb.title || '世界书'}】\n${(wb.content || '').slice(0, 600)}`)

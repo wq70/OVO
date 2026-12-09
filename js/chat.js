@@ -83,231 +83,426 @@ function setupMessageLongPress(messageArea) {
     }, true);
 }
 
+function setupStatusPanel() {
+    const element = id => document.getElementById(id);
+    const openBtn = element('char-status-btn');
+    const overlay = element('char-status-overlay');
+    if (!openBtn || !overlay) return;
+
+    const content = element('char-status-content');
+    const manage = element('status-manage-btn');
+    const filter = element('status-favorites-filter');
+    const favorite = element('status-favorite-btn');
+    const edit = element('status-edit-btn');
+    const previous = element('status-prev-btn');
+    const next = element('status-next-btn');
+    const indicator = element('status-indicator');
+    const dialog = element('status-edit-dialog');
+    const form = element('status-edit-form');
+    const editor = element('status-edit-content');
+    const editorFields = form.querySelector('.status-edit-fields');
+    const hint = element('status-edit-hint');
+    const error = element('status-edit-error');
+    const cancelEdit = element('status-edit-cancel');
+    const saveEdit = element('status-edit-save');
+    const selectAll = element('status-select-all-btn');
+    const deleteSelected = element('status-delete-selected-btn');
+    const cancelSelect = element('status-cancel-multi-btn');
+    let char, panel, fallback, editing;
+    let visibleEntries = [], index = 0, swiper;
+    let favoritesOnly = false, saving = false;
+
+    const entries = () => panel.history?.length ? panel.history : fallback ? [fallback] : [];
+    const active = () => visibleEntries[index];
+    const isCurrentChat = () => currentChatType === 'private' && char && currentChatId === char.id && char.statusPanel === panel;
+
+    function updateToolbar() {
+        const entry = active();
+        const selected = !!entry?.favorite;
+        filter.setAttribute('aria-pressed', String(favoritesOnly));
+        favorite.setAttribute('aria-pressed', String(selected));
+        favorite.querySelector('span').textContent = selected ? '已收藏' : '收藏';
+        const position = entry ? `${index + 1} / ${visibleEntries.length}` : '0 条';
+        if (indicator.textContent !== position) indicator.textContent = position;
+        previous.disabled = index <= 0;
+        next.disabled = index >= visibleEntries.length - 1;
+        favorite.disabled = edit.disabled = saving || !entry;
+        manage.hidden = !entry;
+        filter.disabled = manage.disabled = selectAll.disabled = cancelSelect.disabled = saving;
+        cancelEdit.disabled = saveEdit.disabled = editor.disabled = saving;
+        editorFields.inert = content.inert = saving;
+        if (saving) deleteSelected.disabled = true;
+        else updateStatusSelectCount();
+    }
+
+    function render(preferredEntry = active()) {
+        visibleEntries = entries().filter(entry => !favoritesOnly || entry.favorite).reverse();
+        const preferredIndex = visibleEntries.indexOf(preferredEntry);
+        index = preferredIndex < 0 ? Math.max(0, visibleEntries.length - 1) : preferredIndex;
+        content.replaceChildren();
+        updateToolbar();
+        if (!visibleEntries.length) {
+            const empty = document.createElement('div');
+            empty.className = 'status-empty';
+            empty.textContent = favoritesOnly ? '还没有收藏的状态栏' : '暂无状态栏记录';
+            content.append(empty);
+            return;
+        }
+
+        const list = swiper = document.createElement('div');
+        list.className = 'status-swiper';
+        const slides = document.createDocumentFragment();
+        for (const entry of visibleEntries) {
+            const slide = document.createElement('div');
+            slide.className = 'status-slide';
+            slide.statusEntry = entry;
+            const inner = document.createElement('div');
+            inner.className = 'status-slide-inner';
+            slide.append(inner);
+            slides.append(slide);
+        }
+        list.append(slides);
+        content.append(list);
+
+        const loaded = new Set();
+        function loadNearby() {
+            for (let i = Math.max(0, index - 2); i <= Math.min(list.children.length - 1, index + 2); i++) {
+                if (loaded.has(i)) continue;
+                const slide = list.children[i];
+                const inner = slide.firstElementChild;
+                const html = slide.statusEntry.html || '';
+                if (/<!doctype html|<html\b|<style\b/i.test(html)) {
+                    const iframe = document.createElement('iframe');
+                    iframe.title = '状态栏内容';
+                    iframe.className = 'status-slide-frame';
+                    iframe.srcdoc = processTemplate(html, char);
+                    inner.append(iframe);
+                } else {
+                    inner.innerHTML = processTemplate(html, char);
+                    inner.classList.toggle('status-slide-plain', !inner.firstElementChild);
+                }
+                loaded.add(i);
+            }
+            if (list.children.length <= 100) return;
+            for (const i of loaded) {
+                if (Math.abs(i - index) <= 2) continue;
+                list.children[i].firstElementChild.replaceChildren();
+                loaded.delete(i);
+            }
+        }
+
+        list.scrollTo({ left: index * list.clientWidth, behavior: 'instant' });
+        loadNearby();
+        list.addEventListener('scroll', () => {
+            if (!list.clientWidth || swiper !== list || !list.isConnected) return;
+            index = Math.max(0, Math.min(list.children.length - 1, Math.round(list.scrollLeft / list.clientWidth)));
+            loadNearby();
+            updateToolbar();
+        }, { passive: true });
+    }
+
+    async function persist(change) {
+        if (saving || !isCurrentChat()) return false;
+        const undo = change();
+        saving = true;
+        updateToolbar();
+        try {
+            if (await saveCharacter(char.id) === false) throw new Error('Status save failed');
+            return true;
+        } catch (e) {
+            undo();
+            return false;
+        } finally {
+            saving = false;
+            updateToolbar();
+        }
+    }
+
+    function updateEntry(entry, key, value) {
+        const oldValue = entry[key];
+        // Keep the original raw text for matching this entry to its source message.
+        const wasCurrent = key === 'html' && entries().find(item =>
+            item.html === panel.currentStatusHtml && (item.raw || '') === (panel.currentStatusRaw || '')
+        ) === entry;
+        const promote = entry === fallback && !panel.history?.length;
+        if (promote) panel.history = [entry];
+        entry[key] = value;
+        if (wasCurrent) panel.currentStatusHtml = value;
+        return () => {
+            if (oldValue === undefined) delete entry[key];
+            else entry[key] = oldValue;
+            if (wasCurrent && panel.currentStatusHtml === value && (panel.currentStatusRaw || '') === (entry.raw || '')) {
+                panel.currentStatusHtml = oldValue;
+            }
+            if (promote) panel.history = panel.history?.filter(item => item !== entry);
+        };
+    }
+
+    function closePanel() {
+        if (saving) return;
+        if (overlay.classList.contains('multi-select-mode')) exitStatusMultiSelect();
+        else overlay.classList.remove('visible');
+    }
+
+    openBtn.addEventListener('click', () => {
+        if (saving || currentChatType !== 'private') return;
+        char = db.characters.find(c => c.id === currentChatId);
+        panel = char?.statusPanel;
+        if (!panel) return;
+        fallback = !panel.history?.length && panel.currentStatusHtml
+            ? { html: panel.currentStatusHtml, raw: panel.currentStatusRaw || '', timestamp: Date.now() }
+            : null;
+        favoritesOnly = false;
+        exitStatusMultiSelect();
+        overlay.classList.add('visible');
+        render(null);
+        window.applyStatusManageBtnPosition?.();
+    });
+    element('close-status-panel-btn').addEventListener('click', closePanel);
+    overlay.addEventListener('click', e => { if (e.target === overlay) closePanel(); });
+
+    previous.addEventListener('click', () => swiper.scrollTo({ left: (index - 1) * swiper.clientWidth, behavior: 'smooth' }));
+    next.addEventListener('click', () => swiper.scrollTo({ left: (index + 1) * swiper.clientWidth, behavior: 'smooth' }));
+    filter.addEventListener('click', () => {
+        favoritesOnly = !favoritesOnly;
+        render();
+    });
+    favorite.addEventListener('click', async () => {
+        const entry = active();
+        if (!entry || !entries().includes(entry)) return;
+        const selected = !entry.favorite;
+        if (await persist(() => updateEntry(entry, 'favorite', selected))) {
+            if (favoritesOnly) render();
+            showToast(selected ? '已收藏状态栏' : '已取消收藏');
+        } else showToast('收藏保存失败，请重试');
+    });
+
+    edit.addEventListener('click', () => {
+        const entry = active();
+        if (!entry || !isCurrentChat() || !entries().includes(entry)) return;
+        const html = entry.html || '';
+        const template = document.createElement('template');
+        const textNodes = [];
+        if (!/<(?:!doctype|html|head|body)\b/i.test(html)) {
+            template.innerHTML = html;
+            const walker = document.createTreeWalker(template.content, NodeFilter.SHOW_TEXT);
+            for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+                if (node.data.trim() && !node.parentElement?.closest('style, script, textarea, title, noscript, svg')) {
+                    textNodes.push(node);
+                }
+            }
+        }
+
+        const multiple = textNodes.length > 1;
+        editorFields.replaceChildren();
+        editorFields.hidden = !multiple;
+        editor.parentElement.hidden = multiple;
+        editor.value = textNodes[0]?.data || html;
+        const fields = textNodes.map((node, i) => {
+            if (!multiple) return editor;
+            const label = document.createElement('label');
+            const input = document.createElement('textarea');
+            label.textContent = `第 ${i + 1} 段文字`;
+            input.value = node.data;
+            input.rows = 2;
+            label.append(input);
+            editorFields.append(label);
+            return input;
+        });
+        editing = { entry, html, template, textNodes, fields, originalText: textNodes.map(node => node.data) };
+        hint.textContent = textNodes.length
+            ? '直接改文字，卡片原有的排版和样式会保留。'
+            : '修改这条状态栏的显示内容，可使用 HTML。';
+        editor.setCustomValidity('');
+        error.hidden = true;
+        dialog.showModal();
+    });
+    cancelEdit.addEventListener('click', () => dialog.close());
+    dialog.addEventListener('cancel', e => { if (saving) e.preventDefault(); });
+    form.addEventListener('input', () => {
+        (editing.fields[0] || editor).setCustomValidity('');
+        error.hidden = true;
+    });
+    form.addEventListener('submit', async e => {
+        e.preventDefault();
+        if (saving) return;
+        const { entry, html: original, template, textNodes, fields, originalText } = editing;
+        if (!isCurrentChat() || !entries().includes(entry) || (entry.html || '') !== original) {
+            error.textContent = '这条状态栏已变动，请关闭后重新打开。';
+            error.hidden = false;
+            return;
+        }
+        const inputs = fields.length ? fields : [editor];
+        if (!inputs.some(input => input.value.trim())) {
+            inputs[0].setCustomValidity('请输入状态栏内容');
+            inputs[0].reportValidity();
+            return;
+        }
+        let html = editor.value;
+        if (textNodes.length) {
+            textNodes.forEach((node, i) => { node.data = fields[i].value; });
+            html = originalText.some((text, i) => text !== fields[i].value) ? template.innerHTML : original;
+        }
+        if (html !== original && !await persist(() => updateEntry(entry, 'html', html))) {
+            error.textContent = '保存失败，请重试。';
+            error.hidden = false;
+            return;
+        }
+        dialog.close();
+        render(entry);
+        showToast('状态栏已更新');
+    });
+
+    initStatusManageBtnDrag(manage, overlay);
+    element('reset-status-manage-btn-pos')?.addEventListener('click', () => {
+        localStorage.removeItem('statusManageBtnPosition');
+        manage.style.left = '';
+        manage.style.top = '';
+        manage.style.right = '';
+        showToast('删除按钮位置已重置');
+    });
+
+    selectAll.addEventListener('click', () => {
+        const checkboxes = [...content.querySelectorAll('.status-slide-checkbox')];
+        const checked = !checkboxes.every(cb => cb.classList.contains('checked'));
+        checkboxes.forEach(cb => cb.classList.toggle('checked', checked));
+        selectAll.textContent = checked ? '取消全选' : '全选';
+        updateStatusSelectCount();
+    });
+    cancelSelect.addEventListener('click', exitStatusMultiSelect);
+    deleteSelected.addEventListener('click', async () => {
+        const selected = new Set([...content.querySelectorAll('.status-slide-checkbox.checked')]
+            .map(cb => cb.closest('.status-slide').statusEntry));
+        const previousHistory = entries();
+        const remaining = previousHistory.filter(entry => !selected.has(entry));
+        const count = previousHistory.length - remaining.length;
+        if (!count) return;
+        if (!await persist(() => {
+            const oldHistory = panel.history;
+            const oldFallback = fallback;
+            const oldRaw = panel.currentStatusRaw;
+            const oldHtml = panel.currentStatusHtml;
+            const raw = remaining[0]?.raw || '';
+            const html = remaining[0]?.html || '';
+            panel.history = remaining;
+            fallback = null;
+            panel.currentStatusRaw = raw;
+            panel.currentStatusHtml = html;
+            return () => {
+                if (panel.history === remaining && remaining.length === previousHistory.length - count) panel.history = oldHistory;
+                else panel.history = [...panel.history.filter(entry => !previousHistory.includes(entry)), ...previousHistory];
+                fallback = oldFallback;
+                if (panel.currentStatusRaw === raw && panel.currentStatusHtml === html) {
+                    panel.currentStatusRaw = oldRaw;
+                    panel.currentStatusHtml = oldHtml;
+                }
+            };
+        })) {
+            showToast('删除保存失败，请重试');
+            return;
+        }
+        exitStatusMultiSelect();
+        closePanel();
+        showToast(`已删除 ${count} 条状态栏`);
+    });
+
+    content.addEventListener('click', e => {
+        if (saving || overlay.classList.contains('multi-select-mode')) return;
+        const msg = e.target.closest('[data-send-msg]')?.dataset.sendMsg;
+        const input = element('message-input');
+        if (!msg || !input) return;
+        input.value = msg;
+        element('send-message-btn').click();
+        closePanel();
+    });
+}
+
+
+function setupChatNarration() {
+    const entry = document.getElementById('chat-narration-btn');
+    const dialog = document.getElementById('chat-narration-dialog');
+    if (!entry || !dialog) return;
+
+    const enabled = document.getElementById('chat-narration-enabled');
+    const thirdPerson = document.getElementById('chat-narration-third-person');
+    const personRow = document.getElementById('chat-narration-person-row');
+    const close = document.getElementById('chat-narration-close');
+    const error = dialog.querySelector('.chat-narration-error');
+    let chat;
+    let saving = false;
+
+    function refresh() {
+        enabled.checked = isChatNarrationEnabled(chat);
+        thirdPerson.checked = chat?.narrationSettings?.thirdPerson === true;
+        personRow.hidden = !enabled.checked;
+        enabled.disabled = saving;
+        thirdPerson.disabled = saving;
+        close.disabled = saving;
+    }
+
+    async function save(field, checked) {
+        if (saving || currentChatType !== 'private' || currentChatId !== chat?.id) return;
+        error.hidden = true;
+        if (getActiveOfflineChatNode(chat) || isChatReplyBusy(chat.id, 'private') || window.OvoServerBackground?.hasPending?.(chat.id)) {
+            error.textContent = getActiveOfflineChatNode(chat) ? '请先结束当前线下剧情。' : '请等当前回复结束再切换。';
+            error.hidden = false;
+            refresh();
+            return;
+        }
+        const previous = chat.narrationSettings;
+        chat.narrationSettings = { ...previous, [field]: checked };
+        saving = true;
+        refresh();
+        let saved = false;
+        try {
+            saved = await saveCharacter(chat.id);
+        } catch (cause) {
+            console.error('Failed to save chat narration settings:', cause);
+        } finally {
+            saving = false;
+        }
+        if (!saved) {
+            if (previous) chat.narrationSettings = previous;
+            else delete chat.narrationSettings;
+            error.textContent = '旁白设置保存失败，请重试。';
+            error.hidden = false;
+        }
+        refresh();
+    }
+
+    entry.addEventListener('click', () => {
+        if (currentChatType !== 'private' || dialog.open) return;
+        chat = db.characters.find(character => character.id === currentChatId);
+        if (!chat) return;
+        if (getActiveOfflineChatNode(chat)) {
+            showToast('请先结束当前线下剧情，再打开旁白。');
+            return;
+        }
+        error.hidden = true;
+        refresh();
+        dialog.showModal();
+    });
+    enabled.addEventListener('change', () => void save('enabled', enabled.checked));
+    thirdPerson.addEventListener('change', () => void save('thirdPerson', thirdPerson.checked));
+    close.addEventListener('click', () => dialog.close());
+    dialog.addEventListener('cancel', event => { if (saving) event.preventDefault(); });
+    dialog.addEventListener('click', event => { if (!saving && event.target === dialog) dialog.close(); });
+    dialog.addEventListener('close', () => {
+        if (entry.getClientRects().length) entry.focus({ preventScroll: true });
+    });
+}
+
 function setupChatRoom() {
+    window.OvoChatFiles?.setup();
+    window.OvoChatViews?.setup();
+    setupChatNarration();
     const memoryJournalBtn = document.getElementById('memory-journal-btn');
     const memoryTableBtn = document.getElementById('memory-table-btn');
     const vectorMemoryBtn = document.getElementById('vector-memory-btn');
     const deleteHistoryBtn = document.getElementById('delete-history-btn');
     const captureBtn = document.getElementById('capture-btn');
     const toggleExpansionBtn = document.getElementById('toggle-expansion-btn');
-    const charStatusBtn = document.getElementById('char-status-btn');
-    const statusOverlay = document.getElementById('char-status-overlay');
-    const closeStatusBtn = document.getElementById('close-status-panel-btn');
-    const statusContent = document.getElementById('char-status-content');
-
-    if (charStatusBtn) {
-        charStatusBtn.addEventListener('click', () => {
-            const char = db.characters.find(c => c.id === currentChatId);
-            if (!char || !char.statusPanel) return;
-
-            statusContent.innerHTML = ''; // Clear previous content
-
-            // Prepare data: combine history and current if needed
-            let slidesData = [];
-            if (char.statusPanel.history && char.statusPanel.history.length > 0) {
-                // history is [newest, older, oldest...]
-                // We want to display newest last (on the right), so history is on the left
-                slidesData = [...char.statusPanel.history].reverse();
-            } else if (char.statusPanel.currentStatusHtml) {
-                slidesData = [{ html: char.statusPanel.currentStatusHtml, timestamp: Date.now() }];
-            }
-
-            if (slidesData.length === 0) {
-                statusContent.innerHTML = '<p style="text-align:center; color:#999;">暂无状态信息</p>';
-                statusOverlay.classList.add('visible');
-                if (window.applyStatusManageBtnPosition) window.applyStatusManageBtnPosition();
-                return;
-            }
-
-            // Build Swiper Structure
-            const swiper = document.createElement('div');
-            swiper.className = 'status-swiper';
-            const loadedSlides = new Set();
-
-            // Helper function for Lazy Loading
-            const loadSlideContent = (index) => {
-                if (index < 0 || index >= slidesData.length) return;
-                const slide = swiper.children[index];
-                if (!slide) return;
-                const slideInner = slide.querySelector('.status-slide-inner');
-                if (slideInner.hasChildNodes()) return; // Already loaded
-
-                const item = slidesData[index];
-                const htmlContent = item.html;
-                if (htmlContent.includes('<!DOCTYPE html>') || htmlContent.includes('<html') || htmlContent.includes('<style')) {
-                    const iframe = document.createElement('iframe');
-                    iframe.style.cssText = "width: 100%; height: 100%; min-height: 80vh; border: none; background: transparent; display: block;";
-                    iframe.srcdoc = processTemplate(htmlContent, char);
-                    slideInner.appendChild(iframe);
-                } else {
-                    slideInner.innerHTML = processTemplate(htmlContent, char);
-                }
-                loadedSlides.add(index);
-            };
-
-            const unloadDistantSlides = (currentIndex) => {
-                if (slidesData.length <= 100) return;
-                for (const index of loadedSlides) {
-                    if (Math.abs(index - currentIndex) <= 2) continue;
-                    swiper.children[index].querySelector('.status-slide-inner').replaceChildren();
-                    loadedSlides.delete(index);
-                }
-            };
-
-            // Create empty slides first
-            const slidesFragment = document.createDocumentFragment();
-            slidesData.forEach((item, index) => {
-                const slide = document.createElement('div');
-                slide.className = 'status-slide';
-                
-                const slideInner = document.createElement('div');
-                slideInner.className = 'status-slide-inner';
-                // Content will be loaded lazily
-                
-                slide.appendChild(slideInner);
-                slidesFragment.appendChild(slide);
-            });
-            swiper.appendChild(slidesFragment);
-
-            // Indicator
-            const indicator = document.createElement('div');
-            indicator.className = 'status-indicator';
-            indicator.textContent = `${slidesData.length} / ${slidesData.length}`;
-
-            statusContent.appendChild(swiper);
-            statusContent.appendChild(indicator);
-
-            // Initial Load: Load the last slide (newest) and previous ones
-            const lastIndex = slidesData.length - 1;
-            loadSlideContent(lastIndex);
-            if (lastIndex > 0) loadSlideContent(lastIndex - 1);
-            if (lastIndex > 1) loadSlideContent(lastIndex - 2);
-
-            // Scroll to the end (newest) initially
-            setTimeout(() => {
-                swiper.style.scrollBehavior = 'auto';
-                swiper.scrollLeft = swiper.scrollWidth;
-                setTimeout(() => {
-                    swiper.style.scrollBehavior = 'smooth';
-                }, 50);
-            }, 0);
-
-            // Scroll Listener for Indicator & Lazy Loading
-            swiper.addEventListener('scroll', () => {
-                const width = swiper.offsetWidth;
-                if (width > 0) {
-                    const currentIndex = Math.round(swiper.scrollLeft / width);
-                    indicator.textContent = `${currentIndex + 1} / ${slidesData.length}`;
-                    
-                    // Lazy load adjacent slides (current +/- 2)
-                    for (let i = currentIndex - 2; i <= currentIndex + 2; i++) {
-                        loadSlideContent(i);
-                    }
-                    unloadDistantSlides(currentIndex);
-                }
-            });
-
-            statusOverlay.classList.add('visible');
-            if (window.applyStatusManageBtnPosition) window.applyStatusManageBtnPosition();
-        });
-    }
-
-    if (closeStatusBtn) {
-        closeStatusBtn.addEventListener('click', () => {
-            if (statusOverlay.classList.contains('multi-select-mode')) {
-                exitStatusMultiSelect();
-                return;
-            }
-            statusOverlay.classList.remove('visible');
-        });
-    }
-    
-    if (statusOverlay) {
-        statusOverlay.addEventListener('click', (e) => {
-            if (e.target === statusOverlay) {
-                if (statusOverlay.classList.contains('multi-select-mode')) {
-                    exitStatusMultiSelect();
-                    return;
-                }
-                statusOverlay.classList.remove('visible');
-            }
-        });
-    }
-
-    // 状态栏管理按钮 - 可拖动定位，点击进入多选模式
-    const statusManageBtn = document.getElementById('status-manage-btn');
-    if (statusManageBtn && statusOverlay) {
-        initStatusManageBtnDrag(statusManageBtn, statusOverlay);
-    }
-
-    // 重置状态栏管理按钮位置
-    const resetStatusBtnPos = document.getElementById('reset-status-manage-btn-pos');
-    if (resetStatusBtnPos) {
-        resetStatusBtnPos.addEventListener('click', () => {
-            localStorage.removeItem('statusManageBtnPosition');
-            const btn = document.getElementById('status-manage-btn');
-            if (btn) {
-                btn.style.left = '';
-                btn.style.top = '';
-                btn.style.right = '';
-            }
-            if (typeof showToast === 'function') {
-                showToast('删除按钮位置已重置');
-            } else {
-                alert('删除按钮位置已重置');
-            }
-        });
-    }
-
-    // 状态栏多选 - 全选
-    const statusSelectAllBtn = document.getElementById('status-select-all-btn');
-    if (statusSelectAllBtn) {
-        statusSelectAllBtn.addEventListener('click', () => {
-            const checkboxes = statusContent.querySelectorAll('.status-slide-checkbox');
-            const allChecked = Array.from(checkboxes).every(cb => cb.classList.contains('checked'));
-            checkboxes.forEach(cb => {
-                if (allChecked) cb.classList.remove('checked');
-                else cb.classList.add('checked');
-            });
-            statusSelectAllBtn.textContent = allChecked ? '全选' : '取消全选';
-            updateStatusSelectCount();
-        });
-    }
-
-    // 状态栏多选 - 删除选中
-    const statusDeleteSelectedBtn = document.getElementById('status-delete-selected-btn');
-    if (statusDeleteSelectedBtn) {
-        statusDeleteSelectedBtn.addEventListener('click', () => {
-            deleteSelectedStatusSlides();
-        });
-    }
-
-    // 状态栏多选 - 取消
-    const statusCancelMultiBtn = document.getElementById('status-cancel-multi-btn');
-    if (statusCancelMultiBtn) {
-        statusCancelMultiBtn.addEventListener('click', () => {
-            exitStatusMultiSelect();
-        });
-    }
-
-    // 状态栏交互事件委托
-    if (statusContent) {
-        statusContent.addEventListener('click', (e) => {
-            const target = e.target.closest('[data-send-msg]');
-            if (target) {
-                const msg = target.dataset.sendMsg;
-                if (msg) {
-                    const input = document.getElementById('message-input');
-                    if (input) {
-                        input.value = msg;
-                        document.getElementById('send-message-btn').click();
-                        // 关闭状态栏面板
-                        statusOverlay.classList.remove('visible');
-                    }
-                }
-            }
-        });
-    }
+    setupStatusPanel();
 
     if (toggleExpansionBtn) {
         toggleExpansionBtn.addEventListener('click', () => {
@@ -435,6 +630,17 @@ function setupChatRoom() {
     messageInput.addEventListener('keypress', (e) => {
         if (e.key === 'Enter' && !isGenerating) sendMessage();
     });
+    messageInput.addEventListener('input', () => {
+        const views = window.OvoChatViews;
+        if (views && currentChatType === 'private') {
+            const chat = db.characters.find(item => item.id === currentChatId);
+            if (chat && views.view(chat) !== 'together') {
+                views.saveDraft(chat);
+                return;
+            }
+        }
+        window.OvoServerBackground?.storeDraft(messageInput, currentChatId, currentChatType);
+    });
 
     // 监听输入框聚焦事件：自动收起底部面板，避免与键盘冲突
     messageInput.addEventListener('focus', () => {
@@ -449,32 +655,43 @@ function setupChatRoom() {
         }
     });
 
-    getReplyBtn.addEventListener('click', () => getAiReply(currentChatId, currentChatType));
+    getReplyBtn.addEventListener('click', () => {
+        const room = window.OvoTavernBridge?.currentRoom();
+        const story = room && window.OvoTavernBridge.active(room.chat, room.type);
+        const chat = currentChatType === 'private' && db.characters.find(item => item.id === currentChatId);
+        if (chat && window.OvoChatViews?.canSend(chat) === false) return;
+        void getAiReply(currentChatId, currentChatType, false, false, false, false, {
+            serverBackground: !story, manual: true, tavernLinkId: story?.id,
+        });
+    });
+    document.getElementById('ovo-tavern-chat-entry')?.addEventListener('click', event => {
+        window.OvoTavernBridge?.openManager(window.OvoTavernBridge.currentRoom(), event.currentTarget);
+    });
     regenerateBtn.addEventListener('click', handleRegenerate);
 
     const abortReplyBtn = document.getElementById('abort-reply-btn');
     if (abortReplyBtn) {
         abortReplyBtn.addEventListener('click', async () => {
-            const hadLiveController = typeof currentReplyAbortController !== 'undefined' && !!currentReplyAbortController;
-            if (hadLiveController) {
-                currentReplyAbortController.abort();
-            }
-            let clearedPersistedTask = false;
-            if (window.ReplyResilience && typeof window.ReplyResilience.cancelForChat === 'function') {
-                try {
-                    clearedPersistedTask = await window.ReplyResilience.cancelForChat(currentChatId, currentChatType);
-                } catch (error) {
-                    console.warn('[ReplyResilience] could not cancel persisted reply:', error);
+            const chatId = currentChatId;
+            const chatType = currentChatType;
+            if (!chatId) return;
+            const key = chatReplyKey(chatId, chatType);
+            if (cancellingChatReplies.has(key)) return;
+            cancellingChatReplies.add(key);
+            const controller = getForegroundChatReply(chatId, chatType)?.controller;
+            try {
+                controller?.abort();
+                syncChatReplyControls(chatId, chatType);
+                const serverCancelled = chatType === 'private' && await window.OvoServerBackground?.cancel(chatId)
+                    .catch(() => { showToast('服务器任务暂时无法取消'); return false; });
+                const clearedPersistedTask = await window.ReplyResilience?.cancelForChat(chatId, chatType)
+                    .catch(error => { console.warn('[ReplyResilience] could not cancel persisted reply:', error); return false; });
+                if (!controller && (clearedPersistedTask || serverCancelled) && isCurrentReplyChat(chatId, chatType)) {
+                    showToast('已暂停调用');
                 }
-            }
-            if (hadLiveController || clearedPersistedTask) {
-                isGenerating = false;
-                getReplyBtn.disabled = false;
-                regenerateBtn.disabled = false;
-                if (typingIndicator && typingIndicator.getAttribute('data-theater-generating') !== 'true') {
-                    typingIndicator.style.display = 'none';
-                }
-                if (!hadLiveController && typeof showToast === 'function') showToast('已暂停调用');
+            } finally {
+                cancellingChatReplies.delete(key);
+                syncChatReplyControls(chatId, chatType, controller);
             }
         });
     }
@@ -740,12 +957,17 @@ function setupChatRoom() {
     if (typeof setupLocationSystem === 'function') setupLocationSystem();
 }
 
-function openChatRoom(chatId, type) {
+function openChatRoom(chatId, type, { focusMessageId } = {}) {
     const chat = (type === 'private') ? db.characters.find(c => c.id === chatId) : db.groups.find(g => g.id === chatId);
     if (!chat) return;
 
+    const previousChat = currentChatType === 'private' && db.characters.find(item => item.id === currentChatId);
+    if (previousChat) window.OvoChatViews?.saveDraft(previousChat);
     currentChatId = chatId;
     currentChatType = type;
+    const narrationEntry = document.getElementById('chat-narration-btn');
+    if (narrationEntry) narrationEntry.hidden = type !== 'private';
+    window.OvoNotificationRuntime?.markRead(chatId, type);
 
     // 迁移旧的私聊数据 (仅群聊)
     if (type === 'group' && chat.privateSessions && typeof migratePrivateSessionsToHistory === 'function') {
@@ -761,10 +983,16 @@ function openChatRoom(chatId, type) {
     }
     exitMultiSelectMode();
     cancelMessageEdit();
+    window.OvoServerBackground?.restoreDraft(messageInput, chatId, type);
     if (typeof chatRoomTitle !== 'undefined' && chatRoomTitle) {
         chatRoomTitle.textContent = (type === 'private') ? (chat.remarkName || chat.realName || chat.name) : chat.name;
     }
     if (window.PokeSystem) window.PokeSystem.updateTriggerUI(chat, type);
+    window.PollSystem?.updateUI(chat, type);
+    window.OvoChatFiles?.updateUI(chat, type);
+    window.OvoTavernBridge?.updateChat(chat, type);
+    window.OvoChatViews?.updateUI(type === 'private' ? chat : null);
+    if (type === 'private') window.OvoChatViews?.restoreDraft(chat);
     const subtitle = document.getElementById('chat-room-subtitle');
     if (type === 'private') {
         subtitle.style.display = (chat.showStatus !== false) ? 'flex' : 'none';
@@ -773,18 +1001,8 @@ function openChatRoom(chatId, type) {
         subtitle.style.display = 'none';
     }
     getReplyBtn.style.display = 'inline-flex';
-    chatRoomScreen.style.backgroundImage = chat.chatBg ? `url(${chat.chatBg})` : (db.globalChatWallpaper ? `url(${db.globalChatWallpaper})` : 'none');
-    const hasActiveReply = !!(window.ReplyResilience && window.ReplyResilience.hasActive(chatId, type));
-    if (hasActiveReply) {
-        const typingName = type === 'private' ? (chat.remarkName || chat.realName || chat.name) : chat.name;
-        typingIndicator.textContent = `“${typingName}”正在输入中...`;
-        typingIndicator.style.display = 'block';
-    } else {
-        typingIndicator.style.display = 'none';
-    }
-    isGenerating = hasActiveReply;
-    getReplyBtn.disabled = hasActiveReply;
-    regenerateBtn.disabled = hasActiveReply;
+    setWallpaperBackground(chatRoomScreen, chat.chatBg || db.globalChatWallpaper, chat.chatBg ? undefined : 'globalChatWallpaper');
+    syncChatReplyControls(chatId, type);
     currentPage = 1;
     chatRoomScreen.className = chatRoomScreen.className.replace(/\bchat-active-[^ ]+\b/g, '');
     chatRoomScreen.classList.add(`chat-active-${chatId}`);
@@ -871,21 +1089,31 @@ function openChatRoom(chatId, type) {
         charBlockedOverlay.style.display = (type === 'private' && chat.isBlockedByChar) ? 'flex' : 'none';
     }
 
-    if (window._searchScrollToMessageId) {
-        const messageId = window._searchScrollToMessageId;
+    if (focusMessageId || window._searchScrollToMessageId) {
+        const messageId = focusMessageId || window._searchScrollToMessageId;
         window._searchScrollToMessageId = null;
         const pageSize = (typeof MESSAGES_PER_PAGE !== 'undefined') ? MESSAGES_PER_PAGE : 50;
         setTimeout(() => {
+            if (currentChatId !== chatId || currentChatType !== type) return;
             const curChat = (currentChatType === 'private') ? db.characters.find(c => c.id === currentChatId) : db.groups.find(g => g.id === currentChatId);
             if (!curChat || !curChat.history) return;
-            const msgIndex = curChat.history.findIndex(m => m.id === messageId);
+            let visibleHistory = currentChatType === 'private' ? window.OvoChatViews?.displayHistory(curChat) || curChat.history : curChat.history;
+            if (currentChatType === 'private' && window.OvoChatViews?.view(curChat) !== 'together' && !visibleHistory.some(message => message.id === messageId)) {
+                const target = window.OvoChatViews?.entries(curChat).find(entry => entry.message.id === messageId);
+                if (target) window.OvoChatViews.selectTab(curChat, target.view);
+                visibleHistory = window.OvoChatViews?.displayHistory(curChat) || curChat.history;
+            }
+            const msgIndex = visibleHistory.findIndex(m => m.id === messageId);
             if (msgIndex === -1) return;
-            const targetPage = Math.ceil((curChat.history.length - msgIndex) / pageSize);
+            const targetPage = Math.ceil((visibleHistory.length - msgIndex) / pageSize);
             currentPage = targetPage;
             renderMessages(false, false);
             setTimeout(() => {
-                const el = messageArea && messageArea.querySelector('.message-wrapper[data-id="' + messageId + '"]');
-                if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                if (currentChatId !== chatId || currentChatType !== type) return;
+                const el = messageArea?.querySelector('.message-wrapper[data-id="' + CSS.escape(messageId) + '"]');
+                if (!el) return;
+                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                if (focusMessageId) (el.querySelector('button') || el).focus({ preventScroll: true });
             }, 50);
         }, 100);
     }
@@ -898,10 +1126,18 @@ function openChatRoom(chatId, type) {
 async function sendMessage() {
     const text = messageInput.value.trim();
     if (!text || isGenerating) return;
-    messageInput.value = '';
+    const targetChatId = currentChatId;
+    const targetChatType = currentChatType;
     const chat = (currentChatType === 'private') ? db.characters.find(c => c.id === currentChatId) : db.groups.find(g => g.id === currentChatId);
 
     if (!chat) return;
+    const views = targetChatType === 'private' ? window.OvoChatViews : null;
+    if (views?.canSend(chat) === false) return;
+    const selected = views?.view(chat) || 'together';
+    const viewScope = selected !== 'together' ? views.scope(chat, selected) : null;
+    messageInput.value = '';
+    if (viewScope) views.saveDraft(chat);
+    else window.OvoServerBackground?.storeDraft(messageInput, targetChatId, targetChatType);
     if (!chat.history) chat.history = [];
 
     if (db.apiSettings && db.apiSettings.timePerceptionEnabled) {
@@ -925,6 +1161,7 @@ async function sendMessage() {
                     visualMessage.senderId = 'user_me';
                 }
 
+                views?.tag(visualMessage, viewScope);
                 chat.history.push(visualMessage);
                 addMessageBubble(visualMessage, currentChatId, currentChatType);
             }
@@ -973,6 +1210,8 @@ async function sendMessage() {
     if (currentChatType === 'private' && chat.isBlocked) {
         message.sentWhileBlocked = true;
     }
+    views?.tag(message, viewScope);
+    window.OvoTavernBridge?.tagUser(chat, targetChatType, message);
     chat.history.push(message);
     addMessageBubble(message, currentChatId, currentChatType);
     if (db.globalMessageSentSound && typeof playSound === 'function') {
@@ -985,9 +1224,12 @@ async function sendMessage() {
     }
 
     await saveCurrentChat();
+    if (targetChatType === 'private' && window.OvoServerBackground?.ownsAutomatic(targetChatId)) {
+        void window.OvoServerBackground.syncAutomatic().catch(error => window.OvoServerBackground.feedback('后台计时未同步', window.OvoServerBackground.explain(error), error));
+    }
     renderChatList();
 
-    if (currentQuoteInfo) {
+    if (isCurrentReplyChat(targetChatId, targetChatType) && currentQuoteInfo) {
         cancelQuoteReply();
     }
 }
@@ -1095,7 +1337,7 @@ function initStatusManageBtnDrag(btn, overlay) {
                     localStorage.setItem(STORAGE_KEY, JSON.stringify({ leftPct, topPct }));
                 }
             } catch (_) {}
-        } else {
+        } else if (e.type === 'pointerup') {
             enterStatusMultiSelect();
         }
     }
@@ -1116,6 +1358,7 @@ function initStatusManageBtnDrag(btn, overlay) {
         btn.addEventListener('pointercancel', onUp);
         btn.addEventListener('pointerleave', onUp);
     });
+    btn.addEventListener('click', e => { if (e.detail === 0) enterStatusMultiSelect(); });
 }
 
 // --- 状态栏多选删除功能 ---
@@ -1127,11 +1370,10 @@ function enterStatusMultiSelect() {
 
     // 给每个 slide 添加 checkbox
     const slides = overlay.querySelectorAll('.status-slide');
-    slides.forEach((slide, index) => {
+    slides.forEach(slide => {
         if (slide.querySelector('.status-slide-checkbox')) return;
         const cb = document.createElement('div');
         cb.className = 'status-slide-checkbox';
-        cb.dataset.index = index;
         cb.addEventListener('click', (e) => {
             e.stopPropagation();
             cb.classList.toggle('checked');
@@ -1185,49 +1427,4 @@ function updateStatusSelectCount() {
     const deleteBtn = document.getElementById('status-delete-selected-btn');
     if (countEl) countEl.textContent = `已选 ${checked.length} 项`;
     if (deleteBtn) deleteBtn.disabled = checked.length === 0;
-}
-
-async function deleteSelectedStatusSlides() {
-    const overlay = document.getElementById('char-status-overlay');
-    if (!overlay) return;
-
-    const char = db.characters.find(c => c.id === currentChatId);
-    if (!char || !char.statusPanel || !char.statusPanel.history) return;
-
-    const checked = overlay.querySelectorAll('.status-slide-checkbox.checked');
-    if (checked.length === 0) return;
-
-    // slidesData 是 history reversed，所以 slide index 0 = history 最旧的
-    // history 是 [newest, ..., oldest]，reversed 后是 [oldest, ..., newest]
-    // slide index i 对应 history index = history.length - 1 - i
-    const historyLen = char.statusPanel.history.length;
-    const indicesToDelete = new Set();
-    checked.forEach(cb => {
-        const slideIdx = parseInt(cb.dataset.index);
-        const historyIdx = historyLen - 1 - slideIdx;
-        if (historyIdx >= 0 && historyIdx < historyLen) {
-            indicesToDelete.add(historyIdx);
-        }
-    });
-
-    const deletedCount = indicesToDelete.size;
-
-    // 从 history 中移除
-    char.statusPanel.history = char.statusPanel.history.filter((_, i) => !indicesToDelete.has(i));
-
-    // 更新当前状态
-    if (char.statusPanel.history.length > 0) {
-        char.statusPanel.currentStatusHtml = char.statusPanel.history[0].html;
-        char.statusPanel.currentStatusRaw = char.statusPanel.history[0].raw;
-    } else {
-        char.statusPanel.currentStatusHtml = '';
-        char.statusPanel.currentStatusRaw = '';
-    }
-
-    await saveCurrentChat();
-
-    // 退出多选模式并关闭面板
-    exitStatusMultiSelect();
-    overlay.classList.remove('visible');
-    showToast(`已删除 ${deletedCount} 条状态栏`);
 }

@@ -7,7 +7,7 @@ function getForumGenerationContext({ forPrivateMessage = false, includeCommunity
         context += "===== 世界观设定 =====\n";
         bindings.worldBookIds.forEach(id => {
             const book = db.worldBooks.find(wb => wb.id === id);
-            if (book && !book.disabled) {
+            if (isWorldBookEntryEnabled(book)) {
                 context += `设定名: ${book.name}\n内容: ${book.content}\n\n`;
             }
         });

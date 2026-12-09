@@ -125,7 +125,7 @@ window.openRegexFilterEditor = function(presetId = null) {
     }
 
     testInput.value = '';
-    document.getElementById('rf-preview-container').innerHTML = '<span style="color:#ccc;">请输入测试文本...</span>';
+    document.getElementById('rf-preview-container').innerHTML = '<span style="color:var(--ovo-night-text, #ccc);">请输入测试文本...</span>';
 
     // 渲染角色绑定列表
     renderCharBindList(charBindList, presetId);
@@ -197,7 +197,7 @@ function updateRegexFilterPreview() {
     const previewContainer = document.getElementById('rf-preview-container');
 
     if (!testText) {
-        previewContainer.innerHTML = '<span style="color:#ccc;">请输入测试文本...</span>';
+        previewContainer.innerHTML = '<span style="color:var(--ovo-night-text, #ccc);">请输入测试文本...</span>';
         return;
     }
 

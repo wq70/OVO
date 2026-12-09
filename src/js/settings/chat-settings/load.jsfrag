@@ -1,13 +1,13 @@
 function loadSettingsToSidebar() {
     const e = db.characters.find(e => e.id === currentChatId);
     if (e) {
+        window.OvoAvatarFrames?.updateSettings(e);
         const avatarPreviewEl = document.getElementById('setting-char-avatar-preview');
         if (avatarPreviewEl) {
             avatarPreviewEl.src = e.avatar;
         }
         const nameDisplay = document.getElementById('setting-char-name-display');
         if(nameDisplay) nameDisplay.textContent = e.remarkName;
-        if (window.Moments) window.Moments.loadCharacterSettings(e);
         const realNameEl = document.getElementById('setting-char-real-name');
         if (realNameEl) realNameEl.value = e.realName || '';
         
@@ -17,18 +17,9 @@ function loadSettingsToSidebar() {
         const enableDynamicAgeEl = document.getElementById('setting-char-enable-dynamic-age');
         if (enableDynamicAgeEl) enableDynamicAgeEl.checked = e.enableDynamicAge || false;
         
-        document.getElementById('setting-char-remark').value = e.remarkName;
+        const remarkInput = document.getElementById('setting-char-remark');
+        remarkInput.value = remarkInput.defaultValue = e.remarkName ?? '';
         window.CharacterProfile?.loadSettings(e);
-        
-        const timezoneEl = document.getElementById('setting-char-timezone');
-        const timezonePresetEl = document.getElementById('setting-char-timezone-preset');
-        if (timezoneEl) timezoneEl.value = e.charTimezone || '';
-        if (timezonePresetEl) {
-            timezonePresetEl.value = '';
-            timezonePresetEl.onchange = function() {
-                if (this.value && timezoneEl) timezoneEl.value = this.value;
-            };
-        }
         
         const enableDynamicTimezoneEl = document.getElementById('setting-char-enable-dynamic-timezone');
         if (enableDynamicTimezoneEl) enableDynamicTimezoneEl.checked = e.enableDynamicTimezone || false;
@@ -66,6 +57,7 @@ function loadSettingsToSidebar() {
                 const supplementCb = document.getElementById('setting-forum-supplement-persona-enabled');
                 const supplementAiCb = document.getElementById('setting-forum-supplement-persona-ai-enabled');
                 const supplementTextEl = document.getElementById('setting-forum-supplement-persona-text');
+                const supplementExpand = forumSupplementContainer.querySelector('[data-expand-textarea="setting-forum-supplement-persona-text"]');
                 var manualOn = !!e.supplementPersonaEnabled;
                 var aiOn = !!e.supplementPersonaAiEnabled;
                 if (manualOn && aiOn) {
@@ -74,13 +66,13 @@ function loadSettingsToSidebar() {
                 }
                 if (supplementCb) supplementCb.checked = manualOn;
                 if (supplementAiCb) supplementAiCb.checked = aiOn;
-                if (supplementTextEl) {
-                    supplementTextEl.value = e.supplementPersonaText || '';
-                    supplementTextEl.style.display = (manualOn || aiOn) ? 'block' : 'none';
-                }
+                if (supplementTextEl) supplementTextEl.value = e.supplementPersonaText || '';
                 function updateSupplementTextareaVisibility() {
-                    if (supplementTextEl) supplementTextEl.style.display = (supplementCb && supplementCb.checked) || (supplementAiCb && supplementAiCb.checked) ? 'block' : 'none';
+                    const enabled = supplementCb?.checked || supplementAiCb?.checked;
+                    if (supplementTextEl) supplementTextEl.style.display = enabled ? 'block' : 'none';
+                    if (supplementExpand) supplementExpand.hidden = !enabled;
                 }
+                updateSupplementTextareaVisibility();
                 if (supplementCb) supplementCb.onchange = function() {
                     if (supplementCb.checked && supplementAiCb) { supplementAiCb.checked = false; }
                     updateSupplementTextareaVisibility();
@@ -104,9 +96,10 @@ function loadSettingsToSidebar() {
         if (stickerDescEnabledEl) {
             stickerDescEnabledEl.checked = e.stickerDescriptionEnabled || false;
         }
+        window.RoleStickerCollection?.loadSettings(e);
 
         if (allGroups.length === 0) {
-            stickerGroupsContainer.innerHTML = '<span style="color:#999; font-size:12px;">暂无表情包分组，请先在表情包管理中添加。</span>';
+            stickerGroupsContainer.innerHTML = '<span style="color:var(--ovo-night-muted, #999); font-size:12px;">暂无表情包分组，请先在表情包管理中添加。</span>';
         } else {
             allGroups.forEach(group => {
                 const tag = document.createElement('div');
@@ -132,24 +125,14 @@ function loadSettingsToSidebar() {
             if (myNameEl) myNameEl.value = e.myName || '';
             const myPersonaEl = document.getElementById('setting-my-persona');
             if (myPersonaEl) myPersonaEl.value = e.myPersona || '';
-            
-            const myBirthdayEl = document.getElementById('setting-my-birthday');
-            if (myBirthdayEl) myBirthdayEl.value = e.myBirthday || '';
-            const myEnableDynamicAgeEl = document.getElementById('setting-my-enable-dynamic-age');
-            if (myEnableDynamicAgeEl) myEnableDynamicAgeEl.checked = e.myEnableDynamicAge || false;
-            
-            const myEnableDynamicTimezoneEl = document.getElementById('setting-my-enable-dynamic-timezone');
-            if (myEnableDynamicTimezoneEl) myEnableDynamicTimezoneEl.checked = e.myEnableDynamicTimezone || false;
-            const myTimezoneEl = document.getElementById('setting-my-timezone');
-            const myTimezonePresetEl = document.getElementById('setting-my-timezone-preset');
-            if (myTimezoneEl) myTimezoneEl.value = e.myTimezone || '';
-            if (myTimezonePresetEl) {
-                myTimezonePresetEl.value = '';
-                myTimezonePresetEl.onchange = function() {
-                    if (this.value && myTimezoneEl) myTimezoneEl.value = this.value;
-                };
-            }
         }
+        const myBirthdayEl = document.getElementById('setting-my-birthday');
+        if (myBirthdayEl) myBirthdayEl.value = e.myBirthday || '';
+        const myEnableDynamicAgeEl = document.getElementById('setting-my-enable-dynamic-age');
+        if (myEnableDynamicAgeEl) myEnableDynamicAgeEl.checked = e.myEnableDynamicAge || false;
+        const myEnableDynamicTimezoneEl = document.getElementById('setting-my-enable-dynamic-timezone');
+        if (myEnableDynamicTimezoneEl) myEnableDynamicTimezoneEl.checked = e.myEnableDynamicTimezone || false;
+        loadChatSettingsTimezones(e);
         const themeColorEl = document.getElementById('setting-theme-color');
         if (themeColorEl) themeColorEl.value = e.theme || 'white_pink';
         const maxMemoryEl = document.getElementById('setting-max-memory');
@@ -200,6 +183,8 @@ function loadSettingsToSidebar() {
         if (stickerSmartMatchEl) stickerSmartMatchEl.checked = e.stickerSmartMatchEnabled || false;
 
         document.getElementById('setting-auto-journal-enabled').checked = e.autoJournalEnabled || false;
+        const journalAutoFavorite = document.getElementById('setting-journal-auto-favorite');
+        if (journalAutoFavorite) journalAutoFavorite.checked = e.journalAutoFavorite !== false;
         const memoryModeEl = document.getElementById('setting-memory-mode');
         if (memoryModeEl) memoryModeEl.value = e.memoryMode || 'journal';
         const autoJournalIntervalContainer = document.getElementById('setting-auto-journal-interval-container');
@@ -500,6 +485,14 @@ function loadSettingsToSidebar() {
         document.getElementById('setting-auto-expand-translation').checked = e.autoExpandTranslation === true;
 
         if (window.PokeSystem) window.PokeSystem.ensureSettings(e);
+        window.PollSystem?.loadSettings(e, 'private');
+        window.MusicTogetherChat?.loadSettings(e);
+        const reactionSetting = document.getElementById('setting-character-message-reactions');
+        if (reactionSetting) reactionSetting.checked = e.characterMessageReactionsEnabled === true;
+        window.OvoChatFiles?.loadSettings(e);
+        document.getElementById('setting-character-moments-post').checked = e.momentsPostEnabled === true;
+        document.getElementById('setting-character-moments-reply').checked = e.momentsReplyEnabled === true;
+        window.OvoChatForward?.loadSettings(e);
         const pokeEnabledEl = document.getElementById('setting-poke-enabled');
         const pokeOptionsEl = document.getElementById('setting-poke-options');
         if (pokeEnabledEl) pokeEnabledEl.checked = e.pokeEnabled === true;
@@ -716,6 +709,12 @@ function loadSettingsToSidebar() {
         }
         if (webSearchPayloadEl) {
             webSearchPayloadEl.value = e.webSearchPayload || '';
+        }
+
+        const realLocationEnabled = document.getElementById('setting-real-location-enabled');
+        if (realLocationEnabled) {
+            realLocationEnabled.checked = e.realLocation?.enabled === true;
+            window.OvoLocationSearch?.syncSettingsVisibility();
         }
 
         // 加载环境与天气增强设置

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
+import '../server/push/notification-policy.js';
 
 const root = path.resolve(import.meta.dirname, '..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
@@ -164,6 +165,7 @@ function fixture() {
 // Nested audio tags survive chat parsing and stay separate from the displayed transcript.
 {
     const { context, service, eleven } = fixture();
+    context.window.OvoNotificationPolicy = globalThis.OvoNotificationPolicy;
     for (const file of ['js/core/ui-and-content-utils.js', 'js/modules/chat-render/message-bubble.js']) {
         vm.runInContext(read(file), context, { filename: file });
     }

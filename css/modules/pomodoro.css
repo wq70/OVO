@@ -1,8 +1,8 @@
 /* --- Pomodoro (番茄钟) Styles --- */
 
 #pomodoro-screen {
-    background: #ffffff;
-    color: #333;
+    background: var(--ovo-night-page, #ffffff);
+    color: var(--ovo-night-text, #333);
     flex-direction: column;
 }
 
@@ -19,11 +19,11 @@
 }
 
 .task-card {
-    background: #ffffff;
-    border: 1px solid #f5f5f5;
+    background: var(--ovo-night-surface, #ffffff);
+    border: 1px solid var(--ovo-night-line, #f5f5f5);
     border-radius: 12px;
     padding: 18px;
-    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.04);
+    box-shadow: 0 2px 12px var(--ovo-night-shadow, rgba(0, 0, 0, 0.04));
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -34,7 +34,7 @@
 
 .task-card:hover {
     transform: translateY(-2px);
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+    box-shadow: 0 4px 16px var(--ovo-night-shadow, rgba(0, 0, 0, 0.08));
 }
 
 .task-card-info {
@@ -45,12 +45,12 @@
     font-size: 16px;
     font-weight: 500;
     margin: 0 0 8px 0;
-    color: #333;
+    color: var(--ovo-night-text, #333);
 }
 
 .task-card-details {
     font-size: 14px;
-    color: #888;
+    color: var(--ovo-night-muted, #888);
 }
 
 .task-card-start-btn {
@@ -68,7 +68,7 @@
 
 .task-card-start-btn:hover {
     background-color: var(--primary-color);
-    color: white;
+    color: var(--ovo-night-text, white);
 }
 
 /* Swipe to delete styles for task cards */
@@ -84,8 +84,8 @@
     right: 0;
     width: 80px;
     height: 100%;
-    background-color: #ef5350; /* Danger color */
-    color: white;
+    background-color: var(--ovo-night-danger-bg, #ef5350); /* Danger color */
+    color: var(--ovo-night-text, white);
     border: none;
     font-size: 16px;
     font-weight: 500;
@@ -101,92 +101,179 @@
 }
 
 /* Create Task Modal Styles */
-#pomodoro-create-modal .modal-window {
-    background: rgba(255, 255, 255, 0.8);
-    backdrop-filter: blur(15px);
-    -webkit-backdrop-filter: blur(15px);
-    border: 1px solid rgba(255, 255, 255, 0.2);
+#pomodoro-create-modal {
+    position: fixed;
+    box-sizing: border-box;
+    width: min(340px, calc(100% - 32px));
+    max-height: 85vh;
+    max-height: 85dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border: 0;
+    padding: 18px;
+    color: var(--text-color);
 }
 
-#pomodoro-create-modal .form-group {
-    margin-bottom: 18px;
+#pomodoro-create-modal::backdrop {
+    background: var(--ovo-night-scrim, rgba(0, 0, 0, 0.4));
+}
+
+#pomodoro-create-title {
+    margin: 0 0 16px;
+    color: var(--text-color);
+    font-size: calc(18px * var(--app-font-scale));
+}
+
+#pomodoro-create-form {
+    display: grid;
+    gap: 14px;
+}
+
+#pomodoro-create-form .form-group {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+#pomodoro-create-form .form-group > label,
+#pomodoro-create-form legend {
+    margin: 0 0 6px;
+    padding: 0;
+    color: var(--ovo-night-secondary, #4f5b62);
+    font-size: calc(14px * var(--app-font-scale));
+    font-weight: 600;
+}
+
+#pomodoro-create-form input:is([type="text"], [type="number"]),
+#pomodoro-create-form select {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 44px;
+    padding: 9px 10px;
+    border: 1px solid var(--ovo-night-control, #dfe3e6);
+    border-radius: 8px;
+    background: var(--ovo-night-input, #fff);
+    color: var(--text-color);
+    font-family: var(--font-family);
+    font-size: calc(16px * var(--app-font-scale));
 }
 
 #pomodoro-create-modal .radio-group-pills {
     display: flex;
-    border: 1px solid #ddd;
-    border-radius: 12px;
+    position: relative;
+    border: 1px solid var(--ovo-night-line, #ddd);
+    border-radius: 8px;
     overflow: hidden;
 }
 
 #pomodoro-create-modal .radio-group-pills label {
     flex: 1;
     text-align: center;
-    padding: 10px;
+    margin: 0;
+    padding: 9px 6px;
     cursor: pointer;
-    background-color: transparent;
-    color: #555;
-    transition: background-color 0.2s, color 0.2s;
+    color: var(--ovo-night-secondary, #555);
+    font-size: calc(14px * var(--app-font-scale));
     font-weight: 500;
 }
 
 #pomodoro-create-modal .radio-group-pills input[type="radio"] {
-    display: none;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    clip-path: inset(50%);
 }
 
 #pomodoro-create-modal .radio-group-pills input[type="radio"]:checked + label {
-    background-color: var(--primary-color);
-    color: white;
-    box-shadow: 0 2px 8px rgba(206, 228, 241, 0.5);
+    background-color: var(--ovo-night-selected, var(--primary-color));
+    color: var(--ovo-night-selected-text, var(--text-color));
 }
 
-#pomodoro-duration-options {
-    max-height: 0;
-    overflow: hidden;
-    transition: max-height 0.4s ease-in-out, margin-top 0.4s ease-in-out;
+#pomodoro-create-form :is(button, input, select):focus-visible,
+#pomodoro-create-modal .radio-group-pills input:focus-visible + label {
+    outline: 2px solid var(--ovo-night-focus, #547289);
+    outline-offset: -2px;
+}
+
+#pomodoro-duration-options:not([hidden]) {
     display: flex;
     flex-wrap: wrap;
-    gap: 10px;
-}
-
-#pomodoro-duration-options.visible {
-    max-height: 200px;
-    margin-top: 15px;
+    gap: 6px;
+    margin-top: 8px;
 }
 
 #pomodoro-duration-options .duration-pill {
-    flex-grow: 1;
-    background-color: #f0f0f0;
+    flex: 1 0 auto;
+    min-height: 36px;
+    background-color: var(--ovo-night-surface, #f2f4f5);
+    color: var(--text-color);
     border: none;
-    border-radius: 10px;
-    padding: 8px 12px;
+    border-radius: 8px;
+    padding: 6px 8px;
     cursor: pointer;
-    font-size: 14px;
-    transition: background-color 0.2s, color 0.2s;
+    font: inherit;
+    font-size: calc(13px * var(--app-font-scale));
 }
 
 #pomodoro-duration-options .duration-pill.active {
-    background-color: var(--accent-color);
-    color: white;
+    background-color: var(--ovo-night-selected, var(--primary-color));
+    color: var(--ovo-night-selected-text, var(--text-color));
 }
 
-#pomodoro-custom-duration-input {
-    width: 100%;
-    margin-top: 10px;
-    display: none;
+#pomodoro-duration-options [data-duration="custom"] {
+    flex-basis: 100%;
+}
+
+.pomodoro-create-message {
+    margin: 0;
+    color: var(--ovo-night-danger, #a13636);
+    font-size: calc(13px * var(--app-font-scale));
+}
+
+.pomodoro-create-message:empty {
+    position: absolute;
+}
+
+.pomodoro-create-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.pomodoro-create-actions .btn {
+    min-height: 44px;
+    padding: 8px 6px;
+    font-size: calc(14px * var(--app-font-scale));
+}
+
+.pomodoro-create-actions .btn-neutral {
+    background-color: var(--ovo-night-surface, #eef1f3);
+    color: var(--text-color);
+}
+
+.pomodoro-create-actions .btn-neutral:hover {
+    background-color: var(--ovo-night-hover, #e2e7ea);
+}
+
+.pomodoro-create-actions .btn-primary:hover {
+    background-color: var(--ovo-night-accent-hover, color-mix(in srgb, var(--primary-color), var(--text-color) 8%));
 }
 
 /* Pomodoro Focus Screen Styles */
 #pomodoro-focus-screen {
-    background: #ffffff;
+    background: var(--ovo-night-page, #ffffff);
     color: var(--text-color);
     flex-direction: column;
 }
 
 #pomodoro-focus-screen .app-header {
-    background-color: rgba(255, 255, 255, 0.8);
+    background-color: var(--ovo-night-raised, rgba(255, 255, 255, 0.8));
     backdrop-filter: blur(10px);
-    border-bottom: 1px solid #eee;
+    border-bottom: 1px solid var(--ovo-night-line, #eee);
 }
 
 #pomodoro-focus-screen .app-header .back-btn,
@@ -216,7 +303,7 @@
 .focus-task-title {
     font-size: 22px;
     font-weight: 500;
-    color: #555;
+    color: var(--ovo-night-text, #555);
     margin: 0 0 25px 0;
 }
 
@@ -224,18 +311,18 @@
     font-size: 80px;
     font-weight: 700;
     line-height: 1;
-    color: #333;
+    color: var(--ovo-night-text, #333);
 }
 
 .focus-timer-mode {
     font-size: 16px;
-    color: #888;
+    color: var(--ovo-night-muted, #888);
     margin-top: 10px;
 }
 
 .focus-total-time {
     font-size: 14px;
-    color: #aaa;
+    color: var(--ovo-night-muted, #aaa);
     margin-top: 15px;
 }
 
@@ -257,7 +344,7 @@
 .focus-bottom-controls .control-btn {
     background: transparent;
     border: none;
-    color: #333;
+    color: var(--ovo-night-text, #333);
     cursor: pointer;
     display: flex;
     align-items: center;
@@ -291,16 +378,16 @@
 }
 
 .focus-message-bubble {
-    background-color: #f0f0f0;
+    background-color: var(--ovo-night-surface, #f0f0f0);
     border-radius: 12px;
     padding: 15px 20px;
     width: 90%;
     max-width: 340px;
     margin-bottom: 20px;
     position: relative;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+    box-shadow: 0 2px 8px var(--ovo-night-shadow, rgba(0,0,0,0.08));
     text-align: center;
-    color: #333;
+    color: var(--ovo-night-text, #333);
     font-size: 15px;
     opacity: 0;
     transform: translateY(15px) scale(0.95);
@@ -326,19 +413,19 @@
     height: 0;
     border-left: 10px solid transparent;
     border-right: 10px solid transparent;
-    border-top: 10px solid #f0f0f0;
+    border-top: 10px solid var(--ovo-night-line, #f0f0f0);
 }
 
 /* Pomodoro Settings Modal Styles */
 #pomodoro-settings-modal .form-group label {
-    color: #555;
+    color: var(--ovo-night-secondary, #555);
     font-weight: 500;
 }
 
 #pomodoro-settings-modal .form-group input,
 #pomodoro-settings-modal .form-group select {
-    background-color: rgba(255, 255, 255, 0.95);
-    border: 1px solid #ddd;
+    background-color: var(--ovo-night-input, rgba(255, 255, 255, 0.95));
+    border: 1px solid var(--ovo-night-control, #ddd);
     border-radius: 8px;
     padding: 10px;
     font-size: 15px;
@@ -347,32 +434,32 @@
 #pomodoro-settings-modal .form-group input:focus,
 #pomodoro-settings-modal .form-group select:focus {
     border-color: var(--primary-color);
-    box-shadow: 0 2px 8px rgba(206, 228, 241, 0.5);
+    box-shadow: 0 2px 8px var(--ovo-night-shadow, rgba(206, 228, 241, 0.5));
 }
 
 /* Pomodoro Certificate Styles */
 #pomodoro-certificate-modal .modal-window {
-    background: linear-gradient(135deg, #fff8f9, #fff0f3);
+    background: linear-gradient(135deg, var(--ovo-night-overlay, #fff8f9), var(--ovo-night-overlay, #fff0f3));
     border: 1px solid var(--primary-color);
-    box-shadow: 0 8px 25px rgba(255, 128, 171, 0.2);
+    box-shadow: 0 8px 25px var(--ovo-night-shadow, rgba(255, 128, 171, 0.2));
 }
 
 #pomodoro-certificate-modal h3 {
     font-family: 'Georgia', 'Times New Roman', serif;
     font-size: 24px;
     color: var(--primary-color);
-    text-shadow: 1px 1px 2px rgba(0,0,0,0.1);
+    text-shadow: 1px 1px 2px var(--ovo-night-shadow, rgba(0,0,0,0.1));
 }
 
 #pomodoro-certificate-content {
-    border-color: rgba(255, 128, 171, 0.5);
+    border-color: var(--ovo-night-line, rgba(255, 128, 171, 0.5));
     text-align: left;
     padding: 20px 25px;
 }
 
 #pomodoro-certificate-content p {
     font-size: 16px;
-    color: #555;
+    color: var(--ovo-night-text, #555);
     margin: 10px 0;
     line-height: 1.6;
 }
@@ -385,10 +472,10 @@
 /* Pomodoro Record Card in Chat */
 .pomodoro-record-card {
     width: 230px;
-    background-color: #fff;
-    border: 2px solid #333;
+    background-color: var(--ovo-night-surface, #fff);
+    border: 2px solid var(--ovo-night-line, #333);
     border-radius: var(--border-radius);
-    box-shadow: 4px 4px 0px #ddd;
+    box-shadow: 4px 4px 0px var(--ovo-night-shadow, #ddd);
     padding: 10px;
     display: flex;
     align-items: center;
@@ -401,7 +488,7 @@
 
 .pomodoro-record-card:hover {
     transform: translateY(-2px);
-    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.1);
+    box-shadow: 0 6px 16px var(--ovo-night-shadow, rgba(0, 0, 0, 0.1));
 }
 
 .pomodoro-record-icon {
@@ -414,14 +501,14 @@
 .pomodoro-record-body .task-name {
     font-size: 16px;
     font-weight: bold;
-    color: #333;
+    color: var(--ovo-night-text, #333);
     font-family: 'Comic Sans MS', 'Chalkduster', 'Handwriting', cursive;
 }
 
 .pomodoro-record-details {
     font-size: 14px;
-    color: #555;
-    background-color: rgba(240, 240, 240, 0.9);
+    color: var(--ovo-night-text, #555);
+    background-color: var(--ovo-night-surface, rgba(240, 240, 240, 0.9));
     padding: 8px 12px;
     margin-top: 10px;
     border-radius: 10px;
@@ -442,20 +529,19 @@
 #pomodoro-screen [hidden], #pomodoro-focus-screen [hidden],
 #pomodoro-certificate-modal [hidden] { display: none !important; }
 .pomodoro-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.pomodoro-summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 14px; color: #888; font-size: 14px; }
+.pomodoro-summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 14px; color: var(--ovo-night-muted, #888); font-size: 14px; }
 .pomodoro-text-btn { border: 0; background: transparent; color: var(--primary-color); cursor: pointer; padding: 7px 5px; font: inherit; font-size: 13px; flex-shrink: 0; border-radius: 8px; }
 .pomodoro-text-btn:hover { background: rgba(0,0,0,.04); }
-.pomodoro-active-session { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid #eee; border-radius: 12px; margin-bottom: 14px; font-size: 13px; }
+.pomodoro-active-session { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--ovo-night-line, #eee); border-radius: 12px; margin-bottom: 14px; font-size: 13px; }
 .pomodoro-active-session span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pomodoro-active-session .task-card-start-btn { margin-left: 0; padding: 7px 10px; font-size: 13px; }
-.pomodoro-quick-form { display: flex; flex-direction: column; gap: 10px; padding-bottom: 20px; margin-bottom: 16px; border-bottom: 1px solid #eee; }
+.pomodoro-quick-form { display: flex; flex-direction: column; gap: 10px; padding-bottom: 20px; margin-bottom: 16px; border-bottom: 1px solid var(--ovo-night-line, #eee); }
 .pomodoro-quick-form input, .pomodoro-quick-form select,
-#pomodoro-create-modal select, .pomodoro-rest-duration-group input { box-sizing: border-box; min-width: 0; max-width: 100%; border: 1px solid #ddd; border-radius: 8px; padding: 10px; background: #fff; color: #555; font: inherit; font-size: 14px; }
+.pomodoro-rest-duration-group input { box-sizing: border-box; min-width: 0; max-width: 100%; border: 1px solid var(--ovo-night-control, #ddd); border-radius: 8px; padding: 10px; background: var(--ovo-night-input, #fff); color: var(--ovo-night-text, #555); font: inherit; font-size: 14px; }
 .pomodoro-quick-form input { width: 100%; }
 .pomodoro-quick-options { display: flex; gap: 8px; }
 .pomodoro-quick-options select { width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; }
 .pomodoro-quick-form .btn { font-size: 14px; padding: 10px; }
-#pomodoro-create-modal select { width: 100%; }
 .pomodoro-task-actions { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
 #pomodoro-screen .task-card-info { min-width: 0; }
 #pomodoro-screen .task-card-title { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
@@ -465,11 +551,11 @@
 #pomodoro-focus-screen .focus-timer-container { min-width: 0; width: 100%; min-height: 190px; }
 #pomodoro-focus-screen .focus-task-title { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #pomodoro-focus-screen .focus-timer-display { font-variant-numeric: tabular-nums; font-size: clamp(48px, 17vw, 80px); }
-.pomodoro-progress { appearance: none; -webkit-appearance: none; height: 4px; width: 140px; max-width: 65%; border: 0; border-radius: 4px; overflow: hidden; margin-top: 18px; background: #eee; accent-color: var(--primary-color); }
-.pomodoro-progress::-webkit-progress-bar { background: #eee; }
+.pomodoro-progress { appearance: none; -webkit-appearance: none; height: 4px; width: 140px; max-width: 65%; border: 0; border-radius: 4px; overflow: hidden; margin-top: 18px; background: var(--ovo-night-surface, #eee); accent-color: var(--primary-color); }
+.pomodoro-progress::-webkit-progress-bar { background: var(--ovo-night-surface, #eee); }
 .pomodoro-progress::-webkit-progress-value { background: var(--primary-color); border-radius: 4px; }
 .pomodoro-progress::-moz-progress-bar { background: var(--primary-color); }
-.pomodoro-companion-label { color: #888; font-size: 13px; line-height: 1.5; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 10px 0; }
+.pomodoro-companion-label { color: var(--ovo-night-muted, #888); font-size: 13px; line-height: 1.5; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 10px 0; }
 #pomodoro-focus-screen .focus-message-bubble { box-sizing: border-box; max-height: 116px; overflow-y: auto; font-size: 14px; line-height: 1.6; padding: 12px 16px; margin-bottom: 4px; overflow-wrap: anywhere; }
 #pomodoro-focus-screen .focus-bottom-controls { box-sizing: border-box; padding-bottom: 10px; gap: 12px; }
 #pomodoro-focus-screen .focus-controls-group { min-width: 0; gap: 8px; }
@@ -478,23 +564,23 @@
 #pomodoro-focus-screen .focus-avatar { cursor: pointer; flex-shrink: 0; }
 #pomodoro-focus-screen .focus-avatar[aria-disabled="true"] { cursor: default; opacity: .65; }
 .pomodoro-session-actions { text-align: center; padding-bottom: calc(10px + env(safe-area-inset-bottom)); width: 100%; }
-.pomodoro-rest-duration-group { display: flex; gap: 8px; align-items: center; font-size: 13px; color: #888; margin: 5px 0; }
+.pomodoro-rest-duration-group { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--ovo-night-muted, #888); margin: 5px 0; }
 .pomodoro-rest-duration-group input { width: 72px; padding: 6px; }
-.pomodoro-setting-note { font-size: 12px; color: #888; line-height: 1.6; font-weight: 400; margin: 8px 0; }
+.pomodoro-setting-note { font-size: 12px; color: var(--ovo-night-muted, #888); line-height: 1.6; font-weight: 400; margin: 8px 0; }
 #pomodoro-settings-modal select { width: 100%; }
-#pomodoro-create-modal .modal-window, #pomodoro-certificate-modal .modal-window,
+#pomodoro-certificate-modal .modal-window,
 .pomodoro-history-window { max-height: 85vh; max-height: 85dvh; overflow-y: auto; box-sizing: border-box; }
 .pomodoro-certificate-actions { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; margin-top: 16px; }
 .pomodoro-certificate-actions .btn { font-size: 13px; padding: 10px 6px; min-width: 0; }
 #pomodoro-certificate-content { overflow-wrap: anywhere; }
 #pomodoro-cert-message { font-size: 14px; line-height: 1.6; max-height: 100px; overflow-y: auto; overflow-wrap: anywhere; }
-.pomodoro-history-window h4 { font-size: 14px; color: #555; margin: 16px 0 8px; }
-.pomodoro-history-row { border-bottom: 1px solid #eee; padding: 10px 0; font-size: 14px; overflow-wrap: anywhere; }
+.pomodoro-history-window h4 { font-size: 14px; color: var(--ovo-night-text, #555); margin: 16px 0 8px; }
+.pomodoro-history-row { border-bottom: 1px solid var(--ovo-night-line, #eee); padding: 10px 0; font-size: 14px; overflow-wrap: anywhere; }
 .pomodoro-history-row strong { font-weight: 500; }
-.pomodoro-history-row p { font-size: 12px; line-height: 1.6; color: #888; margin: 5px 0 0; }
+.pomodoro-history-row p { font-size: 12px; line-height: 1.6; color: var(--ovo-night-muted, #888); margin: 5px 0 0; }
 .pomodoro-week-chart { display: flex; gap: 5px; align-items: end; padding: 8px 0; }
 .pomodoro-chart-column { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: end; gap: 5px; }
-.pomodoro-chart-column small { font-size: 10px; color: #888; }
+.pomodoro-chart-column small { font-size: 10px; color: var(--ovo-night-muted, #888); }
 .pomodoro-chart-bar { display: block; width: 16px; max-width: 70%; border-radius: 4px; background: var(--primary-color); }
 #pomodoro-screen button:focus-visible, #pomodoro-focus-screen button:focus-visible,
 #pomodoro-focus-screen .focus-avatar:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 3px; }

@@ -76,8 +76,7 @@ async function applyApiPreset(name) {
         if (providerEl && p.data && typeof p.data.provider !== 'undefined') providerEl.value = p.data.provider;
         if (providerEl && typeof window.updateMainApiGenerationProtocol === 'function') window.updateMainApiGenerationProtocol(providerEl.value);
         if (modelEl && p.data && typeof p.data.model !== 'undefined') {
-            modelEl.innerHTML = `<option value="${p.data.model}">${p.data.model}</option>`;
-            modelEl.value = p.data.model;
+            modelEl.replaceChildren(new Option(p.data.model, p.data.model));
         }
         if (p.data?.generationParams && typeof window.setMainApiGenerationParams === 'function') {
             window.setMainApiGenerationParams(p.data.generationParams, p.data.temperature);
@@ -93,10 +92,36 @@ async function applyApiPreset(name) {
             });
         }
 
-        showToast('已应用 API 预设');
+        if (await window.saveMainApiSettings()) showToast('已应用 API 预设');
     } catch(e) {
         console.error('applyApiPreset error', e);
     }
+}
+
+function openApiPresetDialog(content) {
+    if (!content) return;
+    let dialog = content.closest('.api-preset-dialog');
+    const trigger = document.getElementById(content.id.replace(/-presets-modal$/, '-manage-presets'));
+    if (!dialog) {
+        dialog = document.createElement('dialog');
+        dialog.className = 'api-preset-dialog';
+        const title = content.querySelector('h3');
+        title.id = content.id + '-title';
+        dialog.setAttribute('aria-labelledby', title.id);
+        dialog.addEventListener('click', event => {
+            if (event.target === dialog) dialog.close();
+        });
+        document.body.append(dialog);
+        dialog.append(content);
+    }
+    if (!dialog.open) {
+        trigger?.focus({ preventScroll: true });
+        dialog.showModal();
+    }
+}
+
+function closeApiPresetDialog(content) {
+    content?.closest('.api-preset-dialog')?.close();
 }
 
 function openApiManageModal() {
@@ -106,7 +131,7 @@ function openApiManageModal() {
     list.innerHTML = '';
     const presets = _getApiPresets();
     if (!presets.length) {
-        list.innerHTML = '<p style="color:#888;margin:6px 0;">暂无预设</p>';
+        list.innerHTML = '<p style="color:var(--ovo-night-muted, #888);margin:6px 0;">暂无预设</p>';
     }
     presets.forEach((p, idx) => {
         const row = document.createElement('div');
@@ -119,7 +144,7 @@ function openApiManageModal() {
         const left = document.createElement('div');
         left.style.flex = '1';
         left.style.minWidth = '0';
-        left.innerHTML = '<div style="font-weight:600;">'+p.name+'</div><div style="font-size:12px;color:#666;margin-top:4px;">' + (p.data && p.data.provider ? ('提供者：'+p.data.provider) : '') + '</div>';
+        left.innerHTML = '<div style="font-weight:600;">'+p.name+'</div><div style="font-size:12px;color:var(--ovo-night-text, #666);margin-top:4px;">' + (p.data && p.data.provider ? ('提供者：'+p.data.provider) : '') + '</div>';
 
         const btns = document.createElement('div');
         btns.style.display = 'flex';
@@ -128,7 +153,7 @@ function openApiManageModal() {
         const applyBtn = document.createElement('button');
         applyBtn.className = 'btn';
         applyBtn.textContent = '应用';
-        applyBtn.onclick = function(){ applyApiPreset(p.name); modal.style.display='none'; };
+        applyBtn.onclick = function(){ applyApiPreset(p.name); closeApiPresetDialog(modal); };
 
         const renameBtn = document.createElement('button');
         renameBtn.className = 'btn';
@@ -153,7 +178,7 @@ function openApiManageModal() {
         row.appendChild(left); row.appendChild(btns);
         list.appendChild(row);
     });
-    modal.style.display = 'flex';
+    openApiPresetDialog(modal);
 }
 
 async function exportApiPresets() {
@@ -375,11 +400,17 @@ function setupSubApiSettings(prefix, dbKey, presetsKey) {
             showToast('该 API 站点已被屏蔽，无法保存！');
             return;
         }
+
+        const settingKeys = [dbKey, presetsKey];
+        if (prefix === 'imageRecognition') {
+            db.imageRecognitionEnabled = document.getElementById('imageRecognition-enabled-switch').checked;
+            settingKeys.push('imageRecognitionEnabled');
+        }
         
         // 如果全部为空，则清空设置
         if (!urlEl.value.trim() && !keyEl.value.trim() && !modelValue) {
             db[dbKey] = {};
-            if (!await saveApiPresetSettings([dbKey, presetsKey])) return;
+            if (!await saveApiPresetSettings(settingKeys)) return;
             showToast(displayName + 'API设置已清空！');
             return;
         }
@@ -402,7 +433,7 @@ function setupSubApiSettings(prefix, dbKey, presetsKey) {
                 testedAt: Number(testStatusEl.dataset.testedAt) || Date.now()
             } : (configUnchanged ? previousConfig.health || null : null)
         };
-        if (!await saveApiPresetSettings([dbKey, presetsKey])) return;
+        if (!await saveApiPresetSettings(settingKeys)) return;
         showToast(displayName + 'API设置已保存！');
     });
     
@@ -501,7 +532,7 @@ function setupSubApiPresets(prefix, dbKey, presetsKey) {
     // 管理预设
     manageBtn?.addEventListener('click', () => {
         renderPresetsList();
-        if (modal) modal.style.display = 'flex';
+        openApiPresetDialog(modal);
     });
     
     function renderPresetsList() {
@@ -509,7 +540,7 @@ function setupSubApiPresets(prefix, dbKey, presetsKey) {
         presetsList.innerHTML = '';
         
         if (presets.length === 0) {
-            presetsList.innerHTML = '<p style="text-align:center;color:#999;">暂无预设</p>';
+            presetsList.innerHTML = '<p style="text-align:center;color:var(--ovo-night-muted, #999);">暂无预设</p>';
             return;
         }
         
@@ -543,7 +574,7 @@ function setupSubApiPresets(prefix, dbKey, presetsKey) {
     }
     
     closeModalBtn?.addEventListener('click', () => {
-        if (modal) modal.style.display = 'none';
+        closeApiPresetDialog(modal);
     });
     
     // 导入预设

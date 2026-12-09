@@ -1,6 +1,6 @@
 // Character-authored content outside chat. Chat bubbles keep their existing parser and settings.
 (function () {
-    const scopes = ['moments', 'peek', 'journal', 'forum', 'battery', 'pomodoro', 'theater', 'friendRequest'];
+    const scopes = ['peek', 'journal', 'forum', 'battery', 'pomodoro', 'theater', 'friendRequest'];
     const defaults = { display: 'click', scopes: Object.fromEntries(scopes.map(scope => [scope, true])) };
     const escape = value => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     const settings = () => db.bilingualSettings && typeof db.bilingualSettings === 'object' ? db.bilingualSettings : defaults;
@@ -48,7 +48,6 @@
         let fallback = db.apiSettings;
         const configured = feature === 'peek' ? db.peekApiSettings
             : feature === 'journal' ? db.summaryApiSettings
-            : feature === 'moments' ? db.backgroundApiSettings
             : feature === 'forum' && db.forumApiSettings?.useForumApi ? db.forumApiSettings
             : feature === 'theater' ? db.theaterApiSettings : null;
         if (configured && (typeof isApiConfigReady === 'function' ? isApiConfigReady(configured) : configured.url && configured.model && configured.key)) fallback = configured;

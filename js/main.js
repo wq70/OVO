@@ -15,6 +15,12 @@ if ('serviceWorker' in navigator) {
 
 const init = async () => {
     await loadData();
+    try {
+        await applyRestoredSelfHostedPreferences();
+    } catch (error) {
+        showToast('部分浏览器设置尚未恢复，请释放浏览器存储空间后重新打开 OVO');
+        console.error('无法应用自建备份的浏览器设置', error.name);
+    }
     if (!db.homeWidgetSettings || !db.homeWidgetSettings.topLeft) {
         db.homeWidgetSettings = JSON.parse(JSON.stringify(defaultWidgetSettings));
     }
@@ -35,7 +41,7 @@ const init = async () => {
         const backBtn = e.target.closest('.back-btn');
         if (backBtn) {
             e.preventDefault();
-            switchScreen(backBtn.getAttribute('data-target'));
+            switchScreen(window.OVOCoupleSpace?.backTarget(backBtn) || backBtn.getAttribute('data-target'));
         }
 
         const openOverlay = document.querySelector('.modal-overlay.visible, .action-sheet-overlay.visible');
@@ -50,7 +56,11 @@ const init = async () => {
         if (navLink) {
             e.preventDefault();
             const target = navLink.getAttribute('data-target');
-            if (target === 'diary-screen' || target === 'piggy-bank-screen') {
+            if (target === 'read-together-app' || target === 'couple-space-app') {
+                switchScreen(target);
+                return;
+            }
+            if (Object.hasOwn(HOME_PLACEHOLDER_APPS, target) || target === 'diary-screen' || target === 'piggy-bank-screen') {
                 showToast('该应用正在开发中，敬请期待！');
                 return;
             }
@@ -110,7 +120,6 @@ const init = async () => {
     setupDeleteHistoryChunk();
     setupForumBindingFeature();
     setupForumFeature();
-    if (window.Moments) { try { window.Moments.init(); } catch (e) { console.error('动态初始化失败:', e); } }
     setupShareModal();
     setupStorageAnalysisScreen();
     setupPomodoroApp();
@@ -123,6 +132,7 @@ const init = async () => {
     if (window.ChatKeyboardLayout) window.ChatKeyboardLayout.init();
     if (window.BatteryInteraction) window.BatteryInteraction.init();
     if (typeof initMoreMenu === 'function') initMoreMenu();
+    window.OvoTavernBridge?.init();
     if (typeof setupPhoneScreen === 'function') setupPhoneScreen();
     if (typeof initCotSettings === 'function') initCotSettings();
     if (window.McpManager) { window.McpManager.injectPermissionContainers(); await window.McpManager.init(); }
@@ -131,18 +141,14 @@ const init = async () => {
     if (typeof KeepAliveModule !== 'undefined') KeepAliveModule.init();
     if (window.MusicApp) await window.MusicApp.init();
     if (window.ReplyResilience) await window.ReplyResilience.init();
+    window.OvoServerBackground?.init();
     if (window.PokeSystem) window.PokeSystem.init();
+    if (window.PollSystem) window.PollSystem.init();
 
-    // 全局事件绑定
-    const delWBBtn = document.getElementById('delete-selected-world-books-btn');
-    if(delWBBtn) delWBBtn.addEventListener('click', deleteSelectedWorldBooks);
-    
-    const cancelWBBtn = document.getElementById('cancel-wb-multi-select-btn');
-    if(cancelWBBtn) cancelWBBtn.addEventListener('click', exitWorldBookMultiSelectMode);
-    
     if(window.GitHubMgr) {
         window.GitHubMgr.init();
     }
+    window.OVOSelfBackup?.init();
 
     // 自动尝试拉取模型列表
     if (window.fetchAndPopulateModels && db.apiSettings && db.apiSettings.url && db.apiSettings.key) {
@@ -194,7 +200,7 @@ async function checkAutoReply() {
     try {
       if (window.FollowUpReply) await window.FollowUpReply.checkDue();
       for (const char of db.characters) {
-        if (char.autoReply && char.autoReply.enabled) {
+        if (char.autoReply && char.autoReply.enabled && !window.OvoServerBackground?.ownsAutomatic(char.id)) {
             // 已排定的回复后追发优先，避免两种主动消息抢在一起发送。
             if (window.FollowUpReply && window.FollowUpReply.hasPending(char)) continue;
             const mode = char.autoReply.mode || 'fixed';
@@ -295,8 +301,16 @@ let globalRescueLastClickTime = 0;
 
 function setupGlobalRescueGesture() {
     const CLICK_TIMEOUT = 400; // 400ms 间隔
+    const ignoredControls = '#ovo-bg-panel, #ovo-notify-scope-picker, .ovo-tavern-dialog, .moments-publish-window, .moments-image-window, '
+        + '#moments-manage-btn, .moments-manage-bar, .moments-post-check, '
+        + '#character-relationships-entry, #character-relationships-screen, .reading-dialog, .reading-shelf button, '
+        + '#couple-space-app button, #couple-space-dialog';
 
     document.addEventListener('click', (e) => {
+        if (e.target.closest?.(ignoredControls)) {
+            globalRescueClickCount = 0;
+            return;
+        }
         const now = Date.now();
         const gap = now - globalRescueLastClickTime;
         
@@ -387,19 +401,19 @@ function showGlobalRescuePanel() {
     `;
 
     panel.innerHTML = `
-        <div style="background: #fff; width: 85%; max-width: 320px; border-radius: 16px; padding: 25px; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.3);">
-            <div style="width: 60px; height: 60px; background: #ffebee; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 15px;">
-                <svg style="width: 32px; height: 32px; color: #d32f2f;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
+        <div style="background: var(--ovo-night-surface, #fff); width: 85%; max-width: 320px; border-radius: 16px; padding: 25px; text-align: center; box-shadow: 0 10px 30px var(--ovo-night-shadow, rgba(0,0,0,0.3));">
+            <div style="width: 60px; height: 60px; background: var(--ovo-night-surface, #ffebee); border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 15px;">
+                <svg style="width: 32px; height: 32px; color: var(--ovo-night-danger, #d32f2f);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
             </div>
-            <h3 style="margin: 0 0 10px; color: #333; font-size: 18px;">样式救援</h3>
-            <p style="margin: 0 0 20px; color: #666; font-size: 14px; line-height: 1.5;">
+            <h3 style="margin: 0 0 10px; color: var(--ovo-night-text, #333); font-size: 18px;">样式救援</h3>
+            <p style="margin: 0 0 20px; color: var(--ovo-night-text, #666); font-size: 14px; line-height: 1.5;">
                 检测到您快速点击了五次屏幕。<br>
                 全局 CSS 与聊天美化独立生效，请清空导致界面错乱的样式。若两者都有问题，可分别清空。
             </p>
             <div style="display: flex; flex-direction: column; gap: 10px;">
-                <button id="rescue-clear-btn" style="background: #d32f2f; color: #fff; border: none; padding: 12px; border-radius: 10px; font-size: 15px; font-weight: 600; cursor: pointer;">仅清空全局 CSS</button>
-                ${target ? '<button id="rescue-clear-chat-btn" style="background: #d32f2f; color: #fff; border: none; padding: 12px; border-radius: 10px; font-size: 15px; font-weight: 600; cursor: pointer;">清空当前聊天美化</button>' : ''}
-                <button id="rescue-cancel-btn" style="background: #f5f5f5; color: #666; border: none; padding: 12px; border-radius: 10px; font-size: 15px; font-weight: 600; cursor: pointer;">关闭</button>
+                <button id="rescue-clear-btn" style="background: var(--ovo-night-danger-bg, #d32f2f); color: var(--ovo-night-text, #fff); border: none; padding: 12px; border-radius: 10px; font-size: 15px; font-weight: 600; cursor: pointer;">仅清空全局 CSS</button>
+                ${target ? '<button id="rescue-clear-chat-btn" style="background: var(--ovo-night-danger-bg, #d32f2f); color: var(--ovo-night-text, #fff); border: none; padding: 12px; border-radius: 10px; font-size: 15px; font-weight: 600; cursor: pointer;">清空当前聊天美化</button>' : ''}
+                <button id="rescue-cancel-btn" style="background: var(--ovo-night-surface, #f5f5f5); color: var(--ovo-night-text, #666); border: none; padding: 12px; border-radius: 10px; font-size: 15px; font-weight: 600; cursor: pointer;">关闭</button>
             </div>
         </div>
     `;

@@ -41,12 +41,12 @@
         <div id="peek-clear-modal" class="modal-overlay" style="z-index: 10002;">
             <div class="modal-window" style="max-width: 360px;">
                 <h3>清空查手机数据</h3>
-                <p style="color: #888; font-size: 13px; line-height: 1.5; margin-bottom: 12px;">清空查手机生成的内容，下次打开应用时会重新生成。</p>
+                <p style="color: var(--ovo-night-muted, #888); font-size: 13px; line-height: 1.5; margin-bottom: 12px;">清空查手机生成的内容，下次打开应用时会重新生成。</p>
                 <label class="peek-clear-order-option">
                     <input type="checkbox" id="peek-clear-real-orders" checked>
                     <span>同时清除该角色的真实商城订单</span>
                 </label>
-                <p style="color: #999; font-size: 12px; line-height: 1.5; margin: 8px 0 16px;">清除订单记录不会退还已消费金额，也不会删除聊天中的订单消息。</p>
+                <p style="color: var(--ovo-night-muted, #999); font-size: 12px; line-height: 1.5; margin: 8px 0 16px;">清除订单记录不会退还已消费金额，也不会删除聊天中的订单消息。</p>
                 <div style="display: flex; gap: 10px;">
                     <button type="button" id="peek-clear-cancel" class="btn btn-neutral" style="flex: 1;">取消</button>
                     <button type="button" id="peek-clear-confirm" class="btn btn-danger" style="flex: 1;">确认清空</button>
@@ -116,7 +116,7 @@
 
                 <div class="forum-post-delete-toolbar" id="forum-post-delete-toolbar" style="display:none;">
                     <button class="btn btn-small" id="forum-post-select-all-btn">全选</button>
-                    <button class="btn btn-small btn-primary" id="forum-post-delete-selected-btn" style="background:#ff4757;border-color:#ff4757;">删除选中</button>
+                    <button class="btn btn-small btn-primary" id="forum-post-delete-selected-btn" style="background:var(--ovo-night-accent, #ff4757);border-color:var(--ovo-night-line, #ff4757);">删除选中</button>
                     <button class="btn btn-small" id="forum-post-cancel-delete-btn">取消</button>
                 </div>
 
@@ -170,7 +170,7 @@
                     </div>
                     <div class="kkt-group">
                         <div class="kkt-group-title">个人简介</div>
-                        <textarea id="forum-bio-input" placeholder="介绍一下自己..." rows="4" style="width:100%; padding:10px; border:1px solid #e0e0e0; border-radius:8px; box-sizing:border-box;"></textarea>
+                        <textarea id="forum-bio-input" placeholder="介绍一下自己..." rows="4" style="width:100%; padding:10px; border:1px solid var(--ovo-night-control, #e0e0e0); border-radius:8px; box-sizing:border-box;"></textarea>
                     </div>
                     <div class="kkt-group">
                         <div class="kkt-group-title">统计信息</div>
@@ -213,7 +213,7 @@
                     </div>
                     <div class="kkt-group">
                         <div class="kkt-group-title">我的小号</div>
-                        <p style="font-size:12px;color:#888;margin:0 0 8px 0;">小号的身份信息不会被角色知道。但如果小号资料与大号太相似，聪明的角色可能会猜出来哦~</p>
+                        <p style="font-size:12px;color:var(--ovo-night-muted, #888);margin:0 0 8px 0;">小号的身份信息不会被角色知道。但如果小号资料与大号太相似，聪明的角色可能会猜出来哦~</p>
                         <div id="forum-alt-accounts-list"></div>
                     </div>
                 </div>
@@ -225,17 +225,17 @@
             <div class="modal-window forum-alt-edit-window" style="max-width:360px;">
                 <h3 id="forum-alt-edit-modal-title">新建小号</h3>
                 <div style="text-align:center;margin-bottom:12px;">
-                    <img id="forum-alt-edit-avatar" src="https://i.postimg.cc/GtbTnxhP/o-o-1.jpg" style="width:64px;height:64px;border-radius:50%;object-fit:cover;cursor:pointer;border:2px solid #e0e0e0;">
+                    <img id="forum-alt-edit-avatar" src="https://i.postimg.cc/GtbTnxhP/o-o-1.jpg" style="width:64px;height:64px;border-radius:50%;object-fit:cover;cursor:pointer;border:2px solid var(--ovo-night-line, #e0e0e0);">
                     <input type="file" id="forum-alt-avatar-upload" accept="image/*" style="display:none;">
-                    <p style="font-size:12px;color:#999;margin:4px 0 0;">点击头像更换</p>
+                    <p style="font-size:12px;color:var(--ovo-night-muted, #999);margin:4px 0 0;">点击头像更换</p>
                 </div>
                 <div style="margin-bottom:12px;">
-                    <label style="font-size:13px;color:#666;display:block;margin-bottom:4px;">昵称</label>
-                    <input type="text" id="forum-alt-edit-username" placeholder="给小号起个名字" autocomplete="off" style="width:100%;padding:8px;border:1px solid #e0e0e0;border-radius:8px;box-sizing:border-box;">
+                    <label style="font-size:13px;color:var(--ovo-night-secondary, #666);display:block;margin-bottom:4px;">昵称</label>
+                    <input type="text" id="forum-alt-edit-username" placeholder="给小号起个名字" autocomplete="off" style="width:100%;padding:8px;border:1px solid var(--ovo-night-line, #e0e0e0);border-radius:8px;box-sizing:border-box;">
                 </div>
                 <div style="margin-bottom:16px;">
-                    <label style="font-size:13px;color:#666;display:block;margin-bottom:4px;">简介</label>
-                    <textarea id="forum-alt-edit-bio" placeholder="小号的个人简介..." rows="3" style="width:100%;padding:8px;border:1px solid #e0e0e0;border-radius:8px;box-sizing:border-box;"></textarea>
+                    <label style="font-size:13px;color:var(--ovo-night-secondary, #666);display:block;margin-bottom:4px;">简介</label>
+                    <textarea id="forum-alt-edit-bio" placeholder="小号的个人简介..." rows="3" style="width:100%;padding:8px;border:1px solid var(--ovo-night-line, #e0e0e0);border-radius:8px;box-sizing:border-box;"></textarea>
                 </div>
                 <div style="display:flex;gap:8px;justify-content:flex-end;">
                     <button type="button" class="btn btn-neutral btn-small" id="forum-alt-edit-cancel-btn">取消</button>
@@ -269,13 +269,13 @@
                             <div class="kkt-item">
                                 <div class="kkt-item-label">API地址</div>
                                 <div class="kkt-item-control" style="flex:1;">
-                                    <input type="text" id="forum-api-url-input" placeholder="https://api.example.com" style="width:100%;padding:8px;border:1px solid #e0e0e0;border-radius:8px;">
+                                    <input type="text" id="forum-api-url-input" placeholder="https://api.example.com" style="width:100%;padding:8px;border:1px solid var(--ovo-night-control, #e0e0e0);border-radius:8px;">
                                 </div>
                             </div>
                             <div class="kkt-item">
                                 <div class="kkt-item-label">API密钥</div>
                                 <div class="kkt-item-control" style="flex:1;">
-                                    <input type="password" id="forum-api-key-input" placeholder="sk-..." style="width:100%;padding:8px;border:1px solid #e0e0e0;border-radius:8px;">
+                                    <input type="password" id="forum-api-key-input" placeholder="sk-..." style="width:100%;padding:8px;border:1px solid var(--ovo-night-control, #e0e0e0);border-radius:8px;">
                                 </div>
                             </div>
                             <div class="kkt-item">
@@ -290,7 +290,7 @@
                             <div class="kkt-item">
                                 <div class="kkt-item-label">选择模型</div>
                                 <div class="kkt-item-control" style="flex:1;">
-                                    <select id="forum-api-model-select" style="width:100%;padding:8px;border:1px solid #e0e0e0;border-radius:8px;text-align:right;direction:rtl;appearance:none;-webkit-appearance:none;padding-right:15px;">
+                                    <select id="forum-api-model-select" style="width:100%;padding:8px;border:1px solid var(--ovo-night-control, #e0e0e0);border-radius:8px;text-align:right;direction:rtl;appearance:none;-webkit-appearance:none;padding-right:15px;">
                                         <option value="">请先拉取</option>
                                     </select>
                                     <span class="kkt-arrow">›</span>
@@ -302,7 +302,7 @@
                                     <span id="forum-temperature-value" style="color:var(--primary-color);font-weight:bold;">0.9</span>
                                 </div>
                                 <input type="range" id="forum-temperature-slider" min="0" max="2" step="0.1" value="0.9" style="width:100%;accent-color:var(--primary-color);">
-                                <p style="font-size:12px;color:#999;margin-top:5px;margin-bottom:0;">数值越大越随机，数值越小越严谨。</p>
+                                <p style="font-size:12px;color:var(--ovo-night-muted, #999);margin-top:5px;margin-bottom:0;">数值越大越随机，数值越小越严谨。</p>
                             </div>
                         </div>
                     </div>
@@ -369,7 +369,7 @@
                                 <input type="number" id="forum-dm-count-input" min="1" max="20" value="4" style="border:none; background:transparent; text-align:right; width:60px;">
                             </div>
                         </div>
-                        <p style="font-size:12px;color:#888;margin:4px 0 8px 0;">每次点击「生成陌生人私信」时生成的私信条数。若开启角色小号，其中会按占比有一部分是角色小号（占用条数）。</p>
+                        <p style="font-size:12px;color:var(--ovo-night-muted, #888);margin:4px 0 8px 0;">每次点击「生成陌生人私信」时生成的私信条数。若开启角色小号，其中会按占比有一部分是角色小号（占用条数）。</p>
                     </div>
                     <div class="kkt-group forum-setting-group">
                         <div class="kkt-group-title"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:8px; vertical-align:text-bottom; color:var(--primary-color);"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>角色小号私信</div>
@@ -382,7 +382,7 @@
                                 </label>
                             </div>
                         </div>
-                        <p style="font-size:12px;color:#888;margin:4px 0 8px 0;">开启后，生成陌生人私信时有机会刷到已选角色的小号；加好友后仍以小号身份聊天，可能露马脚或揭穿。</p>
+                        <p style="font-size:12px;color:var(--ovo-night-muted, #888);margin:4px 0 8px 0;">开启后，生成陌生人私信时有机会刷到已选角色的小号；加好友后仍以小号身份聊天，可能露马脚或揭穿。</p>
                         <div class="kkt-item" id="forum-char-alt-classic-row">
                             <label class="kkt-item-label" for="forum-char-alt-classic-prompt">经典私信提示词</label>
                             <div class="kkt-item-control">
@@ -392,7 +392,7 @@
                                 </label>
                             </div>
                         </div>
-                        <p id="forum-char-alt-classic-description" style="font-size:12px;color:#888;margin:4px 0 8px 0;">开启后，角色小号在论坛里的 AI 回复以角色人设和对话为主。关闭即使用现行提示词。</p>
+                        <p id="forum-char-alt-classic-description" style="font-size:12px;color:var(--ovo-night-muted, #888);margin:4px 0 8px 0;">开启后，角色小号在论坛里的 AI 回复以角色人设和对话为主。关闭即使用现行提示词。</p>
                         <div id="forum-char-alt-options" style="display:none;">
                             <div class="kkt-item" style="flex-direction:column;align-items:stretch;">
                                 <div style="display:flex;justify-content:space-between;margin-bottom:6px;">
@@ -400,11 +400,11 @@
                                     <span id="forum-char-alt-prob-value" style="color:var(--primary-color);font-weight:bold;">25%</span>
                                 </div>
                                 <input type="range" id="forum-char-alt-prob-slider" min="0" max="100" value="25" style="width:100%;accent-color:var(--primary-color);">
-                                <p style="font-size:12px;color:#999;margin-top:4px;margin-bottom:8px;">在每次生成的陌生人私信中，约有多少条来自角色小号（可多条、来自不同角色）。</p>
+                                <p style="font-size:12px;color:var(--ovo-night-muted, #999);margin-top:4px;margin-bottom:8px;">在每次生成的陌生人私信中，约有多少条来自角色小号（可多条、来自不同角色）。</p>
                             </div>
                             <div class="kkt-item" style="flex-direction:column;align-items:stretch;">
                                 <div class="kkt-item-label" style="margin-bottom:6px;">可选小号的角色（多选）</div>
-                                <ul id="forum-char-alt-list" class="forum-char-alt-list" style="list-style:none;padding:0;margin:0;max-height:200px;overflow-y:auto;border:1px solid #eee;border-radius:8px;padding:8px;"></ul>
+                                <ul id="forum-char-alt-list" class="forum-char-alt-list" style="list-style:none;padding:0;margin:0;max-height:200px;overflow-y:auto;border:1px solid var(--ovo-night-line, #eee);border-radius:8px;padding:8px;"></ul>
                             </div>
                         </div>
                     </div>
@@ -495,7 +495,7 @@
                     <label for="forum-dm-generate-detailed-stranger" style="flex:1;margin:0;font-size:14px;">生成详细陌生人信息</label>
                     <input type="checkbox" id="forum-dm-generate-detailed-stranger" style="width:auto;">
                 </div>
-                <p style="font-size:12px;color:#888;margin-top:8px;">开启后，新生成的陌生人将带有基础人设（性别、性格、家世等），便于日后加为好友并聊天。默认关闭。</p>
+                <p style="font-size:12px;color:var(--ovo-night-muted, #888);margin-top:8px;">开启后，新生成的陌生人将带有基础人设（性别、性格、家世等），便于日后加为好友并聊天。默认关闭。</p>
                 <div style="display:flex;justify-content:flex-end;margin-top:16px;">
                     <button type="button" class="btn btn-primary btn-small" id="forum-dm-settings-close-btn">确定</button>
                 </div>
@@ -508,7 +508,7 @@
                 <h3>好友申请</h3>
                 <div id="forum-friend-request-body" style="display:flex;flex-direction:column;align-items:center;padding:16px 0;">
                     <img id="forum-friend-request-avatar" src="" alt="" class="squircle" style="width:64px;height:64px;object-fit:cover;border-radius:12px;margin-bottom:12px;">
-                    <p id="forum-friend-request-text" style="text-align:center;margin:0;font-size:14px;color:#333;">论坛 <strong id="forum-friend-request-name"></strong> 请求添加你为好友</p>
+                    <p id="forum-friend-request-text" style="text-align:center;margin:0;font-size:14px;color:var(--ovo-night-text, #333);">论坛 <strong id="forum-friend-request-name"></strong> 请求添加你为好友</p>
                 </div>
                 <div style="display:flex;gap:10px;justify-content:flex-end;">
                     <button type="button" class="btn btn-neutral btn-small" id="forum-friend-request-reject-btn">拒绝</button>
@@ -523,7 +523,7 @@
                 <h3>好友申请</h3>
                 <div id="peek-friend-request-body" style="display:flex;flex-direction:column;align-items:center;padding:16px 0;">
                     <img id="peek-friend-request-avatar" src="" alt="" class="squircle" style="width:64px;height:64px;object-fit:cover;border-radius:12px;margin-bottom:12px;">
-                    <p id="peek-friend-request-text" style="text-align:center;margin:0;font-size:14px;color:#333;"><strong id="peek-friend-request-name"></strong> 想加你为好友</p>
+                    <p id="peek-friend-request-text" style="text-align:center;margin:0;font-size:14px;color:var(--ovo-night-text, #333);"><strong id="peek-friend-request-name"></strong> 想加你为好友</p>
                 </div>
                 <div style="display:flex;gap:10px;justify-content:flex-end;">
                     <button type="button" class="btn btn-neutral btn-small" id="peek-friend-request-reject-btn">拒绝</button>
@@ -536,8 +536,8 @@
         <div id="peek-edit-persona-modal" class="modal-overlay">
             <div class="modal-window" style="max-width: 420px;">
                 <h3>编辑补充人设</h3>
-                <p style="font-size:12px;color:#888;margin:0 0 8px;">在此补充该联系人的额外人设信息，会用于 API 回复与加好友后的角色卡。</p>
-                <textarea id="peek-edit-persona-textarea" rows="6" style="width:100%;padding:10px;border:1px solid #e0e0e0;border-radius:8px;box-sizing:border-box;resize:vertical;"></textarea>
+                <p style="font-size:12px;color:var(--ovo-night-muted, #888);margin:0 0 8px;">在此补充该联系人的额外人设信息，会用于 API 回复与加好友后的角色卡。</p>
+                <textarea id="peek-edit-persona-textarea" rows="6" style="width:100%;padding:10px;border:1px solid var(--ovo-night-control, #e0e0e0);border-radius:8px;box-sizing:border-box;resize:vertical;"></textarea>
                 <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:12px;">
                     <button type="button" class="btn btn-neutral btn-small" id="peek-edit-persona-cancel-btn">取消</button>
                     <button type="button" class="btn btn-primary btn-small" id="peek-edit-persona-save-btn">保存</button>
@@ -549,7 +549,7 @@
         <div id="block-confirm-modal" class="modal-overlay">
             <div class="modal-window" style="max-width: 340px;">
                 <h3>拉黑角色</h3>
-                <p style="font-size:14px;color:#666;line-height:1.5;margin:0 0 12px;">拉黑后角色将从聊天列表中灰显，你仍可在对话框中发消息，但角色不会回复。角色会尝试重新发送好友申请。</p>
+                <p style="font-size:14px;color:var(--ovo-night-text, #666);line-height:1.5;margin:0 0 12px;">拉黑后角色将从聊天列表中灰显，你仍可在对话框中发消息，但角色不会回复。角色会尝试重新发送好友申请。</p>
                 <div class="kkt-group" style="margin:16px 0;">
                     <label style="display:flex;align-items:center;gap:8px;padding:10px 0;cursor:pointer;">
                         <input type="radio" name="block-mode" value="fixed" checked>
@@ -563,7 +563,7 @@
                 </div>
                 <div style="display:flex;gap:10px;justify-content:flex-end;">
                     <button type="button" class="btn btn-neutral btn-small" id="block-confirm-cancel">取消</button>
-                    <button type="button" class="btn btn-small" id="block-confirm-ok" style="background:#ff3b30;color:#fff;">确定拉黑</button>
+                    <button type="button" class="btn btn-small" id="block-confirm-ok" style="background:var(--ovo-night-danger-bg, #ff3b30);color:var(--ovo-night-text, #fff);">确定拉黑</button>
                 </div>
             </div>
         </div>
@@ -575,8 +575,8 @@
                 <div id="friend-request-body" style="display:flex;flex-direction:column;align-items:center;padding:16px 0;">
                     <img id="friend-request-avatar" src="" alt="" class="squircle" style="width:64px;height:64px;object-fit:cover;border-radius:12px;margin-bottom:12px;">
                     <p id="friend-request-name" style="font-weight:600;font-size:15px;margin:0 0 10px;"></p>
-                    <div id="friend-request-reason" style="background:#f5f5f5;border-radius:10px;padding:12px 16px;width:100%;font-size:14px;color:#333;line-height:1.5;text-align:left;"></div>
-                    <p id="friend-request-meta" style="font-size:12px;color:#999;margin:10px 0 0;"></p>
+                    <div id="friend-request-reason" style="background:var(--ovo-night-surface, #f5f5f5);border-radius:10px;padding:12px 16px;width:100%;font-size:14px;color:var(--ovo-night-text, #333);line-height:1.5;text-align:left;"></div>
+                    <p id="friend-request-meta" style="font-size:12px;color:var(--ovo-night-muted, #999);margin:10px 0 0;"></p>
                 </div>
                 <div style="display:flex;gap:10px;justify-content:flex-end;">
                     <button type="button" class="btn btn-neutral btn-small" id="friend-request-reject-btn">拒绝</button>
@@ -589,8 +589,8 @@
         <div id="user-friend-request-modal" class="modal-overlay">
             <div class="modal-window" style="max-width: 340px;">
                 <h3>发送好友申请</h3>
-                <p style="font-size:13px;color:#666;margin:0 0 10px;">填写申请理由，对方会立即决定是否通过。</p>
-                <textarea id="user-friend-request-reason" placeholder="申请理由（选填）" rows="3" style="width:100%;resize:vertical;padding:10px;border-radius:8px;border:1px solid #ddd;margin-bottom:12px;"></textarea>
+                <p style="font-size:13px;color:var(--ovo-night-text, #666);margin:0 0 10px;">填写申请理由，对方会立即决定是否通过。</p>
+                <textarea id="user-friend-request-reason" placeholder="申请理由（选填）" rows="3" style="width:100%;resize:vertical;padding:10px;border-radius:8px;border:1px solid var(--ovo-night-line, #ddd);margin-bottom:12px;"></textarea>
                 <div style="display:flex;gap:10px;justify-content:flex-end;">
                     <button type="button" class="btn btn-neutral btn-small" id="user-friend-request-cancel">取消</button>
                     <button type="button" class="btn btn-primary btn-small" id="user-friend-request-submit">提交</button>
@@ -604,7 +604,7 @@
                 <h3>编辑私信</h3>
                 <form id="forum-dm-edit-form">
                     <div class="form-group">
-                        <textarea id="forum-dm-edit-textarea" rows="6" style="width:100%; resize:vertical; padding:10px; border-radius:8px; border:1px solid #ddd;"></textarea>
+                        <textarea id="forum-dm-edit-textarea" rows="6" style="width:100%; resize:vertical; padding:10px; border-radius:8px; border:1px solid var(--ovo-night-control, #ddd);"></textarea>
                     </div>
                     <div style="display:flex; gap:10px; justify-content:flex-end; margin-top:15px;">
                         <button type="button" class="btn btn-neutral btn-small" id="forum-dm-edit-cancel-btn">取消</button>

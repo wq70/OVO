@@ -152,7 +152,7 @@ function renderAppearanceSettingsScreen() {
                 </div>
                 <div class="appearance-thumbnail-container">
                     <div class="appearance-thumbnail-item">
-                        <div class="appearance-thumbnail-box" style="background:#eee;"></div>
+                        <div class="appearance-thumbnail-box" style="background:var(--ovo-night-surface, #eee);"></div>
                         <div class="appearance-thumbnail-label">默认</div>
                     </div>
                 </div>

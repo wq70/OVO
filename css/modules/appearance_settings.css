@@ -1,6 +1,6 @@
 /* --- 外观设置页 (Appearance Settings) --- */
 #appearance-settings-screen {
-    background: #ffffff;
+    background: var(--ovo-night-page, #ffffff);
     min-height: 100%;
 }
 
@@ -9,23 +9,23 @@
     flex-direction: column;
     height: 100%;
     overflow: hidden;
-    background: #ffffff;
+    background: var(--ovo-night-surface, #ffffff);
 }
 
 .appearance-content {
     padding: 16px 0 80px;
     overflow-y: auto;
     flex: 1;
-    background: #ffffff;
+    background: var(--ovo-night-surface, #ffffff);
 }
 
 /* 独立区块 (每个APP/功能的设置区) */
 .appearance-section {
-    background: #ffffff;
+    background: var(--ovo-night-surface, #ffffff);
     margin-bottom: 0;
     padding: 20px 0;
     border-top: none;
-    border-bottom: 1px solid #f2f2f2;
+    border-bottom: 1px solid var(--ovo-night-line, #f2f2f2);
 }
 
 .appearance-section:first-child {
@@ -44,13 +44,13 @@
 .appearance-section-title {
     font-size: 17px;
     font-weight: 600;
-    color: #333;
+    color: var(--ovo-night-text, #333);
     margin: 0;
 }
 
 .appearance-section-desc {
     font-size: 12px;
-    color: #999;
+    color: var(--ovo-night-muted, #999);
 }
 
 /* 横向滚动的缩略图容器 */
@@ -84,11 +84,11 @@
     width: 100px;
     height: 180px;
     border-radius: 16px;
-    border: 3px solid #e0e0e0;
-    background: #fff;
+    border: 3px solid var(--ovo-night-line, #e0e0e0);
+    background: var(--ovo-night-surface, #fff);
     position: relative;
     overflow: hidden;
-    box-shadow: 0 4px 10px rgba(0,0,0,0.05);
+    box-shadow: 0 4px 10px var(--ovo-night-shadow, rgba(0,0,0,0.05));
     transition: all 0.2s ease;
     padding: 2px;
 }
@@ -98,8 +98,8 @@
 }
 
 .appearance-thumbnail-item.selected .appearance-thumbnail-box {
-    border-color: #6C8CD5;
-    box-shadow: 0 6px 16px rgba(108, 140, 213, 0.25);
+    border-color: var(--ovo-night-accent, #6C8CD5);
+    box-shadow: 0 6px 16px var(--ovo-night-shadow, rgba(108, 140, 213, 0.25));
 }
 
 /* 选中状态的勾选图标 */
@@ -109,8 +109,8 @@
     right: 8px;
     width: 22px;
     height: 22px;
-    background: #6C8CD5;
-    color: #fff;
+    background: var(--ovo-night-info-bg, #6C8CD5);
+    color: var(--ovo-night-secondary, #fff);
     border-radius: 50%;
     display: flex;
     align-items: center;
@@ -121,7 +121,7 @@
     transform: scale(0.5);
     transition: all 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
     z-index: 10;
-    box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+    box-shadow: 0 2px 6px var(--ovo-night-shadow, rgba(0,0,0,0.2));
 }
 
 .appearance-thumbnail-item.selected .thumbnail-check-icon {
@@ -132,13 +132,13 @@
 /* 底部标签 */
 .appearance-thumbnail-label {
     font-size: 13px;
-    color: #666;
+    color: var(--ovo-night-secondary, #666);
     font-weight: 500;
     transition: color 0.2s;
 }
 
 .appearance-thumbnail-item.selected .appearance-thumbnail-label {
-    color: #6C8CD5;
+    color: var(--ovo-night-link, #6C8CD5);
     font-weight: 600;
 }
 
@@ -153,37 +153,37 @@
 
 .thumb-header {
     height: 16px;
-    background: #eaeaea;
+    background: var(--ovo-night-surface, #eaeaea);
     margin-bottom: 8px;
 }
 
 /* 经典版微缩 */
 .thumb-classic {
-    background: #f2f2f2;
+    background: var(--ovo-night-surface, #f2f2f2);
     padding: 6px;
 }
 .thumb-classic .thumb-card {
-    background: #fff;
+    background: var(--ovo-night-surface, #fff);
     height: 24px;
     border-radius: 4px;
     margin-bottom: 6px;
-    border: 1px solid #e0e0e0;
+    border: 1px solid var(--ovo-night-line, #e0e0e0);
 }
 
 /* 简约版微缩 */
 .thumb-modern {
-    background: #f2f2f7;
+    background: var(--ovo-night-surface, #f2f2f7);
     padding: 6px;
 }
 .thumb-modern .thumb-group {
-    background: #fff;
+    background: var(--ovo-night-surface, #fff);
     border-radius: 6px;
     margin-bottom: 8px;
     overflow: hidden;
 }
 .thumb-modern .thumb-row {
     height: 16px;
-    border-bottom: 1px solid #e5e5ea;
+    border-bottom: 1px solid var(--ovo-night-line, #e5e5ea);
 }
 .thumb-modern .thumb-row:last-child {
     border-bottom: none;
@@ -191,21 +191,21 @@
 
 /* 白兔岛微缩 */
 .thumb-rabbit {
-    background: linear-gradient(135deg, #fff0f5 0%, #ffe4e1 100%);
+    background: linear-gradient(135deg, var(--ovo-night-surface, #fff0f5) 0%, var(--ovo-night-surface, #ffe4e1) 100%);
     padding: 6px;
 }
 .thumb-rabbit .thumb-header {
     background: transparent;
-    border-bottom: 2px dashed #ffb6c1;
+    border-bottom: 2px dashed var(--ovo-night-line, #ffb6c1);
     margin-bottom: 10px;
 }
 .thumb-rabbit .thumb-rabbit-card {
-    background: rgba(255,255,255,0.8);
+    background: var(--ovo-night-surface, rgba(255,255,255,0.8));
     height: 30px;
     border-radius: 8px;
     margin-bottom: 8px;
-    border: 1px solid #fff;
-    box-shadow: 0 2px 4px rgba(255,182,193,0.3);
+    border: 1px solid var(--ovo-night-line, #fff);
+    box-shadow: 0 2px 4px var(--ovo-night-shadow, rgba(255,182,193,0.3));
 }
 
 /* --- 自定义 CSS 编辑区 --- */
@@ -222,7 +222,7 @@
 
 .custom-css-toggle-label {
     font-size: 15px;
-    color: #333;
+    color: var(--ovo-night-secondary, #333);
     font-weight: 500;
 }
 
@@ -243,7 +243,7 @@
     position: absolute;
     cursor: pointer;
     top: 0; left: 0; right: 0; bottom: 0;
-    background-color: #ccc;
+    background-color: var(--ovo-night-control, #ccc);
     transition: 0.3s;
     border-radius: 26px;
 }
@@ -255,13 +255,13 @@
     width: 20px;
     left: 3px;
     bottom: 3px;
-    background-color: #fff;
+    background-color: var(--ovo-night-surface, #fff);
     transition: 0.3s;
     border-radius: 50%;
 }
 
 .custom-css-switch input:checked + .custom-css-switch-slider {
-    background-color: #6C8CD5;
+    background-color: var(--ovo-night-accent, #6C8CD5);
 }
 
 .custom-css-switch input:checked + .custom-css-switch-slider::before {
@@ -273,13 +273,13 @@
     min-height: 160px;
     max-height: 400px;
     padding: 12px;
-    border: 1px solid #e0e0e0;
+    border: 1px solid var(--ovo-night-control, #e0e0e0);
     border-radius: 10px;
     font-family: 'SF Mono', 'Menlo', 'Monaco', 'Consolas', monospace;
     font-size: 13px;
     line-height: 1.6;
-    color: #333;
-    background: #fafafa;
+    color: var(--ovo-night-text, #333);
+    background: var(--ovo-night-input, #fafafa);
     resize: vertical;
     box-sizing: border-box;
     transition: border-color 0.2s, background 0.2s;
@@ -288,13 +288,13 @@
 
 .custom-css-textarea:focus {
     outline: none;
-    border-color: #6C8CD5;
-    background: #fff;
+    border-color: var(--ovo-night-accent, #6C8CD5);
+    background: var(--ovo-night-input, #fff);
 }
 
 .custom-css-textarea:disabled {
     opacity: 0.5;
-    background: #f0f0f0;
+    background: var(--ovo-night-input, #f0f0f0);
     cursor: not-allowed;
 }
 
@@ -320,19 +320,19 @@
 }
 
 .custom-css-btn.primary {
-    background: #6C8CD5;
-    color: #fff;
+    background: var(--ovo-night-info-bg, #6C8CD5);
+    color: var(--ovo-night-text, #fff);
 }
 
 .custom-css-btn.neutral {
-    background: #f0f0f0;
-    color: #666;
+    background: var(--ovo-night-surface, #f0f0f0);
+    color: var(--ovo-night-text, #666);
 }
 
 .custom-css-hint {
     margin-top: 12px;
     font-size: 12px;
-    color: #999;
+    color: var(--ovo-night-muted, #999);
     line-height: 1.5;
     display: flex;
     gap: 4px;

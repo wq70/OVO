@@ -1,14 +1,22 @@
 /* --- 节点系统样式 (css/modules/node_system.css) --- */
 
+#node-config-modal:has(#node-config-type[value="spinoff"]) > .modal-window {
+    /* 覆盖共用节点配置弹窗的内联高度上限。 */
+    max-height: 70vh !important;
+    max-height: 70dvh !important;
+    overscroll-behavior-y: contain;
+    scrollbar-width: thin;
+}
+
 /* 节点大厅 Screen 适配 */
 #node-system-screen {
-    background-color: var(--bg-color, #f5f7f9);
+    background-color: var(--bg-color, var(--ovo-night-page, #f5f7f9));
 }
 
 /* 节点大厅 Tabs */
 .node-tabs-container {
     padding: 10px 15px;
-    background: var(--bg-color, #f5f7f9);
+    background: var(--bg-color, var(--ovo-night-surface, #f5f7f9));
     position: sticky;
     top: calc(56px + env(safe-area-inset-top));
     z-index: 10;
@@ -30,15 +38,15 @@
     border-radius: 16px;
     font-size: 14px;
     font-weight: 500;
-    color: #666;
+    color: var(--ovo-night-text, #666);
     transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     cursor: pointer;
 }
 
 .node-tab.active {
-    background: var(--panel-bg, #fff);
-    color: var(--primary-color, #6C8CD5);
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+    background: var(--panel-bg, var(--ovo-night-selected, #fff));
+    color: var(--primary-color, var(--ovo-night-link, #6C8CD5));
+    box-shadow: 0 2px 8px var(--ovo-night-shadow, rgba(0, 0, 0, 0.05));
 }
 
 /* 节点大厅主内容区 */
@@ -63,10 +71,10 @@
 
 /* 节点列表卡片 */
 .node-card {
-    background: var(--panel-bg, #fff);
+    background: var(--panel-bg, var(--ovo-night-surface, #fff));
     border-radius: 16px;
     padding: 16px;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.03);
+    box-shadow: 0 4px 12px var(--ovo-night-shadow, rgba(0,0,0,0.03));
     display: flex;
     flex-direction: column;
     gap: 10px;
@@ -99,15 +107,15 @@
     justify-content: center;
     width: 32px;
     height: 32px;
-    background: var(--primary-color-light, #eef2ff);
-    color: var(--primary-color, #6C8CD5);
+    background: var(--primary-color-light, var(--ovo-night-surface, #eef2ff));
+    color: var(--primary-color, var(--ovo-night-link, #6C8CD5));
     border-radius: 10px;
 }
 
 .node-card-title {
     font-size: 16px;
     font-weight: 600;
-    color: var(--text-color, #333);
+    color: var(--text-color, var(--ovo-night-text, #333));
     margin: 0;
     line-height: 1.3;
 }
@@ -117,23 +125,23 @@
     padding: 4px 8px;
     border-radius: 12px;
     background: rgba(0,0,0,0.04);
-    color: #666;
+    color: var(--ovo-night-text, #666);
     font-weight: 500;
 }
 
 .node-card-type.offline {
-    background: rgba(46, 125, 50, 0.1);
-    color: #2e7d32;
+    background: var(--ovo-night-success-bg, rgba(46, 125, 50, 0.1));
+    color: var(--ovo-night-success, #2e7d32);
 }
 
 .node-card-type.spinoff {
-    background: rgba(230, 81, 0, 0.1);
-    color: #e65100;
+    background: var(--ovo-night-danger-bg, rgba(230, 81, 0, 0.1));
+    color: var(--ovo-night-danger, #e65100);
 }
 
 .node-card-meta {
     font-size: 12px;
-    color: #999;
+    color: var(--ovo-night-muted, #999);
     display: flex;
     gap: 12px;
     align-items: center;
@@ -141,12 +149,12 @@
 
 .node-card-summary {
     font-size: 13px;
-    color: #555;
+    color: var(--ovo-night-text, #555);
     line-height: 1.6;
     background: rgba(0,0,0,0.02);
     padding: 10px 12px;
     border-radius: 8px;
-    border-left: 3px solid var(--primary-color, #6C8CD5);
+    border-left: 3px solid var(--primary-color, var(--ovo-night-line, #6C8CD5));
     margin-top: 4px;
     display: -webkit-box;
     -webkit-line-clamp: 3;
@@ -165,12 +173,12 @@
 
 /* 自定义模板卡片特殊样式 */
 .node-card.template-card {
-    background: linear-gradient(145deg, var(--panel-bg, #fff) 0%, #fafbfc 100%);
-    border: 1px solid rgba(108, 140, 213, 0.1);
+    background: linear-gradient(145deg, var(--panel-bg, var(--ovo-night-surface, #fff)) 0%, var(--ovo-night-surface, #fafbfc) 100%);
+    border: 1px solid var(--ovo-night-line, rgba(108, 140, 213, 0.1));
 }
 
 .node-card.template-card .node-card-icon {
-    background: rgba(108, 140, 213, 0.08);
+    background: var(--ovo-night-info-bg, rgba(108, 140, 213, 0.08));
 }
 
 .node-tpl-tags {
@@ -184,15 +192,15 @@
     padding: 3px 8px;
     border-radius: 6px;
     background: rgba(0,0,0,0.04);
-    color: #666;
+    color: var(--ovo-night-text, #666);
     display: flex;
     align-items: center;
     gap: 4px;
 }
 
 .node-tpl-tag.active {
-    background: rgba(108, 140, 213, 0.1);
-    color: var(--primary-color, #6C8CD5);
+    background: var(--ovo-night-info-bg, rgba(108, 140, 213, 0.1));
+    color: var(--primary-color, var(--ovo-night-link, #6C8CD5));
 }
 
 /* 多选模式样式 */
@@ -205,8 +213,8 @@
     width: 22px;
     height: 22px;
     border-radius: 50%;
-    border: 2px solid #ddd;
-    background: #fff;
+    border: 2px solid var(--ovo-night-line, #ddd);
+    background: var(--ovo-night-surface, #fff);
     z-index: 2;
     pointer-events: none;
 }
@@ -219,7 +227,7 @@
     transform: translate(-50%, -50%) scale(0);
     width: 12px;
     height: 12px;
-    background: var(--primary-color, #6C8CD5);
+    background: var(--primary-color, var(--ovo-night-info-bg, #6C8CD5));
     border-radius: 50%;
     transition: transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
 }
@@ -234,7 +242,7 @@
 }
 
 .node-system-multi-select .node-card.selected .node-card-checkbox {
-    border-color: var(--primary-color, #6C8CD5);
+    border-color: var(--primary-color, var(--ovo-night-accent, #6C8CD5));
 }
 
 .node-system-multi-select .node-card.selected .node-card-checkbox::after {
@@ -251,14 +259,14 @@
     top: calc(56px + env(safe-area-inset-top));
     left: 0;
     right: 0;
-    background: var(--panel-bg, #fff);
+    background: var(--panel-bg, var(--ovo-night-input, #fff));
     padding: 10px 15px;
     display: flex;
     justify-content: space-between;
     align-items: center;
-    box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+    box-shadow: 0 2px 10px var(--ovo-night-shadow, rgba(0,0,0,0.05));
     z-index: 11;
-    border-bottom: 1px solid #eee;
+    border-bottom: 1px solid var(--ovo-night-control, #eee);
     animation: slide-down 0.3s ease;
 }
 
@@ -274,7 +282,7 @@
     align-items: center;
     justify-content: center;
     padding: 60px 20px;
-    color: #999;
+    color: var(--ovo-night-muted, #999);
     text-align: center;
 }
 
@@ -287,12 +295,12 @@
 .node-empty-text {
     font-size: 15px;
     margin-bottom: 8px;
-    color: #666;
+    color: var(--ovo-night-muted, #666);
 }
 
 .node-empty-hint {
     font-size: 13px;
-    color: #aaa;
+    color: var(--ovo-night-muted, #aaa);
     line-height: 1.5;
 }
 
@@ -316,7 +324,7 @@
     padding: 2px 8px;
     background: transparent;
     font-size: 11px;
-    color: #aaa;
+    color: var(--ovo-night-muted, #aaa);
     margin: 0 10px;
     display: flex;
     align-items: center;
@@ -324,7 +332,7 @@
 }
 
 .node-divider-content.active {
-    color: #888;
+    color: var(--ovo-night-selected-text, #888);
 }
 
 .node-divider-icon {
@@ -378,14 +386,14 @@
     padding: 2px 4px;
     background: transparent;
     font-size: 12px;
-    color: #999;
+    color: var(--ovo-night-muted, #999);
     cursor: pointer;
     user-select: none;
     transition: color 0.2s;
 }
 
 .node-summary-toggle:hover {
-    color: #666;
+    color: var(--ovo-night-text, #666);
 }
 
 .node-summary-star {
@@ -406,14 +414,14 @@
 .node-summary-content {
     margin-top: 6px;
     padding: 10px 12px;
-    background: rgba(255,255,255,0.6);
+    background: var(--ovo-night-surface, rgba(255,255,255,0.6));
     border: 1px solid rgba(0,0,0,0.05);
     border-radius: 12px;
     font-size: 13px;
-    color: #555;
+    color: var(--ovo-night-text, #555);
     line-height: 1.5;
     backdrop-filter: blur(10px);
-    box-shadow: 0 2px 6px rgba(0,0,0,0.02);
+    box-shadow: 0 2px 6px var(--ovo-night-shadow, rgba(0,0,0,0.02));
     animation: summary-fade-in 0.3s ease;
     word-break: break-word;
 }
@@ -428,13 +436,13 @@
     position: absolute;
     top: calc(60px + env(safe-area-inset-top));
     right: 15px;
-    background: var(--primary-color, #6C8CD5);
-    color: white;
+    background: var(--primary-color, var(--ovo-night-info-bg, #6C8CD5));
+    color: var(--ovo-night-text, white);
     padding: 6px 12px;
     border-radius: 20px;
     font-size: 12px;
     font-weight: 500;
-    box-shadow: 0 2px 8px rgba(108, 140, 213, 0.4);
+    box-shadow: 0 2px 8px var(--ovo-night-shadow, rgba(108, 140, 213, 0.4));
     z-index: 10;
     cursor: pointer;
     display: flex;
@@ -461,9 +469,9 @@
 #node-tpl-style-wb-display {
     width: 100%;
     padding: 10px 12px;
-    border: 1px solid #ddd;
+    border: 1px solid var(--ovo-night-line, #ddd);
     border-radius: 8px;
-    background: #fff;
+    background: var(--ovo-night-surface, #fff);
     cursor: pointer;
     display: flex;
     justify-content: space-between;
@@ -477,12 +485,12 @@
 #node-tpl-style-wb-display::after {
     content: '▼';
     font-size: 10px;
-    color: #999;
+    color: var(--ovo-night-muted, #999);
     margin-left: 8px;
 }
 
 .theater-multiselect-placeholder {
-    color: #999;
+    color: var(--ovo-night-muted, #999);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -498,10 +506,10 @@
     left: 0;
     right: 0;
     margin-top: 4px;
-    background: #fff;
-    border: 1px solid #ddd;
+    background: var(--ovo-night-overlay, #fff);
+    border: 1px solid var(--ovo-night-line, #ddd);
     border-radius: 8px;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+    box-shadow: 0 4px 12px var(--ovo-night-shadow, rgba(0,0,0,0.1));
     max-height: 200px;
     overflow-y: auto;
     z-index: 100;
@@ -520,11 +528,11 @@
     cursor: pointer;
     transition: background 0.2s;
     font-size: 14px;
-    color: #333;
+    color: var(--ovo-night-text, #333);
 }
 
 .theater-multiselect-option:hover {
-    background: #f5f7f9;
+    background: var(--ovo-night-hover, #f5f7f9);
 }
 
 .theater-multiselect-option input[type="checkbox"] {

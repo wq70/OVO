@@ -430,12 +430,13 @@
         $('global-label').textContent = `全局默认：${modes[db.statusStorageSettings?.mode] || modes.full}。已选 ${policySelected.size} 个角色。`;
         $('policy-list').replaceChildren(); const query = $('policy-search').value.trim().toLowerCase();
         for (const chat of (db.characters || [])) {
-            const name = chat.remarkName || chat.realName || chat.id;
-            if (query && !name.toLowerCase().includes(query)) continue;
+            const name = chat.remarkName || chat.realName || chat.name || chat.id;
+            if (query && ![name, chat.remarkName, chat.realName, chat.name].some(value => String(value || '').toLowerCase().includes(query))) continue;
             const local = chat.statusPanel?.snapshotStorageMode;
             $('policy-list').append(check(`${name} · ${local ? '角色覆盖' : '跟随全局'}：${modes[window.StatusStorage.policy(chat)]} · 编辑旧消息${chat.statusPanel?.compactEditedSnapshots ? '按当前策略' : '保持原方式'}`,
                 policySelected.has(chat.id), value => { value ? policySelected.add(chat.id) : policySelected.delete(chat.id); $('global-label').textContent = `全局默认：${modes[db.statusStorageSettings?.mode] || modes.full}。已选 ${policySelected.size} 个角色。`; }).label);
         }
+        if (!$('policy-list').childElementCount) $('policy-list').append(element('p', 'status-storage-note', query ? '没有找到匹配的角色' : '暂无角色'));
     }
     async function savePolicy() {
         if (busy) return;

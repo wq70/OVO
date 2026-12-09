@@ -10,20 +10,20 @@
     function createPromptDialog(screen, id, title, subtitle, onClose = () => {}) {
         const modal = document.createElement('div');
         modal.id = id;
-        modal.className = 'modal-overlay moments-prompt-modal prompt-studio-modal';
+        modal.className = 'modal-overlay prompt-studio-modal';
         modal.innerHTML = `
-            <section class="moments-prompt-dialog" role="dialog" aria-modal="true" aria-labelledby="${id}-title" tabindex="-1">
-                <header class="moments-prompt-dialog-head">
+            <section class="prompt-studio-dialog" role="dialog" aria-modal="true" aria-labelledby="${id}-title" tabindex="-1">
+                <header class="prompt-studio-dialog-head">
                     <div><span></span><h2 id="${id}-title"></h2></div>
-                    <button type="button" class="moments-prompt-dialog-close" aria-label="关闭${title}">×</button>
+                    <button type="button" class="prompt-studio-dialog-close" aria-label="关闭${title}">×</button>
                 </header>
-                <div class="moments-prompt-dialog-body"></div>
+                <div class="prompt-studio-dialog-body"></div>
             </section>`;
         const dialog = modal.querySelector('[role="dialog"]');
         const heading = modal.querySelector('h2');
         heading.textContent = title;
         modal.querySelector('header span').textContent = subtitle;
-        const body = modal.querySelector('.moments-prompt-dialog-body');
+        const body = modal.querySelector('.prompt-studio-dialog-body');
         screen.append(modal);
         let opened = false;
         let inertNodes = [];
@@ -74,20 +74,23 @@
         return { modal, dialog, body, heading, open, close, isOpen: () => opened };
     }
 
-    function movePromptDrawer(screen, panel, closeButton, title, subtitle) {
-        const overlay = createPromptDialog(screen, `${panel.id}-modal`, title, subtitle, () => { panel.hidden = true; });
+    function movePromptDrawer(screen, panel, closeButton, title, subtitle, onClose = () => {}) {
+        const overlay = createPromptDialog(screen, `${panel.id}-modal`, title, subtitle, () => {
+            panel.hidden = true;
+            onClose();
+        });
         const head = panel.querySelector('.prompt-studio-drawer-head');
         const note = head.querySelector('p');
         if (note) panel.prepend(note);
         head.hidden = true;
-        closeButton.className = 'moments-prompt-dialog-close';
+        closeButton.className = 'prompt-studio-dialog-close';
         overlay.modal.querySelector('header button').replaceWith(closeButton);
         overlay.body.append(panel);
         closeButton.addEventListener('click', () => overlay.close());
         return { ...overlay, open(trigger) { panel.hidden = false; overlay.open(trigger); } };
     }
 
-    function setupPromptStudioEditor() {
+    function setupPromptStudioEditor(onChange) {
         const studio = window.PromptStudio;
         const room = db.magicRoom || (db.magicRoom = {});
         const root = document.getElementById('magic-room-prompt-editor');
@@ -103,24 +106,32 @@
         const variablesDrawer = document.getElementById('prompt-studio-variables');
         const variableList = document.getElementById('prompt-studio-variable-list');
         const previewPanel = document.getElementById('prompt-studio-preview-panel');
-        const previewCharacter = document.getElementById('prompt-studio-preview-character');
+        const previewButton = document.getElementById('prompt-studio-preview');
+        const previewScope = document.getElementById('prompt-studio-preview-scope');
+        const previewTarget = document.getElementById('prompt-studio-preview-target');
         const previewContent = document.getElementById('prompt-studio-preview-content');
         const previewMeta = document.getElementById('prompt-studio-preview-meta');
         const previewWarnings = document.getElementById('prompt-studio-preview-warnings');
+        const previewSelections = new Map();
         const modeButtons = [...root.querySelectorAll('[data-prompt-mode]')];
 
-        let mode = room.promptEditMode || (Array.isArray(room.customPromptItems) && room.customPromptItems.length ? 'items' : (room.customPromptTemplate ? 'source' : 'items'));
-        let items = studio.normalizeItems(room.customPromptItems);
-        if (!items.length) items = studio.createDefaultItems();
-        else if (!items.some(entry => entry.id === 'context.moments' || entry.content.includes('{{动态能力与已看内容}}'))) items.push(studio.createDefaultItems().find(entry => entry.id === 'context.moments'));
+        let { mode, items } = studio.getRoomDraft(room);
         let activeTextarea = null;
         let editing = null;
         let insertAfterId = '';
-        let dirty = false;
         const openGroups = new Set();
         const screen = document.getElementById('magic-room-screen');
         const variablesDialog = movePromptDrawer(screen, variablesDrawer, document.getElementById('prompt-studio-close-variables'), '变量库', '系统提示词');
-        const previewDialog = movePromptDrawer(screen, previewPanel, document.getElementById('prompt-studio-close-preview'), '最终提示词预览', '系统提示词');
+        let returningFromPreview = false;
+        const previewDialog = movePromptDrawer(screen, previewPanel, document.getElementById('prompt-studio-close-preview'), '最终提示词预览', '系统提示词', () => {
+            if (!history.state?.ovoPromptPreview) return;
+            returningFromPreview = true;
+            history.back();
+        });
+        window.addEventListener('popstate', event => {
+            returningFromPreview = false;
+            if (!event.state?.ovoPromptPreview) previewDialog.close();
+        });
         const editorDialog = createPromptDialog(screen, 'prompt-studio-editor-modal', '编辑条目', '系统提示词', () => {
             variablesDialog.close(false);
             editing = null;
@@ -128,18 +139,13 @@
             editorDialog.body.replaceChildren();
         });
         const footer = document.createElement('footer');
-        footer.className = 'moments-prompt-dialog-footer';
-        footer.innerHTML = '<p>完成后加入编排，点击「保存设置」生效。</p><div><button type="button" class="btn btn-secondary" data-editor-cancel>取消</button><button type="button" class="btn btn-primary" data-editor-done>完成</button></div>';
+        footer.className = 'prompt-studio-dialog-footer';
+        footer.innerHTML = '<p>点「完成」后自动保存。</p><div><button type="button" class="btn btn-secondary" data-editor-cancel>取消</button><button type="button" class="btn btn-primary" data-editor-done>完成</button></div>';
         editorDialog.dialog.append(footer);
         footer.querySelector('[data-editor-cancel]').addEventListener('click', () => editorDialog.close());
         footer.querySelector('[data-editor-done]').addEventListener('click', commitEditor);
 
-        function markDirty(message = '有未保存的修改') {
-            dirty = true;
-            status.textContent = message;
-        }
-
-        function setMode(nextMode, mark = true) {
+        function setMode(nextMode) {
             mode = nextMode === 'source' ? 'source' : 'items';
             modeButtons.forEach(button => {
                 const selected = button.dataset.promptMode === mode;
@@ -151,7 +157,6 @@
             editorDialog.close();
             variablesDialog.close();
             previewDialog.close();
-            if (mark) markDirty(mode === 'items' ? '已切换为条目编辑，保存后生效' : '已切换为完整源码，保存后生效');
         }
 
         function categoryOptions(selected) {
@@ -173,8 +178,7 @@
                 ['worldMiddle', '世界书·中不为空'], ['worldAfter', '世界书·后不为空'], ['userContext', '用户设定不为空'],
                 ['relationshipContext', '存在关系/手机功能上下文'], ['enhancementContext', '存在提醒/头像/活人运转'],
                 ['memory', '共同回忆不为空'], ['statusPanel', '已开启状态栏'], ['bilingual', '已开启双语模式'],
-                ['autoFavorite', '已开启角色自主收藏'], ['userFavorites', '角色可感知用户收藏'],
-                ['moments', '已开启动态能力']
+                ['autoFavorite', '已开启角色自主收藏'], ['userFavorites', '角色可感知用户收藏']
             ];
             const fragment = document.createDocumentFragment();
             conditions.forEach(([value, label]) => {
@@ -258,7 +262,14 @@
                 summary.className = 'prompt-studio-item-summary';
                 const name = document.createElement('div');
                 name.className = 'prompt-studio-item-name';
-                name.textContent = `${String(index + 1).padStart(2, '0')} · ${entry.name}`;
+                const position = createButton(String(index + 1), 'prompt-studio-position-btn', async () => {
+                    const target = await choosePromptItemPosition(entry.name, index, items.length);
+                    if (target !== null && items[index] === entry) moveItem(index, target - index);
+                });
+                position.title = '移到指定位置';
+                position.setAttribute('aria-label', `移动条目：${entry.name}（第 ${index + 1} 条）`);
+                position.disabled = items.length < 2;
+                name.append(position, document.createTextNode(entry.name));
                 const meta = document.createElement('div');
                 meta.className = 'prompt-studio-item-meta';
                 const category = document.createElement('span');
@@ -280,7 +291,7 @@
                 slider.className = 'kkt-slider';
                 toggle.addEventListener('change', () => {
                     entry.enabled = toggle.checked;
-                    markDirty();
+                    onChange();
                     renderItems();
                 });
                 toggleLabel.append(toggle, slider);
@@ -296,7 +307,7 @@
                 group.querySelector('.prompt-studio-category-count').textContent = `${groupSize} 条 · 已启用 ${groupEnabled}`;
             });
             const enabledCount = items.filter(entry => entry.enabled).length;
-            if (!dirty) status.textContent = `${items.length} 个条目，已启用 ${enabledCount} 个`;
+            status.textContent = `${items.length} 个条目，已启用 ${enabledCount} 个`;
         }
 
         function openEditor(entry, trigger) {
@@ -324,7 +335,7 @@
                 items.splice(sourceIndex >= 0 ? sourceIndex + 1 : items.length, 0, entry);
             }
             editorDialog.close(false);
-            markDirty();
+            onChange();
             renderItems();
             const card = [...itemList.querySelectorAll('[data-item-id]')].find(node => node.dataset.itemId === entry.id);
             const group = card.closest('details');
@@ -402,7 +413,7 @@
                 if (!await confirmAction(`确定删除条目“${entry.name}”吗？`, '删除条目') || editing !== entry) return;
                 items = items.filter(item => item.id !== entry.id);
                 editorDialog.close(false);
-                markDirty();
+                onChange();
                 renderItems();
                 document.getElementById('prompt-studio-add-item').focus({ preventScroll: true });
             }));
@@ -421,10 +432,16 @@
 
         function moveItem(index, delta) {
             const target = index + delta;
-            if (target < 0 || target >= items.length) return;
-            [items[index], items[target]] = [items[target], items[index]];
-            markDirty();
+            if (!delta || target < 0 || target >= items.length) return;
+            const [entry] = items.splice(index, 1);
+            items.splice(target, 0, entry);
+            onChange();
             renderItems();
+            const moved = itemList.querySelector(`[data-item-id="${CSS.escape(entry.id)}"]`);
+            const group = moved.closest('details');
+            group.open = true;
+            openGroups.add(group.dataset.groupId);
+            moved.scrollIntoView({ block: 'nearest' });
         }
 
         function renderVariables() {
@@ -467,34 +484,86 @@
             activeTextarea.focus();
         }
 
-        function populatePreviewCharacters() {
-            const previous = previewCharacter.value;
-            previewCharacter.replaceChildren();
-            const characters = (db.characters || []).filter(character => character && character.id);
-            characters.forEach(character => {
+        function previewTargets() {
+            return (previewScope.value === 'group' ? db.groups : db.characters) || [];
+        }
+
+        function populatePreviewTargets() {
+            const isGroup = previewScope.value === 'group';
+            const targets = previewTargets().filter(target => target && target.id);
+            const previous = previewSelections.get(previewScope.value);
+            previewTarget.labels[0].textContent = isGroup ? '群聊' : '角色';
+            previewTarget.replaceChildren();
+            targets.forEach(target => {
                 const option = document.createElement('option');
-                option.value = character.id;
-                option.textContent = character.remarkName || character.realName || '未命名角色';
-                previewCharacter.appendChild(option);
+                option.value = target.id;
+                option.textContent = isGroup ? target.name || '未命名群聊' : target.remarkName || target.realName || '未命名角色';
+                previewTarget.appendChild(option);
             });
-            if (characters.some(character => character.id === previous)) previewCharacter.value = previous;
+            previewTarget.disabled = !targets.length;
+            if (targets.some(target => String(target.id) === previous)) previewTarget.value = previous;
+        }
+
+        function getPreviewText(target, scope) {
+            if (scope === 'group') {
+                return { prompt: generateGroupSystemPrompt(target), label: '群聊通用系统提示词' };
+            }
+
+            const activeNode = target.nodes?.find(node => node.id === target.activeNodeId);
+            const nodeMode = activeNode?.customConfig?.baseMode ||
+                (activeNode?.type === 'offline' || (activeNode?.type === 'spinoff' && activeNode.spinoffMode === 'offline') ? 'offline' : 'online');
+            const isOffline = nodeMode === 'offline';
+            const options = { preview: true };
+            if (scope === 'offline') {
+                if (isOffline) {
+                    return { prompt: generatePrivateSystemPrompt(target, options), label: `当前线下剧情 · ${activeNode.name || '未命名剧情'}` };
+                }
+
+                const example = {
+                    id: 'magic-room-offline-example', name: '线下', type: 'offline', readMemory: true,
+                    prompt: '[System Directive: 当前已进入线下模式。请根据用户的引导展开剧情。]'
+                };
+                const character = { ...target, activeNodeId: example.id, nodes: [...(target.nodes || []), example] };
+                return { prompt: generatePrivateSystemPrompt(character, options), label: '默认线下示例' };
+            }
+
+            const character = isOffline ? { ...target, activeNodeId: null } : target;
+            if (db.magicRoom?.customPromptEnabled && mode === 'items') {
+                const { prompt, unresolved } = studio.compileItems(character, items, options);
+                return { prompt, label: '当前编辑条目', unresolved };
+            }
+            return { prompt: generatePrivateSystemPrompt(character, options), label: '单聊系统提示词' };
         }
 
         function renderPreview() {
-            const character = (db.characters || []).find(entry => entry.id === previewCharacter.value);
-            if (!character) {
-                previewContent.textContent = '当前没有可用的私聊角色。';
-                previewMeta.textContent = '无法解析动态变量';
-                previewWarnings.textContent = '';
+            const scope = previewScope.value;
+            const target = previewTargets().find(entry => entry?.id && String(entry.id) === previewTarget.value);
+            previewDialog.body.scrollTop = 0;
+            previewWarnings.textContent = '';
+            previewContent.hidden = true;
+            previewContent.textContent = '';
+            if (!target) {
+                previewMeta.textContent = scope === 'group' ? '当前没有可预览的群聊。' : '当前没有可预览的角色。';
                 return;
             }
-            const result = studio.compileItems(character, items, { preview: true });
-            previewContent.textContent = result.prompt || '（最终提示词为空）';
-            previewMeta.textContent = `${result.details.filter(entry => entry.text).length} 个条目实际注入 · 约 ${estimateTokens(result.prompt)} Token`;
-            previewWarnings.textContent = result.unresolved.length ? `未识别变量：${result.unresolved.map(key => `{{${key}}}`).join('、')}` : '';
+            try {
+                const { prompt, label, unresolved = [] } = getPreviewText(target, scope);
+                previewMeta.textContent = label;
+                previewContent.textContent = prompt || '（系统提示词为空）';
+                previewContent.hidden = false;
+                if (unresolved.length) previewWarnings.textContent = `未识别变量：${unresolved.map(key => `{{${key}}}`).join('、')}`;
+            } catch (error) {
+                console.error('System prompt preview failed:', error);
+                previewMeta.textContent = '暂时无法生成预览。';
+            }
         }
 
-        modeButtons.forEach(button => button.addEventListener('click', () => setMode(button.dataset.promptMode)));
+        modeButtons.forEach(button => button.addEventListener('click', () => {
+            const nextMode = button.dataset.promptMode;
+            if (nextMode === mode) return;
+            setMode(nextMode);
+            onChange();
+        }));
         document.getElementById('prompt-studio-add-item').addEventListener('click', () => {
             if (editing) return;
             const entry = { id: studio.uid('prompt-item'), name: '新条目', category: 'custom', content: '', condition: 'always', enabled: true, protected: false };
@@ -505,20 +574,38 @@
             variablesDrawer.querySelector('p').textContent = '点击变量可复制；编辑条目时，可用「插入变量」直接插入正文。';
             variablesDialog.open();
         });
-        document.getElementById('prompt-studio-preview').addEventListener('click', () => {
-            populatePreviewCharacters();
+        function refreshPreviewTargets() {
+            populatePreviewTargets();
             renderPreview();
-            previewDialog.open();
+        }
+        previewButton.addEventListener('click', () => {
+            if (returningFromPreview || previewDialog.isOpen()) return;
+            if (!history.state?.ovoPromptPreview) {
+                try {
+                    history.pushState({ ...history.state, ovoPromptPreview: true }, '');
+                } catch (error) {
+                    if (error.name !== 'SecurityError') throw error;
+                }
+            }
+            previewDialog.open(previewButton);
+            refreshPreviewTargets();
         });
-        previewCharacter.addEventListener('change', renderPreview);
+        previewScope.addEventListener('change', refreshPreviewTargets);
+        previewTarget.addEventListener('change', () => {
+            previewSelections.set(previewScope.value, previewTarget.value);
+            renderPreview();
+        });
         document.getElementById('prompt-studio-reset-items').addEventListener('click', async () => {
             if (!await confirmAction('确定恢复全部默认条目吗？当前条目修改会被替换。', '恢复默认条目')) return;
             items = studio.createDefaultItems();
             editorDialog.close();
-            markDirty();
+            onChange();
             renderItems();
         });
-        sourceTextarea.addEventListener('input', () => markDirty());
+        sourceTextarea.addEventListener('input', event => {
+            if (!event.isComposing) onChange(true);
+        });
+        sourceTextarea.addEventListener('compositionend', () => onChange(true));
 
         const api = {
             getDraft() {
@@ -529,364 +616,33 @@
                 mode = preset.mode || (Array.isArray(preset.items) && preset.items.length ? 'items' : 'source');
                 if (Array.isArray(preset.items) && preset.items.length) {
                     items = studio.normalizeItems(studio.clone(preset.items));
-                    if (!items.some(entry => entry.id === 'context.moments' || entry.content.includes('{{动态能力与已看内容}}'))) items.push(studio.createDefaultItems().find(entry => entry.id === 'context.moments'));
+                    if (preset.source === 'sillytavern' && items.length) openGroups.add(items[0].id);
                 }
                 sourceTextarea.value = preset.template || '';
                 editorDialog.close();
-                dirty = true;
-                setMode(mode, false);
-                status.textContent = `已加载预设“${preset.name}”，保存后应用`;
+                setMode(mode);
                 renderItems();
-            },
-            saveToDb() {
-                room.promptEditMode = mode;
-                room.customPromptItems = studio.clone(items);
-                dirty = false;
-                renderItems();
-            },
-            isDirty() { return dirty; }
+                return onChange();
+            }
         };
         window.PromptStudioUI = api;
         renderVariables();
-        setMode(mode, false);
+        setMode(mode);
         renderItems();
         return api;
     }
 
-    function setupMomentsPromptEditor() {
-        const moments = window.Moments;
-        const root = document.getElementById('magic-room-moments-prompts');
-        if (!root || !moments?.getPromptItems) return null;
-        if (root.dataset.editorReady) return window.MomentsPromptUI;
-        root.dataset.editorReady = 'true';
-        const list = document.getElementById('moments-prompt-item-list');
-        const status = document.getElementById('moments-prompt-status');
-        const preview = document.getElementById('moments-prompt-preview-panel');
-        const previewCharacter = document.getElementById('moments-prompt-preview-character');
-        const previewContent = document.getElementById('moments-prompt-preview-content');
-        const definitions = new Map(moments.promptDefinitions.map(definition => [definition[0], definition]));
-        let items = moments.getPromptItems();
-        let dirty = false;
-        const clone = value => JSON.parse(JSON.stringify(value));
-        const confirmAction = message => typeof customConfirm === 'function' ? customConfirm(message, '动态提示词') : Promise.resolve(false);
-        const screen = document.getElementById('magic-room-screen');
-        const previewDialog = movePromptDrawer(screen, preview, document.getElementById('moments-prompt-close-preview'), '私聊注入预览', '动态能力');
-        const modal = document.createElement('div');
-        modal.id = 'moments-prompt-modal';
-        modal.className = 'modal-overlay moments-prompt-modal';
-        modal.innerHTML = `
-            <section class="moments-prompt-dialog" role="dialog" aria-modal="true" aria-labelledby="moments-prompt-dialog-title" aria-describedby="moments-prompt-dialog-note" tabindex="-1">
-                <header class="moments-prompt-dialog-head">
-                    <div><span>动态能力</span><h2 id="moments-prompt-dialog-title">编辑条目</h2></div>
-                    <button type="button" class="moments-prompt-dialog-close" aria-label="关闭条目编辑">×</button>
-                </header>
-                <div class="moments-prompt-dialog-body"></div>
-                <footer class="moments-prompt-dialog-footer">
-                    <p id="moments-prompt-dialog-note">完成后返回列表，点击「保存设置」生效。</p>
-                    <div>
-                        <button type="button" class="btn btn-secondary" data-editor-cancel>取消</button>
-                        <button type="button" class="btn btn-primary" data-editor-done>完成</button>
-                    </div>
-                </footer>
-            </section>`;
-        screen.append(modal);
-        const dialog = modal.querySelector('[role="dialog"]');
-        const dialogBody = modal.querySelector('.moments-prompt-dialog-body');
-        let editing = null;
-        let insertAfterId = '';
-        let returnFocusId = '';
-        let inertNodes = [];
-
-        function syncViewport() {
-            const viewport = window.visualViewport;
-            if (!viewport) return;
-            modal.style.top = `${viewport.offsetTop}px`;
-            modal.style.height = `${viewport.height}px`;
-        }
-        function closeEditor() {
-            if (!editing) return;
-            editing = null;
-            modal.classList.remove('visible');
-            inertNodes.forEach(node => { node.inert = false; });
-            inertNodes = [];
-            window.visualViewport?.removeEventListener('resize', syncViewport);
-            window.visualViewport?.removeEventListener('scroll', syncViewport);
-            dialogBody.replaceChildren();
-            const card = [...list.querySelectorAll('[data-moments-item-id]')].find(node => node.dataset.momentsItemId === returnFocusId);
-            if (card) card.closest('details').open = true;
-            (card?.querySelector('.prompt-studio-edit-btn') || document.getElementById('moments-prompt-add-item')).focus({ preventScroll: true });
-        }
-        function commitEditor() {
-            if (!editing) return;
-            const entry = clone(editing);
-            const index = items.findIndex(item => item.id === entry.id);
-            if (index < 0) {
-                const sourceIndex = items.findIndex(item => item.id === insertAfterId);
-                items.splice(sourceIndex >= 0 ? sourceIndex + 1 : items.length, 0, entry);
-            }
-            else items[index] = entry;
-            returnFocusId = entry.id;
-            markDirty();
-            render();
-            return entry;
-        }
-        function openEditor(entry) {
-            returnFocusId = entry.id;
-            editing = clone(entry);
-            insertAfterId = '';
-            renderEditor();
-            if (!modal.classList.contains('visible')) {
-                inertNodes = [...screen.children].filter(node => node !== modal && !node.inert);
-                inertNodes.forEach(node => { node.inert = true; });
-                modal.classList.add('visible');
-                syncViewport();
-                window.visualViewport?.addEventListener('resize', syncViewport);
-                window.visualViewport?.addEventListener('scroll', syncViewport);
-            }
-            // Focus the dialog without raising the phone keyboard on every open.
-            dialog.focus({ preventScroll: true });
-        }
-        modal.querySelector('[data-editor-cancel]').addEventListener('click', closeEditor);
-        modal.querySelector('.moments-prompt-dialog-close').addEventListener('click', closeEditor);
-        modal.querySelector('[data-editor-done]').addEventListener('click', () => { commitEditor(); closeEditor(); });
-        modal.addEventListener('click', event => { if (event.target === modal) closeEditor(); });
-        modal.addEventListener('keydown', event => {
-            if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeEditor(); }
-            if (event.key !== 'Tab') return;
-            const controls = [...dialog.querySelectorAll('button, input, select, textarea')].filter(node => !node.disabled);
-            const first = controls[0], last = controls.at(-1);
-            if (event.shiftKey && (document.activeElement === first || document.activeElement === dialog)) {
-                event.preventDefault(); last.focus();
-            } else if (!event.shiftKey && (document.activeElement === last || document.activeElement === dialog)) {
-                event.preventDefault(); first.focus();
-            }
-        });
-        // Screen navigation also closes global overlays. Release the background
-        // and discard the unconfirmed editor buffer when that happens.
-        new MutationObserver(() => {
-            if (editing && !modal.classList.contains('visible')) closeEditor();
-        }).observe(modal, { attributes: true, attributeFilter: ['class'] });
-        function button(text, action, label) {
-            const node = document.createElement('button');
-            node.type = 'button';
-            node.className = 'btn btn-small btn-secondary';
-            node.textContent = text;
-            if (label) node.setAttribute('aria-label', label);
-            node.addEventListener('click', action);
-            return node;
-        }
-        function markDirty() {
-            dirty = true;
-            updateStatus();
-            preview.hidden = true;
-        }
-        function updateStatus() {
-            status.textContent = `${items.length} 个条目，已启用 ${items.filter(entry => entry.enabled).length} 个${dirty ? ' · 有未保存的修改' : ''}`;
-        }
-        function field(title, input) {
-            const wrapper = document.createElement('label');
-            wrapper.className = 'prompt-studio-field';
-            const label = document.createElement('span');
-            label.className = 'moments-prompt-field-label';
-            label.textContent = title;
-            input.setAttribute('aria-label', title);
-            wrapper.append(label, input);
-            return wrapper;
-        }
-        function renderEditor() {
-            const entry = editing;
-            const scrollTop = dialogBody.scrollTop;
-            const editor = document.createElement('div');
-            editor.className = 'moments-prompt-dialog-fields';
-            const nameInput = document.createElement('input');
-            nameInput.type = 'text';
-            nameInput.value = entry.name;
-            nameInput.addEventListener('input', () => { entry.name = nameInput.value; });
-            const conditionSelect = document.createElement('select');
-            moments.promptDefinitions.forEach(([key, title]) => {
-                const option = document.createElement('option');
-                option.value = key;
-                option.textContent = title;
-                option.selected = key === entry.key;
-                conditionSelect.append(option);
-            });
-            conditionSelect.addEventListener('change', () => {
-                entry.key = conditionSelect.value;
-                renderEditor();
-                dialogBody.querySelector('select').focus({ preventScroll: true });
-            });
-            const hint = document.createElement('p');
-            hint.className = 'moments-prompt-condition-hint';
-            hint.textContent = definitions.get(entry.key)[3];
-            const textarea = document.createElement('textarea');
-            textarea.value = entry.content;
-            textarea.dataset.momentsPrompt = entry.key;
-            textarea.spellcheck = false;
-            const contentField = field('提示词内容', textarea);
-            contentField.classList.add('moments-prompt-content-field');
-            const tokenCount = document.createElement('span');
-            tokenCount.className = 'moments-prompt-token-count';
-            tokenCount.textContent = `约 ${estimateTokens(entry.content)} Token`;
-            contentField.firstChild.append(tokenCount);
-            textarea.addEventListener('input', () => {
-                entry.content = textarea.value;
-                tokenCount.textContent = `约 ${estimateTokens(entry.content)} Token`;
-            });
-            const actions = document.createElement('div');
-            actions.className = 'prompt-studio-editor-actions';
-            const variables = entry.key === 'contacts' ? ['人脉列表'] : ['seen', 'unseen'].includes(entry.key) ? ['动态列表'] : [];
-            variables.forEach(variable => actions.append(button(`插入 {{${variable}}}`, () => {
-                textarea.setRangeText(`{{${variable}}}`, textarea.selectionStart, textarea.selectionEnd, 'end');
-                textarea.dispatchEvent(new Event('input', { bubbles: true }));
-                textarea.focus();
-            })));
-            actions.append(button('恢复本条默认', async () => {
-                if (!await confirmAction(`确定恢复“${entry.name}”的默认内容吗？`) || editing?.id !== entry.id) return;
-                entry.content = moments.promptDefaults[entry.key];
-                renderEditor();
-            }));
-            actions.append(button('复制条目', () => {
-                if (items.some(item => item.id === entry.id)) insertAfterId = entry.id;
-                editing = { ...clone(entry), id: window.PromptStudio.uid('moments-item'), name: `${entry.name} 副本` };
-                renderEditor();
-                dialogBody.scrollTop = 0;
-                dialog.focus({ preventScroll: true });
-            }));
-            const remove = button('删除', async () => {
-                if (!await confirmAction(`确定删除条目“${entry.name}”吗？`) || editing?.id !== entry.id) return;
-                const index = items.findIndex(item => item.id === entry.id);
-                if (index >= 0) { items.splice(index, 1); markDirty(); render(); }
-                closeEditor();
-            });
-            remove.classList.add('btn-danger');
-            actions.append(remove);
-            editor.append(field('条目名称', nameInput), field('生效场景', conditionSelect), hint, contentField, actions);
-            dialogBody.replaceChildren(editor);
-            dialogBody.scrollTop = scrollTop;
-        }
-        function render() {
-            const openGroups = new Set([...list.querySelectorAll('details[open]')].map(group => group.dataset.groupId));
-            list.replaceChildren();
-            let group, groupCategory, count, size, enabled;
-            items.forEach((entry, index) => {
-                const [, ruleName, category, condition] = definitions.get(entry.key);
-                if (!group || groupCategory !== category) {
-                    groupCategory = category;
-                    size = enabled = 0;
-                    group = document.createElement('details');
-                    group.className = 'prompt-studio-category-group';
-                    group.dataset.groupId = entry.id;
-                    group.open = openGroups.has(entry.id);
-                    const summary = document.createElement('summary');
-                    const name = document.createElement('span');
-                    name.className = 'prompt-studio-category-name';
-                    name.textContent = category;
-                    count = document.createElement('span');
-                    count.className = 'prompt-studio-category-count';
-                    const chevron = document.createElement('span');
-                    chevron.className = 'prompt-studio-category-chevron';
-                    chevron.setAttribute('aria-hidden', 'true');
-                    summary.append(name, count, chevron);
-                    group.append(summary);
-                    list.append(group);
-                }
-                const card = document.createElement('div');
-                card.className = 'prompt-studio-item';
-                card.dataset.momentsItemId = entry.id;
-                const head = document.createElement('div');
-                head.className = 'prompt-studio-item-head';
-                const order = document.createElement('div');
-                order.className = 'prompt-studio-order';
-                [-1, 1].forEach(delta => {
-                    const move = button(delta < 0 ? '↑' : '↓', () => {
-                        [items[index], items[index + delta]] = [items[index + delta], items[index]];
-                        markDirty(); render();
-                    }, `${delta < 0 ? '上移' : '下移'}条目：${entry.name}`);
-                    move.disabled = index + delta < 0 || index + delta >= items.length;
-                    order.append(move);
-                });
-                const summary = document.createElement('div');
-                summary.className = 'prompt-studio-item-summary';
-                const name = document.createElement('div');
-                name.className = 'prompt-studio-item-name';
-                name.textContent = `${String(index + 1).padStart(2, '0')} · ${entry.name}`;
-                const meta = document.createElement('div');
-                meta.className = 'prompt-studio-item-meta';
-                const rule = document.createElement('span');
-                rule.textContent = ruleName;
-                rule.title = condition;
-                const tokens = document.createElement('span');
-                tokens.textContent = `约 ${estimateTokens(entry.content)} Token`;
-                meta.append(rule, tokens);
-                summary.append(name, meta);
-                const toggleLabel = document.createElement('label');
-                toggleLabel.className = 'kkt-switch prompt-studio-item-toggle';
-                const toggle = document.createElement('input');
-                toggle.type = 'checkbox';
-                toggle.checked = entry.enabled;
-                toggle.setAttribute('aria-label', `启用条目：${entry.name}`);
-                toggle.addEventListener('change', () => { entry.enabled = toggle.checked; markDirty(); render(); });
-                const slider = document.createElement('span');
-                slider.className = 'kkt-slider';
-                toggleLabel.append(toggle, slider);
-                const edit = button('编辑', () => openEditor(entry), `编辑条目：${entry.name}`);
-                edit.classList.add('prompt-studio-edit-btn');
-                edit.setAttribute('aria-haspopup', 'dialog');
-                head.append(order, summary, toggleLabel, edit);
-                card.append(head);
-                group.append(card);
-                size++; if (entry.enabled) enabled++;
-                count.textContent = `${size} 条 · 已启用 ${enabled}`;
-            });
-            if (!items.length) {
-                const empty = document.createElement('p');
-                empty.className = 'magic-room-field-hint';
-                empty.textContent = '暂无条目，可以添加条目或恢复默认条目。';
-                list.append(empty);
-            }
-            updateStatus();
-        }
-        document.getElementById('moments-prompt-add-item').addEventListener('click', () => {
-            if (editing) return;
-            const entry = { id: window.PromptStudio.uid('moments-item'), key: 'post', name: '新条目', content: '', enabled: true };
-            openEditor(entry);
-        });
-        document.getElementById('moments-prompt-reset-items').addEventListener('click', async () => {
-            if (!await confirmAction('确定恢复全部动态默认条目吗？当前条目修改会被替换。')) return;
-            items = moments.createPromptItems({}); markDirty(); render();
-        });
-        function renderPreview() {
-            previewContent.textContent = moments.promptForCharacter(previewCharacter.value, false, items) || '当前角色没有可注入的动态上下文。';
-        }
-        document.getElementById('moments-prompt-preview').addEventListener('click', () => {
-            const previous = previewCharacter.value;
-            previewCharacter.replaceChildren();
-            (db.characters || []).filter(character => character?.id).forEach(character => {
-                const option = document.createElement('option');
-                option.value = character.id; option.textContent = character.remarkName || character.realName || '未命名角色';
-                previewCharacter.append(option);
-            });
-            if ([...previewCharacter.options].some(option => option.value === previous)) previewCharacter.value = previous;
-            renderPreview();
-            previewDialog.open();
-        });
-        previewCharacter.addEventListener('change', renderPreview);
-        const api = {
-            getDraft: () => clone(items),
-            saveToDb() {
-                const room = db.magicRoom || (db.magicRoom = {});
-                room.momentsPromptItems = clone(items);
-                // Keep legacy exports/readers usable; the item list is authoritative.
-                room.momentsPrompts = Object.fromEntries(moments.promptDefinitions.map(([key]) => [key, moments.compilePromptRules({ [key]: {} }, items)]));
-                dirty = false; updateStatus();
-            },
-            isDirty: () => dirty
-        };
-        window.MomentsPromptUI = api;
-        render();
-        return api;
-    }
-
-    window.setupMomentsPromptEditor = setupMomentsPromptEditor;
     window.setupPromptStudioEditor = setupPromptStudioEditor;
 })();
+
+async function choosePromptItemPosition(name, index, count) {
+    const message = `「${name}」要移到第几条？输入 1–${count}。`;
+    const value = typeof customPrompt === 'function'
+        ? await customPrompt(message, String(index + 1), '移动提示词条目')
+        : prompt(message, String(index + 1));
+    if (value === null) return null;
+    const position = Number(value);
+    if (Number.isInteger(position) && position >= 1 && position <= count) return position - 1;
+    showToast(`请输入 1–${count} 之间的整数`);
+    return null;
+}

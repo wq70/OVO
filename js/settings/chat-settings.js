@@ -1,6 +1,336 @@
 // --- 设置与管理逻辑 (js/settings.js) ---
 
+function getChatSettingsTimezone(side) {
+    const select = document.getElementById(`setting-${side}-timezone-preset`);
+    if (select?.value === 'custom') {
+        return document.getElementById(`setting-${side}-timezone`).value.trim();
+    }
+    return select?.value || '';
+}
+
+function loadChatSettingsTimezones(character) {
+    for (const side of ['char', 'my']) {
+        const select = document.getElementById(`setting-${side}-timezone-preset`);
+        const custom = document.getElementById(`setting-${side}-timezone`);
+        if (!select || !custom) continue;
+        const saved = typeof character[`${side}Timezone`] === 'string' ? character[`${side}Timezone`].trim() : '';
+        const isPreset = saved !== 'custom' && Array.from(select.options).some(option => option.value === saved);
+        select.value = isPreset ? saved : 'custom';
+        custom.value = isPreset ? '' : saved;
+        custom.hidden = isPreset;
+    }
+    updateChatSettingsTimezones();
+}
+
+function readChatSettingsClock(timezone, instant) {
+    try {
+        const formatter = new Intl.DateTimeFormat('zh-CN', {
+            timeZone: resolveChatTimezone(timezone), calendar: 'gregory', numberingSystem: 'latn',
+            year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+        });
+        const parts = Object.fromEntries(formatter.formatToParts(instant).map(({ type, value }) => [type, value]));
+        return {
+            time: `${parts.hour}:${parts.minute}`,
+            minute: Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute) / 60000,
+        };
+    } catch {
+        return null;
+    }
+}
+
+function updateChatSettingsTimezones() {
+    const charSelect = document.getElementById('setting-char-timezone-preset');
+    const mySelect = document.getElementById('setting-my-timezone-preset');
+    if (!charSelect || !mySelect) return;
+    const now = new Date();
+    const charTimezone = getChatSettingsTimezone('char');
+    const myTimezone = getChatSettingsTimezone('my');
+    const charClock = charTimezone ? readChatSettingsClock(charTimezone, now) : null;
+    const myClock = myTimezone || !mySelect.value ? readChatSettingsClock(myTimezone || undefined, now) : null;
+
+    for (const [side, clock] of [['char', charClock], ['my', myClock]]) {
+        const time = document.getElementById(`setting-${side}-timezone-clock`);
+        if (time.textContent !== (clock?.time || '—')) time.textContent = clock?.time || '—';
+        if (clock) time.dateTime = clock.time;
+        else time.removeAttribute('datetime');
+    }
+
+    let charNote = '按人设与剧情判断';
+    if (charSelect.value) {
+        charNote = charClock ? '' : '请输入有效的角色时区';
+        if (charClock && myClock) {
+            const difference = charClock.minute - myClock.minute;
+            const minutes = Math.abs(difference);
+            const hoursText = minutes >= 60 ? `${Math.floor(minutes / 60)} 小时` : '';
+            const minutesText = minutes % 60 ? `${minutes % 60} 分钟` : '';
+            const duration = [hoursText, minutesText].filter(Boolean).join(' ');
+            charNote = difference ? `时差 · 角色比我${difference > 0 ? '早' : '晚'} ${duration}` : '时差 · 两地时间相同';
+        }
+    }
+    for (const [side, message] of [['char', charNote], ['my', !myClock ? '请输入有效的时区' : '']]) {
+        const note = document.getElementById(`setting-${side}-timezone-note`);
+        if (note.textContent !== message) note.textContent = message;
+        note.hidden = !message;
+    }
+}
+
+function setupChatSettingsSearch(screen, activateTab, openAvatarPanel) {
+    const opener = screen?.querySelector('#chat-settings-search-open');
+    if (!opener) return;
+
+    const dialog = screen.querySelector('#chat-settings-search-dialog');
+    const input = dialog.querySelector('#chat-settings-search-input');
+    const form = input.form;
+    const status = dialog.querySelector('#chat-settings-search-status');
+    const results = dialog.querySelector('#chat-settings-search-results');
+    const tabs = [...screen.querySelectorAll('.settings-tab-item[data-tab]')];
+    const avatarPanel = screen.querySelector('#setting-avatar-system-panel');
+    const avatarEntry = screen.querySelector('#setting-avatar-system-entry');
+    const translation = screen.querySelector('#bilingual-settings-dialog');
+    const translationEntry = screen.querySelector('#bilingual-settings-open');
+    const controllers = new Map();
+    for (const control of screen.querySelectorAll('input[aria-controls], select[aria-controls]')) {
+        for (const id of control.getAttribute('aria-controls').split(/\s+/)) controllers.set(id, control);
+    }
+    // Older settings hide their dependent rows in code without an aria-controls link.
+    const dependentSettings = {
+        'bilingual-settings-open': 'setting-bilingual-mode',
+        'bilingual-auto-expand-row': 'setting-bilingual-style',
+        'setting-poke-options': 'setting-poke-enabled',
+        'setting-poll-options': 'setting-poll-enabled',
+        'setting-char-theater-options': 'setting-char-theater-enabled',
+        'setting-char-theater-api-config': 'setting-char-theater-use-custom-api',
+        'setting-char-cot-options': 'setting-char-cot-enabled',
+        'setting-group-memory-container': 'setting-sync-group-memory',
+        'setting-group-summary-container': 'setting-sync-group-memory',
+        'setting-reply-count-container': 'setting-reply-count-enabled',
+        'setting-auto-journal-interval-container': 'setting-auto-journal-enabled',
+        'setting-follow-up-options': 'setting-follow-up-enabled',
+        'setting-follow-up-fixed-container': 'setting-follow-up-mode',
+        'quiet-hours-range': 'setting-quiet-hours-enabled',
+        'block-settings-panel': 'block-character-btn',
+        'block-fixed-interval-row': 'block-reapply-mode',
+        'setting-phone-control-options': 'setting-phone-control-enabled',
+        'setting-phone-control-char-filter': 'setting-phone-control-enabled',
+        'setting-phone-control-char-selection': 'setting-phone-control-char-filter-enabled',
+        'setting-phone-control-actions': 'setting-phone-control-enabled',
+        'setting-face-lock-reference': 'setting-face-lock-enabled',
+        'setting-user-face-lock-reference': 'setting-user-face-lock-enabled',
+        'setting-char-web-search-payload-container': 'setting-char-web-search-enabled',
+        'setting-char-weather-city-container': 'setting-char-weather-enabled',
+        'setting-user-weather-city-container': 'setting-user-weather-enabled',
+        'setting-char-weather-custom-api-container': 'setting-char-weather-custom-api-enabled',
+        'setting-char-weather-key-container': 'setting-char-weather-provider',
+        'location-search-address-row': 'location-search-mode',
+    };
+    for (const [id, controlId] of Object.entries(dependentSettings)) {
+        const control = document.getElementById(controlId);
+        if (control) controllers.set(id, control);
+    }
+
+    const rowSelector = '.kkt-item, .settings-field, .settings-switch-row';
+    const groupHeading = ':scope > .kkt-item:first-child > .kkt-item-label:only-child';
+    const normalize = value => value.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
+    const labelText = element => {
+        if (!element) return '';
+        const copy = element.cloneNode(true);
+        copy.querySelectorAll('input, select, textarea, small, .kkt-item-hint, .kkt-arrow, svg').forEach(node => node.remove());
+        return copy.textContent.replace(/\s+/g, ' ').trim();
+    };
+    const controlRow = control => control.closest(rowSelector) || control;
+    const controlName = control => labelText(controlRow(control).querySelector('.kkt-item-label, label[for]') || control.labels?.[0] || control);
+    const isHidden = item => item.hidden || getComputedStyle(item).display === 'none';
+    const panelForTab = tab => document.getElementById(tab.dataset.tab);
+    const viewport = window.visualViewport;
+    const historyKey = 'ovoChatSettingsSearch';
+    let entries = [];
+    let firstMatch;
+    let pressedBackdrop = false;
+    let afterHistory;
+    let clearHighlight;
+
+    function indexPanel(panel, tab, subpage = '') {
+        if (!panel || !tab) return;
+        const selector = '.kkt-item-label, summary, label[for], .settings-field, .settings-switch-row > label:first-child, h3, button[id]';
+        for (const element of panel.querySelectorAll(selector)) {
+            if (element.closest('.modal-overlay, #location-search-picker') || element.matches('#bilingual-settings-done')) continue;
+            if (element.matches('button') && element.querySelector('.kkt-item-label')) continue;
+            const label = element.closest('.kkt-item-label, .settings-field');
+            if (label && label !== element) continue;
+            const title = labelText(element);
+            if (!title) continue;
+            const row = element.closest(rowSelector);
+            const target = element.matches('summary, button, h3') ? element : row || element;
+            const path = [tab.textContent.trim(), subpage];
+            const ancestors = [];
+            for (let item = target; item && item !== panel; item = item.parentElement) ancestors.unshift(item);
+            for (const item of ancestors) {
+                if (item === translation) path.push(labelText(translationEntry.querySelector('.kkt-item-label')));
+                if (item === target) continue;
+                const controller = controllers.get(item.id);
+                if (controller) path.push(controlName(controller));
+                if (item.matches(':is(.kkt-group, details, section)')) {
+                    path.push(labelText(item.querySelector(`:scope > :is(summary, h3, header > h3, .settings-group-title), ${groupHeading}`)));
+                }
+            }
+            if (element.matches('button') && row !== element) path.push(labelText(row?.querySelector('.kkt-item-label')));
+            const location = [...new Set(path.filter(part => part && part !== title))].join(' › ');
+            entries.push({
+                title, location, target, tab, subpage, ancestors,
+                terms: normalize(`${title} ${location} ${element.textContent} ${row?.querySelector('.kkt-item-hint')?.textContent || ''}`),
+            });
+        }
+    }
+
+    function findDestination({ ancestors, target, tab }) {
+        const hidden = ancestors.find(item => item === translation ? isHidden(translationEntry) : isHidden(item));
+        if (!hidden) return { target };
+        const controller = controllers.get(hidden === translation ? translationEntry.id : hidden.id);
+        if (!controller || isHidden(controlRow(controller))) return { target: tab, note: '此项在当前聊天中暂不可用' };
+        const name = controlName(controller);
+        const action = controller.type === 'checkbox' ? '开启' : '调整';
+        const note = controller.tagName === 'BUTTON' ? `此项仅在「${name}」后显示` : `请先${action}「${name}」`;
+        return { target: controlRow(controller), note };
+    }
+
+    function renderResults() {
+        const query = normalize(input.value);
+        const words = query.split(' ');
+        const matches = query ? entries.filter(entry => words.every(word => entry.terms.includes(word))) : [];
+        const rank = entry => normalize(entry.title) === query ? 0 : words.every(word => normalize(entry.title).includes(word)) ? 1 : 2;
+        matches.sort((first, second) => rank(first) - rank(second));
+        firstMatch = matches[0];
+        results.replaceChildren(...matches.map(entry => {
+            const item = document.createElement('li');
+            const button = document.createElement('button');
+            const title = document.createElement('strong');
+            const location = document.createElement('span');
+            button.type = 'button';
+            title.textContent = entry.title;
+            location.textContent = entry.location;
+            button.append(title, location);
+            const { note } = findDestination(entry);
+            if (note) {
+                const hint = document.createElement('span');
+                hint.textContent = note;
+                button.append(hint);
+            }
+            button.addEventListener('click', () => closeSearch(() => jumpTo(entry)));
+            item.append(button);
+            return item;
+        }));
+        results.parentElement.hidden = matches.length === 0;
+        results.parentElement.scrollTop = 0;
+        status.textContent = !query ? '可搜索设定、功能、美化和拓展' : matches.length ? `找到 ${matches.length} 项设置` : '没有找到匹配的设置';
+    }
+
+    function jumpTo(entry) {
+        if (entry.tab) activateTab(entry.tab);
+        if (entry.subpage) openAvatarPanel();
+        const { target, note } = findDestination(entry);
+        const inTranslation = translation?.contains(target);
+        if (inTranslation) {
+            translationEntry.focus({ preventScroll: true });
+            translation.showModal();
+        }
+        for (const item of entry.ancestors) {
+            if (item !== target && item.matches('details') && item.contains(target)) item.open = true;
+        }
+        clearHighlight?.();
+        target.dataset.chatSettingsSearchHit = '';
+        if (target.tabIndex < 0 && !target.hasAttribute('tabindex')) {
+            target.tabIndex = -1;
+            target.addEventListener('blur', () => target.removeAttribute('tabindex'), { once: true });
+        }
+        target.focus({ preventScroll: true });
+        target.scrollIntoView({ block: 'center', inline: 'nearest' });
+        let message;
+        if (note && inTranslation) {
+            message = document.createElement('p');
+            message.className = 'settings-search-status';
+            message.setAttribute('role', 'status');
+            message.textContent = note;
+            target.before(message);
+        } else if (note) {
+            showToast(note);
+        }
+        const timer = window.setTimeout(() => clearHighlight(), 2800);
+        clearHighlight = () => {
+            delete target.dataset.chatSettingsSearchHit;
+            message?.remove();
+            window.clearTimeout(timer);
+            clearHighlight = null;
+        };
+    }
+
+    function fitSearchToViewport() {
+        dialog.style.setProperty('--chat-search-center', `${viewport.offsetTop + viewport.height / 2}px`);
+        dialog.style.setProperty('--chat-search-height', `${viewport.height}px`);
+    }
+
+    function closeSearch(afterClose = () => opener.focus({ preventScroll: true })) {
+        dialog.close();
+        viewport?.removeEventListener('resize', fitSearchToViewport);
+        viewport?.removeEventListener('scroll', fitSearchToViewport);
+        if (history.state?.[historyKey]) {
+            afterHistory = afterClose;
+            history.back();
+        } else {
+            afterClose();
+        }
+    }
+
+    opener.addEventListener('click', () => {
+        if (dialog.open || afterHistory) return;
+        entries = [];
+        for (const tab of tabs) indexPanel(panelForTab(tab), tab);
+        if (avatarPanel && avatarEntry) indexPanel(avatarPanel, tabs.find(tab => tab.dataset.tab === 'setting-tab-ext'), '头像识别系统');
+        entries.push({ title: '头像框', location: '聊天设置顶部', target: screen.querySelector('#setting-char-avatar-frame'), ancestors: [], terms: '头像框 角色头像框 聊天设置顶部' });
+        input.value = '';
+        renderResults();
+        if (viewport) {
+            fitSearchToViewport();
+            viewport.addEventListener('resize', fitSearchToViewport);
+            viewport.addEventListener('scroll', fitSearchToViewport);
+        }
+        dialog.showModal();
+        try {
+            if (!history.state?.[historyKey]) history.pushState({ ...history.state, [historyKey]: true }, '');
+        } catch (error) {
+            if (error.name !== 'SecurityError') throw error;
+        }
+    });
+    input.addEventListener('input', renderResults);
+    input.addEventListener('keydown', event => {
+        if (event.key !== 'Enter' || event.isComposing) return;
+        event.preventDefault();
+        form.requestSubmit();
+    });
+    form.addEventListener('submit', event => {
+        event.preventDefault();
+        const entry = firstMatch;
+        if (entry) closeSearch(() => jumpTo(entry));
+    });
+    dialog.querySelector('#chat-settings-search-close').addEventListener('click', () => closeSearch());
+    dialog.addEventListener('cancel', event => {
+        event.preventDefault();
+        closeSearch();
+    });
+    dialog.addEventListener('pointerdown', event => { pressedBackdrop = event.target === dialog; });
+    dialog.addEventListener('click', event => {
+        if (pressedBackdrop && event.target === dialog) closeSearch();
+        pressedBackdrop = false;
+    });
+    window.addEventListener('popstate', event => {
+        const finish = afterHistory;
+        afterHistory = null;
+        if (finish) finish();
+        else if (dialog.open && !event.state?.[historyKey]) closeSearch();
+    });
+}
+
 function setupChatSettings() {
+    window.OvoAvatarFrames?.setupPicker();
     const themeSelect = document.getElementById('setting-theme-color');
     themeSelect.innerHTML = '';
     Object.keys(colorThemes).forEach(key => {
@@ -17,6 +347,25 @@ function setupChatSettings() {
             pokeOptions.style.display = pokeEnabled.checked ? 'block' : 'none';
         });
     }
+
+    for (const side of ['char', 'my']) {
+        const select = document.getElementById(`setting-${side}-timezone-preset`);
+        const custom = document.getElementById(`setting-${side}-timezone`);
+        select?.addEventListener('change', () => {
+            custom.hidden = select.value !== 'custom';
+            if (!custom.hidden) custom.focus();
+            updateChatSettingsTimezones();
+        });
+        custom?.addEventListener('input', updateChatSettingsTimezones);
+        document.getElementById(`setting-${side}-enable-dynamic-timezone`)?.addEventListener('change', updateChatSettingsTimezones);
+    }
+    setInterval(() => {
+        if (document.hidden || !document.getElementById('chat-settings-screen')?.classList.contains('active')) return;
+        if (document.getElementById('setting-char-enable-dynamic-timezone')?.checked ||
+            document.getElementById('setting-my-enable-dynamic-timezone')?.checked) {
+            updateChatSettingsTimezones();
+        }
+    }, 15000);
     
     document.getElementById('chat-settings-btn')?.addEventListener('click', () => {
         if (currentChatType === 'private') {
@@ -42,9 +391,52 @@ function setupChatSettings() {
         }
     });
 
-    document.getElementById('chat-settings-form')?.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        await saveSettingsFromSidebar();
+    const translationDialog = document.getElementById('bilingual-settings-dialog');
+    document.getElementById('bilingual-settings-open')?.addEventListener('click', () => translationDialog.showModal());
+    document.getElementById('bilingual-settings-done')?.addEventListener('click', () => translationDialog.close());
+    translationDialog?.addEventListener('keydown', event => {
+        if (event.key === 'Enter' && event.target.matches('input[type="text"]') && !event.isComposing) event.preventDefault();
+    });
+    const settingsScreen = document.getElementById('chat-settings-screen');
+    const settingsBackButton = settingsScreen?.querySelector('.app-header .back-btn');
+    const settingsForm = document.getElementById('chat-settings-form');
+    let returnAfterSave = false;
+    let savingSettings = false;
+
+    settingsBackButton?.addEventListener('click', event => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (savingSettings) return;
+
+        returnAfterSave = true;
+        try {
+            settingsForm.requestSubmit();
+        } finally {
+            returnAfterSave = false;
+        }
+    });
+
+    settingsForm?.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (savingSettings) return;
+
+        const shouldReturn = returnAfterSave;
+        const chatId = currentChatId;
+        const returnScreen = window.OVOCoupleSpace?.backTarget(settingsBackButton) || settingsBackButton?.getAttribute('data-target');
+        savingSettings = true;
+        if (shouldReturn) settingsBackButton.disabled = true;
+        try {
+            const saved = await saveSettingsFromSidebar();
+            if (saved && shouldReturn && returnScreen && currentChatId === chatId && settingsScreen.classList.contains('active')) {
+                switchScreen(returnScreen);
+            }
+        } catch (error) {
+            console.error('保存聊天设置失败', error);
+            showToast('聊天设置未能保存，请重试');
+        } finally {
+            savingSettings = false;
+            if (shouldReturn) settingsBackButton.disabled = false;
+        }
     });
 
     document.getElementById('chat-scroll-to-top-current-btn')?.addEventListener('click', () => {
@@ -113,43 +505,23 @@ function setupChatSettings() {
     const tabs = document.querySelectorAll('#chat-settings-screen .settings-tab-item, #group-settings-screen .settings-tab-item');
     const contents = document.querySelectorAll('.settings-tab-content');
 
-    tabs.forEach(tab => {
-        tab?.addEventListener('click', () => {
-            // 移除所有 active 类
-            tabs.forEach(t => t.classList.remove('active'));
-            contents.forEach(c => c.classList.remove('active'));
-
-            // 添加当前 active 类
-            tab.classList.add('active');
-            const targetId = tab.getAttribute('data-tab');
-            if (targetId) {
-                const targetEl = document.getElementById(targetId);
-                if (targetEl) targetEl.classList.add('active');
-            }
-            // 从拓展 Tab 切走时关闭「头像识别系统」子页，避免再切回拓展时还停在子页
-            const avatarPanel = document.getElementById('setting-avatar-system-panel');
-            const extTab = document.getElementById('setting-tab-ext');
-            if (avatarPanel) avatarPanel.style.display = 'none';
-            if (extTab) extTab.style.display = '';
-        });
-    });
-
-    // 头像识别系统：拓展 Tab 内一行入口，点击进入子页面
     const avatarSystemEntry = document.getElementById('setting-avatar-system-entry');
     const avatarSystemPanel = document.getElementById('setting-avatar-system-panel');
     const avatarSystemBack = document.getElementById('setting-avatar-system-back');
-    if (avatarSystemEntry && avatarSystemPanel) {
-        avatarSystemEntry?.addEventListener('click', () => {
-            if (document.getElementById('setting-tab-ext')) document.getElementById('setting-tab-ext').style.display = 'none';
-            avatarSystemPanel.style.display = 'block';
-        });
-    }
-    if (avatarSystemBack && avatarSystemPanel) {
-        avatarSystemBack?.addEventListener('click', () => {
-            avatarSystemPanel.style.display = 'none';
-            if (document.getElementById('setting-tab-ext')) document.getElementById('setting-tab-ext').style.display = '';
-        });
-    }
+    const extTab = document.getElementById('setting-tab-ext');
+    const setAvatarPanelOpen = open => {
+        if (avatarSystemPanel) avatarSystemPanel.style.display = open ? 'block' : 'none';
+        if (extTab) extTab.style.display = open ? 'none' : '';
+    };
+    const activateSettingsTab = tab => {
+        tabs.forEach(item => item.classList.toggle('active', item === tab));
+        contents.forEach(panel => panel.classList.toggle('active', panel.id === tab.dataset.tab));
+        setAvatarPanelOpen(false);
+    };
+    tabs.forEach(tab => tab.addEventListener('click', () => activateSettingsTab(tab)));
+    avatarSystemEntry?.addEventListener('click', () => setAvatarPanelOpen(true));
+    avatarSystemBack?.addEventListener('click', () => setAvatarPanelOpen(false));
+    setupChatSettingsSearch(settingsScreen, activateSettingsTab, () => setAvatarPanelOpen(true));
     
     const useCustomCssCheckbox = document.getElementById('setting-use-custom-css'),
         customCssTextarea = document.getElementById('setting-custom-bubble-css'),
@@ -319,7 +691,7 @@ function setupChatSettings() {
                         maxHeight: 1920
                     });
                     char.chatBg = compressedUrl;
-                    chatRoomScreen.style.backgroundImage = `url(${compressedUrl})`;
+                    setWallpaperBackground(chatRoomScreen, compressedUrl);
                     await saveCharacter(currentChatId);
                     showToast('聊天背景已更换');
                 } catch (error) {
@@ -333,7 +705,7 @@ function setupChatSettings() {
         const char = db.characters.find(c => c.id === currentChatId);
         if (!char) return;
         char.chatBg = '';
-        chatRoomScreen.style.backgroundImage = 'none';
+        setWallpaperBackground(chatRoomScreen, db.globalChatWallpaper, 'globalChatWallpaper');
         await saveCharacter(currentChatId);
         showToast('已恢复默认背景');
     });
@@ -535,23 +907,23 @@ function setupChatSettings() {
     importChatFileInput?.addEventListener('change', () => {
         if (importChatFileInput.files[0]) {
             if (importChatFileName) importChatFileName.textContent = importChatFileInput.files[0].name;
-            if (importChatFileName) importChatFileName.style.color = '#333';
-            if (importChatDropZone) importChatDropZone.style.borderColor = '#4a9eff';
+            if (importChatFileName) importChatFileName.style.color = 'var(--ovo-night-text, #333)';
+            if (importChatDropZone) importChatDropZone.style.borderColor = 'var(--ovo-night-line, #4a9eff)';
         }
     });
     // 拖拽支持
     importChatDropZone?.addEventListener('dragover', (e) => {
         e.preventDefault();
-        if (importChatDropZone) importChatDropZone.style.borderColor = '#4a9eff';
+        if (importChatDropZone) importChatDropZone.style.borderColor = 'var(--ovo-night-line, #4a9eff)';
         if (importChatDropZone) importChatDropZone.style.background = 'rgba(74,158,255,0.05)';
     });
     importChatDropZone?.addEventListener('dragleave', () => {
-        if (importChatDropZone) importChatDropZone.style.borderColor = '#ccc';
+        if (importChatDropZone) importChatDropZone.style.borderColor = 'var(--ovo-night-line, #ccc)';
         if (importChatDropZone) importChatDropZone.style.background = '';
     });
     importChatDropZone?.addEventListener('drop', (e) => {
         e.preventDefault();
-        if (importChatDropZone) importChatDropZone.style.borderColor = '#ccc';
+        if (importChatDropZone) importChatDropZone.style.borderColor = 'var(--ovo-night-line, #ccc)';
         if (importChatDropZone) importChatDropZone.style.background = '';
         const file = e.dataTransfer.files[0];
         if (file && file.name.endsWith('.json')) {
@@ -559,8 +931,8 @@ function setupChatSettings() {
             dt.items.add(file);
             if (importChatFileInput) importChatFileInput.files = dt.files;
             if (importChatFileName) importChatFileName.textContent = file.name;
-            if (importChatFileName) importChatFileName.style.color = '#333';
-            if (importChatDropZone) importChatDropZone.style.borderColor = '#4a9eff';
+            if (importChatFileName) importChatFileName.style.color = 'var(--ovo-night-text, #333)';
+            if (importChatDropZone) importChatDropZone.style.borderColor = 'var(--ovo-night-line, #4a9eff)';
         } else {
             showToast('请选择 .json 文件');
         }
@@ -572,8 +944,8 @@ function setupChatSettings() {
         // 重置文件输入和单选按钮
         importChatFileInput.value = '';
         importChatFileName.textContent = '点击选择文件或拖拽到此处';
-        importChatFileName.style.color = '#999';
-        importChatDropZone.style.borderColor = '#ccc';
+        importChatFileName.style.color = 'var(--ovo-night-muted, #999)';
+        importChatDropZone.style.borderColor = 'var(--ovo-night-line, #ccc)';
         importChatDropZone.style.background = '';
         const appendRadio = document.querySelector('input[name="import-chat-mode"][value="append"]');
         if (appendRadio) appendRadio.checked = true;
@@ -589,7 +961,7 @@ function setupChatSettings() {
                 hint.textContent = '追加：将导入的记录添加到现有记录后面';
             } else {
                 hint.textContent = '覆盖：清空现有记录，替换为导入的记录';
-                hint.style.color = '#d32f2f';
+                hint.style.color = 'var(--ovo-night-danger, #d32f2f)';
             }
         });
     });
@@ -813,7 +1185,7 @@ function setupChatSettings() {
                 const otherChars = (db.characters || []).filter(c => c.id !== char.id);
                 
                 if (otherChars.length === 0) {
-                    list.innerHTML = '<div style="color:#999;text-align:center;padding:20px;">没有其他角色可选</div>';
+                    list.innerHTML = '<div style="color:var(--ovo-night-muted, #999);text-align:center;padding:20px;">没有其他角色可选</div>';
                 } else {
                     let allChecked = true;
                     otherChars.forEach(c => {
@@ -932,11 +1304,11 @@ function setupChatSettings() {
             if (!listEl) return;
             const bin = db.phoneControlRecycleBin || [];
             if (bin.length === 0) {
-                listEl.innerHTML = '<p style="color:#999;padding:12px;">回收站为空</p>';
+                listEl.innerHTML = '<p style="color:var(--ovo-night-muted, #999);padding:12px;">回收站为空</p>';
             } else {
                 listEl.innerHTML = bin.map((item, i) => {
                     const name = item.remarkName || item.realName || '未知';
-                    return '<div class="kkt-item" style="display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid #f0f0f0;">' +
+                    return '<div class="kkt-item" style="display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--ovo-night-line, #f0f0f0);">' +
                         '<span>' + name + '</span>' +
                         '<button type="button" class="btn btn-small btn-primary phone-control-restore-btn" data-index="' + i + '">恢复</button>' +
                         '</div>';
@@ -976,7 +1348,7 @@ function setupChatSettings() {
 
     function renderWorldBookSelectionList() {
         document.getElementById('world-book-token-draft')?.remove();
-        const globalIds = (db.worldBooks || []).filter(wb => wb.isGlobal && !wb.disabled).map(wb => wb.id);
+        const globalIds = (db.worldBooks || []).filter(wb => wb.isGlobal && isWorldBookEntryEnabled(wb)).map(wb => wb.id);
         let displayIds = [];
         if (currentChatType === 'private') {
             const character = db.characters.find(c => c.id === currentChatId);
@@ -1038,7 +1410,7 @@ function setupChatSettings() {
             showToast('世界书关联已更新');
             return;
         }
-        const globalIds = (db.worldBooks || []).filter(wb => wb.isGlobal && !wb.disabled).map(wb => wb.id);
+        const globalIds = (db.worldBooks || []).filter(wb => wb.isGlobal && isWorldBookEntryEnabled(wb)).map(wb => wb.id);
         const selectedIds = Array.from(document.getElementById('world-book-selection-list').querySelectorAll('.item-checkbox:checked')).map(input => input.value);
         const toSave = [...new Set(selectedIds.filter(id => !globalIds.includes(id)))];
         const chat = currentChatType === 'private' ? db.characters.find(c => c.id === currentChatId) : db.groups.find(g => g.id === currentChatId);
@@ -1274,12 +1646,12 @@ function renderSyncGroupList(character) {
     );
     
     if (groupsWithCharacter.length === 0) {
-        syncGroupListContainer.innerHTML = '<div style="padding: 10px; color: #999; font-size: 12px;">该角色未加入任何群聊</div>';
+        syncGroupListContainer.innerHTML = '<div style="padding: 10px; color: var(--ovo-night-muted, #999); font-size: 12px;">该角色未加入任何群聊</div>';
     } else {
         // 添加标题
         const title = document.createElement('div');
         title.style.fontSize = '13px';
-        title.style.color = '#666';
+        title.style.color = 'var(--ovo-night-text, #666)';
         title.style.marginBottom = '10px';
         title.style.fontWeight = '500';
         title.textContent = '选择要互通的群聊：';
@@ -1306,7 +1678,7 @@ function renderSyncGroupList(character) {
             const label = document.createElement('span');
             label.textContent = group.name || '未命名群聊';
             label.style.fontSize = '14px';
-            label.style.color = '#333';
+            label.style.color = 'var(--ovo-night-secondary, #333)';
             label.style.flex = '1';
             
             checkbox.appendChild(input);
@@ -1345,7 +1717,7 @@ function _populateCharTheaterWbDropdown(selectedIds) {
     const selectedSet = new Set(selectedIds);
 
     if (allBooks.length === 0) {
-        wbOptions.innerHTML = '<div style="padding:10px;font-size:12px;color:#999;">暂无世界书</div>';
+        wbOptions.innerHTML = '<div style="padding:10px;font-size:12px;color:var(--ovo-night-muted, #999);">暂无世界书</div>';
         _updateCharTheaterWbDisplay(wbDisplay, wbOptions);
         return;
     }
@@ -1421,13 +1793,13 @@ function _updateCharTheaterWbDisplay(displayEl, optionsEl) {
 function loadSettingsToSidebar() {
     const e = db.characters.find(e => e.id === currentChatId);
     if (e) {
+        window.OvoAvatarFrames?.updateSettings(e);
         const avatarPreviewEl = document.getElementById('setting-char-avatar-preview');
         if (avatarPreviewEl) {
             avatarPreviewEl.src = e.avatar;
         }
         const nameDisplay = document.getElementById('setting-char-name-display');
         if(nameDisplay) nameDisplay.textContent = e.remarkName;
-        if (window.Moments) window.Moments.loadCharacterSettings(e);
         const realNameEl = document.getElementById('setting-char-real-name');
         if (realNameEl) realNameEl.value = e.realName || '';
         
@@ -1437,18 +1809,9 @@ function loadSettingsToSidebar() {
         const enableDynamicAgeEl = document.getElementById('setting-char-enable-dynamic-age');
         if (enableDynamicAgeEl) enableDynamicAgeEl.checked = e.enableDynamicAge || false;
         
-        document.getElementById('setting-char-remark').value = e.remarkName;
+        const remarkInput = document.getElementById('setting-char-remark');
+        remarkInput.value = remarkInput.defaultValue = e.remarkName ?? '';
         window.CharacterProfile?.loadSettings(e);
-        
-        const timezoneEl = document.getElementById('setting-char-timezone');
-        const timezonePresetEl = document.getElementById('setting-char-timezone-preset');
-        if (timezoneEl) timezoneEl.value = e.charTimezone || '';
-        if (timezonePresetEl) {
-            timezonePresetEl.value = '';
-            timezonePresetEl.onchange = function() {
-                if (this.value && timezoneEl) timezoneEl.value = this.value;
-            };
-        }
         
         const enableDynamicTimezoneEl = document.getElementById('setting-char-enable-dynamic-timezone');
         if (enableDynamicTimezoneEl) enableDynamicTimezoneEl.checked = e.enableDynamicTimezone || false;
@@ -1486,6 +1849,7 @@ function loadSettingsToSidebar() {
                 const supplementCb = document.getElementById('setting-forum-supplement-persona-enabled');
                 const supplementAiCb = document.getElementById('setting-forum-supplement-persona-ai-enabled');
                 const supplementTextEl = document.getElementById('setting-forum-supplement-persona-text');
+                const supplementExpand = forumSupplementContainer.querySelector('[data-expand-textarea="setting-forum-supplement-persona-text"]');
                 var manualOn = !!e.supplementPersonaEnabled;
                 var aiOn = !!e.supplementPersonaAiEnabled;
                 if (manualOn && aiOn) {
@@ -1494,13 +1858,13 @@ function loadSettingsToSidebar() {
                 }
                 if (supplementCb) supplementCb.checked = manualOn;
                 if (supplementAiCb) supplementAiCb.checked = aiOn;
-                if (supplementTextEl) {
-                    supplementTextEl.value = e.supplementPersonaText || '';
-                    supplementTextEl.style.display = (manualOn || aiOn) ? 'block' : 'none';
-                }
+                if (supplementTextEl) supplementTextEl.value = e.supplementPersonaText || '';
                 function updateSupplementTextareaVisibility() {
-                    if (supplementTextEl) supplementTextEl.style.display = (supplementCb && supplementCb.checked) || (supplementAiCb && supplementAiCb.checked) ? 'block' : 'none';
+                    const enabled = supplementCb?.checked || supplementAiCb?.checked;
+                    if (supplementTextEl) supplementTextEl.style.display = enabled ? 'block' : 'none';
+                    if (supplementExpand) supplementExpand.hidden = !enabled;
                 }
+                updateSupplementTextareaVisibility();
                 if (supplementCb) supplementCb.onchange = function() {
                     if (supplementCb.checked && supplementAiCb) { supplementAiCb.checked = false; }
                     updateSupplementTextareaVisibility();
@@ -1524,9 +1888,10 @@ function loadSettingsToSidebar() {
         if (stickerDescEnabledEl) {
             stickerDescEnabledEl.checked = e.stickerDescriptionEnabled || false;
         }
+        window.RoleStickerCollection?.loadSettings(e);
 
         if (allGroups.length === 0) {
-            stickerGroupsContainer.innerHTML = '<span style="color:#999; font-size:12px;">暂无表情包分组，请先在表情包管理中添加。</span>';
+            stickerGroupsContainer.innerHTML = '<span style="color:var(--ovo-night-muted, #999); font-size:12px;">暂无表情包分组，请先在表情包管理中添加。</span>';
         } else {
             allGroups.forEach(group => {
                 const tag = document.createElement('div');
@@ -1552,24 +1917,14 @@ function loadSettingsToSidebar() {
             if (myNameEl) myNameEl.value = e.myName || '';
             const myPersonaEl = document.getElementById('setting-my-persona');
             if (myPersonaEl) myPersonaEl.value = e.myPersona || '';
-            
-            const myBirthdayEl = document.getElementById('setting-my-birthday');
-            if (myBirthdayEl) myBirthdayEl.value = e.myBirthday || '';
-            const myEnableDynamicAgeEl = document.getElementById('setting-my-enable-dynamic-age');
-            if (myEnableDynamicAgeEl) myEnableDynamicAgeEl.checked = e.myEnableDynamicAge || false;
-            
-            const myEnableDynamicTimezoneEl = document.getElementById('setting-my-enable-dynamic-timezone');
-            if (myEnableDynamicTimezoneEl) myEnableDynamicTimezoneEl.checked = e.myEnableDynamicTimezone || false;
-            const myTimezoneEl = document.getElementById('setting-my-timezone');
-            const myTimezonePresetEl = document.getElementById('setting-my-timezone-preset');
-            if (myTimezoneEl) myTimezoneEl.value = e.myTimezone || '';
-            if (myTimezonePresetEl) {
-                myTimezonePresetEl.value = '';
-                myTimezonePresetEl.onchange = function() {
-                    if (this.value && myTimezoneEl) myTimezoneEl.value = this.value;
-                };
-            }
         }
+        const myBirthdayEl = document.getElementById('setting-my-birthday');
+        if (myBirthdayEl) myBirthdayEl.value = e.myBirthday || '';
+        const myEnableDynamicAgeEl = document.getElementById('setting-my-enable-dynamic-age');
+        if (myEnableDynamicAgeEl) myEnableDynamicAgeEl.checked = e.myEnableDynamicAge || false;
+        const myEnableDynamicTimezoneEl = document.getElementById('setting-my-enable-dynamic-timezone');
+        if (myEnableDynamicTimezoneEl) myEnableDynamicTimezoneEl.checked = e.myEnableDynamicTimezone || false;
+        loadChatSettingsTimezones(e);
         const themeColorEl = document.getElementById('setting-theme-color');
         if (themeColorEl) themeColorEl.value = e.theme || 'white_pink';
         const maxMemoryEl = document.getElementById('setting-max-memory');
@@ -1620,6 +1975,8 @@ function loadSettingsToSidebar() {
         if (stickerSmartMatchEl) stickerSmartMatchEl.checked = e.stickerSmartMatchEnabled || false;
 
         document.getElementById('setting-auto-journal-enabled').checked = e.autoJournalEnabled || false;
+        const journalAutoFavorite = document.getElementById('setting-journal-auto-favorite');
+        if (journalAutoFavorite) journalAutoFavorite.checked = e.journalAutoFavorite !== false;
         const memoryModeEl = document.getElementById('setting-memory-mode');
         if (memoryModeEl) memoryModeEl.value = e.memoryMode || 'journal';
         const autoJournalIntervalContainer = document.getElementById('setting-auto-journal-interval-container');
@@ -1920,6 +2277,14 @@ function loadSettingsToSidebar() {
         document.getElementById('setting-auto-expand-translation').checked = e.autoExpandTranslation === true;
 
         if (window.PokeSystem) window.PokeSystem.ensureSettings(e);
+        window.PollSystem?.loadSettings(e, 'private');
+        window.MusicTogetherChat?.loadSettings(e);
+        const reactionSetting = document.getElementById('setting-character-message-reactions');
+        if (reactionSetting) reactionSetting.checked = e.characterMessageReactionsEnabled === true;
+        window.OvoChatFiles?.loadSettings(e);
+        document.getElementById('setting-character-moments-post').checked = e.momentsPostEnabled === true;
+        document.getElementById('setting-character-moments-reply').checked = e.momentsReplyEnabled === true;
+        window.OvoChatForward?.loadSettings(e);
         const pokeEnabledEl = document.getElementById('setting-poke-enabled');
         const pokeOptionsEl = document.getElementById('setting-poke-options');
         if (pokeEnabledEl) pokeEnabledEl.checked = e.pokeEnabled === true;
@@ -2136,6 +2501,12 @@ function loadSettingsToSidebar() {
         }
         if (webSearchPayloadEl) {
             webSearchPayloadEl.value = e.webSearchPayload || '';
+        }
+
+        const realLocationEnabled = document.getElementById('setting-real-location-enabled');
+        if (realLocationEnabled) {
+            realLocationEnabled.checked = e.realLocation?.enabled === true;
+            window.OvoLocationSearch?.syncSettingsVisibility();
         }
 
         // 加载环境与天气增强设置
@@ -2471,16 +2842,18 @@ async function saveSettingsFromSidebar() {
         const retentionLimit = retentionUnlimited ? 0 : Number(retentionText);
         if (!retentionUnlimited && (!/^\d+$/.test(retentionText) || !Number.isSafeInteger(retentionLimit) || retentionLimit < 1)) {
             showToast('请输入大于 0 的整数作为历史数量提醒阈值');
+            const tab = retentionInput.closest('.settings-tab-content');
+            if (tab && !tab.classList.contains('active')) {
+                document.querySelector(`#chat-settings-screen .settings-tab-item[data-tab="${tab.id}"]`)?.click();
+            }
             retentionInput.focus();
-            return;
+            return false;
         }
         // 保存提醒阈值不删展示历史，整理在独立页面由用户手动确认。
         try { window.OvoFaceLock?.saveSettings(e); }
-        catch (error) { showToast(error.message); return; }
-        try { if (window.Moments) window.Moments.saveCharacterSettings(e); }
-        catch (error) { showToast(error.message || '动态设置无效，请检查时间'); return; }
+        catch (error) { showToast(error.message); return false; }
         try { window.CharacterProfile?.saveSettings(e); }
-        catch (error) { showToast(error.message); return; }
+        catch (error) { showToast(error.message); return false; }
         const avatarPreviewEl = document.getElementById('setting-char-avatar-preview');
         if (avatarPreviewEl) {
             e.avatar = avatarPreviewEl.src;
@@ -2494,16 +2867,11 @@ async function saveSettingsFromSidebar() {
         const enableDynamicAgeInput = document.getElementById('setting-char-enable-dynamic-age');
         if (enableDynamicAgeInput) e.enableDynamicAge = enableDynamicAgeInput.checked;
         
-        e.remarkName = document.getElementById('setting-char-remark').value;
+        const remarkInput = document.getElementById('setting-char-remark');
+        const editedRemark = remarkInput.value === remarkInput.defaultValue ? undefined : remarkInput.value;
+        const notifyRemarkChange = document.getElementById('setting-notify-character-remark-change').checked;
         
-        const timezoneInput = document.getElementById('setting-char-timezone');
-        const timezonePresetEl = document.getElementById('setting-char-timezone-preset');
-        if (timezoneInput) {
-            e.charTimezone = (timezoneInput.value || '').trim();
-            if (timezonePresetEl && timezonePresetEl.value && !timezoneInput.value) {
-                e.charTimezone = timezonePresetEl.value;
-            }
-        }
+        if (document.getElementById('setting-char-timezone-preset')) e.charTimezone = getChatSettingsTimezone('char');
         
         const enableDynamicTimezoneInput = document.getElementById('setting-char-enable-dynamic-timezone');
         if (enableDynamicTimezoneInput) e.enableDynamicTimezone = enableDynamicTimezoneInput.checked;
@@ -2558,14 +2926,7 @@ async function saveSettingsFromSidebar() {
         const myEnableDynamicTimezoneInput = document.getElementById('setting-my-enable-dynamic-timezone');
         if (myEnableDynamicTimezoneInput) e.myEnableDynamicTimezone = myEnableDynamicTimezoneInput.checked;
         
-        const myTimezoneInput = document.getElementById('setting-my-timezone');
-        const myTimezonePresetEl = document.getElementById('setting-my-timezone-preset');
-        if (myTimezoneInput) {
-            e.myTimezone = (myTimezoneInput.value || '').trim();
-            if (myTimezonePresetEl && myTimezonePresetEl.value && !myTimezoneInput.value) {
-                e.myTimezone = myTimezonePresetEl.value;
-            }
-        }
+        if (document.getElementById('setting-my-timezone-preset')) e.myTimezone = getChatSettingsTimezone('my');
         
         e.theme = document.getElementById('setting-theme-color').value;
         e.maxMemory = document.getElementById('setting-max-memory').value;
@@ -2594,6 +2955,8 @@ async function saveSettingsFromSidebar() {
             ensureAutoJournalState(e);
         }
         e.autoJournalEnabled = document.getElementById('setting-auto-journal-enabled').checked;
+        const journalAutoFavorite = document.getElementById('setting-journal-auto-favorite');
+        if (journalAutoFavorite) e.journalAutoFavorite = journalAutoFavorite.checked;
         const memoryModeElSave = document.getElementById('setting-memory-mode');
         e.memoryMode = memoryModeElSave ? memoryModeElSave.value : 'journal';
         const autoJournalIntervalInput = parseInt(document.getElementById('setting-auto-journal-interval').value, 10);
@@ -2726,6 +3089,10 @@ async function saveSettingsFromSidebar() {
 
         e.showStatusUpdateMsg = document.getElementById('setting-show-status-update-msg').checked;
         e.showReminderMsg = document.getElementById('setting-show-reminder-msg').checked;
+        window.PollSystem?.readSettings(e, 'private');
+        const reactionSetting = document.getElementById('setting-character-message-reactions');
+        const previousReactionSetting = e.characterMessageReactionsEnabled;
+        if (reactionSetting) e.characterMessageReactionsEnabled = reactionSetting.checked;
         const pokeEnabledEl = document.getElementById('setting-poke-enabled');
         e.pokeEnabled = !!(pokeEnabledEl && pokeEnabledEl.checked);
         const pokeTriggerModeEl = document.getElementById('setting-poke-trigger-mode');
@@ -2783,6 +3150,9 @@ async function saveSettingsFromSidebar() {
         const webSearchPayloadElSave = document.getElementById('setting-char-web-search-payload');
         e.webSearchEnabled = webSearchEnabledElSave ? webSearchEnabledElSave.checked : false;
         e.webSearchPayload = webSearchPayloadElSave ? webSearchPayloadElSave.value.trim() : '';
+
+        const realLocationEnabled = document.getElementById('setting-real-location-enabled');
+        if (realLocationEnabled) e.realLocation = { enabled: realLocationEnabled.checked };
 
         // 保存环境与天气增强设置
         if (!e.weatherSettings) e.weatherSettings = {};
@@ -2850,7 +3220,9 @@ async function saveSettingsFromSidebar() {
         }
 
         if (!e.autoReply) e.autoReply = {};
+        const previousAutoReply = { ...e.autoReply };
         e.autoReply.enabled = document.getElementById('setting-auto-reply-enabled').checked;
+        if (e.autoReply.enabled && !previousAutoReply.enabled) e.autoReply.serverEnabledAt = Date.now();
         
         const modeSelect = document.getElementById('setting-auto-reply-mode');
         e.autoReply.mode = modeSelect ? modeSelect.value : 'fixed';
@@ -2925,18 +3297,46 @@ async function saveSettingsFromSidebar() {
         if (window.McpManager && document.getElementById('chat-mcp-settings')) e.mcpSettings = window.McpManager.readPermissionEditor(document.getElementById('chat-mcp-settings'));
         // phoneControlVisibleCharIds 的保存将在弹窗确认时直接操作 db 并触发 saveData，这里无需额外处理，只需保持状态同步
 
-        if (await saveData() === false) return;
-        if (window.MomentsControls) await window.MomentsControls.reschedule(e.momentsActorId || 'char:' + e.id);
+        const previousChatFilesEnabled = e.chatFilesEnabled;
+        const previousChatForwardEnabled = e.chatForwardEnabled;
+        const previousMusicTogetherInvites = e.musicTogetherInvitesEnabled;
+        window.OvoChatFiles?.readSettings(e);
+        e.momentsPostEnabled = document.getElementById('setting-character-moments-post').checked;
+        e.momentsReplyEnabled = document.getElementById('setting-character-moments-reply').checked;
+        window.OvoChatForward?.readSettings(e);
+        window.MusicTogetherChat?.readSettings(e);
+        const restoreRoleStickerSettings = window.RoleStickerCollection?.saveSettings(e);
+        if (!(await window.CharacterProfile.saveRemarkSettings(e, editedRemark, notifyRemarkChange, saveData))) {
+            e.chatFilesEnabled = previousChatFilesEnabled;
+            e.chatForwardEnabled = previousChatForwardEnabled;
+            e.characterMessageReactionsEnabled = previousReactionSetting;
+            e.musicTogetherInvitesEnabled = previousMusicTogetherInvites;
+            restoreRoleStickerSettings?.();
+            return false;
+        }
+        if (currentChatId === e.id) window.OvoChatFiles?.updateUI(e, currentChatType);
+        if (currentChatId === e.id && editedRemark !== undefined) remarkInput.defaultValue = e.remarkName;
         if (currentChatId === e.id && typeof currentQuoteInfo !== 'undefined' && currentQuoteInfo?.senderId === 'user_me') {
             const name = window.CharacterProfile?.getUserNickname(e) || e.myName;
             document.querySelector('#reply-preview-bar .reply-preview-name').textContent = `回复 ${name}`;
         }
-        showToast('设置已保存！');
+        const serverBackground = window.OvoServerBackground;
+        if (serverBackground?.ownsAutomatic(e.id) && (e.autoReply.enabled || previousAutoReply.enabled)) {
+            try {
+                await serverBackground.syncAutomatic(e);
+                serverBackground.feedback(e.autoReply.enabled ? '后台自动发送已启用' : '后台自动发送已关闭',
+                    e.autoReply.enabled ? '关闭 OVO 后，服务器也会按所设间隔生成消息。' : '服务器已取消自动发送任务。');
+            } catch (error) {
+                serverBackground.feedback('自动发送未能同步', serverBackground.explain(error), error);
+            }
+        } else showToast('设置已保存！');
         chatRoomTitle.textContent = e.remarkName;
         renderChatList();
         // updateCustomBubbleStyle(currentChatId, e.customBubbleCss, e.useCustomBubbleCss); // 移除实时应用以防污染设置页
         currentPage = 1;
         renderMessages(false, true);
+        return true;
     }
+    return false;
 }
 

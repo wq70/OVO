@@ -255,13 +255,13 @@ const VoiceSelector = {
             <div class="voice-item ${this.selectedVoiceId === voice.id ? 'selected' : ''}" 
                  data-voice-id="${this.escapeHtml(voice.id)}"
                  data-voice-name="${this.escapeHtml(voice.name)}"
-                 style="padding: 12px; border: 1px solid #eee; border-radius: 8px; margin-bottom: 8px; cursor: pointer; transition: all 0.2s; background: ${this.selectedVoiceId === voice.id ? '#e3f2fd' : 'white'};">
+                 style="padding: 12px; border-radius: 8px; margin-bottom: 8px; cursor: pointer;">
                 <div style="display: flex; justify-content: space-between; align-items: center;">
                     <div style="min-width: 0; flex: 1;">
                         <div style="font-weight: bold; margin-bottom: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${this.escapeHtml(voice.name)}</div>
-                        <div style="font-size: 11px; color: #999;">${this.escapeHtml(voice.lang)} · ${this.escapeHtml(voice.gender)}</div>
+                        <div style="font-size: 11px; color: var(--ovo-night-muted, #999);">${this.escapeHtml(voice.lang)} · ${this.escapeHtml(voice.gender)}</div>
                     </div>
-                    <div style="font-size: 11px; color: #666; max-width: 45%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${this.escapeHtml(voice.id)}</div>
+                    <div style="font-size: 11px; color: var(--ovo-night-text, #666); max-width: 45%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${this.escapeHtml(voice.id)}</div>
                 </div>
             </div>
         `).join('');
@@ -276,7 +276,7 @@ const VoiceSelector = {
         });
 
         if (filteredVoices.length === 0) {
-            container.innerHTML = '<div style="text-align: center; color: #999; padding: 40px;">没有找到匹配的音色</div>';
+            container.innerHTML = '<div style="text-align: center; color: var(--ovo-night-muted, #999); padding: 40px;">没有找到匹配的音色</div>';
         }
     },
 
@@ -286,13 +286,7 @@ const VoiceSelector = {
         
         // 更新选中状态
         document.querySelectorAll('.voice-item').forEach(item => {
-            if (item.dataset.voiceId === voiceId) {
-                item.classList.add('selected');
-                item.style.background = '#e3f2fd';
-            } else {
-                item.classList.remove('selected');
-                item.style.background = 'white';
-            }
+            item.classList.toggle('selected', item.dataset.voiceId === voiceId);
         });
     },
 

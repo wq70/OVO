@@ -25,7 +25,7 @@ function renderPostDetail(post) {
             const userAvatarUrl = comment.avatar || (commentAccount && commentAccount.avatar) || defaultAvatarUrl;
             const avatarHtml = isUserComment
                 ? `<img src="${forumEscapeHtml(forumSafeImageUrl(userAvatarUrl))}" class="comment-author-avatar" alt="" style="width:36px;height:36px;border-radius:50%;object-fit:cover;flex-shrink:0;">`
-                : `<div class="comment-author-avatar" style="background-color: ${getStableColor(comment.authorId)}">${forumEscapeHtml(firstChar)}</div>`;
+                : `<div class="comment-author-avatar" style="--forum-avatar-color: ${getStableColor(comment.authorId)}">${forumEscapeHtml(firstChar)}</div>`;
             
             const authorBadge = isAuthor ? '<span class="author-badge">楼主</span>' : '';
             const isNpcComment = comment.authorId && String(comment.authorId).indexOf('npc') === 0;
@@ -63,7 +63,7 @@ function renderPostDetail(post) {
 
     const authorAvatarHtml = isOwnPost
         ? `<img src="${forumEscapeHtml(forumSafeImageUrl(postAccount.avatar || defaultAvatarUrl))}" class="author-avatar author-avatar-img" alt="" style="width:40px;height:40px;border-radius:50%;object-fit:cover;flex-shrink:0;">`
-        : (() => { const authorFirstChar = (post.username || '').charAt(0).toUpperCase() || '?'; return `<div class="author-avatar" style="background-color:${getStableColor(post.isAnonymous ? post.id : post.authorId)};color:#fff;">${forumEscapeHtml(authorFirstChar)}</div>`; })();
+        : (() => { const authorFirstChar = (post.username || '').charAt(0).toUpperCase() || '?'; return `<div class="author-avatar" style="--forum-avatar-color:${getStableColor(post.isAnonymous ? post.id : post.authorId)};color:var(--ovo-night-text, #fff);">${forumEscapeHtml(authorFirstChar)}</div>`; })();
 
     detailScreen.innerHTML = `
     <header class="app-header">
@@ -106,7 +106,7 @@ function renderPostDetail(post) {
                         <span>收藏</span>
                     </div>
                     ${isOwnPost ? `<button type="button" class="action-item" id="edit-post-btn" data-post-id="${forumEscapeHtml(post.id)}" style="border:none;background:none;"><span>编辑</span></button>` : ''}
-                    ${isOwnPost || forumIsOtherPersonPost(post) ? `<button type="button" class="action-item" id="delete-post-btn" data-post-id="${forumEscapeHtml(post.id)}" style="color:#ff4757;border:none;background:none;"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M19,4H15.5L14.5,3H9.5L8.5,4H5V6H19M6,19A2,2 0 0,0 8,21H16A2,2 0 0,0 18,19V7H6V19Z"/></svg><span>删除</span></button>` : ''}
+                    ${isOwnPost || forumIsOtherPersonPost(post) ? `<button type="button" class="action-item" id="delete-post-btn" data-post-id="${forumEscapeHtml(post.id)}" style="color:var(--ovo-night-danger, #ff4757);border:none;background:none;"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M19,4H15.5L14.5,3H9.5L8.5,4H5V6H19M6,19A2,2 0 0,0 8,21H16A2,2 0 0,0 18,19V7H6V19Z"/></svg><span>删除</span></button>` : ''}
                 </div>
             </div>
         </div>
@@ -118,20 +118,20 @@ function renderPostDetail(post) {
             </ul>
         </div>
 
-        <div class="comment-input-wrapper" style="position:sticky;bottom:0;background:var(--panel-bg,#fff);border-top:1px solid #e0e0e0;padding:0;display:flex;flex-direction:column;">
+        <div class="comment-input-wrapper" style="position:sticky;bottom:0;background:var(--panel-bg,var(--ovo-night-input, #fff));border-top:1px solid var(--ovo-night-control, #e0e0e0);padding:0;display:flex;flex-direction:column;">
             <div id="forum-reply-bar" class="forum-reply-bar" style="display:none;">
                 <span class="forum-reply-bar-text">回复 <span id="forum-reply-bar-name"></span></span>
                 <button type="button" id="forum-reply-bar-close" class="forum-reply-bar-close">&times;</button>
             </div>
             <div style="display:flex;gap:10px;align-items:center;padding:10px 15px;">
-            <input type="text" id="forum-comment-input" placeholder="写下你的评论..." autocomplete="off" style="flex:1;padding:10px 15px;border:1px solid #e0e0e0;border-radius:20px;outline:none;">
+            <input type="text" id="forum-comment-input" placeholder="写下你的评论..." autocomplete="off" style="flex:1;padding:10px 15px;border:1px solid var(--ovo-night-control, #e0e0e0);border-radius:20px;outline:none;">
             <button type="button" id="ai-reply-comment-btn" class="icon-btn ai-reply-btn" title="AI回复" style="width:40px;height:40px;">
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
                     <path d="M8 10h.01M12 10h.01M16 10h.01"></path>
                 </svg>
             </button>
-            <button type="button" id="send-forum-comment-btn" class="icon-btn" style="background:var(--primary-color);color:#fff;border:none;border-radius:50%;width:40px;height:40px;display:flex;align-items:center;justify-content:center;box-shadow:none;">
+            <button type="button" id="send-forum-comment-btn" class="icon-btn" style="background:var(--primary-color);color:var(--ovo-night-secondary, #fff);border:none;border-radius:50%;width:40px;height:40px;display:flex;align-items:center;justify-content:center;box-shadow:none;">
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
             </button>
             </div>
@@ -473,7 +473,7 @@ function openSharePostModal(postId) {
                 <label for="share-to-${forumEscapeHtml(group.id)}" style="display: flex; align-items: center; gap: 10px;">
                     <img src="${forumEscapeHtml(forumSafeImageUrl(group.avatar))}" alt="${forumEscapeHtml(group.name)}" style="width: 32px; height: 32px; border-radius: 50%;">
                     ${forumEscapeHtml(group.name)}
-                    <span style="font-size: 12px; color: #999;">[群聊]</span>
+                    <span style="font-size: 12px; color: var(--ovo-night-muted, #999);">[群聊]</span>
                 </label>
             `;
             charList.appendChild(li);
@@ -481,7 +481,7 @@ function openSharePostModal(postId) {
     }
 
     if (db.characters.length === 0 && (!db.groups || db.groups.length === 0)) {
-        charList.innerHTML = '<li style="color: #888;">暂无可以分享的对象。</li>';
+        charList.innerHTML = '<li style="color: var(--ovo-night-muted, #888);">暂无可以分享的对象。</li>';
     }
 
     if (detailsElement) detailsElement.open = false;
@@ -536,7 +536,7 @@ function openShareCommentModal(postId, commentIndex) {
                 <label for="share-to-${forumEscapeHtml(group.id)}" style="display: flex; align-items: center; gap: 10px;">
                     <img src="${forumEscapeHtml(forumSafeImageUrl(group.avatar))}" alt="${forumEscapeHtml(group.name)}" style="width: 32px; height: 32px; border-radius: 50%;">
                     ${forumEscapeHtml(group.name)}
-                    <span style="font-size: 12px; color: #999;">[群聊]</span>
+                    <span style="font-size: 12px; color: var(--ovo-night-muted, #999);">[群聊]</span>
                 </label>
             `;
             charList.appendChild(li);
@@ -544,7 +544,7 @@ function openShareCommentModal(postId, commentIndex) {
     }
 
     if (db.characters.length === 0 && (!db.groups || db.groups.length === 0)) {
-        charList.innerHTML = '<li style="color: #888;">暂无可以分享的对象。</li>';
+        charList.innerHTML = '<li style="color: var(--ovo-night-muted, #888);">暂无可以分享的对象。</li>';
     }
 
     if (detailsElement) detailsElement.open = false;

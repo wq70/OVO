@@ -4,23 +4,25 @@
 }
 
 .voice-lang-filter.active {
-    background: var(--primary-color) !important;
-    color: white !important;
+    background: var(--ovo-night-selected, var(--primary-color)) !important;
+    color: var(--ovo-night-selected-text, white) !important;
     border-color: var(--primary-color) !important;
 }
 
 .voice-item {
-    transition: all 0.2s;
+    border: 1px solid var(--ovo-night-line, #eee);
+    background: var(--ovo-night-surface, white);
+    transition: background-color 0.2s, border-color 0.2s;
 }
 
 .voice-item:hover {
-    background: #f5f5f5 !important;
-    border-color: var(--primary-color) !important;
+    background: var(--ovo-night-hover, #f5f5f5);
+    border-color: var(--primary-color);
 }
 
 .voice-item.selected {
-    background: #e3f2fd !important;
-    border-color: var(--primary-color) !important;
+    background: var(--ovo-night-selected, #e3f2fd);
+    border-color: var(--primary-color);
 }
 
 #voice-list-container {
@@ -37,10 +39,10 @@
 }
 
 #voice-list-container::-webkit-scrollbar-thumb {
-    background: #ccc;
+    background: var(--ovo-night-surface, #ccc);
     border-radius: 3px;
 }
 
 #voice-list-container::-webkit-scrollbar-thumb:hover {
-    background: #999;
+    background: var(--ovo-night-hover, #999);
 }

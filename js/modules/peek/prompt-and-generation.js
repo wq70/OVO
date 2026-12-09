@@ -28,12 +28,12 @@ function generatePeekContentPrompt(char, appType, mainChatContext, format = getP
     }
     let associatedIds = char.worldBookIds || [];
     if (isOfflineNode) {
-        associatedIds = (char.offlineWorldBookIds && char.offlineWorldBookIds.length > 0) ? char.offlineWorldBookIds : (char.worldBookIds || []);
+        associatedIds = (char.offlineWorldBookSelectionExplicit || char.offlineWorldBookIds?.length) ? (char.offlineWorldBookIds || []) : (char.worldBookIds || []);
     }
-    const globalBooks = db.worldBooks.filter(wb => wb.isGlobal && !wb.disabled);
+    const globalBooks = db.worldBooks.filter(wb => wb.isGlobal && isWorldBookEntryEnabled(wb));
     const globalIds = globalBooks.map(wb => wb.id);
     const allBookIds = [...new Set([...associatedIds, ...globalIds])];
-    const associatedWorldBooks = allBookIds.map(id => db.worldBooks.find(wb => wb.id === id)).filter(wb => wb && !wb.disabled);
+    const associatedWorldBooks = allBookIds.map(id => db.worldBooks.find(wb => wb.id === id)).filter(isWorldBookEntryEnabled);
     if (associatedWorldBooks.length > 0) {
         const worldBookContext = associatedWorldBooks.map(wb => `设定名: ${wb.name}\n内容: ${wb.content}`).join('\n\n');
         prompt += `\n为了更好地理解背景，请参考以下世界观设定：\n---\n${worldBookContext}\n---\n`;
@@ -278,12 +278,12 @@ ${example(`<result>
             }
             let associatedIds = char.worldBookIds || [];
             if (isOfflineNode) {
-                associatedIds = (char.offlineWorldBookIds && char.offlineWorldBookIds.length > 0) ? char.offlineWorldBookIds : (char.worldBookIds || []);
+                associatedIds = (char.offlineWorldBookSelectionExplicit || char.offlineWorldBookIds?.length) ? (char.offlineWorldBookIds || []) : (char.worldBookIds || []);
             }
-            const globalBooks = db.worldBooks.filter(wb => wb.isGlobal && !wb.disabled);
+            const globalBooks = db.worldBooks.filter(wb => wb.isGlobal && isWorldBookEntryEnabled(wb));
             const globalIds = globalBooks.map(wb => wb.id);
             const allBookIds = [...new Set([...associatedIds, ...globalIds])];
-            const worldBooks = allBookIds.map(id => db.worldBooks.find(wb => wb.id === id)).filter(wb => wb && !wb.disabled);
+            const worldBooks = allBookIds.map(id => db.worldBooks.find(wb => wb.id === id)).filter(isWorldBookEntryEnabled);
             const worldBookText = worldBooks.length
                 ? worldBooks.map(wb => `【${wb.name}】\n${wb.content}`).join('\n\n')
                 : '无';

@@ -255,7 +255,7 @@ function renderTheaterScenarios() {
         const cardBody = `
             <div class="theater-scenario-header">
                 <div class="theater-scenario-title">
-                    ${scenario.isFavorite ? '<span class="theater-favorite-icon" style="color: #ffd700; margin-right: 5px;">★</span>' : ''}
+                    ${scenario.isFavorite ? '<span class="theater-favorite-icon" style="color: var(--ovo-night-warning, #ffd700); margin-right: 5px;">★</span>' : ''}
                     ${scenario.charGenerated ? '<span class="theater-char-generated-icon" title="由角色主动创作" style="margin-right: 4px;">❤️</span>' : ''}
                     ${DOMPurify.sanitize(scenario.title || '剧情')}
                 </div>
@@ -442,7 +442,7 @@ function showTheaterScenarioDetail(scenario) {
     
     const contentDisplay = isEditing 
         ? `<textarea id="theater-edit-content" class="theater-edit-textarea">${DOMPurify.sanitize(scenario.content)}</textarea>
-           <div class="theater-edit-controls" style="margin-top: 15px; padding: 15px; background: rgba(255, 255, 255, 0.9); border-radius: 12px; border: 0.5px solid rgba(0, 0, 0, 0.06);">
+           <div class="theater-edit-controls" style="margin-top: 15px; padding: 15px; background: var(--ovo-night-surface, rgba(255, 255, 255, 0.9)); border-radius: 12px; border: 0.5px solid rgba(0, 0, 0, 0.06);">
                <div class="theater-action-row-font-size">
                    <label class="theater-font-size-label">字号：</label>
                    <input type="range" id="theater-edit-font-size-slider" class="theater-font-size-slider" min="10" max="24" value="${fontSize}" step="1">
@@ -472,7 +472,7 @@ function showTheaterScenarioDetail(scenario) {
     detailContent.innerHTML = `
         <div class="theater-detail-header">
             <h2 class="theater-detail-title" style="display: flex; align-items: center; flex-wrap: wrap; gap: 10px;">
-                ${scenario.isFavorite ? '<span class="theater-favorite-icon" style="color: #ffd700; margin-right: 5px;">★</span>' : ''}
+                ${scenario.isFavorite ? '<span class="theater-favorite-icon" style="color: var(--ovo-night-warning, #ffd700); margin-right: 5px;">★</span>' : ''}
                 ${scenario.charGenerated ? '<span title="由角色主动创作">❤️</span>' : ''}
                 ${scenario.isEditingTitle || (isEditing && !scenario.isEditing)
                     ? `<input type="text" id="theater-edit-title" class="theater-edit-title-input" value="${DOMPurify.sanitize(scenario.title || '剧情')}">`

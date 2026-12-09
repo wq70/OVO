@@ -401,7 +401,7 @@
         const render = async () => {
             list.innerHTML = '';
             if (!settings.items.length) {
-                list.innerHTML = '<p style="margin:8px 0;color:#999;font-size:12px;text-align:center;">暂无 Precise Reference</p>';
+                list.innerHTML = '<p style="margin:8px 0;color:var(--ovo-night-muted, #999);font-size:12px;text-align:center;">暂无 Precise Reference</p>';
                 return;
             }
             for (const [index, item] of settings.items.entries()) {
@@ -524,7 +524,7 @@
         const renderItems = async () => {
             list.innerHTML = '';
             if (!draftItems.length) {
-                list.innerHTML = '<p style="margin:8px 0;color:#999;font-size:12px;text-align:center;">暂无参考图或导入的 VIBE</p>';
+                list.innerHTML = '<p style="margin:8px 0;color:var(--ovo-night-muted, #999);font-size:12px;text-align:center;">暂无参考图或导入的 VIBE</p>';
                 return;
             }
             for (const [index, item] of draftItems.entries()) {
@@ -546,7 +546,7 @@
                     const labelEl = document.createElement('span'); labelEl.textContent = label;
                     const input = document.createElement('input'); input.type = 'range'; input.min = '0'; input.max = '1'; input.step = '0.05'; input.value = String(value); input.style.cssText = 'width:100%;min-width:0;accent-color:var(--primary-color);';
                     const output = document.createElement('span'); output.textContent = Number(value).toFixed(2);
-                    input.addEventListener('input', () => { item[key] = Number(input.value); output.textContent = Number(input.value).toFixed(2); if (key === 'informationExtracted' && modelFamily(currentModel()) === 'v4') { encodingState.textContent = '参数已变更：待编码'; encodingState.style.color = '#b77a66'; } });
+                    input.addEventListener('input', () => { item[key] = Number(input.value); output.textContent = Number(input.value).toFixed(2); if (key === 'informationExtracted' && modelFamily(currentModel()) === 'v4') { encodingState.textContent = '参数已变更：待编码'; encodingState.style.color = 'var(--ovo-night-danger, #b77a66)'; } });
                     sliders.append(labelEl, input, output);
                 };
                 makeSlider('强度', 'strength', item.strength); makeSlider('提取', 'informationExtracted', item.informationExtracted);

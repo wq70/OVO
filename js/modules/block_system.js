@@ -376,7 +376,7 @@
         char.charBlockHistory.push({ blockedAt: Date.now(), reason: char.blockedByCharReason, unblockedAt: null });
         if (typeof saveData === 'function') saveData();
         if (typeof renderChatList === 'function') renderChatList();
-        if (typeof showToast === 'function') showToast('对方已将你拉黑');
+        if (typeof showToast === 'function') showToast(`${char.realName || '角色'}已将你拉黑`);
         var overlay = document.getElementById('char-blocked-overlay');
         if (overlay) overlay.style.display = 'flex';
     }
@@ -385,6 +385,8 @@
     async function submitUserFriendRequest(charId, reason) {
         var char = db.characters.find(function (c) { return c.id === charId; });
         if (!char || !char.isBlockedByChar) return { ok: false, error: '当前未被该角色拉黑' };
+        const characterName = char.realName?.trim() || '角色';
+        const userName = char.myName?.trim() || '用户';
         var userRequests = char.userFriendRequests || [];
         var lastRejects = userRequests.filter(function (r) { return r.status === 'rejected'; });
         var prompt = '你是「' + (char.realName || char.remarkName || '角色') + '」，你的人设：\n' + getEffectivePersonaForBlock(char) + '\n\n';
@@ -434,7 +436,7 @@
             char.history.push({
                 id: 'msg_system_' + Date.now(),
                 role: 'system',
-                content: '[system-display:你已通过对方的好友申请，可以继续聊天]',
+                content: `[system-display:${characterName}通过了${userName}的好友申请，可以继续聊天]`,
                 parts: [],
                 timestamp: Date.now()
             });
@@ -442,11 +444,11 @@
             if (typeof renderChatList === 'function') renderChatList();
             var overlay = document.getElementById('char-blocked-overlay');
             if (overlay) overlay.style.display = 'none';
-            if (typeof showToast === 'function') showToast('对方已同意你的好友申请');
+            if (typeof showToast === 'function') showToast(`${characterName}已同意你的好友申请`);
             if (typeof renderMessages === 'function') renderMessages(false, true);
         } else {
             if (typeof saveData === 'function') saveData();
-            if (typeof showToast === 'function') showToast('对方拒绝了你：' + (rejectReason || '未说明理由'));
+            if (typeof showToast === 'function') showToast(`${characterName}拒绝了你的好友申请：${rejectReason || '未说明理由'}`);
         }
         return { ok: true, accept: accept, rejectReason: rejectReason };
     }
@@ -486,7 +488,7 @@
                 if (typeof currentChatId === 'undefined' || typeof currentChatType === 'undefined') return;
                 var char = db.characters && db.characters.find(function (c) { return c.id === currentChatId; });
                 if (!char || !char.isBlockedByChar) return;
-                if (typeof getAiReply === 'function') getAiReply(currentChatId, currentChatType, false, false, true);
+                if (typeof getAiReply === 'function') getAiReply(currentChatId, currentChatType, false, false, true, false, { serverBackground: true });
             });
         }
         // 「发送好友申请」→ 弹出理由输入框，提交后立即调 API 几秒内返回

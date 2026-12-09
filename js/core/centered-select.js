@@ -6,7 +6,8 @@
     let activeSelect = null;
     let activeCustom = null;
     let lastTrigger = null;
-    let ignoreOverlayClickUntil = 0;
+    let parentDialog = null;
+    let topLayer = null;
 
     function normalizeText(value) {
         return String(value || '').replace(/\s+/g, ' ').trim();
@@ -65,6 +66,7 @@
                 <div class="centered-select-search" hidden>
                     <span class="centered-select-search-icon" aria-hidden="true"></span>
                     <input type="search" class="centered-select-search-input" placeholder="搜索选项" autocomplete="off" spellcheck="false">
+                    <button type="button" class="centered-select-search-button" hidden>搜索</button>
                 </div>
                 <div class="centered-select-list" role="listbox"></div>
                 <div class="centered-select-empty" hidden>没有匹配的选项</div>
@@ -75,20 +77,26 @@
             </section>`;
         document.body.appendChild(root);
 
-        root.addEventListener('click', event => {
-            if (Date.now() >= ignoreOverlayClickUntil) return;
-            event.preventDefault();
-            event.stopPropagation();
-        }, true);
         root.querySelector('.centered-select-close').addEventListener('click', closeModal);
         root.querySelector('.centered-select-done').addEventListener('click', closeModal);
         root.addEventListener('click', event => {
             if (event.target === root) closeModal();
         });
-        root.querySelector('.centered-select-search-input').addEventListener('input', event => {
-            filterOptions(event.target.value);
+        const searchInput = root.querySelector('.centered-select-search-input');
+        const searchButton = root.querySelector('.centered-select-search-button');
+        const list = root.querySelector('.centered-select-list');
+        const submitSearch = () => {
+            filterOptions(searchInput.value);
+            list.scrollTop = 0;
+        };
+        searchInput.addEventListener('input', () => filterOptions(searchInput.value));
+        searchInput.addEventListener('keydown', event => {
+            if (event.key !== 'Enter' || event.isComposing || searchButton.hidden) return;
+            event.preventDefault();
+            submitSearch();
         });
-        root.querySelector('.centered-select-list').addEventListener('click', event => {
+        searchButton.addEventListener('click', submitSearch);
+        list.addEventListener('click', event => {
             const button = event.target.closest('.centered-select-option');
             if (!button || button.disabled || !activeSelect) return;
             chooseOption(Number(button.dataset.optionIndex));
@@ -166,12 +174,41 @@
         const search = overlay.querySelector('.centered-select-search');
         const searchInput = overlay.querySelector('.centered-select-search-input');
         search.hidden = searchableCount <= SEARCH_THRESHOLD;
+        const isApiModel = select.id === 'api-model';
+        overlay.querySelector('.centered-select-search-button').hidden = !isApiModel;
+        list.classList.toggle('is-api-model-list', isApiModel);
         searchInput.value = '';
         overlay.querySelector('.centered-select-empty').hidden = true;
     }
 
-    function openModal(select, suppressOpeningClick = false) {
+    function showOverlay(trigger) {
+        overlay.hidden = false;
+        overlay.setAttribute('aria-hidden', 'false');
+        document.body.classList.add('centered-select-open');
+
+        parentDialog = trigger.closest('dialog[open]');
+        if (!parentDialog) return;
+        if (!topLayer) {
+            topLayer = document.createElement('dialog');
+            topLayer.className = 'centered-select-top-layer';
+            topLayer.setAttribute('aria-labelledby', 'centered-select-title');
+            topLayer.addEventListener('cancel', event => {
+                event.preventDefault();
+                closeModal();
+            });
+            document.body.appendChild(topLayer);
+        }
+        parentDialog.addEventListener('close', closeModal, { once: true });
+        topLayer.appendChild(overlay);
+        const panel = overlay.querySelector('.centered-select-panel');
+        panel.removeAttribute('role');
+        panel.removeAttribute('aria-modal');
+        topLayer.showModal();
+    }
+
+    function openModal(select) {
         if (!(select instanceof HTMLSelectElement) || select.disabled || select.multiple) return;
+        if (overlay && !overlay.hidden) closeModal(false);
         if (!overlay) overlay = createModal();
         restoreCustomDropdown();
         activeSelect = select;
@@ -181,12 +218,10 @@
         overlay.querySelector('.centered-select-custom-host').hidden = true;
         overlay.querySelector('.centered-select-footer').hidden = true;
         renderOptions(select);
-        overlay.hidden = false;
-        overlay.setAttribute('aria-hidden', 'false');
-        document.body.classList.add('centered-select-open');
-        ignoreOverlayClickUntil = suppressOpeningClick ? Date.now() + 450 : 0;
+        showOverlay(select);
 
         requestAnimationFrame(() => {
+            if (activeSelect !== select) return;
             const selected = overlay.querySelector('.centered-select-option.is-selected');
             const panel = overlay.querySelector('.centered-select-panel');
             panel.focus({ preventScroll: true });
@@ -194,18 +229,28 @@
         });
     }
 
-    function closeModal() {
+    function closeModal(restoreFocus = true) {
         if (!overlay || overlay.hidden) return;
+        if (parentDialog) {
+            parentDialog.removeEventListener('close', closeModal);
+            parentDialog = null;
+            if (topLayer.open) topLayer.close();
+            const panel = overlay.querySelector('.centered-select-panel');
+            panel.setAttribute('role', 'dialog');
+            panel.setAttribute('aria-modal', 'true');
+            document.body.appendChild(overlay);
+        }
         overlay.hidden = true;
         overlay.setAttribute('aria-hidden', 'true');
         document.body.classList.remove('centered-select-open');
-        ignoreOverlayClickUntil = 0;
         activeSelect = null;
         restoreCustomDropdown();
         const trigger = lastTrigger;
         lastTrigger = null;
-        if (trigger?.isConnected && !trigger.disabled) {
-            requestAnimationFrame(() => trigger.focus({ preventScroll: true }));
+        if (restoreFocus && trigger?.isConnected && !trigger.disabled) {
+            requestAnimationFrame(() => {
+                if (overlay.hidden) trigger.focus({ preventScroll: true });
+            });
         }
     }
 
@@ -222,6 +267,7 @@
         const wrapper = display.closest('.theater-multiselect-wrapper, .theater-multiselect-container, [id$="-style-wb-container"]') || display.parentElement;
         const dropdown = wrapper?.querySelector('.theater-multiselect-dropdown');
         if (!dropdown) return;
+        if (overlay && !overlay.hidden) closeModal(false);
         if (!overlay) overlay = createModal();
         restoreCustomDropdown();
         activeSelect = null;
@@ -244,10 +290,10 @@
         dropdown.classList.add('open', 'show');
         dropdown.style.display = 'block';
         overlay.querySelector('.centered-select-footer').hidden = false;
-        overlay.hidden = false;
-        overlay.setAttribute('aria-hidden', 'false');
-        document.body.classList.add('centered-select-open');
-        requestAnimationFrame(() => overlay.querySelector('.centered-select-panel').focus({ preventScroll: true }));
+        showOverlay(display);
+        requestAnimationFrame(() => {
+            if (lastTrigger === display) overlay.querySelector('.centered-select-panel').focus({ preventScroll: true });
+        });
     }
 
     function chooseOption(optionIndex) {
@@ -258,7 +304,7 @@
         const changed = select.selectedIndex !== optionIndex;
         select.selectedIndex = optionIndex;
         closeModal();
-        if (changed) {
+        if (changed || select.hasAttribute('data-commit-current')) {
             select.dispatchEvent(new Event('input', { bubbles: true }));
             select.dispatchEvent(new Event('change', { bubbles: true }));
         }
@@ -270,11 +316,9 @@
         return select;
     }
 
-    document.addEventListener('pointerdown', event => {
-        const select = selectableFromEvent(event);
-        if (!select || event.button > 0) return;
-        event.preventDefault();
-        openModal(select, true);
+    document.addEventListener('mousedown', event => {
+        // Block the native picker while leaving touch scrolling and click detection to the browser.
+        if (event.button === 0 && selectableFromEvent(event)) event.preventDefault();
     }, true);
 
     document.addEventListener('click', event => {
@@ -323,4 +367,9 @@
     }, true);
 
     window.openCenteredSelect = openModal;
+    window.closeCenteredSelectInDialog = dialog => {
+        if (parentDialog !== dialog || !overlay || overlay.hidden) return false;
+        closeModal();
+        return true;
+    };
 })();

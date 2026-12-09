@@ -7,16 +7,18 @@ async function saveSettingsFromSidebar() {
         const retentionLimit = retentionUnlimited ? 0 : Number(retentionText);
         if (!retentionUnlimited && (!/^\d+$/.test(retentionText) || !Number.isSafeInteger(retentionLimit) || retentionLimit < 1)) {
             showToast('请输入大于 0 的整数作为历史数量提醒阈值');
+            const tab = retentionInput.closest('.settings-tab-content');
+            if (tab && !tab.classList.contains('active')) {
+                document.querySelector(`#chat-settings-screen .settings-tab-item[data-tab="${tab.id}"]`)?.click();
+            }
             retentionInput.focus();
-            return;
+            return false;
         }
         // 保存提醒阈值不删展示历史，整理在独立页面由用户手动确认。
         try { window.OvoFaceLock?.saveSettings(e); }
-        catch (error) { showToast(error.message); return; }
-        try { if (window.Moments) window.Moments.saveCharacterSettings(e); }
-        catch (error) { showToast(error.message || '动态设置无效，请检查时间'); return; }
+        catch (error) { showToast(error.message); return false; }
         try { window.CharacterProfile?.saveSettings(e); }
-        catch (error) { showToast(error.message); return; }
+        catch (error) { showToast(error.message); return false; }
         const avatarPreviewEl = document.getElementById('setting-char-avatar-preview');
         if (avatarPreviewEl) {
             e.avatar = avatarPreviewEl.src;
@@ -30,16 +32,11 @@ async function saveSettingsFromSidebar() {
         const enableDynamicAgeInput = document.getElementById('setting-char-enable-dynamic-age');
         if (enableDynamicAgeInput) e.enableDynamicAge = enableDynamicAgeInput.checked;
         
-        e.remarkName = document.getElementById('setting-char-remark').value;
+        const remarkInput = document.getElementById('setting-char-remark');
+        const editedRemark = remarkInput.value === remarkInput.defaultValue ? undefined : remarkInput.value;
+        const notifyRemarkChange = document.getElementById('setting-notify-character-remark-change').checked;
         
-        const timezoneInput = document.getElementById('setting-char-timezone');
-        const timezonePresetEl = document.getElementById('setting-char-timezone-preset');
-        if (timezoneInput) {
-            e.charTimezone = (timezoneInput.value || '').trim();
-            if (timezonePresetEl && timezonePresetEl.value && !timezoneInput.value) {
-                e.charTimezone = timezonePresetEl.value;
-            }
-        }
+        if (document.getElementById('setting-char-timezone-preset')) e.charTimezone = getChatSettingsTimezone('char');
         
         const enableDynamicTimezoneInput = document.getElementById('setting-char-enable-dynamic-timezone');
         if (enableDynamicTimezoneInput) e.enableDynamicTimezone = enableDynamicTimezoneInput.checked;
@@ -94,14 +91,7 @@ async function saveSettingsFromSidebar() {
         const myEnableDynamicTimezoneInput = document.getElementById('setting-my-enable-dynamic-timezone');
         if (myEnableDynamicTimezoneInput) e.myEnableDynamicTimezone = myEnableDynamicTimezoneInput.checked;
         
-        const myTimezoneInput = document.getElementById('setting-my-timezone');
-        const myTimezonePresetEl = document.getElementById('setting-my-timezone-preset');
-        if (myTimezoneInput) {
-            e.myTimezone = (myTimezoneInput.value || '').trim();
-            if (myTimezonePresetEl && myTimezonePresetEl.value && !myTimezoneInput.value) {
-                e.myTimezone = myTimezonePresetEl.value;
-            }
-        }
+        if (document.getElementById('setting-my-timezone-preset')) e.myTimezone = getChatSettingsTimezone('my');
         
         e.theme = document.getElementById('setting-theme-color').value;
         e.maxMemory = document.getElementById('setting-max-memory').value;
@@ -130,6 +120,8 @@ async function saveSettingsFromSidebar() {
             ensureAutoJournalState(e);
         }
         e.autoJournalEnabled = document.getElementById('setting-auto-journal-enabled').checked;
+        const journalAutoFavorite = document.getElementById('setting-journal-auto-favorite');
+        if (journalAutoFavorite) e.journalAutoFavorite = journalAutoFavorite.checked;
         const memoryModeElSave = document.getElementById('setting-memory-mode');
         e.memoryMode = memoryModeElSave ? memoryModeElSave.value : 'journal';
         const autoJournalIntervalInput = parseInt(document.getElementById('setting-auto-journal-interval').value, 10);
@@ -262,6 +254,10 @@ async function saveSettingsFromSidebar() {
 
         e.showStatusUpdateMsg = document.getElementById('setting-show-status-update-msg').checked;
         e.showReminderMsg = document.getElementById('setting-show-reminder-msg').checked;
+        window.PollSystem?.readSettings(e, 'private');
+        const reactionSetting = document.getElementById('setting-character-message-reactions');
+        const previousReactionSetting = e.characterMessageReactionsEnabled;
+        if (reactionSetting) e.characterMessageReactionsEnabled = reactionSetting.checked;
         const pokeEnabledEl = document.getElementById('setting-poke-enabled');
         e.pokeEnabled = !!(pokeEnabledEl && pokeEnabledEl.checked);
         const pokeTriggerModeEl = document.getElementById('setting-poke-trigger-mode');
@@ -319,6 +315,9 @@ async function saveSettingsFromSidebar() {
         const webSearchPayloadElSave = document.getElementById('setting-char-web-search-payload');
         e.webSearchEnabled = webSearchEnabledElSave ? webSearchEnabledElSave.checked : false;
         e.webSearchPayload = webSearchPayloadElSave ? webSearchPayloadElSave.value.trim() : '';
+
+        const realLocationEnabled = document.getElementById('setting-real-location-enabled');
+        if (realLocationEnabled) e.realLocation = { enabled: realLocationEnabled.checked };
 
         // 保存环境与天气增强设置
         if (!e.weatherSettings) e.weatherSettings = {};
@@ -386,7 +385,9 @@ async function saveSettingsFromSidebar() {
         }
 
         if (!e.autoReply) e.autoReply = {};
+        const previousAutoReply = { ...e.autoReply };
         e.autoReply.enabled = document.getElementById('setting-auto-reply-enabled').checked;
+        if (e.autoReply.enabled && !previousAutoReply.enabled) e.autoReply.serverEnabledAt = Date.now();
         
         const modeSelect = document.getElementById('setting-auto-reply-mode');
         e.autoReply.mode = modeSelect ? modeSelect.value : 'fixed';
@@ -461,18 +462,46 @@ async function saveSettingsFromSidebar() {
         if (window.McpManager && document.getElementById('chat-mcp-settings')) e.mcpSettings = window.McpManager.readPermissionEditor(document.getElementById('chat-mcp-settings'));
         // phoneControlVisibleCharIds 的保存将在弹窗确认时直接操作 db 并触发 saveData，这里无需额外处理，只需保持状态同步
 
-        if (await saveData() === false) return;
-        if (window.MomentsControls) await window.MomentsControls.reschedule(e.momentsActorId || 'char:' + e.id);
+        const previousChatFilesEnabled = e.chatFilesEnabled;
+        const previousChatForwardEnabled = e.chatForwardEnabled;
+        const previousMusicTogetherInvites = e.musicTogetherInvitesEnabled;
+        window.OvoChatFiles?.readSettings(e);
+        e.momentsPostEnabled = document.getElementById('setting-character-moments-post').checked;
+        e.momentsReplyEnabled = document.getElementById('setting-character-moments-reply').checked;
+        window.OvoChatForward?.readSettings(e);
+        window.MusicTogetherChat?.readSettings(e);
+        const restoreRoleStickerSettings = window.RoleStickerCollection?.saveSettings(e);
+        if (!(await window.CharacterProfile.saveRemarkSettings(e, editedRemark, notifyRemarkChange, saveData))) {
+            e.chatFilesEnabled = previousChatFilesEnabled;
+            e.chatForwardEnabled = previousChatForwardEnabled;
+            e.characterMessageReactionsEnabled = previousReactionSetting;
+            e.musicTogetherInvitesEnabled = previousMusicTogetherInvites;
+            restoreRoleStickerSettings?.();
+            return false;
+        }
+        if (currentChatId === e.id) window.OvoChatFiles?.updateUI(e, currentChatType);
+        if (currentChatId === e.id && editedRemark !== undefined) remarkInput.defaultValue = e.remarkName;
         if (currentChatId === e.id && typeof currentQuoteInfo !== 'undefined' && currentQuoteInfo?.senderId === 'user_me') {
             const name = window.CharacterProfile?.getUserNickname(e) || e.myName;
             document.querySelector('#reply-preview-bar .reply-preview-name').textContent = `回复 ${name}`;
         }
-        showToast('设置已保存！');
+        const serverBackground = window.OvoServerBackground;
+        if (serverBackground?.ownsAutomatic(e.id) && (e.autoReply.enabled || previousAutoReply.enabled)) {
+            try {
+                await serverBackground.syncAutomatic(e);
+                serverBackground.feedback(e.autoReply.enabled ? '后台自动发送已启用' : '后台自动发送已关闭',
+                    e.autoReply.enabled ? '关闭 OVO 后，服务器也会按所设间隔生成消息。' : '服务器已取消自动发送任务。');
+            } catch (error) {
+                serverBackground.feedback('自动发送未能同步', serverBackground.explain(error), error);
+            }
+        } else showToast('设置已保存！');
         chatRoomTitle.textContent = e.remarkName;
         renderChatList();
         // updateCustomBubbleStyle(currentChatId, e.customBubbleCss, e.useCustomBubbleCss); // 移除实时应用以防污染设置页
         currentPage = 1;
         renderMessages(false, true);
+        return true;
     }
+    return false;
 }
 

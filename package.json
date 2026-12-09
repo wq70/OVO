@@ -16,18 +16,22 @@
     "test:storage": "node scripts/test-storage-save-failures.mjs && node scripts/test-storage-audit.mjs && node scripts/test-token-storage.mjs && node scripts/test-status-storage.mjs",
     "test:tokens": "node scripts/test-token-accounting.mjs && node scripts/test-token-storage.mjs",
     "build": "node scripts/build.mjs",
-    "check": "node scripts/test-push.mjs && node scripts/verify.mjs && node scripts/test-file-download.mjs && node scripts/test-bilingual.mjs && node scripts/test-moments-batch.mjs && node scripts/test-moments-comment-edit.mjs && node scripts/test-moments-controls.mjs && node scripts/test-poke.mjs && node scripts/test-character-profile.mjs && node scripts/test-follow-up-reply.mjs && node scripts/test-prompt-studio.mjs && node scripts/test-vector-memory.mjs && node scripts/test-call-reply.mjs && node scripts/test-chat-provider-adapters.mjs && node scripts/test-api-generation-params.mjs && node scripts/test-avatar-system.mjs && node scripts/test-forum-system.mjs && node scripts/test-reply-resilience.mjs && node scripts/test-wallet-background.mjs && node scripts/test-peek-history.mjs && node scripts/test-keep-alive.mjs && node scripts/test-service-worker.mjs && node scripts/test-novelai-vibe.mjs && node scripts/test-style-rescue.mjs && node scripts/test-role-api.mjs && node scripts/test-face-lock.mjs && node scripts/test-storage-save-failures.mjs && node scripts/test-music.mjs && node scripts/test-moments-memory.mjs",
-    "test:moments": "node scripts/test-moments.mjs && node scripts/test-moments-batch.mjs && node scripts/test-moments-comment-edit.mjs && node scripts/test-moments-controls.mjs && node scripts/test-moments-memory.mjs",
+    "build:reading-local": "node scripts/build-reading-local.mjs",
+    "check": "node scripts/test-push.mjs && node scripts/verify.mjs && node scripts/test-file-download.mjs && node scripts/test-bilingual.mjs && node scripts/test-poke.mjs && node scripts/test-character-profile.mjs && node scripts/test-follow-up-reply.mjs && node scripts/test-prompt-studio.mjs && node scripts/test-vector-memory.mjs && node scripts/test-call-reply.mjs && node scripts/test-chat-provider-adapters.mjs && node scripts/test-api-generation-params.mjs && node scripts/test-avatar-system.mjs && node scripts/test-forum-system.mjs && node scripts/test-reply-resilience.mjs && node scripts/test-chat-extra-requests.mjs && node scripts/test-wallet-background.mjs && node scripts/test-peek-history.mjs && node scripts/test-keep-alive.mjs && node scripts/test-service-worker.mjs && node scripts/test-notification-appearance.mjs && node scripts/test-novelai-vibe.mjs && node scripts/test-style-rescue.mjs && node scripts/test-role-api.mjs && node scripts/test-face-lock.mjs && node scripts/test-storage-save-failures.mjs && node scripts/test-music.mjs",
     "test:prompt": "node scripts/test-prompt-studio.mjs",
     "test:follow-up": "node scripts/test-follow-up-reply.mjs",
     "test:poke": "node scripts/test-poke.mjs",
+    "test:polls": "node scripts/test-polls.mjs",
+    "test:polls-browser": "node scripts/test-polls-browser.mjs",
+    "test:location": "node scripts/test-chat-location.mjs",
+    "test:location-browser": "node scripts/test-chat-location-browser.mjs",
     "test:character-profile": "node scripts/test-character-profile.mjs",
     "test:character-profile-browser": "node scripts/test-character-profile-browser.mjs",
     "test:vector": "node scripts/test-vector-memory.mjs",
     "test:call": "node scripts/test-call-reply.mjs",
     "test:avatar": "node scripts/test-avatar-system.mjs",
     "test:forum": "node scripts/test-forum-system.mjs",
-    "test:resilience": "node scripts/test-reply-resilience.mjs && node scripts/test-keep-alive.mjs",
+    "test:resilience": "node scripts/test-reply-resilience.mjs && node scripts/test-chat-extra-requests.mjs && node scripts/test-keep-alive.mjs",
     "test:wallet": "node scripts/test-wallet-background.mjs",
     "test:service-worker": "node scripts/test-service-worker.mjs && node scripts/test-file-update.mjs",
     "test:mcp": "node scripts/test-mcp.mjs",
@@ -41,6 +45,7 @@
     "test:peek-browser": "node scripts/test-peek-history-browser.mjs"
   },
   "devDependencies": {
-    "parse5": "8.0.1"
+    "parse5": "8.0.1",
+    "rolldown": "1.1.4"
   }
 }

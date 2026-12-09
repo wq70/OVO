@@ -187,7 +187,7 @@ for (const type of ['private', 'group']) {
     const h = harness(); let completed = false;
     h.context.window.ReplyResilience = { canFinalize: () => true, markFinalizing: async () => {}, complete: async () => { completed = true; } };
     Object.assign(h.context, { chat: h.db.characters[0], chatId: 'a', chatType: 'private', requestAbortController: null,
-        replyTask: { id: 'task' }, replyOptions: {}, backgroundReason: '', apiConfig: {},
+        replyTask: { id: 'task' }, replyOptions: {}, backgroundReason: '', apiConfig: {}, tavernStory: null,
         isBackground: false, isSummary: false, isCharBlockedMonologue: false, isPhoneControlRevokeAttempt: false,
         handleAiReplyContent: async text => { h.db.characters[0].history.push({ id: 'reply', content: text }); } });
     const start = requestSource.indexOf('    const persistTargetChat =');

@@ -82,7 +82,6 @@
     initialized: false,
     initializing: false,
     busy: new Set(),
-    sessions: new Map(),
     clients: new Map(),
     eventStreams: new Map(),
     subscriptions: new Map()
@@ -106,7 +105,24 @@
 
   async function showCustomAlert(title, message) {
     if (typeof window.showAppConfirmDialog === 'function') {
-      await window.showAppConfirmDialog({ title, message: String(message || ''), confirmText: '知道了', cancelText: '取消', dismissText: '' });
+      const focused = document.activeElement;
+      const dialog = window.showAppConfirmDialog({ title, message: String(message || ''), confirmText: '知道了', cancelText: '取消', dismissText: '' });
+      const overlay = document.getElementById('app-confirm-dialog');
+      const sheet = els.sheetBackdrop;
+      const screen = document.getElementById('mcp-screen');
+      const covered = [screen, sheet].filter(element => element && !element.inert && element.getClientRects().length);
+      const previousZIndex = overlay?.style.zIndex;
+      if (overlay && sheet?.classList.contains('visible')) {
+        overlay.style.zIndex = String(Math.max(Number(getComputedStyle(overlay).zIndex), Number(getComputedStyle(sheet).zIndex) + 1));
+      }
+      for (const element of covered) element.inert = true;
+      try {
+        await dialog;
+      } finally {
+        if (overlay) overlay.style.zIndex = previousZIndex;
+        for (const element of covered) element.inert = false;
+        if (focused?.isConnected && !focused.closest('#app-confirm-dialog')) focused.focus({ preventScroll: true });
+      }
       return;
     }
     window.alert(`${title}\n\n${message}`);
@@ -183,10 +199,12 @@
       dexieDB.mcpSubscriptions.toArray()
     ]);
     const secretMap = new Map(secrets.map(item => [item.id, item]));
+    const previousConnections = new Map(state.connections.map(item => [item.id, item]));
     state.connections = connections.map(connection => {
-      const secret = secretMap.get(connection.id);
-      const session = state.sessions.get(connection.id);
-      return { ...connection, ...(secret || {}), ...(session || {}), id: connection.id };
+      const previous = previousConnections.get(connection.id) || {};
+      const secret = secretMap.get(connection.id) || { secret: '', accessToken: '', refreshToken: '', pairingCode: '', deviceId: '' };
+      // Keep open streams and their request queues attached to the same connection.
+      return Object.assign(previous, connection, secret, { id: connection.id });
     }).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
     state.activities = activities;
     state.subscriptions = new Map(subscriptions.map(item => [`${item.connectionId}:${item.uri}`, item]));
@@ -316,7 +334,7 @@
           <div class="mcp-node-footer">
             <div class="mcp-node-chips">
               <span class="mcp-chip">${escapeHtml(info.short)}</span>
-              <span class="mcp-chip">${capCount ? `${capCount} 项能力` : '未同步'}</span>
+              <span class="mcp-chip">${capCount || (connection.status === 'online' && connection.capabilities) ? `${capCount} 项能力` : '未同步'}</span>
               ${connection.latencyMs ? `<span class="mcp-chip">${connection.latencyMs}ms</span>` : ''}
             </div>
             <div class="mcp-node-action-btns">
@@ -823,7 +841,12 @@
       delete connection.accessToken;
       delete connection.headerName;
     }
-    state.clients.delete(connection.id);
+    if (existing) {
+      stopEventStream(connection.id);
+      const client = state.clients.get(connection.id);
+      state.clients.delete(connection.id);
+      if (client) void client.close();
+    }
     await persistConnection(connection);
     await logActivity({
       connection,
@@ -859,7 +882,7 @@
         <dt>状态</dt><dd><span class="mcp-status-tag ${statusClass(connection)}">${statusLabel(connection)}</span></dd>
         <dt>地址/设备</dt><dd>${escapeHtml(endpoint)}</dd>
         <dt>传输</dt><dd>${escapeHtml(connection.transport || connection.bluetoothMode || '自动')}</dd>
-        <dt>能力</dt><dd>${capabilityCount ? `${capabilityCount} 项` : '尚未发现'}</dd>
+        <dt>能力</dt><dd>${capabilityCount || (connection.status === 'online' && connection.capabilities) ? `${capabilityCount} 项` : '尚未发现'}</dd>
         <dt>协议</dt><dd>${escapeHtml(connection.protocolVersion || '尚未协商')}</dd>
         <dt>最近检查</dt><dd>${formatTime(connection.lastTestedAt, true)}</dd>
         <dt>卡片范围</dt><dd>${connection.availability === 'all_chats' ? '所有聊天' : connection.availability === 'current_chat' ? '指定聊天' : '仅 MCP 中心'}</dd>
@@ -878,7 +901,7 @@
     };
     if (['bearer', 'oauth'].includes(connection.authType) && (connection.accessToken || connection.secret)) {
       headers.Authorization = `Bearer ${connection.accessToken || connection.secret}`;
-    } else if (['api_key', 'custom'].includes(connection.authType) && connection.headerName && connection.secret) {
+    } else if (['api_key', 'custom', 'header'].includes(connection.authType) && connection.headerName && connection.secret) {
       headers[connection.headerName] = connection.secret;
     }
     if (initialized && connection.protocolVersion) headers['MCP-Protocol-Version'] = connection.protocolVersion;
@@ -919,16 +942,18 @@
   }
 
   async function initializeConnection(connection, options) {
-    const result = await protocolClient(connection).initialize(options && options.signal);
-    state.sessions.set(connection.id, {
-      sessionId: connection.sessionId || '',
-      protocolVersion: connection.protocolVersion
-    });
-    return result;
+    if (options?.force) stopEventStream(connection.id);
+    return protocolClient(connection).initialize(options?.signal, options);
   }
 
   async function discoverCapabilities(connection, options) {
     return protocolClient(connection).discover(options && options.signal);
+  }
+
+  async function checkConnectionCapabilities(connection) {
+    const capabilities = await discoverCapabilities(connection);
+    if (capabilities.errors.tools) throw new Error(`连接已建立，但读取工具列表失败。 ${capabilities.errors.tools}`);
+    return capabilities;
   }
 
   async function handleServerMessage(connection, message) {
@@ -967,13 +992,20 @@
     state.eventStreams.set(connection.id, controller);
     protocolClient(connection).openServerStream(null, controller.signal).catch(error => {
       if (error && error.name !== 'AbortError') console.warn('[MCP] 服务端事件流已中断:', error);
-    }).finally(() => state.eventStreams.delete(connection.id));
+    }).finally(() => {
+      if (state.eventStreams.get(connection.id) === controller) state.eventStreams.delete(connection.id);
+    });
+  }
+
+  function stopEventStream(id) {
+    state.eventStreams.get(id)?.abort();
+    state.eventStreams.delete(id);
   }
 
   async function pairBluetooth(connection) {
     if (connection.bluetoothMode === 'bridge') {
-      await initializeConnection(connection);
-      await discoverCapabilities(connection);
+      await initializeConnection(connection, { force: true });
+      await checkConnectionCapabilities(connection);
       connection.status = 'online';
       return '蓝牙桥接器连接成功';
     }
@@ -998,11 +1030,13 @@
       await showCustomAlert('连接已停用', '请先在编辑页面启用此连接。');
       return;
     }
+    const testSelector = `[data-mcp-action="test"][data-id="${CSS.escape(id)}"]`;
+    const sheetWasOpen = els.sheetBackdrop.classList.contains('visible') && !!els.sheetActions.querySelector(testSelector);
+    const restoreTestFocus = document.activeElement?.matches(testSelector);
     state.busy.add(id);
     connection.status = 'testing';
     connection.lastError = '';
     render();
-    if (els.sheetBackdrop.classList.contains('visible')) connectionDetails(connection);
     const start = performance.now();
     let summary;
     try {
@@ -1013,13 +1047,18 @@
       } else if (connection.type === 'bluetooth') {
         summary = await pairBluetooth(connection);
       } else {
-        await initializeConnection(connection);
-        const capabilities = await discoverCapabilities(connection);
+        await initializeConnection(connection, { force: true });
+        const capabilities = await checkConnectionCapabilities(connection);
         const count = ['tools', 'resources', 'resourceTemplates', 'prompts']
           .reduce((total, kind) => total + (Array.isArray(capabilities[kind]) ? capabilities[kind].length : 0), 0);
         connection.status = 'online';
         connection.latencyMs = Math.round(performance.now() - start);
-        summary = `握手成功，发现 ${count} 项能力，${connection.latencyMs}ms`;
+        const failedLists = Object.keys(capabilities.errors);
+        if (failedLists.length) {
+          connection.lastError = failedLists.map(kind => `读取${capabilityLabel(kind)}列表失败。 ${capabilities.errors[kind]}`).join('\n');
+        }
+        summary = `已连接，发现 ${count} 项能力，${connection.latencyMs}ms`;
+        if (connection.lastError) summary += `。 ${connection.lastError}`;
       }
       connection.lastTestedAt = Date.now();
       connection.updatedAt = Date.now();
@@ -1028,6 +1067,7 @@
       showToast(summary, 'success');
     } catch (error) {
       connection.status = 'error';
+      connection.latencyMs = 0;
       connection.lastError = error.message || String(error);
       connection.lastTestedAt = Date.now();
       connection.updatedAt = Date.now();
@@ -1040,8 +1080,14 @@
       render();
       const refreshed = getConnection(id);
       if (refreshed && refreshed.status === 'online') startEventStream(refreshed);
-      if (els.sheetBackdrop.classList.contains('visible')) {
-        if (refreshed) connectionDetails(refreshed);
+      const sameDetails = sheetWasOpen && els.sheetBackdrop.classList.contains('visible') && els.sheetActions.querySelector(testSelector);
+      if (refreshed && sameDetails) {
+        const scrollTop = els.sheetBody.scrollTop;
+        connectionDetails(refreshed);
+        els.sheetBody.scrollTop = scrollTop;
+        if (restoreTestFocus) els.sheetActions.querySelector(testSelector)?.focus({ preventScroll: true });
+      } else if (!els.sheetBackdrop.classList.contains('visible') && restoreTestFocus) {
+        els.content.querySelector(testSelector)?.focus({ preventScroll: true });
       }
     }
   }
@@ -1163,6 +1209,7 @@
       mode: 'auto',
       allowedConnections: [],
       allowedTools: {},
+      backgroundTools: {},
       confirmWrites: true,
       showActivityCards: true,
       maxCallsPerTurn: state.settings.maxCallsPerTurn || 8,
@@ -1182,7 +1229,7 @@
     disabled: '完全关闭'
   };
 
-  function permissionEditorHtml(settings, subjectId, subjectName) {
+  function permissionEditorHtml(settings, subjectId, subjectName, privateChat = false) {
     const connectionsHtml = state.connections.map(connection => {
       const tools = connection.capabilities && Array.isArray(connection.capabilities.tools) ? connection.capabilities.tools : [];
       const connectionChecked = settings.allowedConnections.includes(connection.id);
@@ -1203,6 +1250,10 @@
                   <input type="checkbox" data-mcp-permission-tool="${escapeHtml(tool.name)}" ${!Array.isArray(selectedTools) || selectedTools.includes(tool.name) ? 'checked' : ''}>
                   <span>${escapeHtml(tool.title || tool.name)}</span>
                 </label>
+                ${privateChat && connection.endpoint ? `<label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
+                  <input type="checkbox" data-mcp-background-tool="${escapeHtml(tool.name)}" ${settings.backgroundTools?.[connection.id]?.includes(tool.name) ? 'checked' : ''}>
+                  <span>允许服务器后台调用</span>
+                </label>` : ''}
               </div>`).join('') : '<div style="font-size:11px; color:var(--mcp-text-sub);">该节点暂未同步工具。</div>'}
           </div>
         </div>`;
@@ -1213,7 +1264,7 @@
         <div class="mcp-perm-main-switch">
           <div>
             <div style="font-size:14px; font-weight:600; color:var(--mcp-text-main);">${escapeHtml(subjectName)} · 授权使用 MCP</div>
-            <div style="font-size:11px; color:var(--mcp-text-sub); margin-top:2px;">允许该角色在对话中根据意图调用已勾选工具</div>
+            <div style="font-size:11px; color:var(--mcp-text-sub); margin-top:2px;">允许该角色在对话中根据意图调用已勾选工具。${privateChat ? '允许后台调用时，该工具的连接地址和密钥会随单次回复任务交给已连接的服务器。需要确认的操作仍在网页上确认。' : ''}</div>
           </div>
           <label class="mcp-switch">
             <input type="checkbox" data-mcp-permission-enabled ${settings.enabled ? 'checked' : ''}>
@@ -1299,7 +1350,7 @@
     const isGroup = target && Array.isArray(target.members);
     container.innerHTML = isGroup
       ? `<div class="settings-desc">群聊默认权限与每位成员权限独立保存。</div>${permissionEditorHtml(settings, '__group__', '群聊默认权限')}${target.members.map(member => permissionEditorHtml(settings.memberSettings && settings.memberSettings[member.id] || settings, member.id, member.groupNickname || member.realName || '群成员')).join('')}`
-      : permissionEditorHtml(settings, '__single__', '当前角色权限');
+      : permissionEditorHtml(settings, '__single__', '当前角色权限', true);
     container.onchange = event => {
       if (event.target.matches('[data-mcp-permission-enabled]')) {
         event.target.closest('[data-mcp-permission-subject]').querySelector('[data-mcp-permission-options]').hidden = !event.target.checked;
@@ -1325,6 +1376,7 @@
     const readBlock = block => {
     const allowedConnections = [];
     const allowedTools = {};
+    const backgroundTools = {};
     block.querySelectorAll('[data-mcp-permission-connection]').forEach(row => {
       const connectionId = row.dataset.mcpPermissionConnection;
       const toggle = row.querySelector('[data-mcp-permission-connection-toggle]');
@@ -1332,6 +1384,8 @@
       allowedConnections.push(connectionId);
       allowedTools[connectionId] = Array.from(row.querySelectorAll('[data-mcp-permission-tool]:checked'))
         .map(input => input.dataset.mcpPermissionTool);
+      backgroundTools[connectionId] = Array.from(row.querySelectorAll('[data-mcp-background-tool]:checked'))
+        .map(input => input.dataset.mcpBackgroundTool).filter(name => allowedTools[connectionId].includes(name));
     });
     return {
       enabled: !!block.querySelector('[data-mcp-permission-enabled]')?.checked,
@@ -1339,6 +1393,7 @@
       triggerRules: block.querySelector('[data-mcp-permission-rules]')?.value || '',
       allowedConnections,
       allowedTools,
+      backgroundTools,
       confirmWrites: !!block.querySelector('[data-mcp-permission-confirm]')?.checked,
       showActivityCards: !!block.querySelector('[data-mcp-permission-cards]')?.checked,
       maxCallsPerTurn: Math.min(30, Math.max(1, Number(block.querySelector('[data-mcp-permission-max]')?.value) || 8))
@@ -1496,6 +1551,7 @@
       );
       if (!confirmed) throw new Error('用户拒绝了此次 MCP 工具调用。');
     }
+    if (options.beforeExecute && !await options.beforeExecute()) throw new Error('这次工具调用已经取消。');
 
     const activity = await logActivity({
       connection,
@@ -1509,7 +1565,7 @@
     await appendActivityToChat(activity, connection, 'running');
 
     try {
-      if (connection.status !== 'online' || !connection.protocolVersion || !connection.sessionId) {
+      if (connection.status !== 'online' || !protocolClient(connection).isReady()) {
         await initializeConnection(connection, { signal: options && options.signal });
         await discoverCapabilities(connection, { signal: options && options.signal });
       }
@@ -1535,6 +1591,15 @@
       await persistConnection({ ...connection, status: 'error', lastError: activity.summary, updatedAt: Date.now() });
       throw error;
     }
+  }
+
+  function backgroundConnection(tool) {
+    const settings = tool.permissionSettings;
+    if (!settings?.backgroundTools?.[tool.connectionId]?.includes(tool.toolName) || !isToolAllowed(settings, tool.connectionId, tool.toolName)
+        || toolNeedsConfirmation(tool, settings) || tool.annotations?.destructiveHint === true) return undefined;
+    const connection = getConnection(tool.connectionId);
+    if (!connection?.endpoint || !connection.enabled || ['shortcut', 'bluetooth'].includes(connection.transport)) return undefined;
+    return { endpoint: connection.endpoint, headers: buildRequestHeaders(connection, false) };
   }
 
   async function appendActivityToChat(activity, connection, status, result) {
@@ -1596,7 +1661,7 @@
     state.activeTab = 'activity';
     render();
     try {
-      if (connection.status !== 'online' || !connection.protocolVersion || !connection.sessionId) {
+      if (connection.status !== 'online' || !protocolClient(connection).isReady()) {
         await initializeConnection(connection);
         await discoverCapabilities(connection);
       }
@@ -1663,7 +1728,7 @@
     state.activeTab = 'activity';
     render();
     try {
-      if (connection.status !== 'online' || !connection.protocolVersion || !connection.sessionId) {
+      if (connection.status !== 'online' || !protocolClient(connection).isReady()) {
         await initializeConnection(connection);
         await discoverCapabilities(connection);
       }
@@ -1697,7 +1762,6 @@
     const key = `${connectionId}:${uri}`;
     const existing = state.subscriptions.get(key);
     try {
-      if (connection.status !== 'online' || !connection.protocolVersion || !connection.sessionId) await initializeConnection(connection);
       await rpc(connection, existing ? 'resources/unsubscribe' : 'resources/subscribe', { uri });
       if (existing) {
         await dexieDB.mcpSubscriptions.delete(existing.id);
@@ -1720,7 +1784,6 @@
   async function requestCapability(connectionId, method, params, options) {
     const connection = getConnection(connectionId);
     if (!connection || !connection.enabled) throw new Error('MCP 连接不存在或已停用。');
-    if (!connection.protocolVersion || !connection.sessionId) await initializeConnection(connection, options);
     return rpc(connection, method, params || {}, options || {});
   }
 
@@ -1857,8 +1920,7 @@
       confirmButtonClass: 'btn-danger'
     });
     if (!confirmed) return;
-    state.eventStreams.get(id)?.abort();
-    state.eventStreams.delete(id);
+    stopEventStream(id);
     const client = state.clients.get(id);
     if (client) await client.close();
     state.clients.delete(id);
@@ -1889,8 +1951,8 @@
       if (state.busy.has(connection.id)) continue;
       state.busy.add(connection.id);
       try {
-        await initializeConnection(connection);
-        await discoverCapabilities(connection);
+        await initializeConnection(connection, { force: true });
+        await checkConnectionCapabilities(connection);
         connection.status = 'online';
         connection.lastError = '';
         startEventStream(connection);
@@ -2119,6 +2181,7 @@
     callTool: invokeTool,
     executeTool: executeToolForChat,
     getToolsForChat,
+    backgroundConnection,
     getChatSettings: getChatMcpSettings,
     injectPermissionContainers,
     renderPermissionEditor,

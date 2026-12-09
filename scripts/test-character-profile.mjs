@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import '../server/push/notification-policy.js';
 
 const read = file => fs.readFileSync(new URL('../' + file, import.meta.url), 'utf8');
 const inputs = new Map();
@@ -31,13 +32,19 @@ const context = vm.createContext({
     getLocalTimeInTimezone: () => '', filterHistoryForAI: (_, history) => history,
     pad: value => String(value).padStart(2, '0')
 });
-for (const file of ['js/modules/character-profile.js', 'js/modules/poke.js', 'js/modules/interactive-messages.js', 'js/modules/chat-ai/prompt-studio.js', 'js/modules/chat-ai/private-prompt.js', 'js/modules/chat-ai/response-and-control.js']) {
+for (const file of ['js/modules/character-profile.js', 'js/modules/poke.js', 'js/modules/interactive-messages.js', 'js/modules/chat-ai/prompt-helpers.js', 'js/modules/chat-ai/prompt-studio.js', 'js/modules/chat-ai/private-prompt.js', 'js/modules/chat-ai/response-and-control.js']) {
     vm.runInContext(read(file), context, { filename: file });
 }
 const api = context.window.CharacterProfile;
-const utilsContext = vm.createContext({ window: context.window, console, currentChatType: 'private' });
+context.window.OvoNotificationPolicy = globalThis.OvoNotificationPolicy;
+const utilsContext = vm.createContext({ window: context.window, console, db, currentChatType: 'private' });
 vm.runInContext(read('js/core/ui-and-content-utils.js'), utilsContext);
 context.getMixedContent = utilsContext.getMixedContent;
+const imageContext = vm.createContext({ window: {}, db });
+vm.runInContext(read('js/core/ui-and-content-utils.js'), imageContext);
+vm.runInContext(read('js/core/api-and-image-utils.js'), imageContext);
+context.getImageProviderOrder = imageContext.getImageProviderOrder;
+context.isImageProviderConfigured = imageContext.isImageProviderConfigured;
 const permissions = ['allowCharacterRemarkUpdate', 'allowUserRemarkUpdate', 'allowCharacterPokeUpdate', 'allowUserPokeUpdate'];
 const keys = ['remarkName', 'userRemarkName', 'pokeCharacterSuffix', 'pokeUserSuffix'];
 const names = ['characterRemark', 'userRemark', 'characterPoke', 'userPoke'];
@@ -195,6 +202,21 @@ assert.ok(api.prompt(prompted).includes('小月亮'));
 assert.ok(!api.prompt(prompted).includes('[PROFILE:'));
 assert.equal(api.prompt(character()), '');
 
+const phoneChat = character({ myName: '林舟', phoneControlEnabled: true });
+const revokeOptions = { isPhoneControlRevokeAttempt: true };
+for (const magicRoom of [
+    {},
+    { customPromptEnabled: true, customPromptTemplate: '自定义模板' },
+    { customPromptEnabled: true, promptEditMode: 'items', customPromptItems: context.window.PromptStudio.createDefaultItems() }
+]) {
+    db.magicRoom = magicRoom;
+    const prompt = context.generatePrivateSystemPrompt(phoneChat, revokeOptions);
+    assert.equal(prompt.split('查看和操控林舟手机的权限').length, 2);
+    assert.match(prompt, /\[同意关闭\] 或 \[拒绝关闭\]/);
+    assert.doesNotMatch(context.generatePrivateSystemPrompt(phoneChat), /\[同意关闭\]/);
+}
+db.magicRoom = {};
+
 // 网名独立控制本地显示与请求上下文，旁白记录不会占用后续请求的历史窗口。
 const nicknameChat = character();
 const nicknameEnabled = { checked: true };
@@ -248,6 +270,58 @@ nicknameChat.maxMemory = 1;
 nicknameChat.history.unshift(quotedMessage);
 assert.equal(utilsContext.getChatRequestHistory(nicknameChat)[0].id, quotedMessage.id);
 inputs.clear();
+
+// 手动改备注的旁白只在开启后生成，显示和请求都使用双方的真名。
+const remarkChat = character({ myName: '林舟', userNickname: '小舟', userNicknameEnabled: true, maxMemory: 1 });
+const persistRemark = () => context.saveCharacter(remarkChat.id);
+await api.saveRemarkSettings(remarkChat, '私下的备注', false, persistRemark);
+await api.saveRemarkSettings(remarkChat, '私下的备注', true, persistRemark);
+assert.equal(remarkChat.history.length, 0, '开启开关时不补发旧备注');
+failSave = true;
+assert.equal(await api.saveRemarkSettings(remarkChat, '没有保存', true, persistRemark), false);
+assert.equal(remarkChat.remarkName, '私下的备注');
+assert.equal(remarkChat.history.length, 0);
+failSave = false;
+await api.saveRemarkSettings(remarkChat, '新备注', true, persistRemark);
+await api.saveRemarkSettings(remarkChat, '新备注', true, persistRemark);
+const remarkNotice = remarkChat.history[0];
+assert.equal(remarkChat.history.length, 1);
+assert.equal(remarkNotice.role, 'system');
+assert.equal(remarkNotice.displayText, '林舟把陆沉的备注从「私下的备注」改成了「新备注」。');
+assert.equal(saved.get(remarkChat.id).history[0].displayText, remarkNotice.displayText);
+remarkChat.history.push({ ...quotedMessage, quote: undefined, timestamp: remarkNotice.timestamp + 1 });
+const requestHistory = utilsContext.getChatRequestHistory(remarkChat);
+assert.deepEqual(Array.from(requestHistory, message => message.id), [remarkNotice.id, quotedMessage.id]);
+assert.match(utilsContext.serializeChatHistoryMessages(remarkChat, 'private', requestHistory)[0].content, /【旁白】林舟把陆沉/);
+assert.match(utilsContext.serializeChatHistoryForGemini(remarkChat, 'private', requestHistory)[0].parts[0].text, /【旁白】林舟把陆沉/);
+await api.saveRemarkSettings(remarkChat, '', true, persistRemark);
+assert.equal(remarkChat.history.at(-1).displayText, '林舟清空了给陆沉的备注「新备注」。');
+assert.ok(utilsContext.getChatRequestHistory(remarkChat).some(message => message.id === quotedMessage.id));
+remarkChat.myName = '用户';
+await api.saveRemarkSettings(remarkChat, '缺少姓名时只保存', true, persistRemark);
+assert.equal(remarkChat.history.filter(message => message.isCharacterRemarkNotice).length, 2);
+assert.equal(remarkChat.remarkName, '缺少姓名时只保存');
+
+const regenMessage = { id: 'regen-user', role: 'user', content: '你好', timestamp: 1 };
+const regenChat = character({ id: 'remark-regen', history: [regenMessage, { role: 'assistant', content: '初次回复', timestamp: 2 }, remarkNotice] });
+Object.assign(context, {
+    currentChatId: regenChat.id, saveCurrentChat: async () => true, saveData: async () => true,
+    isCurrentReplyChat: (id, type) => context.currentChatId === id && context.currentChatType === type,
+    isChatReplyBusy: () => false, isGenerating: false,
+    recalculateChatStatus() {}, renderMessages() {},
+    getAiReply: async (_id, _type, _background, _summary, _blocked, _phoneControl, options) => {
+        assert.equal(options.manual, true);
+        return options.beforeRequest();
+    },
+    generateUUID: () => 'restored-reply'
+});
+await context._doRegenerate(regenChat, 'private', 0);
+assert.deepEqual(regenChat.history, [regenMessage, remarkNotice]);
+regenMessage._regenVersions = [{ replies: [{ role: 'assistant', content: '旧版回复', timestamp: 2 }] }];
+vm.runInContext(read('js/modules/msg_version.js'), context);
+await vm.runInContext('MsgVersion.restoreVersion("regen-user", 0)', context);
+assert.deepEqual(regenChat.history.map(message => message.id), [regenMessage.id, 'restored-reply', remarkNotice.id]);
+context.currentChatId = 'viewed';
 
 // 真实回复管线：后台修改目标角色、旧拍一拍快照保留、新事件使用新后缀。
 const integrated = enable(character({ pokeCharacterSuffix: '的旧袖口', pokeUserSuffix: '的旧耳朵', pokeEffectMode: 'off', pokeVibrationEnabled: false }));

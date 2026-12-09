@@ -76,7 +76,7 @@ function forumRenderAltAccountsList() {
     var active = forumGetActiveAccount();
     if (displayEl) {
         displayEl.innerHTML = '<img class="forum-alt-identity-avatar" src="' + forumEscapeHtml(forumSafeImageUrl(active.avatar)) + '">'
-            + '<div class="forum-alt-identity-info"><div class="forum-alt-identity-name">' + forumEscapeHtml(active.username || '未设置') + (active.isAlt ? ' <span style="font-size:11px;color:#999;">(小号)</span>' : ' <span style="font-size:11px;color:#999;">(大号)</span>') + '</div>'
+            + '<div class="forum-alt-identity-info"><div class="forum-alt-identity-name">' + forumEscapeHtml(active.username || '未设置') + (active.isAlt ? ' <span style="font-size:11px;color:var(--ovo-night-muted, #999);">(小号)</span>' : ' <span style="font-size:11px;color:var(--ovo-night-muted, #999);">(大号)</span>') + '</div>'
             + '<div class="forum-alt-identity-bio">' + forumEscapeHtml(active.bio || '暂无简介') + '</div></div>'
             + '<span class="forum-alt-identity-badge">使用中</span>';
     }
@@ -91,7 +91,7 @@ function forumRenderAltAccountsList() {
             var mainP = db.forumUserProfile;
             listEl.innerHTML = '<div class="forum-alt-identity-card" data-alt-id="main">'
                 + '<img class="forum-alt-identity-avatar" src="' + forumEscapeHtml(forumSafeImageUrl(mainP.avatar)) + '">'
-                + '<div class="forum-alt-identity-info"><div class="forum-alt-identity-name">' + forumEscapeHtml(mainP.username || '大号') + ' <span style="font-size:11px;color:#999;">(大号)</span></div>'
+                + '<div class="forum-alt-identity-info"><div class="forum-alt-identity-name">' + forumEscapeHtml(mainP.username || '大号') + ' <span style="font-size:11px;color:var(--ovo-night-muted, #999);">(大号)</span></div>'
                 + '<div class="forum-alt-identity-bio">' + forumEscapeHtml(mainP.bio || '暂无简介') + '</div></div>'
                 + '<button class="btn btn-small btn-primary" style="padding:4px 12px;font-size:12px;" onclick="forumSwitchAccount(\'main\')">切换</button></div>'
                 + '<div class="forum-alt-empty-hint">还没有小号，点击右上角「新建小号」创建一个吧</div>';
@@ -106,7 +106,7 @@ function forumRenderAltAccountsList() {
         var mainProfile = db.forumUserProfile;
         html += '<div class="forum-alt-identity-card" data-alt-id="main">'
             + '<img class="forum-alt-identity-avatar" src="' + forumEscapeHtml(forumSafeImageUrl(mainProfile.avatar)) + '">'
-            + '<div class="forum-alt-identity-info"><div class="forum-alt-identity-name">' + forumEscapeHtml(mainProfile.username || '大号') + ' <span style="font-size:11px;color:#999;">(大号)</span></div>'
+            + '<div class="forum-alt-identity-info"><div class="forum-alt-identity-name">' + forumEscapeHtml(mainProfile.username || '大号') + ' <span style="font-size:11px;color:var(--ovo-night-muted, #999);">(大号)</span></div>'
             + '<div class="forum-alt-identity-bio">' + forumEscapeHtml(mainProfile.bio || '暂无简介') + '</div></div>'
             + '<button class="btn btn-small btn-primary" style="padding:4px 12px;font-size:12px;" onclick="forumSwitchAccount(\'main\')">切换</button></div>';
     }

@@ -1,5 +1,5 @@
 import * as library from './library.mjs';
-import { acceptedFiles, ebookPage, importChoices, openDjvu, openEbook, openPdf, prepare } from './formats.mjs';
+import { acceptedFiles, ebookPage, extension, importChoices, openDjvu, openEbook, openPdf, prepare } from './formats.mjs';
 import { getOnlineBook, getOnlineChapter, getWikiChapter, onlineBookId, searchBooks } from './sources.mjs';
 
 const shelfId = 'read-together-app';
@@ -43,8 +43,6 @@ let openRevision = 0;
 let readingStarted = 0;
 let queuedSeconds = 0;
 let scrollTimer;
-let pendingImport = false;
-let importTrigger;
 
 function el(tag, className, content) {
     const node = document.createElement(tag);
@@ -58,11 +56,6 @@ function button(label, action, primary = false) {
     node.type = 'button';
     node.addEventListener('click', action);
     return node;
-}
-
-function chooseLocalFiles(event) {
-    importTrigger = event.currentTarget;
-    filePicker.click();
 }
 
 function report(error, where = pageStatus) {
@@ -144,7 +137,7 @@ function renderShelf() {
             el('span', 'reading-item-author', item.author || item.format.toUpperCase()));
         return { item, tile, terms: `${item.title} ${item.author}`.toLocaleLowerCase() };
     });
-    addTile = button('', chooseLocalFiles);
+    addTile = button('', openImportDialog);
     addTile.className = 'reading-item';
     addTile.setAttribute('aria-label', '导入到书架');
     const art = el('span', 'reading-cover reading-import-cover');
@@ -190,7 +183,7 @@ function filterShelf() {
     else shelfMessage(records.length ? '这栏还没有藏书' : '书架还空着',
         '搜一本想读的书，或把已有的书导进来。',
         button('搜书', event => onlineDialog('', event.currentTarget)),
-        button('导入本地文件', chooseLocalFiles));
+        button('导入本地文件', openImportDialog));
     updateSelection();
 }
 
@@ -313,74 +306,178 @@ function showDialog(title, trigger) {
 }
 showDialog.serial = 0;
 
-function importDialog(files, trigger) {
-    if (pendingImport) return;
-    pendingImport = true;
-    const { root, contents } = showDialog('导入到书架', trigger);
-    const status = el('p', 'reading-status', '正在检查所选文件…');
-    status.setAttribute('role', 'status');
-    const form = el('form');
-    const list = el('div', 'reading-dialog-list');
-    const outcomes = el('div', 'reading-dialog-list');
-    contents.append(status, form, list, outcomes);
-    let saving = false;
-    root.addEventListener('close', () => {
-        if (!saving) pendingImport = false;
-        if (!trigger.isConnected && shelf.classList.contains('active')) importButton.focus({ preventScroll: true });
-    });
-    function errors(messages) {
-        outcomes.replaceChildren(...messages.map(message => el('p', 'reading-status', message)));
+async function checkImportImages(pages, dialog) {
+    for (const [index, page] of pages.entries()) {
+        if (!dialog.open) return;
+        const url = URL.createObjectURL(page);
+        try {
+            const image = new Image();
+            image.src = url;
+            await image.decode();
+        } catch {
+            throw new Error(`第 ${index + 1} 张图片打不开。`);
+        } finally {
+            URL.revokeObjectURL(url);
+        }
     }
-    importChoices(files).then(({ candidates, failed }) => {
-        if (!root.open) return;
-        errors(failed);
-        if (!candidates.length) { status.textContent = '没有找到可导入的文件。'; return; }
-        status.textContent = `找到 ${candidates.length} 项，可勾选后导入。`;
-        const checks = candidates.map(candidate => {
-            const label = el('label');
-            const check = el('input');
-            check.type = 'checkbox';
-            check.checked = true;
-            label.append(check, el('span', null, candidate.name));
-            list.append(label);
-            return { check, candidate };
-        });
-        const toggle = button('取消全选', () => {
-            const enabled = checks.some(item => !item.check.checked && !item.check.disabled);
-            for (const { check } of checks) if (!check.disabled) check.checked = enabled;
-            toggle.textContent = enabled ? '取消全选' : '全选';
-        });
-        const save = button('导入所选', async () => {
-            const selected = checks.filter(item => item.check.checked && !item.check.disabled);
-            if (!selected.length) { status.textContent = '请选择要导入的文件。'; return; }
-            saving = save.disabled = toggle.disabled = true;
-            for (const { check } of selected) check.disabled = true;
-            let count = 0;
-            const messages = [...failed];
-            for (const [index, item] of selected.entries()) {
-                if (!root.open) break;
-                const label = `正在导入 ${index + 1}/${selected.length} · ${item.candidate.name}`;
-                status.textContent = label;
+}
+
+function openImportDialog({ currentTarget: trigger }) {
+    const fromCard = trigger === addTile;
+    const { root, contents, close } = showDialog('导入到书架', trigger);
+    root.classList.add('reading-import-dialog');
+    contents.classList.add('reading-import-panel');
+    const status = el('p', 'reading-status', '可以一次选择多份电子书、文档、图片、漫画或压缩包。');
+    status.setAttribute('role', 'status');
+    const toolbar = el('div', 'reading-import-toolbar');
+    const choose = button('选择文件', () => filePicker.click());
+    const list = el('div', 'reading-dialog-list reading-import-list');
+    const footer = el('div', 'reading-import-footer');
+    const selection = el('span', 'reading-status');
+    selection.setAttribute('role', 'status');
+    const entries = [];
+    let checking = false;
+    let saving = false;
+    let hasCheckErrors = false;
+    const events = new AbortController();
+
+    const toggle = button('全选', () => {
+        const select = entries.some(({ check, prepared }) => prepared && !check.checked);
+        for (const { check, prepared } of entries) if (prepared) check.checked = select;
+        updateControls();
+    });
+    const save = button('导入所选', saveSelection, true);
+    list.addEventListener('change', updateControls);
+    toolbar.append(choose, status);
+    footer.append(toggle, selection, save);
+    contents.append(toolbar, filePicker, list, footer);
+    updateControls();
+    choose.focus();
+
+    filePicker.addEventListener('change', checkFiles, { signal: events.signal });
+    filePicker.addEventListener('cancel', () => {
+        if (root.open) choose.focus({ preventScroll: true });
+    }, { signal: events.signal });
+    root.addEventListener('cancel', event => {
+        if (saving) event.preventDefault();
+    });
+    root.addEventListener('close', () => {
+        events.abort();
+        if (filePicker.parentElement === contents) shelf.append(filePicker);
+        if (!trigger.isConnected && shelf.classList.contains('active')) {
+            (fromCard && addTile && !addTile.hidden ? addTile : importButton).focus({ preventScroll: true });
+        }
+    }, { once: true });
+
+    function updateControls() {
+        const pending = entries.filter(({ prepared }) => prepared);
+        const selected = pending.filter(({ check }) => check.checked).length;
+        const busy = checking || saving;
+        choose.disabled = busy;
+        toggle.disabled = busy || !pending.length;
+        save.disabled = busy || !selected;
+        close.disabled = saving;
+        toggle.textContent = pending.length && selected === pending.length ? '取消全选' : '全选';
+        selection.textContent = `已选 ${selected} / ${pending.length} 项`;
+        list.hidden = !list.childElementCount;
+        for (const { check, prepared } of entries) check.disabled = busy || !prepared;
+    }
+
+    function showCheckError(message) {
+        hasCheckErrors = true;
+        list.append(el('p', 'reading-status reading-import-error', message));
+    }
+
+    async function checkFiles() {
+        if (!root.open || checking || saving) return;
+        const files = [...filePicker.files];
+        filePicker.value = '';
+        if (!files.length) return;
+        checking = true;
+        choose.textContent = '继续选择文件';
+        status.textContent = '正在检查所选文件…';
+        updateControls();
+        try {
+            const { candidates, failed } = await importChoices(files);
+            if (!root.open) return;
+            for (const message of failed) showCheckError(message);
+            for (const [index, candidate] of candidates.entries()) {
+                if (!root.open) return;
+                const progress = `正在检查 ${index + 1} / ${candidates.length} · ${candidate.name}`;
+                status.textContent = progress;
                 try {
-                    const { data, body } = await prepare(item.candidate, stage => { status.textContent = `${label} · ${stage}`; });
-                    if (!root.open) break;
-                    await library.saveBook(data, body);
-                    count++;
-                    item.check.checked = false;
+                    const prepared = await prepare(candidate, stage => { status.textContent = `${progress} · ${stage}`; });
+                    if (prepared.body.type === 'images') await checkImportImages(prepared.body.pages, root);
+                    if (!root.open) return;
+                    const { data, body } = prepared;
+                    const label = el('label');
+                    const check = el('input');
+                    check.type = 'checkbox';
+                    check.checked = true;
+                    check.disabled = true;
+                    const name = el('span', 'reading-import-name');
+                    const unit = body.chapters ? '节' : '页';
+                    const format = body.type === 'images' && !extension(candidate.name) ? '图片' : data.format.toUpperCase();
+                    const sourceTitle = candidate.name.replace(/\.[^./]+$/, '');
+                    const meta = [format, data.title !== sourceTitle && data.title,
+                        data.author, `${data.total} ${unit}`].filter(Boolean).join(' · ');
+                    const detail = el('small', null, `${meta} · 检查通过`);
+                    check.setAttribute('aria-label', candidate.name);
+                    name.append(el('span', null, candidate.name), detail);
+                    label.append(check, name);
+                    list.append(label);
+                    entries.push({ check, prepared, meta, detail, name: candidate.name });
                 } catch (error) {
-                    messages.push(`${item.candidate.name}：${error.name === 'QuotaExceededError' ? '浏览器存储空间不足。' : error.message}`);
-                    item.check.disabled = false;
+                    showCheckError(`${candidate.name}：${error.message || '文件检查失败。'}`);
                 }
             }
-            status.textContent = `已导入 ${count} 项${messages.length ? '，请查看下方未完成的项目。' : '。'}`;
-            errors(messages);
-            saving = save.disabled = toggle.disabled = false;
-            if (!root.open) pendingImport = false;
-            await refreshShelf();
-            if (root.open && count && !messages.length && checks.every(item => item.check.disabled)) root.close();
-        }, true);
-        form.append(toggle, save);
-    }).catch(error => report(error, status));
+            status.textContent = entries.some(({ prepared }) => prepared)
+                ? '检查完成，勾选要加入书架的项目。' : '没有找到可导入的文件。';
+        } catch (error) {
+            report(error, status);
+        } finally {
+            checking = false;
+            if (root.open) {
+                updateControls();
+                if (!root.contains(document.activeElement)) choose.focus({ preventScroll: true });
+            }
+        }
+    }
+
+    async function saveSelection() {
+        const selected = entries.filter(({ check, prepared }) => prepared && check.checked);
+        if (checking || saving || !selected.length) return;
+        saving = true;
+        root.setAttribute('aria-busy', 'true');
+        updateControls();
+        let count = 0;
+        try {
+            for (const [index, entry] of selected.entries()) {
+                if (!root.open) break;
+                status.textContent = `正在导入 ${index + 1} / ${selected.length} · ${entry.name}`;
+                try {
+                    await library.saveBook(entry.prepared.data, entry.prepared.body);
+                    entry.prepared = null;
+                    entry.check.checked = false;
+                    entry.detail.textContent = `${entry.meta} · 已加入书架`;
+                    count++;
+                } catch (error) {
+                    report(error, entry.detail);
+                    entry.detail.prepend(`${entry.meta} · 导入失败。`);
+                }
+            }
+            if (count && activeScreen === shelfId) await refreshShelf();
+            if (root.open && count && !hasCheckErrors && entries.every(({ prepared }) => !prepared)) root.close();
+            status.textContent = count === selected.length ? `已导入 ${count} 项。` : `已导入 ${count} 项，导入失败的项目可重试。`;
+        } finally {
+            saving = false;
+            root.removeAttribute('aria-busy');
+            if (root.open) {
+                updateControls();
+                (save.disabled ? close : save).focus({ preventScroll: true });
+            }
+        }
+    }
 }
 
 export function onlineDialog(initialQuery, trigger) {
@@ -838,17 +935,9 @@ shelf.addEventListener('click', event => {
     const control = event.target.closest('[data-reading-filter]');
     if (control) { filter = control.dataset.readingFilter; filterShelf(); }
 });
-importButton.addEventListener('click', chooseLocalFiles);
+importButton.addEventListener('click', openImportDialog);
 onlineButton.disabled = importButton.disabled = false;
 filePicker.accept = acceptedFiles;
-filePicker.addEventListener('change', () => {
-    const files = [...filePicker.files];
-    filePicker.value = '';
-    const trigger = importTrigger || importButton;
-    importTrigger = null;
-    if (files.length) importDialog(files, trigger);
-});
-filePicker.addEventListener('cancel', () => { importTrigger = null; });
 get('reading-prev').addEventListener('click', () => void showPage(activeReader.index - 1));
 get('reading-next').addEventListener('click', () => void showPage(activeReader.index + 1));
 get('reading-contents').addEventListener('click', contentsDialog);

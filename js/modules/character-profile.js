@@ -24,6 +24,8 @@
             if (byId(field.toggle)) byId(field.toggle).checked = chat[field.permission] === true;
         }
         if (byId('setting-user-remark')) byId('setting-user-remark').value = chat.userRemarkName || '';
+        const remarkNotice = byId('setting-notify-character-remark-change');
+        if (remarkNotice) remarkNotice.checked = chat.notifyCharacterRemarkChange === true;
         const enabled = byId('setting-user-nickname-enabled');
         const visible = byId('setting-user-nickname-visible');
         const nickname = byId('setting-user-nickname');
@@ -82,6 +84,48 @@
         if (input) chat.userRemarkName = remark;
     }
 
+    function narrationName(value) {
+        const name = typeof value === 'string' ? value.trim() : '';
+        return /^(?:我|我们|本人|你|你们|您|他|她|它|TA|用户|user|user_me|角色|对方)$/i.test(name) ? '' : name;
+    }
+
+    function saveRemarkSettings(chat, remark, notify, persist) {
+        const actor = narrationName(chat.myName);
+        const target = narrationName(chat.realName);
+        return queueProfileChange(chat, 'private', async () => {
+            const previousRemark = chat.remarkName;
+            const previousNotify = chat.notifyCharacterRemarkChange;
+            const before = typeof previousRemark === 'string' ? previousRemark.trim() : '';
+            const after = remark?.trim() ?? before;
+            let notice;
+            if (notify && actor && target && before !== after) {
+                const displayText = before && after ? `${actor}把${target}的备注从「${before}」改成了「${after}」。`
+                    : after ? `${actor}给${target}设置了备注「${after}」。`
+                    : `${actor}清空了给${target}的备注「${before}」。`;
+                notice = {
+                    id: `remark_${Date.now()}_${Math.random().toString(36).slice(2)}`,
+                    type: 'profile_update', role: 'system', timestamp: Date.now(),
+                    content: `【旁白】${displayText}`, displayText, isCharacterRemarkNotice: true
+                };
+                if (chat.activeNodeId) notice.nodeId = chat.activeNodeId;
+                (chat.history ||= []).push(notice);
+            }
+            if (remark !== undefined) chat.remarkName = remark;
+            chat.notifyCharacterRemarkChange = notify;
+            let saved = false;
+            try {
+                saved = await persist() !== false;
+                return saved;
+            } finally {
+                if (!saved) {
+                    chat.remarkName = previousRemark;
+                    chat.notifyCharacterRemarkChange = previousNotify;
+                    if (notice) chat.history = chat.history.filter(message => message.id !== notice.id);
+                }
+            }
+        });
+    }
+
     function prompt(chat) {
         const enabled = Object.entries(fields).filter(([, field]) => allowed(chat, field));
         if (!enabled.length && !chat.userRemarkName) return nicknamePrompt(chat);
@@ -99,13 +143,17 @@
         return lines.join('\n');
     }
 
-    function renderMessage(message) {
+    function renderMessage(message, chat) {
         const wrapper = document.createElement('div');
         wrapper.className = 'message-wrapper system-notification';
         wrapper.dataset.id = message.id;
         const bubble = document.createElement('span');
         bubble.className = 'system-notification-bubble';
-        bubble.textContent = message.displayText;
+        const displayText = message.displayText;
+        // 旧提示在显示时补上角色真名，保留原聊天记录。
+        bubble.textContent = message.profileChange && typeof displayText === 'string'
+            ? displayText.replace(/^TA (?=将|清空了)/, () => chat?.realName?.trim() || '角色')
+            : displayText;
         wrapper.appendChild(bubble);
         return wrapper;
     }
@@ -120,6 +168,7 @@
                 const input = byId(change.field.input);
                 // 保留用户已输入但尚未保存的内容，只同步未编辑的旧值。
                 if (input && input.value === (change.before || '')) input.value = change.value;
+                if (input && change.field.key === 'remarkName') input.defaultValue = change.value;
             }
         }
         if (typeof renderChatList === 'function') renderChatList();
@@ -144,8 +193,9 @@
             return '';
         }).replace(/\[PROFILE:[a-zA-Z]+="(?:[^"\\\r\n]|\\.)*"\]/gi, '').replace(/\[PROFILE:[^\]\r\n]*(?:\]|$)/gim, '').replace(/\n{3,}/g, '\n\n').trim();
         if (!changes.length || shouldStop?.()) return { cleaned, messages: [], ok: true };
+        const characterName = chat.realName?.trim() || '角色';
         const messages = changes.map((change, index) => {
-            const displayText = change.value ? `TA 将${change.field.label}改为「${change.value}」` : `TA 清空了${change.field.label}`;
+            const displayText = change.value ? `${characterName}将${change.field.label}改为「${change.value}」` : `${characterName}清空了${change.field.label}`;
             return {
                 id: `profile_${Date.now()}_${Math.random().toString(36).slice(2)}_${index}`,
                 type: 'profile_update', role: 'system', timestamp: Date.now(),
@@ -174,14 +224,18 @@
         return { cleaned, messages, ok: true };
     }
 
-    async function consumeAiCommands(text, chat, chatType, shouldStop) {
+    async function queueProfileChange(chat, chatType, apply) {
         const key = `${chatType}:${chat?.id || ''}`;
         const previous = queues.get(key) || Promise.resolve();
-        const task = previous.catch(() => {}).then(() => applyCommands(text, chat, chatType, shouldStop));
+        const task = previous.catch(() => {}).then(apply);
         queues.set(key, task);
         try { return await task; }
         finally { if (queues.get(key) === task) queues.delete(key); }
     }
 
-    window.CharacterProfile = { loadSettings, saveSettings, prompt, getUserNickname, nicknamePrompt, consumeAiCommands, renderMessage };
+    function consumeAiCommands(text, chat, chatType, shouldStop) {
+        return queueProfileChange(chat, chatType, () => applyCommands(text, chat, chatType, shouldStop));
+    }
+
+    window.CharacterProfile = { loadSettings, saveSettings, saveRemarkSettings, prompt, getUserNickname, nicknamePrompt, consumeAiCommands, renderMessage, narrationName };
 })();

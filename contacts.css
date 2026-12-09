@@ -14,7 +14,7 @@
     cursor: pointer;
     padding: 8px;
     margin-left: 5px;
-    color: #333;
+    color: var(--ovo-night-text, #333);
 }
 
 
@@ -48,13 +48,13 @@
 .profile-name {
     font-size: 16px;
     font-weight: 600;
-    color: #333;
+    color: var(--ovo-night-text, #333);
     margin-bottom: 4px;
 }
 
 .profile-status {
     font-size: 13px;
-    color: #888;
+    color: var(--ovo-night-muted, #888);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -63,7 +63,7 @@
 /* Divider */
 .section-divider {
     height: 1px;
-    background-color: #f0f0f0;
+    background-color: var(--ovo-night-surface, #f0f0f0);
     margin: 0 15px;
 }
 
@@ -74,7 +74,7 @@
 
 .section-title {
     font-size: 12px;
-    color: #999;
+    color: var(--ovo-night-muted, #999);
     margin-bottom: 10px;
     font-weight: 500;
 }
@@ -89,7 +89,7 @@
     display: flex;
     align-items: center;
     padding: 10px 0;
-    border-bottom: 1px solid #f9f9f9;
+    border-bottom: 1px solid var(--ovo-night-line, #f9f9f9);
     cursor: pointer;
 }
 
@@ -103,7 +103,7 @@
     border-radius: 18px;
     margin-right: 12px;
     object-fit: cover;
-    border: 1px solid #f0f0f0;
+    border: 1px solid var(--ovo-night-line, #f0f0f0);
 }
 
 .friend-list .profile-name {
@@ -150,10 +150,10 @@
     width: 80px;
     height: 80px;
     border-radius: 30px;
-    border: 3px solid #fff;
+    border: 3px solid var(--ovo-night-line, #fff);
     margin-bottom: -40px;
     object-fit: cover;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+    box-shadow: 0 4px 12px var(--ovo-night-shadow, rgba(0,0,0,0.1));
 }
 
 .pc-content {
@@ -164,12 +164,12 @@
 .pc-name {
     font-size: 18px;
     font-weight: 700;
-    color: #333;
+    color: var(--ovo-night-text, #333);
 }
 
 .pc-remark {
     font-size: 13px;
-    color: #888;
+    color: var(--ovo-night-muted, #888);
     margin-top: 4px;
     margin-bottom: 20px;
 }
@@ -178,7 +178,7 @@
     display: flex;
     justify-content: space-around;
     margin-bottom: 25px;
-    background: #f8f9fa;
+    background: var(--ovo-night-surface, #f8f9fa);
     padding: 15px;
     border-radius: 12px;
 }
@@ -192,12 +192,12 @@
 .pc-stat-value {
     font-size: 16px;
     font-weight: 600;
-    color: #333;
+    color: var(--ovo-night-text, #333);
 }
 
 .pc-stat-label {
     font-size: 11px;
-    color: #999;
+    color: var(--ovo-night-muted, #999);
     margin-top: 4px;
 }
 
@@ -206,7 +206,7 @@
 }
 .pc-stat-token-wrap:hover .pc-stat-value,
 .pc-stat-token-wrap:active .pc-stat-value {
-    color: var(--primary-color, #5b9bd5);
+    color: var(--primary-color, var(--ovo-night-link, #5b9bd5));
 }
 
 .pc-persona-section {
@@ -217,8 +217,8 @@
 }
 
 .pc-persona-block {
-    background: #fff;
-    border: 1px solid #eee;
+    background: var(--ovo-night-surface, #fff);
+    border: 1px solid var(--ovo-night-line, #eee);
     padding: 10px 12px;
     border-radius: 8px;
     text-align: left;
@@ -228,7 +228,7 @@
 
 .pc-persona-block .pc-persona-label {
     font-size: 11px;
-    color: #aaa;
+    color: var(--ovo-night-muted, #aaa);
     display: block;
     margin-bottom: 4px;
     font-weight: 600;
@@ -236,14 +236,14 @@
 
 .pc-persona-block .pc-persona-text {
     font-size: 12px;
-    color: #555;
+    color: var(--ovo-night-text, #555);
     line-height: 1.45;
     display: block;
 }
 
 .pc-persona-box {
-    background: #fff;
-    border: 1px solid #eee;
+    background: var(--ovo-night-surface, #fff);
+    border: 1px solid var(--ovo-night-line, #eee);
     padding: 12px;
     border-radius: 8px;
     text-align: left;
@@ -254,7 +254,7 @@
 
 .pc-persona-label {
     font-size: 11px;
-    color: #aaa;
+    color: var(--ovo-night-muted, #aaa);
     display: block;
     margin-bottom: 6px;
     font-weight: 600;
@@ -262,7 +262,7 @@
 
 #pc-persona-text {
     font-size: 13px;
-    color: #555;
+    color: var(--ovo-night-text, #555);
     line-height: 1.5;
 }
 
@@ -315,21 +315,21 @@
     margin-bottom: 0;
 }
 
-.token-total-label { font-size: 12px; color: #999; }
-.token-total-value { font-size: 28px; color: #333; font-weight: 600; line-height: 1.2; }
-.token-total-unit { font-size: 12px; color: #999; }
+.token-total-label { font-size: 12px; color: var(--ovo-night-muted, #999); }
+.token-total-value { font-size: 28px; color: var(--ovo-night-text, #333); font-weight: 600; line-height: 1.2; }
+.token-total-unit { font-size: 12px; color: var(--ovo-night-muted, #999); }
 
 .token-overview-meta {
     width: 100%;
     display: flex;
     gap: 12px;
-    color: #777;
+    color: var(--ovo-night-muted, #777);
     font-size: 11px;
     margin: 0 0 12px;
 }
-.token-overview-meta strong { color: #333; font-weight: 600; }
-.token-actual-usage { width: 100%; color: #666; font-size: 11px; margin: -5px 0 10px; }
-.token-section-label { width: 100%; color: #555; font-size: 12px; font-weight: 600; margin-bottom: 6px; }
+.token-overview-meta strong { color: var(--ovo-night-muted, #333); font-weight: 600; }
+.token-actual-usage { width: 100%; color: var(--ovo-night-text, #666); font-size: 11px; margin: -5px 0 10px; }
+.token-section-label { width: 100%; color: var(--ovo-night-secondary, #555); font-size: 12px; font-weight: 600; margin-bottom: 6px; }
 
 .token-details-list {
     display: flex;
@@ -348,12 +348,12 @@
     align-items: center;
     padding: 7px 10px;
     border-radius: 8px;
-    border: 1px solid #eee;
+    border: 1px solid var(--ovo-night-line, #eee);
     cursor: pointer;
     transition: background 0.15s;
 }
-.token-detail-item:hover { background: #f5f5f5; }
-.token-detail-item.active { background: #e8f4fd; border-color: var(--primary-color, #5b9bd5); }
+.token-detail-item:hover { background: var(--ovo-night-hover, #f5f5f5); }
+.token-detail-item.active { background: var(--ovo-night-selected, #e8f4fd); border-color: var(--primary-color, var(--ovo-night-accent, #5b9bd5)); }
 
 .token-detail-color {
     width: 10px;
@@ -364,25 +364,25 @@
 }
 
 .token-detail-info { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 6px; }
-.token-detail-name { font-size: 13px; font-weight: 500; color: #333; }
-.token-detail-value { font-size: 11px; color: #999; }
+.token-detail-name { font-size: 13px; font-weight: 500; color: var(--ovo-night-text, #333); }
+.token-detail-value { font-size: 11px; color: var(--ovo-night-muted, #999); }
 
 .token-detail-percent {
     font-size: 12px;
-    color: #999;
+    color: var(--ovo-night-muted, #999);
     flex-shrink: 0;
 }
-.token-detail-bar { flex-basis: 100%; height: 3px; margin: 5px 0 0 20px; background: #f1f1f1; border-radius: 3px; overflow: hidden; }
+.token-detail-bar { flex-basis: 100%; height: 3px; margin: 5px 0 0 20px; background: var(--ovo-night-surface, #f1f1f1); border-radius: 3px; overflow: hidden; }
 .token-detail-bar-fill { height: 100%; border-radius: inherit; }
 .token-storage-link { width: 100%; flex-shrink: 0; margin-bottom: 6px; }
 
 .token-detail-desc {
     font-size: 11px;
-    color: #666;
+    color: var(--ovo-night-muted, #666);
     line-height: 1.45;
     white-space: pre-line;
     padding: 8px 10px;
-    background: #f8f9fa;
+    background: var(--ovo-night-surface, #f8f9fa);
     border-radius: 8px;
     margin-bottom: 8px;
     min-height: 32px;
@@ -397,19 +397,19 @@
 }
 
 /* New accounting controls follow this modal's existing compact secondary style. */
-.token-method { width: 100%; min-width: 0; color: #777; font-size: 11px; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; margin: 0 0 8px; }
+.token-method { width: 100%; min-width: 0; color: var(--ovo-night-muted, #777); font-size: 11px; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; margin: 0 0 8px; }
 .token-method:empty { display: none; }
 .token-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; width: 100%; margin: 0 0 8px; }
 .token-actions .btn, .token-simulation .btn { min-width: 0; margin: 0; padding: 6px 8px; font-size: 11px; line-height: 1.4; border-radius: 8px; }
 .token-actions .btn:disabled { opacity: .55; cursor: wait; }
-.token-more { width: 100%; min-width: 0; margin-bottom: 8px; color: #777; font-size: 11px; }
-.token-more summary { padding: 5px 0; cursor: pointer; color: #666; }
+.token-more { width: 100%; min-width: 0; margin-bottom: 8px; color: var(--ovo-night-muted, #777); font-size: 11px; }
+.token-more summary { padding: 5px 0; cursor: pointer; color: var(--ovo-night-text, #666); }
 .token-more[open] summary { margin-bottom: 5px; }
 .token-more #token-request-ledger { max-height: 160px; overflow-y: auto; }
 .token-distribution-window .token-details-list { flex-shrink: 0; max-height: 200px; }
 .token-simulation { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.token-simulation input { box-sizing: border-box; min-width: 0; width: 72px; padding: 5px 7px; font: inherit; color: #555; border: 1px solid #ddd; background: #fff; border-radius: 8px; }
-.token-diagnostic-copy { width: 100%; box-sizing: border-box; height: 100px; resize: vertical; border: 1px solid #ddd; border-radius: 8px; padding: 8px; font-size: 11px; color: #555; background: #f8f9fa; margin-bottom: 8px; }
+.token-simulation input { box-sizing: border-box; min-width: 0; width: 72px; padding: 5px 7px; font: inherit; color: var(--ovo-night-text, #555); border: 1px solid var(--ovo-night-control, #ddd); background: var(--ovo-night-input, #fff); border-radius: 8px; }
+.token-diagnostic-copy { width: 100%; box-sizing: border-box; height: 100px; resize: vertical; border: 1px solid var(--ovo-night-line, #ddd); border-radius: 8px; padding: 8px; font-size: 11px; color: var(--ovo-night-text, #555); background: var(--ovo-night-surface, #f8f9fa); margin-bottom: 8px; }
 .token-detail-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .token-detail-value { flex-shrink: 0; }
 @media (max-width: 340px) {
@@ -428,7 +428,7 @@
 
 .pc-btn-primary {
     background-color: var(--primary-color);
-    color: #fff;
+    color: var(--ovo-night-on-accent, #fff);
     border: none;
     padding: 10px 24px;
     border-radius: 20px;
@@ -446,8 +446,8 @@
 }
 
 .pc-btn-secondary {
-    background-color: #f0f0f0;
-    color: #333;
+    background-color: var(--ovo-night-surface, #f0f0f0);
+    color: var(--ovo-night-muted, #333);
     border: none;
     width: 40px;
     height: 40px;
@@ -551,24 +551,24 @@
     height: 80px;
     border-radius: 35px; /* KKT squircle */
     object-fit: cover;
-    background-color: #fff;
+    background-color: var(--ovo-night-surface, #fff);
     cursor: pointer;
     /* 移除大阴影，改用轻微内阴影或极淡外阴影 */
-    box-shadow: 0 2px 8px rgba(0,0,0,0.08); 
-    border: 1.5px solid rgba(255,255,255,0.8);
+    box-shadow: 0 2px 8px var(--ovo-night-shadow, rgba(0,0,0,0.08));
+    border: 1.5px solid var(--ovo-night-line, rgba(255,255,255,0.8));
 }
 
 .mp-add-card {
     width: 100px;
     height: 100px;
     border-radius: 35px;
-    background-color: rgba(255,255,255,0.5);
+    background-color: var(--ovo-night-surface, rgba(255,255,255,0.5));
     display: flex;
     justify-content: center;
     align-items: center;
-    color: #666;
+    color: var(--ovo-night-text, #666);
     font-size: 32px;
-    border: 2px dashed rgba(0,0,0,0.1);
+    border: 2px dashed var(--ovo-night-line, rgba(0,0,0,0.1));
     cursor: pointer;
     box-shadow: none;
 }
@@ -597,10 +597,10 @@
 
 /* 信息编辑区 (不再固定高度) */
 .mp-info-container {
-    background: #fff;
+    background: var(--ovo-night-surface, #fff);
     border-radius: 24px 24px 0 0;
     padding: 20px 20px 40px;
-    box-shadow: 0 -5px 20px rgba(0,0,0,0.03);
+    box-shadow: 0 -5px 20px var(--ovo-night-shadow, rgba(0,0,0,0.03));
     position: relative;
     z-index: 2;
     min-height: 400px; /* 保证有足够高度 */
@@ -616,7 +616,7 @@
 .mp-section-title {
     font-size: 13px;
     font-weight: 600;
-    color: #888;
+    color: var(--ovo-night-muted, #888);
     text-transform: uppercase;
     letter-spacing: 0.5px;
 }
@@ -627,7 +627,7 @@
     background: transparent;
     padding: 0px 0;
     font-family: inherit;
-    color: #333;
+    color: var(--ovo-night-text, #333);
 }
 
 .mp-transparent-input:focus {
@@ -641,15 +641,15 @@
     border-bottom: 1px solid transparent;
 }
 .mp-transparent-input.title-input:focus {
-    border-bottom-color: #eee;
+    border-bottom-color: var(--ovo-night-control, #eee);
 }
 
 textarea.mp-transparent-input {
     resize: none;
     font-size: 14px;
     line-height: 1.6;
-    color: #666;
-    background: #f9f9f9;
+    color: var(--ovo-night-text, #666);
+    background: var(--ovo-night-input, #f9f9f9);
     padding: 10px;
     border-radius: 12px;
     height: 150px;  /* <--- 添加这一行来固定高度 */
@@ -659,7 +659,7 @@ textarea.mp-transparent-input {
 
 .mp-divider {
     height: 1px;
-    background-color: #f0f0f0;
+    background-color: var(--ovo-night-surface, #f0f0f0);
     margin: 13px 0;
 }
 
@@ -674,10 +674,10 @@ textarea.mp-transparent-input {
     display: inline-flex;
     align-items: center;
     padding: 6px 12px 6px 6px;
-    background-color: #f0f2f5;
+    background-color: var(--ovo-night-surface, #f0f2f5);
     border-radius: 20px;
     font-size: 10px;
-    color: #333;
+    color: var(--ovo-night-text, #333);
     cursor: pointer;
     transition: background-color 0.2s, transform 0.1s;
     border: 1px solid transparent;
@@ -685,13 +685,13 @@ textarea.mp-transparent-input {
 
 .mp-tag:active {
     transform: scale(0.97);
-    background-color: #e4e6eb;
+    background-color: var(--ovo-night-pressed, #e4e6eb);
 }
 
 .mp-tag.has-extra {
-    background-color: #e7f0ff;
+    background-color: var(--ovo-night-surface, #e7f0ff);
     color: var(--primary-color);
-    border-color: rgba(0, 123, 255, 0.1);
+    border-color: var(--ovo-night-line, rgba(0, 123, 255, 0.1));
 }
 
 .mp-tag-avatar {
@@ -708,9 +708,9 @@ textarea.mp-transparent-input {
     justify-content: center;
     padding: 6px 12px;
     background: none;
-    border: 1px dashed #ccc;
+    border: 1px dashed var(--ovo-night-line, #ccc);
     border-radius: 20px;
-    color: #888;
+    color: var(--ovo-night-muted, #888);
     font-size: 10px;
     cursor: pointer;
 }
@@ -733,7 +733,7 @@ textarea.mp-transparent-input {
 
 /* 专属设定面板 (Action Sheet style) */
 .mp-exclusive-panel {
-    background: #fff;
+    background: var(--ovo-night-surface, #fff);
     border-radius: 20px 20px 0 0 !important;
     padding: 20px;
     max-height: 80vh;
@@ -748,7 +748,7 @@ textarea.mp-transparent-input {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    border-bottom: 1px solid #f0f0f0;
+    border-bottom: 1px solid var(--ovo-night-line, #f0f0f0);
     padding-bottom: 15px;
 }
 
@@ -778,15 +778,15 @@ textarea.mp-transparent-input {
 .mp-label {
     display: block;
     font-size: 12px;
-    color: #888;
+    color: var(--ovo-night-muted, #888);
     margin-bottom: 8px;
 }
 
 #mp-panel-input {
     width: 100%;
     padding: 12px;
-    background: #f9f9f9;
-    border: 1px solid #eee;
+    background: var(--ovo-night-input, #f9f9f9);
+    border: 1px solid var(--ovo-night-control, #eee);
     border-radius: 12px;
     font-size: 14px;
     line-height: 1.5;
@@ -800,7 +800,7 @@ textarea.mp-transparent-input {
     gap: 10px;
     margin-top: 15px;
     font-size: 14px;
-    color: #333;
+    color: var(--ovo-night-text, #333);
 }
 
 .mp-panel-footer {
@@ -814,18 +814,18 @@ textarea.mp-transparent-input {
 }
 #mp-panel-unbind-btn {
     flex: 1;
-    background-color: #ffeeee;
-    color: #ff4d4f;
+    background-color: var(--ovo-night-surface, #ffeeee);
+    color: var(--ovo-night-danger, #ff4d4f);
 }
 
 #mp-set-active-btn {
-    color: #ccc;
+    color: var(--ovo-night-text, #ccc);
     transition: color 0.3s, fill 0.3s;
 }
 
 #mp-set-active-btn.active {
-    color: #f1c40f;
-    fill: #f1c40f;
+    color: var(--ovo-night-warning, #f1c40f);
+    fill: var(--ovo-night-warning, #f1c40f);
 }
 
 /* 角色选择列表样式 */
@@ -847,7 +847,7 @@ textarea.mp-transparent-input {
 }
 
 .mp-select-item:hover {
-    background: #f5f5f5;
+    background: var(--ovo-night-hover, #f5f5f5);
 }
 
 .mp-select-checkbox {
@@ -867,12 +867,12 @@ textarea.mp-transparent-input {
 
 .mp-select-name {
     font-size: 14px;
-    color: #333;
+    color: var(--ovo-night-text, #333);
 }
 /* --- Friends (Contacts) Screen Styles --- */
 #contacts-screen {
-    background-color: #fff;
-    color: #222;
+    background-color: var(--ovo-night-page, #fff);
+    color: var(--ovo-night-text, #222);
 }
 
 /* Profile Item (My Profile & Friends) */
@@ -885,7 +885,7 @@ textarea.mp-transparent-input {
 }
 
 .profile-item:hover {
-    background-color: #f9f9f9;
+    background-color: var(--ovo-night-hover, #f9f9f9);
 }
 
 .profile-avatar {
@@ -893,7 +893,7 @@ textarea.mp-transparent-input {
     height: 44px;
     object-fit: cover;
     margin-right: 15px;
-    background-color: #eee;
+    background-color: var(--ovo-night-surface, #eee);
 }
 
 /* Squircle Shape (KakaoTalk Style) */
@@ -923,7 +923,7 @@ textarea.mp-transparent-input {
 .profile-name {
     font-size: calc(16px * var(--app-font-scale));
     font-weight: 600;
-    color: #222;
+    color: var(--ovo-night-text, #222);
     margin-bottom: 2px;
     white-space: nowrap;
     overflow: hidden;
@@ -932,7 +932,7 @@ textarea.mp-transparent-input {
 
 .profile-status {
     font-size: calc(12px * var(--app-font-scale));
-    color: #888;
+    color: var(--ovo-night-muted, #888);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -942,7 +942,7 @@ textarea.mp-transparent-input {
 /* Section Divider */
 .section-divider {
     height: 1px;
-    background-color: #f0f0f0;
+    background-color: var(--ovo-night-surface, #f0f0f0);
     margin: 5px 20px;
 }
 
@@ -954,7 +954,7 @@ textarea.mp-transparent-input {
 .section-title {
     padding: 2px 2px 0px;
     font-size: 11px;
-    color: #999;
+    color: var(--ovo-night-muted, #999);
 }
 
 .friend-list {

@@ -113,6 +113,21 @@
         return `${actorText}拍了拍${targetText}${suffix || ''}`;
     }
 
+    function contextText(message, chat) {
+        if (message.type !== 'poke' || chat.type === 'group' || Array.isArray(chat.members)) return '';
+        if (message.source === 'couple_space') return `[拍一拍事件：${message.displayText}]`;
+        const nameFor = id => {
+            if (id === 'user_me') return chat.myName?.trim() || '用户';
+            if (id && id === chat.id) return chat.realName?.trim() || '角色';
+            return '';
+        };
+        const actor = nameFor(message.actorId);
+        const target = nameFor(message.targetId);
+        if (!actor || !target) return '';
+        const targetText = message.actorId === message.targetId ? '自己' : target;
+        return `[拍一拍事件：${actor}拍了拍${targetText}${message.suffixSnapshot || ''}]`;
+    }
+
     function canCreate(chat, chatType, actor, target, source) {
         ensureSettings(chat);
         if (!chat?.pokeEnabled || !actor || !target) return false;
@@ -133,7 +148,12 @@
         const target = getParticipant(chat, chatType, targetId);
         if (!canCreate(chat, chatType, actor, target, source)) return null;
         const suffix = target.suffix;
-        const displayText = buildDisplayText(actor, target, suffix);
+        let displayText = buildDisplayText(actor, target, suffix);
+        if (source === 'couple_space') {
+            const actorName = chat.myName?.trim();
+            const targetName = chat.realName?.trim();
+            displayText = actorName && targetName ? `${actorName}拍了拍${targetName}${suffix}` : '收到一次拍一拍';
+        }
         const message = {
             id: `poke_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
             type: 'poke',
@@ -285,22 +305,35 @@
         return { cleaned, messages };
     }
 
-    async function handleUserPoke(targetId) {
-        const chat = getChat(currentChatId, currentChatType);
+    async function handleUserPoke(targetId, chatType = currentChatType, chatId = currentChatId, source = 'double_tap') {
+        const chat = getChat(chatId, chatType);
         ensureSettings(chat);
         if (!chat?.pokeEnabled) return;
-        const message = createEvent(chat, currentChatType, 'user_me', targetId, 'double_tap');
+        const message = createEvent(chat, chatType, 'user_me', targetId, source);
         if (!message) {
-            if (typeof showToast === 'function') showToast('拍得太快啦');
+            if (source !== 'couple_space' && typeof showToast === 'function') showToast('拍得太快啦');
             return;
         }
-        if (typeof addMessageBubble === 'function') addMessageBubble(message, chat.id, currentChatType);
-        playFeedback(message, chat);
-        await saveChat(chat.id, currentChatType);
+        if (source === 'couple_space') {
+            const discard = () => { chat.history = chat.history.filter(item => item.id !== message.id); };
+            try {
+                if (await saveChat(chat.id, chatType) === false) { discard(); return; }
+            } catch (error) {
+                discard();
+                throw error;
+            }
+        } else {
+            if (typeof addMessageBubble === 'function') addMessageBubble(message, chat.id, chatType);
+            playFeedback(message, chat);
+            await saveChat(chat.id, chatType);
+        }
         if (typeof renderChatList === 'function') renderChatList();
         if (chat.pokeTriggerReply !== false && typeof getAiReply === 'function' && typeof isGenerating !== 'undefined' && !isGenerating) {
-            getAiReply(chat.id, currentChatType);
+            getAiReply(chat.id, chatType, false, false, false, false, {
+                serverBackground: source !== 'couple_space' && !window.OvoTavernBridge?.context?.(chat, chatType)
+            });
         }
+        return message;
     }
 
     function onAvatarClick(event) {
@@ -415,7 +448,9 @@
         ensureSettings,
         cleanSuffix,
         createEvent,
+        sendFromCoupleSpace: chatId => handleUserPoke(chatId, 'private', chatId, 'couple_space'),
         consumeAiCommands,
+        contextText,
         renderMessage,
         playFeedback,
         updateTriggerUI,

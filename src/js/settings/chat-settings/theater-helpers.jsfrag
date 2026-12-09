@@ -28,12 +28,12 @@ function renderSyncGroupList(character) {
     );
     
     if (groupsWithCharacter.length === 0) {
-        syncGroupListContainer.innerHTML = '<div style="padding: 10px; color: #999; font-size: 12px;">该角色未加入任何群聊</div>';
+        syncGroupListContainer.innerHTML = '<div style="padding: 10px; color: var(--ovo-night-muted, #999); font-size: 12px;">该角色未加入任何群聊</div>';
     } else {
         // 添加标题
         const title = document.createElement('div');
         title.style.fontSize = '13px';
-        title.style.color = '#666';
+        title.style.color = 'var(--ovo-night-text, #666)';
         title.style.marginBottom = '10px';
         title.style.fontWeight = '500';
         title.textContent = '选择要互通的群聊：';
@@ -60,7 +60,7 @@ function renderSyncGroupList(character) {
             const label = document.createElement('span');
             label.textContent = group.name || '未命名群聊';
             label.style.fontSize = '14px';
-            label.style.color = '#333';
+            label.style.color = 'var(--ovo-night-secondary, #333)';
             label.style.flex = '1';
             
             checkbox.appendChild(input);
@@ -99,7 +99,7 @@ function _populateCharTheaterWbDropdown(selectedIds) {
     const selectedSet = new Set(selectedIds);
 
     if (allBooks.length === 0) {
-        wbOptions.innerHTML = '<div style="padding:10px;font-size:12px;color:#999;">暂无世界书</div>';
+        wbOptions.innerHTML = '<div style="padding:10px;font-size:12px;color:var(--ovo-night-muted, #999);">暂无世界书</div>';
         _updateCharTheaterWbDisplay(wbDisplay, wbOptions);
         return;
     }

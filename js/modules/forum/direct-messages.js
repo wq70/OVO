@@ -94,7 +94,7 @@ function forumRenderDMList() {
         
         const checkboxHtml = forumDMListDeleteMode ? '<div class="dm-select-checkbox"></div>' : '';
         li.innerHTML = checkboxHtml + `
-            <div class="dm-avatar" style="width:48px;height:48px;border-radius:50%;background:${avatarColor};color:#fff;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:600;flex-shrink:0;">${forumEscapeHtml(firstChar)}</div>
+            <div class="dm-avatar" style="width:48px;height:48px;border-radius:50%;background:${avatarColor};color:var(--ovo-night-text, #fff);display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:600;flex-shrink:0;">${forumEscapeHtml(firstChar)}</div>
             <div class="dm-info">
                 <div class="dm-name">${forumEscapeHtml(u.name || u.id)}</div>
                 <div class="dm-last-message">${forumEscapeHtml(last ? (last.fromUserId === 'user' ? '我: ' : '') + (last.content || '').substring(0, 30) : '暂无消息')}</div>
@@ -311,7 +311,7 @@ function forumRenderDMConversation(userId) {
         
         const avatarHtml = isUser 
             ? `<img src="${forumEscapeHtml(forumSafeImageUrl(userAvatar))}" class="dm-message-avatar" alt="我" />`
-            : (npcProfile && npcProfile.avatar ? `<img src="${forumEscapeHtml(forumSafeImageUrl(npcProfile.avatar))}" class="dm-message-avatar" alt="" />` : `<div class="dm-message-avatar" style="width:40px;height:40px;min-width:40px;border-radius:50%;background:${npcColor};color:#fff;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:600;">${forumEscapeHtml(npcFirstChar)}</div>`);
+            : (npcProfile && npcProfile.avatar ? `<img src="${forumEscapeHtml(forumSafeImageUrl(npcProfile.avatar))}" class="dm-message-avatar" alt="" />` : `<div class="dm-message-avatar" style="width:40px;height:40px;min-width:40px;border-radius:50%;background:${npcColor};color:var(--ovo-night-text, #fff);display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:600;">${forumEscapeHtml(npcFirstChar)}</div>`);
         
         const bubble = document.createElement('div');
         bubble.className = 'dm-message-bubble';

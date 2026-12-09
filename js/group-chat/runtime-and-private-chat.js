@@ -2,6 +2,268 @@
 
 let gossipUnreadMap = {};
 
+const oldGroupAvatar = 'https://i.postimg.cc/fTLCngk1/image.jpg';
+const oldMemberAvatars = new Set(['https://i.postimg.cc/Y96LPskq/o-o-2.jpg', 'https://i.postimg.cc/GtbTnxhP/o-o-1.jpg']);
+const groupAvatarColors = '<style>.bg{fill:#e1eff6}.ink{fill:#315c73}@media(prefers-color-scheme:dark){.bg{fill:#304856}.ink{fill:#d6ecf7}}</style>';
+
+function groupAvatarImage(content) {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">${groupAvatarColors}<path class="bg" d="M0 0h64v64H0z"/>${content}</svg>`;
+    return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
+const groupAvatarPlaceholder = groupAvatarImage('<path class="ink" d="M27 33a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0 4c-7.8 0-14 3.8-14 9v3h28v-3c0-5.2-6.2-9-14-9Zm15-17a7 7 0 0 0-4 1.2 12 12 0 0 1 0 11.6A7 7 0 1 0 42 20Zm0 17h-2.2c3.3 2.2 5.2 5.3 5.2 9v3h6v-3c0-4.4-3.8-9-9-9Z"/>');
+
+function setGroupAvatarImage(image, source, memberName) {
+    const isMember = memberName !== undefined;
+    const custom = typeof source === 'string' ? source.trim() : '';
+    const photo = custom && (isMember ? !oldMemberAvatars.has(custom) : custom !== oldGroupAvatar && custom !== groupAvatarPlaceholder);
+    const fallback = () => {
+        if (!isMember) return oldGroupAvatar;
+        const name = memberName.trim();
+        const initial = (typeof Intl.Segmenter === 'function' ? new Intl.Segmenter().segment(name)[Symbol.iterator]().next().value?.segment : Array.from(name)[0]) || '·';
+        const safeInitial = Array.from(initial, character => `&#${character.codePointAt(0)};`).join('');
+        return groupAvatarImage(`<text class="ink" x="32" y="33" text-anchor="middle" dominant-baseline="central" font-family="system-ui, sans-serif" font-size="30" font-weight="600">${safeInitial}</text>`);
+    };
+    const showDefault = () => {
+        const defaultImage = fallback();
+        image.setAttribute('data-default-avatar', '');
+        image.onerror = defaultImage === oldGroupAvatar ? () => {
+            image.onerror = null;
+            image.src = groupAvatarPlaceholder;
+        } : null;
+        image.src = defaultImage;
+    };
+    if (photo) {
+        image.removeAttribute('data-default-avatar');
+        image.onerror = showDefault;
+        image.src = custom;
+    } else {
+        showDefault();
+    }
+}
+
+function setGroupChatAvatar(image, group) {
+    setGroupAvatarImage(image, group.avatar);
+}
+
+function groupMemberFromCharacter(character) {
+    return {
+        id: `member_${character.id}`, originalCharId: character.id,
+        realName: character.realName, groupNickname: character.remarkName,
+        persona: character.persona, avatar: character.avatar
+    };
+}
+
+function buildGroupRecord(id, name, identity, members) {
+    return {
+        id, name, avatar: oldGroupAvatar,
+        me: {
+            nickname: identity?.myName || 'user',
+            persona: identity ? identity.myPersona : '',
+            avatar: identity ? identity.myAvatar : 'https://i.postimg.cc/GtbTnxhP/o-o-1.jpg',
+            birthday: identity?.myBirthday || '',
+            enableDynamicAge: identity?.myEnableDynamicAge || false
+        },
+        members, theme: 'white_pink', maxMemory: 100, chatBg: '', history: [],
+        pokeEnabled: false, isPinned: false, unreadCount: 0, useCustomBubbleCss: false, worldBookIds: [],
+        allowGossip: false, privateSessions: {}, syncPrivateMemory: false,
+        privateMemoryHistoryCount: 20, privateMemorySummaryCount: 0
+    };
+}
+
+function pushGroupMemberEditorHistory() {
+    if (!history.state?.ovoGroupMemberEditor) {
+        try {
+            history.pushState({ ...history.state, ovoGroupMemberEditor: true }, '');
+        } catch (error) {
+            if (error.name !== 'SecurityError') throw error;
+        }
+    }
+}
+
+function setupGroupMemberEditor(modal, form) {
+    const avatarUpload = document.getElementById('edit-member-avatar-upload');
+    const memberId = document.getElementById('editing-member-id');
+    const nickname = document.getElementById('edit-member-group-nickname');
+    const realName = document.getElementById('edit-member-real-name');
+    const persona = document.getElementById('edit-member-persona');
+    const pokeSuffix = document.getElementById('edit-member-poke-suffix');
+    const errorMessage = document.getElementById('group-member-editor-error');
+    const scrollArea = modal.querySelector('.group-member-editor-body');
+    const confirmDialog = document.getElementById('remove-group-member-dialog');
+    const remove = document.getElementById('remove-group-member-btn');
+    const save = form.querySelector('button[type="submit"]');
+    const changeAvatar = document.getElementById('change-group-member-avatar');
+    let avatarRequest = 0;
+    let saving = false;
+
+    function showError(message) {
+        errorMessage.textContent = message;
+        errorMessage.hidden = false;
+        errorMessage.scrollIntoView({ block: 'nearest' });
+    }
+
+    function setSaving(value) {
+        saving = value;
+        form.inert = value;
+        document.getElementById('close-group-member-editor').disabled = value;
+        form.setAttribute('aria-busy', String(value));
+    }
+
+    function refreshAndClose(group, focusId) {
+        const settingsScroll = document.querySelector('#group-settings-screen > .content');
+        const scrollTop = settingsScroll?.scrollTop;
+        renderGroupMembersInSettings(group);
+        if (settingsScroll) settingsScroll.scrollTop = scrollTop;
+        const focus = focusId ? document.querySelector(`.group-member[data-id="${CSS.escape(focusId)}"]`) :
+            document.querySelector('#group-members-list-container .add-member-btn');
+        modal.close();
+        focus?.focus({ preventScroll: true });
+    }
+
+    function closeOnBackdrop(dialog, canClose) {
+        let pressedBackdrop = false;
+        dialog.addEventListener('pointerdown', event => { pressedBackdrop = event.target === dialog; });
+        dialog.addEventListener('click', event => {
+            if (pressedBackdrop && event.target === dialog && canClose()) dialog.close();
+            pressedBackdrop = false;
+        });
+    }
+    closeOnBackdrop(modal, () => !saving);
+    closeOnBackdrop(confirmDialog, () => true);
+    document.getElementById('close-group-member-editor').addEventListener('click', () => modal.close());
+    modal.addEventListener('cancel', event => {
+        if (saving) event.preventDefault();
+    });
+    modal.addEventListener('close', () => {
+        if (modal.open || modal.dataset.suspended) return;
+        avatarRequest++;
+        save.disabled = false;
+        if (history.state?.ovoGroupMemberEditor) history.back();
+    });
+    window.addEventListener('popstate', () => {
+        if (!modal.open || history.state?.ovoGroupMemberEditor) return;
+        if (confirmDialog.open) {
+            confirmDialog.close();
+            pushGroupMemberEditorHistory();
+        } else if (window.RoleApiSettings?.closeMemberOnBack?.() || saving) {
+            pushGroupMemberEditorHistory();
+        } else {
+            modal.close();
+        }
+    });
+    for (const input of [nickname, realName]) {
+        input.addEventListener('input', () => {
+            if (document.getElementById('edit-member-avatar-preview').hasAttribute('data-default-avatar')) updateGroupMemberAvatarPreview('');
+        });
+    }
+    changeAvatar.addEventListener('click', () => avatarUpload.click());
+    avatarUpload.addEventListener('change', async () => {
+        const file = avatarUpload.files[0];
+        if (!file) return;
+        avatarUpload.value = '';
+        const request = ++avatarRequest;
+        save.disabled = true;
+        errorMessage.hidden = true;
+        try {
+            const photo = await compressImage(file, { quality: 0.8, maxWidth: 400, maxHeight: 400 });
+            if (request !== avatarRequest || (!modal.open && !modal.dataset.suspended)) return;
+            modal.dataset.avatar = photo;
+            updateGroupMemberAvatarPreview();
+        } catch (error) {
+            if (request === avatarRequest) showError('头像处理失败，请换一张图片再试。');
+        } finally {
+            if (request === avatarRequest) save.disabled = false;
+        }
+    });
+    form.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (saving || save.disabled) return;
+        const group = db.groups.find(item => item.id === currentChatId);
+        const member = group?.members.find(item => item.id === memberId.value);
+        if (!member) return showError('找不到这位群成员，请关闭后重试。');
+        const draft = {
+            avatar: modal.dataset.avatar,
+            groupNickname: nickname.value,
+            realName: realName.value,
+            persona: persona.value
+        };
+        const suffix = window.PokeSystem?.cleanSuffix(pokeSuffix.value) ?? pokeSuffix.value.trim();
+        const previous = Object.fromEntries(Object.keys(draft).map(key => [key, member[key]]));
+        if (Object.hasOwn(member, 'pokeSuffix')) previous.pokeSuffix = member.pokeSuffix;
+        const scrollTop = scrollArea.scrollTop;
+        errorMessage.hidden = true;
+        setSaving(true);
+        Object.assign(member, draft);
+        if (suffix) member.pokeSuffix = suffix;
+        else delete member.pokeSuffix;
+        try {
+            if (await saveGroup(group.id) === false) throw new Error('Could not save group member');
+        } catch (error) {
+            Object.assign(member, previous);
+            if (!Object.hasOwn(previous, 'pokeSuffix')) delete member.pokeSuffix;
+            setSaving(false);
+            scrollArea.scrollTop = scrollTop;
+            showError('成员信息保存失败，请重试。');
+            save.focus({ preventScroll: true });
+            return;
+        }
+        setSaving(false);
+        refreshAndClose(group, member.id);
+        const escapedId = CSS.escape(member.id);
+        const name = member.groupNickname || member.realName;
+        document.querySelectorAll(`.message-wrapper[data-sender-id="${escapedId}"] .group-nickname`).forEach(label => {
+            label.textContent = name;
+        });
+        document.querySelectorAll(`#message-area .message-avatar[data-poke-target-id="${escapedId}"]`).forEach(image => {
+            setGroupAvatarImage(image, member.avatar, name);
+            image.setAttribute('aria-label', `${name}的头像，连点两次拍一拍`);
+        });
+        showToast('成员信息已更新');
+    });
+
+    remove.addEventListener('click', () => {
+        const group = db.groups.find(item => item.id === currentChatId);
+        const member = group?.members.find(item => item.id === memberId.value);
+        if (!member) return;
+        document.getElementById('remove-group-member-description').textContent =
+            `确定要将「${member.groupNickname || member.realName}」移出群聊吗？`;
+        confirmDialog.returnValue = '';
+        confirmDialog.showModal();
+    });
+    confirmDialog.addEventListener('close', async () => {
+        if (confirmDialog.returnValue !== 'remove') return;
+        const group = db.groups.find(item => item.id === currentChatId);
+        const index = group?.members.findIndex(item => item.id === memberId.value) ?? -1;
+        if (index < 0) return;
+        const [member] = group.members.splice(index, 1);
+        const myName = group.me.nickname?.trim();
+        const memberName = member.realName?.trim();
+        const content = myName && memberName ? `[${myName}已将${memberName}移出群聊]` :
+            memberName ? `[群聊「${group.name}」已移出${memberName}]` : `[群聊「${group.name}」移除了一位成员]`;
+        const message = {
+            id: `msg_${Date.now()}`, role: 'user', content,
+            parts: [{ type: 'text', text: content }], timestamp: Date.now(), senderId: 'user_me'
+        };
+        group.history.push(message);
+        setSaving(true);
+        try {
+            if (await saveGroup(group.id) === false) throw new Error('Could not remove group member');
+        } catch (error) {
+            group.members.splice(index, 0, member);
+            group.history = group.history.filter(item => item.id !== message.id);
+            setSaving(false);
+            showError('移出群聊失败，请重试。');
+            remove.focus({ preventScroll: true });
+            return;
+        }
+        setSaving(false);
+        refreshAndClose(group);
+        renderMessages(false, true);
+        showToast(`已将 ${member.groupNickname} 移出群聊`);
+    });
+}
+
 function setupGroupChatSystem() {
     const createGroupForm = document.getElementById('create-group-form');
     const groupSettingsForm = document.getElementById('group-settings-form');
@@ -49,45 +311,8 @@ function setupGroupChatSystem() {
             // if (selectedMemberIds.length < 1) return showToast('请至少选择一个群成员。'); // 允许创建空群
             if (!groupName) return showToast('请输入群聊名称。');
             const firstChar = db.characters.length > 0 ? db.characters[0] : null;
-            const newGroup = {
-                id: `group_${Date.now()}`,
-                name: groupName,
-                avatar: 'https://i.postimg.cc/fTLCngk1/image.jpg',
-                me: {
-                    nickname: (firstChar && firstChar.myName) ? firstChar.myName : 'user',
-                    persona: firstChar ? firstChar.myPersona : '',
-                    avatar: firstChar ? firstChar.myAvatar : 'https://i.postimg.cc/GtbTnxhP/o-o-1.jpg',
-                    birthday: firstChar ? (firstChar.myBirthday || '') : '',
-                    enableDynamicAge: firstChar ? (firstChar.myEnableDynamicAge || false) : false
-                },
-                members: selectedMemberIds.map(charId => {
-                    const char = db.characters.find(c => c.id === charId);
-                    return {
-                        id: `member_${char.id}`,
-                        originalCharId: char.id,
-                        realName: char.realName,
-                        groupNickname: char.remarkName,
-                        persona: char.persona,
-                        avatar: char.avatar
-                    };
-                }),
-                theme: 'white_pink',
-                maxMemory: 100,
-                chatBg: '',
-                history: [],
-                pokeEnabled: false,
-                isPinned: false,
-                unreadCount: 0,
-                useCustomBubbleCss: false,
-                customBubbleCss: '',
-                worldBookIds: [],
-                allowGossip: false,
-                privateSessions: {},
-                // 群聊 <- 私聊：是否允许群聊中的角色读取其私聊记忆（默认关闭）
-                syncPrivateMemory: false,
-                privateMemoryHistoryCount: 20,
-                privateMemorySummaryCount: 0
-            };
+            const members = selectedMemberIds.map(charId => groupMemberFromCharacter(db.characters.find(c => c.id === charId)));
+            const newGroup = buildGroupRecord(`group_${Date.now()}`, groupName, firstChar, members);
             db.groups.push(newGroup);
             await saveGroup(newGroup.id);
             renderChatList();
@@ -192,15 +417,21 @@ function setupGroupChatSystem() {
     if (groupAvatarUpload) {
         groupAvatarUpload.addEventListener('change', async (e) => {
             const file = e.target.files[0];
-            if (file) {
+            const group = db.groups.find(g => g.id === currentChatId);
+            if (file && group) {
                 try {
                     const compressedUrl = await compressImage(file, {quality: 0.8, maxWidth: 400, maxHeight: 400});
-                    const group = db.groups.find(g => g.id === currentChatId);
-                    if (group) {
-                        group.avatar = compressedUrl;
-                        document.getElementById('setting-group-avatar-preview').src = compressedUrl;
-                        saveGroupSettingsFromSidebar(false);
+                    const previous = group.avatar;
+                    group.avatar = compressedUrl;
+                    if (group.id === currentChatId) {
+                        setGroupChatAvatar(document.getElementById('setting-group-avatar-preview'), group);
                     }
+                    if (await saveGroup(group.id) === false) {
+                        group.avatar = previous;
+                        if (group.id === currentChatId) setGroupChatAvatar(document.getElementById('setting-group-avatar-preview'), group);
+                        return showToast('群头像保存失败，请重试');
+                    }
+                    renderChatList();
                 } catch (error) {
                     showToast('群头像压缩失败，请重试');
                 }
@@ -222,7 +453,7 @@ function setupGroupChatSystem() {
                     const group = db.groups.find(g => g.id === currentChatId);
                     if (group) {
                         group.chatBg = compressedUrl;
-                        chatRoomScreen.style.backgroundImage = `url(${compressedUrl})`;
+                        setWallpaperBackground(chatRoomScreen, compressedUrl);
                         await saveGroup(group.id);
                         showToast('聊天背景已更换');
                     }
@@ -260,88 +491,7 @@ function setupGroupChatSystem() {
         });
     }
 
-    const editMemberAvatarPreview = document.getElementById('edit-member-avatar-preview');
-    if (editMemberAvatarPreview) {
-        editMemberAvatarPreview.addEventListener('click', () => {
-            document.getElementById('edit-member-avatar-upload').click();
-        });
-    }
-    
-    const editMemberAvatarUpload = document.getElementById('edit-member-avatar-upload');
-    if (editMemberAvatarUpload) {
-        editMemberAvatarUpload.addEventListener('change', async (e) => {
-            const file = e.target.files[0];
-            if (file) {
-                try {
-                    const compressedUrl = await compressImage(file, {quality: 0.8, maxWidth: 400, maxHeight: 400});
-                    document.getElementById('edit-member-avatar-preview').src = compressedUrl;
-                } catch (error) {
-                    showToast('成员头像压缩失败，请重试');
-                }
-            }
-        });
-    }
-
-    if (editGroupMemberForm) {
-        editGroupMemberForm.addEventListener('submit', async (e) => {
-            e.preventDefault();
-            const memberId = document.getElementById('editing-member-id').value;
-            const group = db.groups.find(g => g.id === currentChatId);
-            const member = group.members.find(m => m.id === memberId);
-            if (member) {
-                member.avatar = document.getElementById('edit-member-avatar-preview').src;
-                member.groupNickname = document.getElementById('edit-member-group-nickname').value;
-                member.realName = document.getElementById('edit-member-real-name').value;
-                member.persona = document.getElementById('edit-member-persona').value;
-                const pokeSuffixInput = document.getElementById('edit-member-poke-suffix');
-                const pokeSuffix = window.PokeSystem ? window.PokeSystem.cleanSuffix(pokeSuffixInput && pokeSuffixInput.value) : ((pokeSuffixInput && pokeSuffixInput.value) || '').trim();
-                if (pokeSuffix) member.pokeSuffix = pokeSuffix;
-                else delete member.pokeSuffix;
-                await saveGroup(group.id);
-                renderGroupMembersInSettings(group);
-                document.querySelectorAll(`.message-wrapper[data-sender-id="${member.id}"] .group-nickname`).forEach(el => {
-                    el.textContent = member.groupNickname;
-                });
-                showToast('成员信息已更新');
-            }
-            editGroupMemberModal.classList.remove('visible');
-        });
-    }
-
-    const removeGroupMemberBtn = document.getElementById('remove-group-member-btn');
-    if (removeGroupMemberBtn) {
-        removeGroupMemberBtn.addEventListener('click', async () => {
-            const memberId = document.getElementById('editing-member-id').value;
-            const group = db.groups.find(g => g.id === currentChatId);
-            if (!group) return;
-            const memberIndex = group.members.findIndex(m => m.id === memberId);
-            if (memberIndex !== -1) {
-                const member = group.members[memberIndex];
-                if (confirm(`确定要将“${member.groupNickname}”移出群聊吗？`)) {
-                    group.members.splice(memberIndex, 1);
-                    
-                    // 添加移出群聊的系统消息
-                    const myName = group.me.nickname || '我';
-                    const messageContent = `[${myName}已将${member.realName}移出群聊]`;
-                    const message = {
-                        id: `msg_${Date.now()}`,
-                        role: 'user',
-                        content: messageContent,
-                        parts: [{type: 'text', text: messageContent}],
-                        timestamp: Date.now(),
-                        senderId: 'user_me'
-                    };
-                    group.history.push(message);
-
-                    await saveGroup(group.id);
-                    renderGroupMembersInSettings(group);
-                    renderMessages(false, true);
-                    showToast(`已将 ${member.groupNickname} 移出群聊`);
-                    editGroupMemberModal.classList.remove('visible');
-                }
-            }
-        });
-    }
+    if (editGroupMemberForm) setupGroupMemberEditor(editGroupMemberModal, editGroupMemberForm);
 
     if (inviteExistingMemberBtn) {
         inviteExistingMemberBtn.addEventListener('click', () => {
@@ -474,7 +624,7 @@ function setupGroupChatSystem() {
         linkGroupWorldBookBtn.addEventListener('click', () => {
             const group = db.groups.find(g => g.id === currentChatId);
             if (!group) return;
-            const globalIds = (db.worldBooks || []).filter(wb => wb.isGlobal && !wb.disabled).map(wb => wb.id);
+            const globalIds = (db.worldBooks || []).filter(wb => wb.isGlobal && isWorldBookEntryEnabled(wb)).map(wb => wb.id);
             const displayIds = [...new Set([...(group.worldBookIds || []), ...globalIds])];
             renderCategorizedWorldBookList(worldBookSelectionList, db.worldBooks, displayIds, 'wb-select-group');
             worldBookSelectionModal.classList.add('visible');
@@ -806,7 +956,7 @@ function setupPrivateChatEditModal() {
             <h3>编辑私聊消息</h3>
             <form id="private-msg-edit-form">
                 <div class="form-group">
-                    <textarea id="private-msg-edit-textarea" rows="6" style="width:100%; resize:vertical; padding:10px; border-radius:8px; border:1px solid #ddd;"></textarea>
+                    <textarea id="private-msg-edit-textarea" rows="6" style="width:100%; resize:vertical; padding:10px; border-radius:8px; border:1px solid var(--ovo-night-control, #ddd);"></textarea>
                 </div>
                 <div style="display:flex; gap:10px; justify-content:flex-end; margin-top:15px;">
                     <button type="button" class="btn btn-neutral btn-small" id="private-msg-cancel-btn">取消</button>
@@ -951,7 +1101,7 @@ function renderMemberSelectionList() {
     if (!memberSelectionList) return;
     memberSelectionList.innerHTML = '';
     if (db.characters.length === 0) {
-        memberSelectionList.innerHTML = '<li style="color:#aaa; text-align:center; padding: 10px 0;">没有可选择的人设。</li>';
+        memberSelectionList.innerHTML = '<li style="color:var(--ovo-night-muted, #aaa); text-align:center; padding: 10px 0;">没有可选择的人设。</li>';
         return;
     }
     db.characters.forEach(char => {

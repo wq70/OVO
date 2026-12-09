@@ -4,8 +4,9 @@
 (function initStorageConsoleBuffer() {
     window.__storageConsoleLogs = window.__storageConsoleLogs || [];
     var maxLogs = 500;
-    var maxLogLength = 2000;
     function pushLog(type, args, source) {
+        var maxLogLength = args[0] === '【AI原始返回内容】:' ? 20000 : 2000;
+        var maxDetailLength = args[0] === '【API完整响应数据】:' ? 40000 : 4000;
         var msg = Array.prototype.map.call(args, function (x) {
             if (x === null) return 'null';
             if (x === undefined) return 'undefined';
@@ -34,9 +35,9 @@
                         seen.add(child);
                     }
                     return child;
-                }, 2).slice(0, 4000);
+                }, 2).slice(0, maxDetailLength);
             } catch (error) { return String(value); }
-        }).filter(Boolean).join('\n').slice(0, 4000);
+        }).filter(Boolean).join('\n').slice(0, maxDetailLength);
         window.__storageConsoleLogs.push({ type: type, text: msg, details: details, source: source || '', time: new Date().toLocaleTimeString('zh-CN', { hour12: false }) });
         if (window.__storageConsoleLogs.length > maxLogs) window.__storageConsoleLogs.shift();
         if (typeof window.__storageConsoleOnLog === 'function') window.__storageConsoleOnLog();
@@ -199,7 +200,10 @@ function setupStorageAnalysisScreen() {
         }
     });
     const screen = document.getElementById('storage-analysis-screen');
+    const chartPanel = document.getElementById('storage-chart-panel');
     const chartContainer = document.getElementById('storage-chart-container');
+    const barChart = document.getElementById('storage-bar-chart');
+    const chartTypeButtons = chartPanel.querySelectorAll('[data-storage-chart-type]');
     const detailsList = document.getElementById('storage-details-list');
     const chatModal = document.getElementById('storage-chat-modal');
     const chatList = document.getElementById('storage-chat-list');
@@ -209,8 +213,23 @@ function setupStorageAnalysisScreen() {
     let chatDetails = [];
     let chatAnalysisReady = false;
     let myChart = null;
+    let latestChart;
+    let chartType = 'ring';
 
     const colorPalette = ['#ff80ab', '#90caf9', '#a5d6a7', '#fff59d', '#b39ddb', '#ffcc80'];
+    const nightColorNames = ['pink', 'info', 'success', 'warning', 'violet', 'danger'];
+
+    function storageChartColors() {
+        const style = getComputedStyle(chartContainer);
+        const color = name => style.getPropertyValue(`--ovo-night-${name}`).trim();
+        const ink = color('text');
+        return {
+            colors: ink ? nightColorNames.map(color) : colorPalette,
+            ink,
+            tooltip: color('overlay'),
+            border: color('line')
+        };
+    }
 
     const categoryNames = {
         messages: '聊天记录',
@@ -230,10 +249,43 @@ function setupStorageAnalysisScreen() {
         return parseFloat((bytes / Math.pow(k, i)).toFixed(dm)) + ' ' + sizes[i];
     }
 
-    function renderStorageChart(info, colors) {
-        if (!myChart) {
-            myChart = echarts.init(chartContainer);
+    function renderStorageBars(chartData, totalSize) {
+        const rankedData = chartData
+            .map((item, index) => ({ ...item, colorIndex: index % colorPalette.length }))
+            .sort((a, b) => b.value - a.value);
+        if (rankedData.length === 0) {
+            const empty = document.createElement('p');
+            empty.className = 'storage-bar-empty';
+            empty.textContent = '暂无存储占用数据';
+            barChart.replaceChildren(empty);
+            return;
         }
+
+        const rows = rankedData.map(({ name, value, colorIndex }) => {
+            const share = (value / totalSize) * 100;
+            const percentage = share < 0.01 ? '<0.01%' : `${share.toFixed(2)}%`;
+            const row = document.createElement('details');
+            row.className = 'storage-bar-row';
+            row.style.setProperty('--storage-bar-width', `${share}%`);
+            row.style.setProperty('--storage-bar-color', `var(--ovo-night-${nightColorNames[colorIndex]}, ${colorPalette[colorIndex]})`);
+            row.innerHTML = `
+                <summary>
+                    <span class="storage-bar-name"></span>
+                    <span class="storage-bar-value"></span>
+                    <span class="storage-bar-track" aria-hidden="true"></span>
+                </summary>
+                <p class="storage-bar-bytes"></p>
+            `;
+            row.querySelector('.storage-bar-name').textContent = name;
+            row.querySelector('.storage-bar-value').textContent = `${formatBytes(value)} · ${percentage}`;
+            row.querySelector('.storage-bar-bytes').textContent = `${value.toLocaleString('zh-CN')} 字节`;
+            return row;
+        });
+        barChart.replaceChildren(...rows);
+    }
+
+    function renderStorageChart(info, replaceTheme = false) {
+        latestChart = info;
 
         const chartData = Object.entries(info.categorizedSizes)
             .map(([key, value]) => ({
@@ -242,11 +294,22 @@ function setupStorageAnalysisScreen() {
             }))
             .filter(item => item.value > 0);
 
+        if (chartType === 'bar') {
+            renderStorageBars(chartData, info.totalSize);
+            return;
+        }
+
+        if (!myChart) {
+            myChart = echarts.init(chartContainer);
+        }
+        const { colors, ink, tooltip, border } = storageChartColors();
+
         const option = {
             color: colors,
             tooltip: {
                 trigger: 'item',
-                formatter: '{a} <br/>{b}: {c} ({d}%)'
+                formatter: '{a} <br/>{b}: {c} ({d}%)',
+                ...(ink ? { backgroundColor: tooltip, borderColor: border, textStyle: { color: ink } } : {})
             },
             legend: {
                 show: false 
@@ -264,6 +327,7 @@ function setupStorageAnalysisScreen() {
                     emphasis: {
                         label: {
                             show: true,
+                            ...(ink ? { color: ink } : {}),
                             fontSize: '20',
                             fontWeight: 'bold'
                         }
@@ -275,10 +339,31 @@ function setupStorageAnalysisScreen() {
                 }
             ]
         };
-        myChart.setOption(option);
+        myChart.setOption(option, { notMerge: replaceTheme });
     }
 
-    function renderStorageDetails(info, colors) {
+    chartTypeButtons.forEach(button => button.addEventListener('click', () => {
+        const selectedType = button.dataset.storageChartType;
+        if (selectedType === chartType) return;
+        chartType = selectedType;
+        const showBars = chartType === 'bar';
+        chartTypeButtons.forEach(control => control.setAttribute('aria-pressed', String(control === button)));
+        if (showBars) myChart?.dispatchAction({ type: 'hideTip' });
+        chartContainer.hidden = showBars;
+        barChart.hidden = !showBars;
+        if (!latestChart) return;
+        if (!showBars) myChart?.resize();
+        renderStorageChart(latestChart, true);
+    }));
+
+    document.addEventListener('ovo:appearance-change', () => {
+        if (!latestChart) return;
+        if (chartType === 'ring') renderStorageChart(latestChart, true);
+        renderStorageDetails(latestChart);
+    });
+
+    function renderStorageDetails(info) {
+        const { colors } = storageChartColors();
         detailsList.innerHTML = '';
         const totalSize = info.totalSize;
 
@@ -540,8 +625,8 @@ function setupStorageAnalysisScreen() {
         renderCompactionResult(event.detail);
         if (screen.classList.contains('active')) {
             const storageInfo = await dataStorage.getStorageInfo();
-            renderStorageChart(storageInfo, colorPalette);
-            renderStorageDetails(storageInfo, colorPalette);
+            renderStorageChart(storageInfo);
+            renderStorageDetails(storageInfo);
         }
     });
 
@@ -551,8 +636,8 @@ function setupStorageAnalysisScreen() {
             showToast('正在分析存储空间...');
             const storageInfo = await dataStorage.getStorageInfo();
             if (storageInfo) {
-                renderStorageChart(storageInfo, colorPalette);
-                renderStorageDetails(storageInfo, colorPalette);
+                renderStorageChart(storageInfo);
+                renderStorageDetails(storageInfo);
                 updatePersistenceStatus();
             } else {
                 showToast('分析失败');
@@ -713,8 +798,8 @@ function setupStorageAnalysisScreen() {
                 if (typeof dataStorage !== 'undefined') {
                     const storageInfo = await dataStorage.getStorageInfo();
                     if (storageInfo) {
-                        renderStorageChart(storageInfo, colorPalette);
-                        renderStorageDetails(storageInfo, colorPalette);
+                        renderStorageChart(storageInfo);
+                        renderStorageDetails(storageInfo);
                         updatePersistenceStatus();
                     }
                 }
@@ -999,12 +1084,12 @@ function setupStorageAnalysisScreen() {
                 statusContainer = document.createElement('div');
                 statusContainer.id = 'storage-persistence-status';
                 statusContainer.style.cssText = "padding: 12px; background: #ffffff; border-radius: 12px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; border: 1px solid #edf0f3; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);";
-                chartContainer.parentNode.insertBefore(statusContainer, chartContainer);
+                chartPanel.parentNode.insertBefore(statusContainer, chartPanel);
             }
             
             statusContainer.innerHTML = `
                 <div style="display: flex; flex-direction: column; gap: 4px;">
-                    <div style="font-weight: 600; font-size: 15px; color: #333;">持久化存储保护</div>
+                    <div style="font-weight: 600; font-size: 15px; color: var(--ovo-night-text, #333);">持久化存储保护</div>
                     <div style="font-size: 12px; color: ${isPersisted ? '#4caf50' : '#ff9800'}; display: flex; align-items: center; gap: 4px;">
                         ${isPersisted ? 
                             '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/></svg> 已开启 (数据受保护)' : 
@@ -1045,19 +1130,19 @@ function setupStorageAnalysisScreen() {
                 quotaDiv.id = 'storage-quota-status';
                 quotaDiv.style.cssText = "padding: 12px; background: #ffffff; border-radius: 12px; margin-bottom: 14px; border: 1px solid #edf0f3; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);";
                 quotaDiv.innerHTML = `
-                    <div style="font-weight:600;font-size:15px;color:#333;margin-bottom:8px;">存储空间用量</div>
-                    <div style="background:#eee;border-radius:4px;height:8px;overflow:hidden;margin-bottom:6px;">
+                    <div style="font-weight:600;font-size:15px;color:var(--ovo-night-text, #333);margin-bottom:8px;">存储空间用量</div>
+                    <div style="background:var(--ovo-night-surface, #eee);border-radius:4px;height:8px;overflow:hidden;margin-bottom:6px;">
                         <div style="width:${pct.toFixed(1)}%;background:${color};height:100%;border-radius:4px;transition:width .3s;"></div>
                     </div>
                     <div style="font-size:12px;color:${color};">已使用 ${usedMB} MB / 约 ${totalMB} MB（${pct.toFixed(1)}%）</div>
-                    ${pct > 90 ? '<div style="font-size:12px;color:#f44336;margin-top:4px;">⚠️ 空间即将耗尽，请导出备份并清理数据！</div>' : ''}
+                    ${pct > 90 ? '<div style="font-size:12px;color:var(--ovo-night-danger, #f44336);margin-top:4px;">⚠️ 空间即将耗尽，请导出备份并清理数据！</div>' : ''}
                 `;
                 
                 const statusContainer = document.getElementById('storage-persistence-status');
                 if (statusContainer && statusContainer.parentNode) {
                     statusContainer.parentNode.insertBefore(quotaDiv, statusContainer.nextSibling);
-                } else if (chartContainer && chartContainer.parentNode) {
-                    chartContainer.parentNode.insertBefore(quotaDiv, chartContainer);
+                } else if (chartPanel.parentNode) {
+                    chartPanel.parentNode.insertBefore(quotaDiv, chartPanel);
                 }
             } catch (e) {
                 console.error("Failed to estimate storage:", e);
@@ -1095,9 +1180,9 @@ function showPersistencePrompt() {
     modal.innerHTML = `
         <div class="modal-window" style="max-width: 320px;">
             <h3 style="margin-bottom: 10px;">🛡️ 防止数据丢失</h3>
-            <p style="color: #666; line-height: 1.6; margin-bottom: 20px; font-size: 14px;">
+            <p style="color: var(--ovo-night-text, #666); line-height: 1.6; margin-bottom: 20px; font-size: 14px;">
                 为了避免聊天记录被浏览器自动清理，建议开启<strong>持久化存储</strong>保护。<br>
-                <span style="font-size: 12px; color: #999; display: block; margin-top: 8px;">(开启后，浏览器将不会在空间不足时自动删除你的数据)</span>
+                <span style="font-size: 12px; color: var(--ovo-night-muted, #999); display: block; margin-top: 8px;">(开启后，浏览器将不会在空间不足时自动删除你的数据)</span>
             </p>
             <div style="display: flex; gap: 10px;">
                 <button id="persist-allow-btn" class="btn btn-primary" style="flex: 1;">开启保护</button>

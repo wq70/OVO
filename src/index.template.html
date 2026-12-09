@@ -4,8 +4,12 @@
 <head>
     <meta charset="UTF-8">
     <title>章鱼喷墨机</title>
-    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#121212" media="(prefers-color-scheme: dark)" />
+    <!-- Keep the tab icon available when opening the app offline. -->
+    <link rel="icon" type="image/png" sizes="180x180"
+        href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAALQAAAC0AgMAAABAo+6hAAAAAXNSR0IArs4c6QAAAAxQTFRFTGlx////AAAA5N/fcYeliAAAAAF0Uk5TAEDm2GYAAAELSURBVGje7ZjBDcIwDEVTMUPnoUPEZYcuwRQdojAELMESzIAIrpO0aUmjHhHf/4CQ+nyx7G/HxqhUqn9RRaxG6SXdDdRITJBVeqRZ3SWoLyUUiO4E8hoTqnSCKp1WldJbdMimNXXehuDo1ICozdoQGN0uDGijvMDoVBKp9DdNpHTQ2bkH03affyPQJ/dk+xm2dl8sOswnpofCewmJbses+T9+OBUnNwrdSwDFHqvzzQZB17Ge5l8r54bsNgNCxyHNRuzekkS/0FxzLQdF+23Xf5Y35C0GI9IR7afzU1XIIATtLwvrw1NVeB3B0NP6cnB3U/ZvCJqSpf/IDfYK1Uaw9Eoxg/uEQatUP6kPcSihtIEgkCYAAAAASUVORK5CYII=">
+    <meta name="theme-color" content="#ffffff" />
+    <script src="js/core/appearance.js"></script>
+    <style>html[data-ovo-theme="dark"] { color-scheme: dark; background: #101417; }</style>
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="UwU" />
     <meta name="mobile-web-app-capable" content="yes" />
@@ -14,9 +18,8 @@
     <meta name="viewport"
         content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <meta name="referrer" content="no-referrer" />
-    <meta name="ovo-reading-service" content="https://anovoone.xyz">
 
-    <script src="https://unpkg.com/dexie/dist/dexie.js"></script>
+    <script src="js/vendor/reading/dexie.min.js"></script>
     <script src="https://unpkg.com/dompurify@2.3.8/dist/purify.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
     <script src="https://cdn.bootcdn.net/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
@@ -26,6 +29,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/lxgwwenkai-regular.css" media="print" onload="this.media='all'">
     <link rel="manifest" href="manifest.json">
     <!-- CSS Split: Base & Layout -->
     <link rel="stylesheet" href="css/base.css">
@@ -34,6 +38,13 @@
     <!-- CSS Split: Core Features -->
     <link rel="stylesheet" href="css/chat.css">
     <link rel="stylesheet" href="css/settings.css">
+    <link rel="stylesheet" href="css/modules/character-relationships.css">
+    <link rel="stylesheet" href="css/modules/beauty-room.css">
+    <link rel="stylesheet" href="css/modules/avatar-frames.css">
+    <link rel="stylesheet" href="css/modules/wallpaper.css">
+    <link rel="stylesheet" href="css/modules/polls.css">
+    <link rel="stylesheet" href="css/modules/chat-files.css">
+    <link rel="stylesheet" href="css/modules/chat-forward.css">
 
     <!-- Weather Module -->
     <script src="js/modules/weather.js"></script>
@@ -44,6 +55,7 @@
     <link rel="stylesheet" href="css/modules/pomodoro.css">
     <link rel="stylesheet" href="css/modules/music.css">
     <link rel="stylesheet" href="css/modules/read-together.css">
+    <link rel="stylesheet" href="css/modules/couple-space.css">
     <link rel="stylesheet" href="css/modules/forum.css">
     <link rel="stylesheet" href="css/modules/moments.css">
     <link rel="stylesheet" href="css/modules/theater.css">
@@ -81,9 +93,11 @@
     <link rel="stylesheet" href="css/modules/block_system.css">
     <link rel="stylesheet" href="css/modules/voice_selector.css">
     <link rel="stylesheet" href="css/modules/character_import.css">
+    <link rel="stylesheet" href="css/modules/tavern-bridge.css">
 </head>
 
 <body>
+    <script>window.OvoAppearance?.mountBody();</script>
     <!-- @include html/shell/root.html -->
 
     <!-- 页面片段按顺序同步载入并装配；使用普通脚本以兼容 file:// 双击打开。 -->

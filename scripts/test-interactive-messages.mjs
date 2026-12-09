@@ -5,6 +5,7 @@ import vm from 'node:vm';
 const context = { console, URL, setTimeout, clearTimeout };
 context.window = context;
 vm.createContext(context);
+vm.runInContext(fs.readFileSync(new URL('../js/generated/notification-policy.js', import.meta.url), 'utf8'), context);
 vm.runInContext(fs.readFileSync(new URL('../js/modules/interactive-messages.js', import.meta.url), 'utf8'), context);
 vm.runInContext(fs.readFileSync(new URL('../js/core/ui-and-content-utils.js', import.meta.url), 'utf8'), context);
 const api = context.InteractiveMessages;

@@ -10,7 +10,7 @@ let sessionNumber = 0;
 let expireToolSessionOnce = true;
 
 const jsonResponse = (body, status = 200, headers = {}) => new Response(
-  body == null ? '' : JSON.stringify(body),
+  body == null ? null : JSON.stringify(body),
   { status, headers: { 'Content-Type': 'application/json', ...headers } }
 );
 
@@ -18,6 +18,9 @@ const fetchMock = async (url, options = {}) => {
   const request = options.body ? JSON.parse(options.body) : null;
   calls.push({ url, options, request });
   if (options.method === 'DELETE') return jsonResponse(null, 204);
+  if (request.method === 'server/discover') {
+    return jsonResponse({ jsonrpc: '2.0', id: request.id, error: { code: -32601, message: 'Unknown method' } }, 404);
+  }
   if (request.method === 'initialize') {
     if (url === termuxEndpoint && request.params.protocolVersion !== '2025-06-18') {
       return jsonResponse({
@@ -61,7 +64,9 @@ const context = {
   Headers,
   AbortController,
   TextDecoder,
+  TextEncoder,
   URL,
+  btoa,
   setTimeout,
   clearTimeout,
   console
@@ -77,7 +82,8 @@ const client = context.window.McpProtocol.createClient({ connection, getSecret: 
 await client.initialize();
 assert.equal(connection.sessionId, 'session-1');
 assert.equal(connection.serverInfo.name, 'Mock MCP');
-assert.equal(calls[0].request.params.protocolVersion, '2025-11-25');
+assert.equal(calls[0].request.method, 'server/discover');
+assert.equal(calls[1].request.params.protocolVersion, '2025-11-25');
 
 const discovered = await client.discover();
 assert.deepEqual(Array.from(discovered.tools, item => item.name), ['first', 'second']);
@@ -112,6 +118,120 @@ assert.equal(termuxResult.content[0].text, 'done');
 const termuxCalls = calls.filter(call => call.url === termuxEndpoint);
 assert.equal(termuxCalls[0].request.params.protocolVersion, '2025-06-18');
 assert.equal(termuxCalls.find(call => call.request.method === 'tools/call').options.headers['MCP-Protocol-Version'], '2025-06-18');
+
+function fixtureClient(fetch, properties = {}) {
+  const fixture = { ...context, window: { crypto: webcrypto }, fetch };
+  vm.runInNewContext(source, fixture, { filename: 'protocol.js' });
+  const connection = { id: 'fixture', endpoint: 'https://mcp.example.test/sse', transport: 'auto', ...properties };
+  const client = fixture.window.McpProtocol.createClient({ connection, getSecret: async () => 'fixture-token' });
+  return { connection, client };
+}
+
+const modernCalls = [];
+let modernStreamCancelled = false;
+const modernTool = {
+  name: '查找',
+  inputSchema: {
+    type: 'object',
+    properties: { scope: { type: 'string', 'x-mcp-header': 'Scope' } }
+  }
+};
+const modern = fixtureClient(async (url, options) => {
+  const request = JSON.parse(options.body);
+  const headers = new Headers(options.headers);
+  modernCalls.push(request.method);
+  assert.equal(headers.get('Mcp-Method'), request.method);
+  assert.equal(headers.get('MCP-Protocol-Version'), '2026-07-28');
+  assert.equal(headers.get('Mcp-Session-Id'), null);
+  assert.equal(request.params._meta['io.modelcontextprotocol/protocolVersion'], '2026-07-28');
+  assert.equal(request.params._meta['io.modelcontextprotocol/clientInfo'].name, 'OVO MCP');
+  assert.deepEqual(request.params._meta['io.modelcontextprotocol/clientCapabilities'], {});
+  if (request.method === 'server/discover') {
+    return jsonResponse({ jsonrpc: '2.0', id: request.id, result: {
+      resultType: 'complete', supportedVersions: ['2026-07-28'], capabilities: { tools: {} },
+      _meta: { 'io.modelcontextprotocol/serverInfo': { name: 'Modern fixture' } }
+    } });
+  }
+  if (request.method === 'tools/list') {
+    const payload = { jsonrpc: '2.0', id: request.id, result: { resultType: 'complete', tools: [modernTool] } };
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('data: {"jsonrpc":"2.0","id":"unrelated","result":{}}\n\n'));
+        controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(payload)}\n\n`));
+      },
+      cancel() { modernStreamCancelled = true; }
+    });
+    return new Response(stream, { headers: { 'Content-Type': 'text/event-stream' } });
+  }
+  assert.equal(request.method, 'tools/call');
+  assert.equal(headers.get('Mcp-Name'), `=?base64?${Buffer.from('查找').toString('base64')}?=`);
+  assert.equal(headers.get('Mcp-Param-Scope'), `=?base64?${Buffer.from(' 北京 ').toString('base64')}?=`);
+  return jsonResponse({ jsonrpc: '2.0', id: request.id, result: { resultType: 'complete', content: [{ type: 'text', text: '现代服务' }] } });
+});
+await modern.client.initialize();
+assert.equal(modern.connection.serverInfo.name, 'Modern fixture');
+assert.equal(modern.connection.protocolVersion, '2026-07-28');
+assert.equal(modern.client.isReady(), true);
+assert.equal((await modern.client.discover()).tools[0].name, '查找');
+assert.equal(modernStreamCancelled, true);
+assert.equal((await modern.client.request('tools/call', { name: '查找', arguments: { scope: ' 北京 ' } })).content[0].text, '现代服务');
+assert.deepEqual(modernCalls, ['server/discover', 'tools/list', 'tools/call']);
+await modern.client.close();
+
+const authCalls = [];
+const needsAuth = fixtureClient(async (url, options) => {
+  authCalls.push(options.method);
+  return jsonResponse(null, 401);
+});
+await assert.rejects(needsAuth.client.initialize(), /401/);
+assert.deepEqual(authCalls, ['POST']);
+
+const legacyCalls = [];
+let legacyController;
+const legacy = fixtureClient(async (url, options) => {
+  legacyCalls.push([options.method, url]);
+  if (options.method === 'GET') {
+    assert.equal(options.headers.Accept, 'text/event-stream');
+    return new Response(new ReadableStream({
+      start(controller) {
+        legacyController = controller;
+        controller.enqueue(new TextEncoder().encode('event: endpoint\r\ndata: /messages?session=legacy\r\n\r\n'));
+        options.signal.addEventListener('abort', () => controller.error(options.signal.reason), { once: true });
+      }
+    }), { headers: { 'Content-Type': 'text/event-stream' } });
+  }
+  if (url.endsWith('/sse')) return jsonResponse(null, 405);
+  assert.equal(new URL(url).pathname, '/messages');
+  assert.equal(options.headers.Authorization, 'Bearer fixture-token');
+  const request = JSON.parse(options.body);
+  const result = {
+    initialize: { protocolVersion: '2024-11-05', capabilities: { tools: {} } },
+    'tools/list': { tools: [{ name: 'legacy' }] },
+    'tools/call': { content: [{ type: 'text', text: '旧式服务' }] }
+  }[request.method];
+  if (request.id) {
+    const message = { jsonrpc: '2.0', id: request.id, result };
+    legacyController.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(message)}\n\n`));
+  }
+  return jsonResponse(null, 202);
+}, { authType: 'bearer' });
+await legacy.client.initialize();
+assert.equal(legacy.connection.protocolVersion, '2024-11-05');
+assert.equal((await legacy.client.discover()).tools[0].name, 'legacy');
+assert.equal((await legacy.client.request('tools/call', { name: 'legacy' })).content[0].text, '旧式服务');
+assert.deepEqual(legacyCalls.map(([method]) => method), ['POST', 'POST', 'GET', 'POST', 'POST', 'POST', 'POST']);
+await legacy.client.close();
+assert.equal(legacy.client.isReady(), false);
+
+const advertisedEndpoints = [];
+const invalidLegacy = fixtureClient(async (url, options) => {
+  advertisedEndpoints.push(url);
+  return options.method === 'GET'
+    ? new Response('event: endpoint\ndata: https://other.example.test/messages\n\n', { headers: { 'Content-Type': 'text/event-stream' } })
+    : jsonResponse(null, 405);
+});
+await assert.rejects(invalidLegacy.client.initialize(), /不安全的发送地址/);
+assert.deepEqual([...new Set(advertisedEndpoints)], [invalidLegacy.connection.endpoint]);
 
 const orchestratorSource = await readFile(new URL('../js/modules/chat-ai/mcp-orchestrator.js', import.meta.url), 'utf8');
 const executed = [];

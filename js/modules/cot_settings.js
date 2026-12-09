@@ -119,35 +119,63 @@ function initCotSettings() {
 
     // 绑定添加条目按钮
     document.getElementById('cot-add-item-btn').addEventListener('click', openAddCotItemModal);
+    initCotListTools();
 
     // 绑定条目编辑模态框按钮
-    document.getElementById('cot-item-edit-form').addEventListener('submit', saveCotItem);
+    const itemForm = document.getElementById('cot-item-edit-form');
+    itemForm.addEventListener('submit', saveCotItem);
+    itemForm.addEventListener('invalid', event => {
+        const section = event.target.closest('details');
+        if (section) section.open = true;
+    }, true);
     document.getElementById('cot-item-cancel-btn').addEventListener('click', () => {
         document.getElementById('cot-item-edit-modal').classList.remove('visible');
     });
     document.getElementById('cot-item-lock')?.addEventListener('change', updateCotItemLockState);
+    initCotPromptDialog();
 
-    const advancedToggle = document.getElementById('cot-advanced-toggle');
-    advancedToggle?.addEventListener('click', () => {
-        const panel = document.getElementById('cot-advanced-options');
-        panel.hidden = !panel.hidden;
-        advancedToggle.textContent = panel.hidden ? '展开协议选项' : '收起协议选项';
-    });
     document.getElementById('cot-save-policy-btn')?.addEventListener('click', saveCotModePolicy);
     document.getElementById('cot-quick-reply-switch')?.addEventListener('change', async event => {
-        if (!db.apiSettings) db.apiSettings = {};
-        db.apiSettings.quickReplyEnabled = event.target.checked;
+        const quickReplyEnabled = event.target.checked;
         const original = document.getElementById('quick-reply-switch');
-        if (original) original.checked = event.target.checked;
-        await saveGlobalSettings(['apiSettings']);
-        showToast(event.target.checked ? '快速回复已启用' : '快速回复已关闭');
+        if (original) original.checked = quickReplyEnabled;
+        if (await saveGlobalSettings(['apiSettings'], { apiSettings: { quickReplyEnabled } })) {
+            showToast(quickReplyEnabled ? '快速回复已启用' : '快速回复已关闭');
+        }
     });
 
     // 绑定预设管理模态框按钮
-    document.getElementById('cot-close-manage-modal-btn').addEventListener('click', () => {
-        document.getElementById('cot-preset-manage-modal').classList.remove('visible');
-        loadCotSettings(); // 刷新主界面
+    const manageModal = document.getElementById('cot-preset-manage-modal');
+    const presetSearch = document.getElementById('cot-preset-search');
+    const closeManageButton = document.getElementById('cot-close-manage-modal-btn');
+    const closeManageModal = () => {
+        manageModal.classList.remove('visible');
+        loadCotSettings();
+        document.getElementById('cot-manage-presets-btn').focus({ preventScroll: true });
+    };
+    closeManageButton.addEventListener('click', closeManageModal);
+    manageModal.addEventListener('click', event => {
+        if (event.target === manageModal) closeManageModal();
     });
+    manageModal.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && !event.isComposing) {
+            event.preventDefault();
+            closeManageModal();
+        }
+        if (event.key !== 'Tab') return;
+        if (event.shiftKey && (event.target === presetSearch || event.target.id === 'cot-preset-manage-title')) {
+            event.preventDefault();
+            closeManageButton.focus();
+        } else if (!event.shiftKey && event.target === closeManageButton) {
+            event.preventDefault();
+            presetSearch.focus();
+        }
+    });
+    presetSearch.addEventListener('input', () => {
+        renderCotPresetManageList();
+        document.getElementById('cot-preset-list-container').scrollTop = 0;
+    });
+    document.getElementById('cot-new-preset-group-btn').addEventListener('click', createCotPresetGroup);
     document.getElementById('cot-import-preset-btn').addEventListener('click', () => {
         document.getElementById('cot-import-file').click();
     });
@@ -155,6 +183,91 @@ function initCotSettings() {
 
     // 初始化 XML 说明功能
     initXmlHelpFeature();
+}
+
+function initCotPromptDialog() {
+    const contentInput = document.getElementById('cot-item-content');
+    const dialog = document.getElementById('cot-prompt-dialog');
+    const draft = document.getElementById('cot-prompt-draft');
+    const cancel = document.getElementById('cot-prompt-cancel');
+    const apply = document.getElementById('cot-prompt-apply');
+    const searchBar = dialog.querySelector('.cot-prompt-search');
+    const search = searchBar.querySelector('input');
+    const status = searchBar.querySelector('[role="status"]');
+    const matchButtons = searchBar.querySelectorAll('[data-match-step]');
+    const matchView = dialog.querySelector('.cot-prompt-match-view');
+    const marker = document.createElement('mark');
+    let matches = [];
+    let matchIndex = 0;
+
+    function syncMatchScroll() {
+        matchView.scrollTop = draft.scrollTop;
+    }
+
+    function showMatch(jump) {
+        const match = matches[matchIndex];
+        status.textContent = match ? (matchIndex + 1) + ' / ' + matches.length : search.value ? '无匹配' : '';
+        matchButtons.forEach(button => { button.disabled = matches.length < 2; });
+        matchView.hidden = !match;
+        if (!match) {
+            matchView.replaceChildren();
+            return;
+        }
+
+        marker.textContent = match[0];
+        const end = match.index + match[0].length;
+        // 镜像与草稿使用相同的换行规则，并保留草稿末尾的空行。
+        matchView.replaceChildren(draft.value.slice(0, match.index), marker, draft.value.slice(end) + '\u200b');
+        if (jump) draft.scrollTop = marker.offsetTop - draft.clientHeight / 3;
+        syncMatchScroll();
+    }
+
+    function refreshMatches(jump) {
+        const literal = search.value.replace(/[.*+?^$(){}|[\]\\]/g, '\\$&');
+        matches = literal ? Array.from(draft.value.matchAll(new RegExp(literal, 'giu'))) : [];
+        matchIndex = jump ? 0 : Math.max(0, Math.min(matchIndex, matches.length - 1));
+        showMatch(jump);
+    }
+
+    function moveMatch(direction) {
+        if (!matches.length) return;
+        matchIndex = (matchIndex + direction + matches.length) % matches.length;
+        showMatch(true);
+    }
+
+    search.addEventListener('input', () => refreshMatches(true));
+    search.addEventListener('keydown', event => {
+        if (event.key !== 'Enter' || event.isComposing) return;
+        event.preventDefault();
+        moveMatch(event.shiftKey ? -1 : 1);
+    });
+    dialog.addEventListener('keydown', event => {
+        if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'f') return;
+        event.preventDefault();
+        search.focus();
+        search.select();
+    });
+    matchButtons.forEach(button => {
+        button.addEventListener('click', () => moveMatch(Number(button.dataset.matchStep)));
+    });
+    draft.addEventListener('input', () => refreshMatches(false));
+    draft.addEventListener('scroll', syncMatchScroll);
+
+    document.getElementById('cot-item-expand-btn').addEventListener('click', () => {
+        draft.value = contentInput.value;
+        draft.readOnly = contentInput.readOnly;
+        apply.hidden = draft.readOnly;
+        cancel.textContent = draft.readOnly ? '关闭' : '取消';
+        search.value = '';
+        refreshMatches(false);
+        dialog.showModal();
+        draft.scrollTop = 0;
+    });
+    cancel.addEventListener('click', () => dialog.close());
+    apply.addEventListener('click', () => {
+        if (!contentInput.readOnly) contentInput.value = draft.value;
+        dialog.close();
+    });
 }
 
 // 初始化 XML 说明功能
@@ -205,7 +318,7 @@ function initXmlHelpFeature() {
             <div id="cot-xml-help-modal" class="modal-overlay">
                 <div class="modal-window" style="max-width: 600px; max-height: 80vh; display: flex; flex-direction: column;">
                     <h3>XML 标签说明</h3>
-                    <div class="cot-xml-help-content" style="flex: 1; overflow-y: auto; padding: 10px; line-height: 1.6; color: #444;">
+                    <div class="cot-xml-help-content" style="flex: 1; overflow-y: auto; padding: 10px; line-height: 1.6; color: var(--ovo-night-text, #444);">
                         <p>默认思维链中使用了以下 XML 标签来构建 System Prompt，了解它们有助于你更好地调整预设或在思维链中快捷引用：</p>
                         
                         <div class="xml-tag-item">
@@ -337,44 +450,61 @@ function loadCotSettings() {
 }
 
 const COT_POLICY_FIELDS = {
-    runMode: 'cot-run-mode', nativeEffort: 'cot-native-effort', nativeFailure: 'cot-native-failure', prefillMode: 'cot-prefill-mode',
-    triggerMode: 'cot-trigger-mode', triggerContent: 'cot-trigger-content', prefillContent: 'cot-prefill-content',
-    simulatedPrefillContent: 'cot-simulated-prefill-content', tagMode: 'cot-tag-mode', tagStart: 'cot-tag-start',
-    tagEnd: 'cot-tag-end', prefillFailure: 'cot-prefill-failure', displayMode: 'cot-display-mode'
+    nativeEffort: 'cot-native-effort', nativeFailure: 'cot-native-failure', prefillMode: 'cot-prefill-mode'
+};
+const COT_POLICY_DEFAULTS = {
+    nativeEffort: 'default', nativeFailure: 'error', prefillMode: 'auto', triggerMode: 'legacy',
+    tagMode: '', prefillFailure: 'auto', displayMode: ''
 };
 
 function loadCotModePolicy() {
     const policy = db.cotSettings?.modePolicies?.[currentCotMode] || {};
+    const values = { ...COT_POLICY_DEFAULTS };
+    if (policy.runMode) {
+        const nativeWasEnabled = policy.runMode === 'native' || policy.runMode === 'native_preset';
+        values.nativeEffort = policy.nativeEffort || (nativeWasEnabled ? 'auto' : 'off');
+        values.prefillMode = policy.prefillMode || 'off';
+    }
     Object.entries(COT_POLICY_FIELDS).forEach(([key, id]) => {
         const input = document.getElementById(id);
-        if (input) input.value = policy[key] || '';
+        if (input) input.value = policy[key] || values[key] || '';
     });
+    const prefill = document.getElementById('cot-prefill-mode');
+    if (prefill && policy.prefillMode === 'legacy') prefill.value = 'auto';
     const quick = document.getElementById('cot-quick-reply-switch');
     if (quick) quick.checked = !!db.apiSettings?.quickReplyEnabled;
     const status = document.getElementById('cot-policy-status');
-    if (status) status.textContent = policy.runMode ? '已加载当前场景设置' : '未选择时沿用原行为';
+    if (status) status.textContent = policy.runMode ? '已加载当前场景设置' : '当前沿用现有设置';
 }
 
 async function saveCotModePolicy() {
+    const previous = db.cotSettings?.modePolicies?.[currentCotMode];
+    const policy = {
+        ...COT_POLICY_DEFAULTS,
+        ...previous,
+        triggerMode: previous?.triggerMode || (previous?.runMode ? 'off' : COT_POLICY_DEFAULTS.triggerMode)
+    };
+    Object.entries(COT_POLICY_FIELDS).forEach(([key, id]) => {
+        policy[key] = document.getElementById(id)?.value || COT_POLICY_DEFAULTS[key] || '';
+    });
+    const usesDefaults = Object.entries(COT_POLICY_DEFAULTS).every(([key, value]) => (policy[key] || value) === value)
+        && !['triggerContent', 'prefillContent', 'simulatedPrefillContent', 'tagStart', 'tagEnd'].some(key => policy[key]);
+    if (usesDefaults) {
+        if (db.cotSettings?.modePolicies?.[currentCotMode]) {
+            delete db.cotSettings.modePolicies[currentCotMode];
+            await saveCotGlobalSettings();
+        }
+        const status = document.getElementById('cot-policy-status');
+        if (status) status.textContent = '当前沿用现有设置';
+        return showToast('当前场景沿用现有设置');
+    }
     if (!db.cotSettings) db.cotSettings = { enabled: false, activePresetId: 'default' };
     if (!db.cotSettings.modePolicies) db.cotSettings.modePolicies = {};
-    const policy = {};
-    Object.entries(COT_POLICY_FIELDS).forEach(([key, id]) => { policy[key] = document.getElementById(id)?.value || ''; });
-    if (!policy.runMode) return showToast('请先选择运行方式；不保存即继续沿用原行为');
-    if (!policy.nativeFailure) return showToast('请选择思考参数不兼容时的处理方式');
-    if ((policy.runMode === 'native' || policy.runMode === 'native_preset') && !policy.nativeEffort) return showToast('请选择原生思考程度');
-    if (policy.runMode !== 'direct' && !policy.prefillMode) return showToast('请选择回复预填方式');
-    if (policy.runMode !== 'direct' && !policy.displayMode) return showToast('请选择思考展示方式');
-    if ((policy.runMode === 'preset' || policy.runMode === 'native_preset' || policy.runMode === 'custom') && !policy.triggerMode) return showToast('请选择触发词行为');
-    if (policy.triggerMode === 'on' && !policy.triggerContent.trim()) return showToast('请填写触发词内容');
-    if (policy.prefillMode === 'real' && !policy.prefillContent.trim()) return showToast('请填写真实预填内容');
-    if (policy.prefillMode === 'simulated' && !policy.simulatedPrefillContent.trim()) return showToast('请填写模拟预填内容');
-    if (policy.tagMode === 'on' && (!policy.tagStart.trim() || !policy.tagEnd.trim())) return showToast('请填写完整的思考开始与结束标签');
-    if ((policy.prefillMode === 'real' || policy.prefillMode === 'simulated') && !policy.prefillFailure) return showToast('请选择预填不兼容时的处理方式');
+    policy.runMode = ['default', 'off'].includes(policy.nativeEffort) ? 'preset' : 'native_preset';
     db.cotSettings.modePolicies[currentCotMode] = policy;
     await saveCotGlobalSettings();
     const status = document.getElementById('cot-policy-status'); if (status) status.textContent = '已保存';
-    showToast('当前场景思维协议已保存');
+    showToast('当前场景设置已保存');
 }
 
 // 渲染预设下拉框
@@ -419,28 +549,138 @@ function renderCotPresetSelect() {
 
 // 拖拽相关全局变量
 let draggedCotItemIndex = null;
+const openCotSections = new Set();
+
+function getCotActivePresetKey() {
+    return { chat: 'activePresetId', call: 'activeCallPresetId', offline: 'activeOfflinePresetId' }[currentCotMode];
+}
+
+function getActiveCotPreset() {
+    return db.cotPresets.find(preset => preset.id === db.cotSettings[getCotActivePresetKey()]);
+}
+
+function initCotListTools() {
+    if (document.getElementById('cot-list-tools')) return;
+    document.getElementById('cot-items-list').insertAdjacentHTML('beforebegin', `
+        <div id="cot-list-tools" class="cot-list-tools" hidden>
+            <input id="cot-item-search" type="search" aria-label="搜索条目名称或内容" placeholder="搜索条目名称或内容">
+            <select id="cot-item-filter" aria-label="按启用状态筛选">
+                <option value="all">全部状态</option>
+                <option value="enabled">已启用</option>
+                <option value="disabled">已关闭</option>
+            </select>
+            <select id="cot-item-layout" aria-label="条目显示方式">
+                <option value="grouped">按章节</option>
+                <option value="sequence">平铺</option>
+            </select>
+            <p id="cot-item-count" aria-live="polite"></p>
+        </div>`);
+    document.getElementById('cot-item-search').addEventListener('input', () => renderCotItems());
+    document.getElementById('cot-item-filter').addEventListener('change', () => renderCotItems());
+    document.getElementById('cot-item-layout').addEventListener('change', () => renderCotItems());
+}
+
+function getCotItemSections(items) {
+    const titles = items.map(item => String(item.name || '').trim());
+    const numberedTitles = titles.map(title => title.match(/^(.+?)[①-⑳]$/u)?.[1]);
+    const sections = [];
+    let section;
+    titles.forEach((title, index) => {
+        const framed = title.match(/^([★✨])(.+)\1$/u)?.[2];
+        const boxed = title.match(/^╔(.+)╗$/u)?.[1];
+        const arrow = /^🔻|🔻$/u.test(title) ? title.replace(/^🔻|🔻$/gu, '').trim() : '';
+        const closing = /^╚.+╝$|^🔺|🔺$/u.test(title) || framed?.endsWith('结束') ||
+            (section?.arrow && title === section.title);
+        const heading = !closing && (boxed || framed || arrow);
+        const numbered = numberedTitles[index];
+        const repeated = numbered && (numberedTitles[index - 1] === numbered || numberedTitles[index + 1] === numbered);
+        const label = heading || (!section?.heading && repeated ? numbered : '');
+        if (!section || heading || (!section.heading && section.title !== label)) {
+            section = { title: label, heading: !!heading, arrow: !!arrow, start: index, end: index };
+            sections.push(section);
+        }
+        section.end = index + 1;
+        if (closing) section = null;
+    });
+    return sections;
+}
 
 // 渲染条目列表
-function renderCotItems() {
+function renderCotItems(revealIndex = -1) {
     const list = document.getElementById('cot-items-list');
-    list.innerHTML = '';
-    list.className = 'cot-items-container'; // 使用新 CSS 类
-
-    let activeId;
-    if (currentCotMode === 'chat') {
-        activeId = db.cotSettings.activePresetId;
-    } else if (currentCotMode === 'call') {
-        activeId = db.cotSettings.activeCallPresetId;
-    } else if (currentCotMode === 'offline') {
-        activeId = db.cotSettings.activeOfflinePresetId;
+    const activePreset = getActiveCotPreset();
+    const items = activePreset?.items || [];
+    const tools = document.getElementById('cot-list-tools');
+    const search = document.getElementById('cot-item-search');
+    const filter = document.getElementById('cot-item-filter');
+    const layout = document.getElementById('cot-item-layout');
+    const count = document.getElementById('cot-item-count');
+    const viewKey = `${currentCotMode}:${activePreset?.id || ''}`;
+    if (list.dataset.viewKey !== viewKey) {
+        list.dataset.viewKey = viewKey;
+        openCotSections.clear();
+        search.value = '';
+        filter.value = 'all';
+        layout.value = 'grouped';
     }
+    list.replaceChildren();
+    list.className = 'cot-items-container';
+    const sections = getCotItemSections(items);
+    const canGroup = sections.length > 1;
+    tools.hidden = !activePreset;
+    layout.hidden = !canGroup;
+    list.classList.toggle('cot-items-long', canGroup || items.length >= 20);
+    const query = search.value.trim().toLowerCase();
+    const status = filter.value;
+    const filtering = !!query || status !== 'all';
+    const destinations = new Map();
+    const grouped = canGroup && layout.value === 'grouped';
+    sections.forEach(section => {
+        const matching = [];
+        for (let index = section.start; index < section.end; index++) {
+            const item = items[index];
+            const matchesStatus = status === 'all' || (status === 'enabled') === !!item.enabled;
+            const matchesQuery = !query || [item.name, item.content, section.title]
+                .some(text => String(text || '').toLowerCase().includes(query));
+            if (matchesStatus && matchesQuery) matching.push(index);
+        }
+        if (!matching.length) return;
+        let destination = list;
+        if (grouped) {
+            const group = document.createElement('details');
+            group.className = 'cot-item-section';
+            const key = items[section.start].id || section.start;
+            if (matching.includes(revealIndex)) openCotSections.add(key);
+            group.open = filtering || openCotSections.has(key);
+            group.addEventListener('toggle', () => {
+                if (filtering || !list.contains(group)) return;
+                if (group.open) openCotSections.add(key);
+                else openCotSections.delete(key);
+            });
+            const summary = document.createElement('summary');
+            const title = document.createElement('span');
+            title.textContent = section.title || '其他条目';
+            const range = document.createElement('small');
+            const positions = section.end === section.start + 1 ? section.end : `${section.start + 1}–${section.end}`;
+            range.textContent = filtering ? `${matching.length} 条匹配` : `第 ${positions} 条`;
+            summary.append(title, range);
+            destination = document.createElement('div');
+            destination.className = 'cot-item-section-body';
+            group.append(summary, destination);
+            list.appendChild(group);
+        }
+        matching.forEach(index => destinations.set(index, destination));
+    });
+    const enabledCount = items.filter(item => item.enabled).length;
+    count.textContent = filtering
+        ? `显示 ${destinations.size} / ${items.length} 条${destinations.size ? '' : ' · 无匹配条目'}`
+        : `共 ${items.length} 条 · 已启用 ${enabledCount} 条`;
 
-    const activePreset = db.cotPresets.find(p => p.id === activeId);
-    if (!activePreset || !activePreset.items) return;
-
-    activePreset.items.forEach((item, index) => {
+    destinations.forEach((destination, index) => {
+        const item = items[index];
         const itemEl = document.createElement('div');
         itemEl.className = `cot-item-card ${item.locked ? 'locked' : ''}`;
+        itemEl.dataset.cotIndex = index;
         
         // 开关
         const switchLabel = document.createElement('label');
@@ -448,8 +688,11 @@ function renderCotItems() {
         const checkbox = document.createElement('input');
         checkbox.type = 'checkbox';
         checkbox.checked = item.enabled;
+        checkbox.setAttribute('aria-label', `启用条目：${item.name}`);
         checkbox.addEventListener('change', async (e) => {
             item.enabled = e.target.checked;
+            if (status !== 'all') renderCotItems();
+            else if (!filtering) count.textContent = `共 ${items.length} 条 · 已启用 ${items.filter(entry => entry.enabled).length} 条`;
             await saveCotGlobalSettings();
         });
         const slider = document.createElement('span');
@@ -463,7 +706,20 @@ function renderCotItems() {
         
         const nameEl = document.createElement('div');
         nameEl.className = 'cot-item-name';
-        nameEl.textContent = item.name;
+        const position = createIconBtn(String(index + 1), async () => {
+            const target = await choosePromptItemPosition(item.name, index, activePreset.items.length);
+            if (target !== null && getActiveCotPreset() === activePreset && activePreset.items[index] === item) {
+                await moveCotItem(index, target - index);
+            }
+        });
+        position.classList.add('cot-position-btn');
+        position.title = item.locked ? '锁定条目' : '移到指定位置';
+        position.setAttribute('aria-label', `移动条目：${item.name}（第 ${index + 1} 条）`);
+        position.disabled = !!item.locked || activePreset.items.length < 2;
+        const itemName = document.createElement('span');
+        itemName.textContent = item.name;
+        itemName.title = item.name;
+        nameEl.append(position, itemName);
         
         const previewEl = document.createElement('div');
         previewEl.className = 'cot-item-preview';
@@ -569,54 +825,14 @@ function renderCotItems() {
 
             if (draggedCotItemIndex === targetIndex) return;
 
-            // 获取当前预设
-            let activeId;
-            if (currentCotMode === 'chat') activeId = db.cotSettings.activePresetId;
-            else if (currentCotMode === 'call') activeId = db.cotSettings.activeCallPresetId;
-            else if (currentCotMode === 'offline') activeId = db.cotSettings.activeOfflinePresetId;
-            const activePreset = db.cotPresets.find(p => p.id === activeId);
-            if (!activePreset) return;
-
-            // 防呆校验：不允许跨越锁定条目
-            // 判断源索引和目标索引之间是否包含锁定的条目
-            const minIdx = Math.min(draggedCotItemIndex, targetIndex);
-            const maxIdx = Math.max(draggedCotItemIndex, targetIndex);
-            
-            let hasLockedBetween = false;
-            // 注意：这里需要考虑拖拽跨越的范围。如果是往后拖，跨越的条目是 minIdx+1 到 maxIdx
-            // 如果是往前拖，跨越的条目是 minIdx 到 maxIdx-1
-            if (draggedCotItemIndex < targetIndex) {
-                 for (let i = draggedCotItemIndex + 1; i <= targetIndex; i++) {
-                     if (activePreset.items[i].locked) {
-                         hasLockedBetween = true;
-                         break;
-                     }
-                 }
-            } else {
-                 for (let i = targetIndex; i < draggedCotItemIndex; i++) {
-                     if (activePreset.items[i].locked) {
-                         hasLockedBetween = true;
-                         break;
-                     }
-                 }
+            if (getActiveCotPreset() === activePreset) {
+                await moveCotItem(draggedCotItemIndex, targetIndex - draggedCotItemIndex);
             }
-
-            if (hasLockedBetween) {
-                showToast('无法跨越或移动到锁定条目区域');
-                return;
-            }
-
-            // 执行移动
-            const items = activePreset.items;
-            const [movedItem] = items.splice(draggedCotItemIndex, 1);
-            items.splice(targetIndex, 0, movedItem);
-
-            await saveCotGlobalSettings();
-            renderCotItems();
         });
 
-        list.appendChild(itemEl);
+        destination.appendChild(itemEl);
     });
+    list.querySelector(`[data-cot-index="${revealIndex}"]`)?.scrollIntoView({ block: 'nearest' });
 }
 
 function createIconBtn(text, onClick, isDanger = false) {
@@ -642,32 +858,17 @@ function createIconBtn(text, onClick, isDanger = false) {
 
 // 移动条目
 async function moveCotItem(index, direction) {
-    let activeId;
-    if (currentCotMode === 'chat') {
-        activeId = db.cotSettings.activePresetId;
-    } else if (currentCotMode === 'call') {
-        activeId = db.cotSettings.activeCallPresetId;
-    } else if (currentCotMode === 'offline') {
-        activeId = db.cotSettings.activeOfflinePresetId;
-    }
-    const activePreset = db.cotPresets.find(p => p.id === activeId);
-    if (!activePreset) return;
-
-    const item = activePreset.items[index];
-    if (item.locked) return showToast('锁定条目无法移动');
-
+    const items = getActiveCotPreset()?.items;
     const newIndex = index + direction;
-    if (newIndex < 0 || newIndex >= activePreset.items.length) return;
-
-    const targetItem = activePreset.items[newIndex];
-    if (targetItem.locked) return showToast('无法移动到锁定条目之外');
-
-    const temp = activePreset.items[index];
-    activePreset.items[index] = activePreset.items[newIndex];
-    activePreset.items[newIndex] = temp;
-
+    if (!direction || !items?.[index] || newIndex < 0 || newIndex >= items.length) return;
+    if (items[index].locked) return showToast('锁定条目无法移动');
+    if (items.slice(Math.min(index, newIndex), Math.max(index, newIndex) + 1).some(item => item.locked)) {
+        return showToast('无法跨越或移动到锁定条目区域');
+    }
+    const [item] = items.splice(index, 1);
+    items.splice(newIndex, 0, item);
+    renderCotItems(newIndex);
     await saveCotGlobalSettings();
-    renderCotItems();
 }
 
 // 删除条目
@@ -701,10 +902,7 @@ function openAddCotItemModal() {
     document.getElementById('cot-item-editor-title').textContent = '添加思维条目';
     setCotItemEditorValues(null);
     
-    // 重置只读状态
-    document.getElementById('cot-item-name').readOnly = false;
-    document.getElementById('cot-item-content').readOnly = false;
-    document.getElementById('cot-item-content').classList.remove('cot-readonly-textarea');
+    updateCotItemLockState();
     
     // 显示保存按钮
     const saveBtn = document.querySelector('#cot-item-edit-form button[type="submit"]');
@@ -714,7 +912,7 @@ function openAddCotItemModal() {
     const existingNotice = document.querySelector('.cot-lock-notice');
     if (existingNotice) existingNotice.remove();
 
-    document.getElementById('cot-item-edit-modal').classList.add('visible');
+    showCotItemEditor();
 }
 
 // 打开编辑条目模态框
@@ -738,7 +936,21 @@ function openEditCotItemModal(item) {
     if (saveBtn) saveBtn.style.display = 'block';
     updateCotItemLockState();
 
-    document.getElementById('cot-item-edit-modal').classList.add('visible');
+    showCotItemEditor();
+}
+
+function showCotItemEditor() {
+    const modal = document.getElementById('cot-item-edit-modal');
+    modal.querySelectorAll('.cot-editor-section').forEach(section => { section.open = false; });
+    modal.classList.add('visible');
+    const body = modal.querySelector('.settings-dialog-body');
+    if (body) body.scrollTop = 0;
+}
+
+function focusCotItemField(input) {
+    const section = input?.closest('details');
+    if (section) section.open = true;
+    input?.focus();
 }
 
 // 保存条目
@@ -846,14 +1058,22 @@ function readCotItemBehavior() {
         if (!values[key]) { showToast('请完成条目的所有选择项'); return null; }
     }
     values.scopes = Array.from(document.querySelectorAll('input[name="cot-item-scope"]:checked')).map(input => input.value);
-    if (!values.scopes.length) { showToast('请至少选择一个适用场景'); return null; }
+    if (!values.scopes.length) {
+        focusCotItemField(document.querySelector('input[name="cot-item-scope"]'));
+        showToast('请至少选择一个适用场景');
+        return null;
+    }
     values.nodeIds = Array.from(document.querySelectorAll('input[name="cot-item-node"]:checked')).map(input => input.value);
     values.conditionValue = document.getElementById('cot-item-condition-value')?.value.trim() || '';
-    if (values.condition === 'custom' && !values.conditionValue) { showToast('请填写自定义触发条件'); return null; }
-    if (values.condition === 'custom') {
-        try { new RegExp(values.conditionValue, 'i'); } catch (_) { showToast('自定义条件不是有效的匹配表达式'); return null; }
+    if (values.condition === 'custom' && !values.conditionValue) {
+        focusCotItemField(document.getElementById('cot-item-condition-value'));
+        showToast('请填写自定义触发条件');
+        return null;
     }
-    if (values.outputTarget === 'xml' && !/^[A-Za-z][\w.-]*$/.test(values.conditionValue)) { showToast('输出到 XML 时，请在自定义条件/模型匹配框填写有效标签名'); return null; }
+    if (values.condition === 'custom') {
+        try { new RegExp(values.conditionValue, 'i'); } catch (_) { focusCotItemField(document.getElementById('cot-item-condition-value')); showToast('自定义条件不是有效的匹配表达式'); return null; }
+    }
+    if (values.outputTarget === 'xml' && !/^[A-Za-z][\w.-]*$/.test(values.conditionValue)) { focusCotItemField(document.getElementById('cot-item-condition-value')); showToast('输出到 XML 时，请在自定义条件/模型匹配框填写有效标签名'); return null; }
     return values;
 }
 
@@ -862,14 +1082,13 @@ function updateCotItemLockState() {
     const name = document.getElementById('cot-item-name'); const content = document.getElementById('cot-item-content');
     if (name) name.readOnly = locked; if (content) content.readOnly = locked;
     content?.classList.toggle('cot-readonly-textarea', locked);
+    document.getElementById('cot-item-expand-btn').textContent = locked ? '放大查看' : '放大编辑';
 }
 
 // 新建预设
 async function createNewCotPreset() {
-    const name = typeof customPrompt === 'function' 
-        ? await customPrompt('请输入新预设名称：', '', '此页面显示') 
-        : prompt('请输入新预设名称：');
-    if (!name) return;
+    const name = await customPrompt('请输入预设名称', '', '新建预设');
+    if (!name?.trim()) return;
 
     let activeId;
     if (currentCotMode === 'chat') {
@@ -905,114 +1124,266 @@ async function createNewCotPreset() {
 }
 
 // 重置当前预设
+let cotPresetResetPending = false;
+
 async function resetCotPreset() {
-    let activeId;
-    if (currentCotMode === 'chat') {
-        activeId = db.cotSettings.activePresetId;
-    } else if (currentCotMode === 'call') {
-        activeId = db.cotSettings.activeCallPresetId;
-    } else if (currentCotMode === 'offline') {
-        activeId = db.cotSettings.activeOfflinePresetId;
-    }
-    const activePreset = db.cotPresets.find(p => p.id === activeId);
+    if (cotPresetResetPending) return;
+    const mode = currentCotMode;
+    const activePreset = getActiveCotPreset();
     if (!activePreset) return;
 
-    if (!confirm(`确定要将预设“${activePreset.name}”重置为默认思维链吗？\n此操作将覆盖当前所有条目。`)) return;
+    cotPresetResetPending = true;
+    try {
+        const decision = await showAppConfirmDialog({
+            title: '重置思维链预设',
+            message: `确定要将预设“${activePreset.name}”重置为默认思维链吗？\n此操作将覆盖当前所有条目。`,
+            confirmText: '确认重置',
+            dismissText: ''
+        });
+        if (decision !== 'confirm' || currentCotMode !== mode || getActiveCotPreset() !== activePreset) return;
 
-    // 深度复制默认条目
-    if (currentCotMode === 'chat') {
-        activePreset.items = JSON.parse(JSON.stringify(DEFAULT_COT_ITEMS));
-    } else if (currentCotMode === 'call') {
-        activePreset.items = JSON.parse(JSON.stringify(DEFAULT_CALL_COT_ITEMS));
-    } else if (currentCotMode === 'offline') {
-        activePreset.items = JSON.parse(JSON.stringify(DEFAULT_OFFLINE_COT_ITEMS));
+        const defaultItems = {
+            chat: DEFAULT_COT_ITEMS,
+            call: DEFAULT_CALL_COT_ITEMS,
+            offline: DEFAULT_OFFLINE_COT_ITEMS
+        }[mode];
+        activePreset.items = JSON.parse(JSON.stringify(defaultItems));
+        await saveCotGlobalSettings();
+        renderCotItems();
+        showToast('预设已重置为默认状态');
+    } finally {
+        cotPresetResetPending = false;
     }
-    
-    await saveCotGlobalSettings();
-    renderCotItems();
-    showToast('预设已重置为默认状态');
 }
 
-// 打开预设管理模态框
+const COT_UNGROUPED_LABEL = '未分组';
+const pendingCotPresetGroupMoves = new Set();
+
 function openCotPresetManageModal() {
-    const modal = document.getElementById('cot-preset-manage-modal');
+    document.getElementById('cot-preset-search').value = '';
+    renderCotPresetManageList();
+    document.getElementById('cot-preset-list-container').scrollTop = 0;
+    document.getElementById('cot-preset-manage-modal').classList.add('visible');
+    document.getElementById('cot-preset-manage-title').focus({ preventScroll: true });
+}
+
+function getCotPresetGroups() {
+    const groups = db.cotSettings.presetGroups;
+    return Array.isArray(groups) ? groups : [];
+}
+
+async function createCotPresetGroup(event) {
+    const button = event.currentTarget;
+    const name = (await customPrompt('请输入分组名称', '', '新建分组'))?.trim();
+    if (!name) return;
+
+    const groups = getCotPresetGroups();
+    if (name === COT_UNGROUPED_LABEL || groups.some(group => group.name.toLocaleLowerCase() === name.toLocaleLowerCase())) {
+        showToast('该分组名称已存在');
+        return;
+    }
+    const group = { id: crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`, name };
+    button.disabled = true;
+    db.cotSettings.presetGroups = [...groups, group];
+    const saved = await saveGlobalSettings(['cotSettings']) !== false;
+    button.disabled = false;
+    if (!saved) {
+        db.cotSettings.presetGroups = groups;
+        renderCotPresetManageList();
+        return;
+    }
+
+    document.getElementById('cot-preset-search').value = '';
+    renderCotPresetManageList();
+    document.querySelector(`[data-cot-preset-group-id="${CSS.escape(group.id)}"]`)?.scrollIntoView({ block: 'nearest' });
+    if (document.getElementById('cot-preset-manage-modal').classList.contains('visible')) {
+        button.focus({ preventScroll: true });
+    }
+}
+
+function renderCotPresetManageList() {
     const list = document.getElementById('cot-preset-list-container');
-    list.innerHTML = '';
+    const query = document.getElementById('cot-preset-search').value.trim().toLocaleLowerCase();
+    const groups = getCotPresetGroups();
+    const partitions = new Map(groups.map(group => [group.id, { ...group, presets: [] }]));
+    partitions.set('', { id: '', name: COT_UNGROUPED_LABEL, presets: [] });
+    for (const preset of db.cotPresets) {
+        (partitions.get(preset.presetGroupId) || partitions.get('')).presets.push(preset);
+    }
 
-    db.cotPresets.forEach((preset, index) => {
-        const row = document.createElement('div');
-        row.style.cssText = 'display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid #f0f0f0;';
-        
-        let isActive = false;
-        if (currentCotMode === 'chat' && preset.id === db.cotSettings.activePresetId) isActive = true;
-        if (currentCotMode === 'call' && preset.id === db.cotSettings.activeCallPresetId) isActive = true;
-        if (currentCotMode === 'offline' && preset.id === db.cotSettings.activeOfflinePresetId) isActive = true;
+    const content = document.createDocumentFragment();
+    for (const { id, name, presets } of partitions.values()) {
+        const nameMatches = (id || groups.length) && name.toLocaleLowerCase().includes(query);
+        const visiblePresets = !query || nameMatches ? presets : presets.filter(preset => String(preset.name).toLocaleLowerCase().includes(query));
+        if (!visiblePresets.length && (!id || (query && !nameMatches))) continue;
 
-        const nameDiv = document.createElement('div');
-        nameDiv.textContent = preset.name + (isActive ? ' (当前)' : '');
-        nameDiv.style.fontWeight = isActive ? 'bold' : 'normal';
+        const section = document.createElement('div');
+        section.className = 'cot-preset-group';
+        section.dataset.cotPresetGroupId = id;
+        if (groups.length) {
+            const heading = document.createElement('h4');
+            heading.className = 'cot-preset-group-title';
+            heading.textContent = name;
+            section.append(heading);
+        }
+        for (const preset of visiblePresets) section.append(createCotPresetManageRow(preset, groups, id));
+        if (!visiblePresets.length) section.append(createCotPresetEmptyMessage('分组暂无预设'));
+        content.append(section);
+    }
+    if (!content.childElementCount) {
+        const empty = createCotPresetEmptyMessage(query ? '没有匹配的预设或分组' : '暂无预设');
+        empty.setAttribute('role', 'status');
+        content.append(empty);
+    }
+    list.replaceChildren(content);
+}
 
-        const btnGroup = document.createElement('div');
-        btnGroup.style.display = 'flex';
-        btnGroup.style.gap = '5px';
+function createCotPresetEmptyMessage(text) {
+    const message = document.createElement('p');
+    message.className = 'cot-preset-manage-empty';
+    message.textContent = text;
+    return message;
+}
 
-        const renameBtn = createIconBtn('✎', async () => {
-            const newName = prompt('请输入新名称：', preset.name);
-            if (newName) {
-                preset.name = newName;
-                await saveCotGlobalSettings();
-                openCotPresetManageModal(); // 刷新列表
-                renderCotPresetSelect(); // 刷新主界面下拉框
-            }
-        });
+function createCotPresetManageRow(preset, groups, groupId) {
+    const row = document.createElement('div');
+    row.className = 'cot-preset-manage-row';
+    row.dataset.cotPresetId = preset.id;
 
-        const exportBtn = createIconBtn('⭳', async () => { // 使用下载符号
-            const blob = new Blob([JSON.stringify(preset, null, 2)], {type: 'application/json'});
-            await OvoFileDownload.save(blob, `cot_preset_${preset.name}.json`);
-        });
+    const isActive = preset.id === db.cotSettings[getCotActivePresetKey()];
+    const name = document.createElement('div');
+    name.className = 'cot-preset-manage-name';
+    name.classList.toggle('is-active', isActive);
+    name.textContent = preset.name + (isActive ? ' (当前)' : '');
 
-        const deleteBtn = createIconBtn('×', async () => {
-            if (db.cotPresets.length <= 1) return showToast('至少保留一个预设');
-            if (!confirm(`确定要删除预设“${preset.name}”吗？`)) return;
-            
-            db.cotPresets.splice(index, 1);
-            
-            // 如果删除的是当前激活的，重置为第一个
-            if (preset.id === db.cotSettings.activePresetId) {
-                db.cotSettings.activePresetId = db.cotPresets[0].id;
-            }
-            if (preset.id === db.cotSettings.activeCallPresetId) {
-                db.cotSettings.activeCallPresetId = db.cotPresets[0].id;
-            }
-            if (preset.id === db.cotSettings.activeOfflinePresetId) {
-                db.cotSettings.activeOfflinePresetId = db.cotPresets[0].id;
-            }
+    const actions = document.createElement('div');
+    actions.className = 'cot-btn-group';
+    const rename = createIconBtn('✎', async () => {
+        const newName = await customPrompt('请输入新名称', preset.name, '重命名预设');
+        if (!newName?.trim() || newName === preset.name) return;
 
-            await saveCotGlobalSettings();
-            openCotPresetManageModal();
-            loadCotSettings();
-        }, true);
-
-        btnGroup.appendChild(renameBtn);
-        btnGroup.appendChild(exportBtn);
-        btnGroup.appendChild(deleteBtn);
-
-        row.appendChild(nameDiv);
-        row.appendChild(btnGroup);
-        list.appendChild(row);
+        const previousName = preset.name;
+        preset.name = newName;
+        if (await saveGlobalSettings(['cotPresets']) === false) {
+            if (preset.name === newName) preset.name = previousName;
+            return;
+        }
+        renderCotPresetSelect();
+        refreshCotPresetManageRowFocus(preset.id, '.cot-preset-rename');
     });
+    rename.classList.add('cot-preset-rename');
+    rename.title = '重命名预设';
+    rename.setAttribute('aria-label', rename.title);
+    rename.setAttribute('aria-haspopup', 'dialog');
 
-    modal.classList.add('visible');
+    const download = createIconBtn('⭳', async () => {
+        const exportedPreset = { ...preset };
+        delete exportedPreset.presetGroupId;
+        const blob = new Blob([JSON.stringify(exportedPreset, null, 2)], { type: 'application/json' });
+        await OvoFileDownload.save(blob, `cot_preset_${preset.name}.json`);
+    });
+    download.title = '导出预设';
+    download.setAttribute('aria-label', download.title);
+
+    const remove = createIconBtn('×', async () => {
+        if (db.cotPresets.length <= 1) return showToast('至少保留一个预设');
+        if (!confirm(`确定要删除预设“${preset.name}”吗？`)) return;
+        const index = db.cotPresets.indexOf(preset);
+        if (index < 0) return;
+        db.cotPresets.splice(index, 1);
+        for (const key of ['activePresetId', 'activeCallPresetId', 'activeOfflinePresetId']) {
+            if (preset.id === db.cotSettings[key]) db.cotSettings[key] = db.cotPresets[0].id;
+        }
+        await saveCotGlobalSettings();
+        loadCotSettings();
+        refreshCotPresetManageRowFocus(preset.id, '.cot-preset-rename');
+    }, true);
+    remove.title = '删除预设';
+    remove.setAttribute('aria-label', remove.title);
+
+    actions.append(rename);
+    if (groups.length) actions.append(createCotPresetGroupSelect(preset, groups, groupId));
+    actions.append(download, remove);
+    row.append(name, actions);
+    return row;
+}
+
+function refreshCotPresetManageRowFocus(presetId, selector) {
+    const modal = document.getElementById('cot-preset-manage-modal');
+    const active = document.activeElement;
+    const restoreFocus = active === document.body || Boolean(active.closest('.cot-preset-manage-row'));
+    renderCotPresetManageList();
+    if (!restoreFocus || !modal.classList.contains('visible')) return;
+
+    const row = modal.querySelector(`[data-cot-preset-id="${CSS.escape(presetId)}"]`);
+    (row?.querySelector(selector) || document.getElementById('cot-preset-search')).focus();
+}
+
+function createCotPresetGroupSelect(preset, groups, groupId) {
+    const control = document.createElement('label');
+    control.className = 'cot-icon-btn cot-preset-group-control';
+    control.title = '移动到分组';
+    control.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 6h7l2 3h9v11H3z"/></svg>';
+
+    const select = document.createElement('select');
+    select.setAttribute('aria-label', control.title);
+    select.append(new Option(COT_UNGROUPED_LABEL, ''));
+    for (const group of groups) select.append(new Option(group.name, group.id));
+    select.value = groupId;
+    select.disabled = pendingCotPresetGroupMoves.has(preset);
+    select.addEventListener('change', async () => {
+        const targetGroupId = select.value;
+        if (targetGroupId === groupId || pendingCotPresetGroupMoves.has(preset)) return;
+        pendingCotPresetGroupMoves.add(preset);
+        select.disabled = true;
+        const previousGroupId = preset.presetGroupId;
+        if (targetGroupId) preset.presetGroupId = targetGroupId;
+        else delete preset.presetGroupId;
+        const saved = await saveGlobalSettings(['cotPresets']) !== false;
+        pendingCotPresetGroupMoves.delete(preset);
+        if (!saved) preset.presetGroupId = previousGroupId;
+        refreshCotPresetManageRowFocus(preset.id, '.cot-preset-group-control select');
+        if (saved) showToast('预设分组已更新');
+    });
+    control.append(select);
+    return control;
 }
 
 // 导入预设
 async function importCotPreset(e) {
     const file = e.target.files[0];
     if (!file) return;
+    const activeKey = getCotActivePresetKey();
 
     try {
         const text = await file.text();
         const preset = JSON.parse(text);
+
+        const imported = window.PromptStudio?.importSillyTavernPreset(preset, file.name, db.cotPresets);
+        if (imported) {
+            imported.items.forEach(item => {
+                item.locked = false;
+                item.behavior = {
+                    type: 'system', role: 'system', position: 'sequence',
+                    nativeRelation: 'always', prefillEffect: 'none', incompatible: 'system',
+                    outputTarget: 'none', condition: 'always',
+                    scopes: ['chat', 'group', 'offline', 'call', 'background', 'content']
+                };
+            });
+            db.cotPresets.push(imported);
+            if (await saveGlobalSettings(['cotPresets']) === false) {
+                db.cotPresets = db.cotPresets.filter(entry => entry !== imported);
+                throw new Error('预设保存失败');
+            }
+            const previous = db.cotSettings[activeKey];
+            db.cotSettings[activeKey] = imported.id;
+            const selected = await saveGlobalSettings(['cotSettings']) !== false;
+            if (!selected && db.cotSettings[activeKey] === imported.id) db.cotSettings[activeKey] = previous;
+            document.getElementById('cot-preset-manage-modal').classList.remove('visible');
+            loadCotSettings();
+            showToast(selected ? `已导入 ${imported.items.length} 个酒馆条目` : '预设已导入，请从列表中手动选择');
+            return;
+        }
         
         if (!preset.items || !Array.isArray(preset.items)) {
             throw new Error('格式错误：缺少 items 数组');
@@ -1020,6 +1391,7 @@ async function importCotPreset(e) {
 
         preset.id = `cot_preset_${Date.now()}`; // 重新生成ID避免冲突
         preset.name = preset.name + ' (导入)';
+        delete preset.presetGroupId;
         
         db.cotPresets.push(preset);
         
@@ -1042,6 +1414,13 @@ async function importCotPreset(e) {
     } finally {
         e.target.value = '';
     }
+}
+
+function getCotPresetInstruction(preset) {
+    return (preset?.items || [])
+        .filter(item => item.enabled && (preset.source !== 'sillytavern' || item.content?.trim()))
+        .map(item => item.content)
+        .join('\n\n');
 }
 
 
@@ -1096,7 +1475,8 @@ async function applyConfiguredCotPolicy(originalMessages, context = {}) {
     if (!policy?.runMode) return { messages: originalMessages, nativeThinking: null, displayMode: '' };
     if (!context.cotEnabled) return { messages: originalMessages, nativeThinking: null, displayMode: '' };
     const messages = [...originalMessages];
-    const quick = !!context.quickReply;
+    const quick = !!context.quickReply || policy.prefillMode === 'legacy_quick';
+    const builtInPrefill = policy.prefillMode === 'auto' || policy.prefillMode === 'legacy';
     const usesNative = policy.runMode === 'native' || policy.runMode === 'native_preset';
     const usesPreset = policy.runMode === 'preset' || policy.runMode === 'native_preset' || policy.runMode === 'custom';
     if (policy.runMode === 'direct') {
@@ -1114,10 +1494,16 @@ async function applyConfiguredCotPolicy(originalMessages, context = {}) {
     }
 
     let nativeThinking = usesNative ? { enabled: !quick, effort: policy.nativeEffort || 'auto' } : { enabled: false };
+    if (policy.nativeEffort === 'default') nativeThinking = null;
+    let useLegacySequence = false;
+    let afterPrefill = [];
     if (usesPreset && context.cotEnabled) {
         const preset = (db.cotPresets || []).find(item => item.id === context.presetId);
+        useLegacySequence = (policy.triggerMode === 'legacy' || builtInPrefill)
+            && (context.mode === 'call' || (context.provider !== 'gemini' && preset?.source !== 'sillytavern'))
+            && !!getCotPresetInstruction(preset);
         const eligible = (preset?.items || []).filter(item => {
-            if (!item.enabled) return false;
+            if (!item.enabled || (preset.source === 'sillytavern' && !item.content.trim())) return false;
             const behavior = item.behavior;
             if (behavior?.scopes?.length && !behavior.scopes.includes(context.scope) && !behavior.scopes.includes(context.mode)) return false;
             if (behavior?.nodeIds?.length && !behavior.nodeIds.includes(context.nodeId)) return false;
@@ -1149,6 +1535,9 @@ async function applyConfiguredCotPolicy(originalMessages, context = {}) {
             else if (behavior.outputTarget === 'answer') entryContent = `以下规则必须落实到最终回复：\n${entryContent}`;
             else if (behavior.outputTarget === 'xml' && behavior.conditionValue) entryContent = `请将对应输出放入 <${behavior.conditionValue}> 标签：\n${entryContent}`;
             const entry = { role, content: entryContent };
+            if (role === 'assistant' && (behavior.type === 'assistant_prefill' || behavior.prefillEffect === 'enable_real')) {
+                entry.__ovoReplyPrefill = 'custom';
+            }
             (positioned[behavior.position] || positioned.sequence).push(entry);
         });
         const systemIndex = messages.findIndex(message => message.role === 'system');
@@ -1162,31 +1551,29 @@ async function applyConfiguredCotPolicy(originalMessages, context = {}) {
         let triggerMode = policy.triggerMode;
         if (triggerMode === 'ask') triggerMode = await resolveCotPerRequestChoice('触发词', ['on', 'off']);
         if (triggerMode === 'on') messages.push({ role: 'user', content: policy.triggerContent });
+        else if (triggerMode === 'legacy' && useLegacySequence) messages.push({ role: 'user', content: '[incipere]' });
         messages.push(...positioned.after_trigger, ...positioned.before_prefill);
-
-        let prefillMode = policy.prefillMode;
-        if (prefillMode === 'ask') prefillMode = await resolveCotPerRequestChoice('回复预填', ['real', 'simulated', 'off']);
-        if (quick || prefillMode === 'legacy_quick') {
-            messages.push({ role: 'assistant', content: '<thinking>\n跳过cot，专注回复\n</thinking>\n[finire]' });
-            nativeThinking = { enabled: false };
-        } else if (prefillMode === 'real') {
-            messages.push({ role: 'assistant', content: policy.prefillContent });
-        } else if (prefillMode === 'simulated') {
-            messages.push({ role: 'user', content: policy.simulatedPrefillContent });
-        }
-        messages.push(...positioned.after_prefill);
+        afterPrefill = positioned.after_prefill;
     }
-    if (!usesPreset) {
-        let prefillMode = policy.prefillMode;
-        if (prefillMode === 'ask') prefillMode = await resolveCotPerRequestChoice('回复预填', ['real', 'simulated', 'off']);
-        if (quick || prefillMode === 'legacy_quick') {
-            messages.push({ role: 'assistant', content: '<thinking>\n跳过cot，专注回复\n</thinking>\n[finire]' });
-            nativeThinking = { enabled: false };
-        } else if (prefillMode === 'real') messages.push({ role: 'assistant', content: policy.prefillContent });
-        else if (prefillMode === 'simulated') messages.push({ role: 'user', content: policy.simulatedPrefillContent });
+    let prefillMode = policy.prefillMode;
+    if (prefillMode === 'ask' && !quick) prefillMode = await resolveCotPerRequestChoice('回复预填', ['real', 'simulated', 'off']);
+    if (quick) {
+        messages.push(buildCotReplyPrefill(true));
+        nativeThinking = { enabled: false };
+    } else if (prefillMode === 'real') {
+        const content = policy.prefillContent?.trim() ? policy.prefillContent : buildCotReplyPrefill(false).content;
+        messages.push({ role: 'assistant', content, __ovoReplyPrefill: 'custom' });
+    } else if (prefillMode === 'simulated') {
+        const content = policy.simulatedPrefillContent?.trim()
+            ? policy.simulatedPrefillContent
+            : `请按以下开头或格式回复：\n${buildCotReplyPrefill(false).content}`;
+        messages.push({ role: 'user', content });
+    } else if (builtInPrefill && useLegacySequence) {
+        messages.push(buildCotReplyPrefill(false));
     }
-    nativeThinking.incompatible = policy.nativeFailure || 'error';
-    if (context.provider === 'gemini' && policy.nativeFailure === 'ask' && typeof getGeminiThinkingLevels === 'function') {
+    messages.push(...afterPrefill);
+    if (nativeThinking) nativeThinking.incompatible = policy.nativeFailure || 'error';
+    if (nativeThinking && !quick && context.provider === 'gemini' && policy.nativeFailure === 'ask' && typeof getGeminiThinkingLevels === 'function') {
         const supported = getGeminiThinkingLevels(context.model);
         const requested = nativeThinking.enabled ? nativeThinking.effort : 'minimal';
         if (supported && requested !== 'auto' && !supported.includes(requested)) {

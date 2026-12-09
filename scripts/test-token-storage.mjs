@@ -41,6 +41,24 @@ assert.equal(original.parts[0].text, '<thinking>隐藏</thinking> 正文');
 assert.equal(filtered[0].content, '正文');
 assert.equal(filtered[0].parts[1].data, image);
 
+vm.runInContext(fs.readFileSync('js/modules/chat-ai/request-and-stream.js', 'utf8'), historyContext);
+const archive = { id: 'node-1', name: '雨夜站台', status: 'archived' };
+const archivedChat = {
+    maxMemory: 2, nodes: [archive],
+    history: [
+        { id: 'before', role: 'user', content: '出发前确认车票。' },
+        { isNodeBoundary: true, nodeAction: 'start', nodeId: archive.id },
+        { id: 'legacy-line', role: 'user', content: '站台外还在下雨。' },
+        { isNodeBoundary: true, nodeAction: 'end', nodeId: archive.id },
+        { id: 'late-line', role: 'assistant', nodeId: archive.id, content: '车还没有到。' },
+        { id: 'notice', role: 'system', content: '[system-display:雨夜站台 节点已收纳]' },
+        { id: 'after', role: 'user', content: '继续说说今天的行程。' }
+    ]
+};
+assert.deepEqual(Array.from(historyContext.filterArchivedNodeMessages(archivedChat), item => item.id),
+    ['before', 'notice', 'after']);
+assert.deepEqual(Array.from(historyContext.getChatRequestHistory(archivedChat), item => item.id), ['before', 'after']);
+
 const legacyChat = { id: 'old-char', history: [
     { ...message, parts: message.parts.map(part => ({ ...part })), novelAiImageUrl: image,
         imageGenerationMeta: { originalImageUrl: image },

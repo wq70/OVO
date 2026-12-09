@@ -49,7 +49,7 @@
                                 </div>
                             </div>
                             <div class="kkt-item">
-                                <div class="kkt-item-label">开启动态年龄<p style="font-size:12px;color:#999;margin:4px 0 0;">让群成员知道你的年龄和生日</p></div>
+                                <div class="kkt-item-label">开启动态年龄<p style="font-size:12px;color:var(--ovo-night-muted, #999);margin:4px 0 0;">让群成员知道你的年龄和生日</p></div>
                                 <div class="kkt-item-control">
                                     <label class="kkt-switch">
                                         <input type="checkbox" id="setting-group-my-enable-dynamic-age">
@@ -58,9 +58,12 @@
                                 </div>
                             </div>
                             <div class="kkt-item" style="flex-direction:column; align-items:flex-start;">
-                                <div class="kkt-item-label" style="margin-bottom:8px;">我的人设</div>
+                                <div class="expanded-editor-field-heading">
+                                    <label class="kkt-item-label" for="setting-group-my-persona">我的人设</label>
+                                    <button type="button" data-expand-textarea="setting-group-my-persona" aria-haspopup="dialog" aria-controls="expanded-text-editor">放大编辑</button>
+                                </div>
                                 <textarea id="setting-group-my-persona"
-                                    style="width:100%; border:1px solid #eee; border-radius:8px; padding:8px; min-height:60px;"
+                                    style="width:100%; border:1px solid var(--ovo-night-line, #eee); border-radius:8px; padding:8px; min-height:60px;"
                                     placeholder="描述你在此群的形象..."></textarea>
                             </div>
                         </div>
@@ -90,7 +93,7 @@
                             <div class="kkt-item" style="flex-direction:column; align-items:flex-start;">
                                 <div class="kkt-item-label" style="margin-bottom:8px;">公告内容</div>
                                 <textarea id="setting-group-notice"
-                                    style="width:100%; border:1px solid #eee; border-radius:8px; padding:8px; min-height:80px;"
+                                    style="width:100%; border:1px solid var(--ovo-night-line, #eee); border-radius:8px; padding:8px; min-height:80px;"
                                     placeholder="输入群公告，将作为当前剧情背景..."></textarea>
                             </div>
                         </div>
@@ -132,7 +135,7 @@
                                 </div>
                             </div>
                             <div class="kkt-item" style="padding-top: 0;">
-                                <p class="kkt-item-hint" style="font-size: 12px; color: #999; margin: 0;">
+                                <p class="kkt-item-hint" style="font-size: 12px; color: var(--ovo-night-muted, #999); margin: 0;">
                                     开启后，群聊中每个 AI 成员会把“自己与用户私聊”的最近记录/收藏总结作为背景记忆；其他成员不应引用这些私聊内容（除非曾在群里公开聊过）。
                                 </p>
                             </div>
@@ -175,19 +178,19 @@
                         </div>
 
                         <!-- 针对双语成员选择弹窗 -->
-                        <div id="bilingual-char-select-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.5);z-index:10001;align-items:center;justify-content:center;padding:20px;">
-                            <div style="background:#fff;border-radius:12px;width:90%;max-width:400px;max-height:80vh;display:flex;flex-direction:column;box-shadow:0 4px 20px rgba(0,0,0,0.2);">
-                                <div style="padding:16px;border-bottom:1px solid #eee;display:flex;justify-content:space-between;align-items:center;">
+                        <div id="bilingual-char-select-modal" style="display:none;position:fixed;inset:0;background:var(--ovo-night-input, rgba(0,0,0,0.5));z-index:10001;align-items:center;justify-content:center;padding:20px;">
+                            <div style="background:var(--ovo-night-surface, #fff);border-radius:12px;width:90%;max-width:400px;max-height:80vh;display:flex;flex-direction:column;box-shadow:0 4px 20px var(--ovo-night-shadow, rgba(0,0,0,0.2));">
+                                <div style="padding:16px;border-bottom:1px solid var(--ovo-night-line, #eee);display:flex;justify-content:space-between;align-items:center;">
                                     <span style="font-weight:600;font-size:16px;">选择针对角色</span>
-                                    <label style="font-size:14px;color:#333;cursor:pointer;display:flex;align-items:center;gap:6px;margin:0;">
+                                    <label style="font-size:14px;color:var(--ovo-night-secondary, #333);cursor:pointer;display:flex;align-items:center;gap:6px;margin:0;">
                                         <input type="checkbox" id="bilingual-char-select-all" style="margin:0;"> 全选
                                     </label>
                                 </div>
-                                <p style="font-size:12px;color:#888;padding:8px 16px 0;margin:0;">*如果不选任何角色，则对群内全员生效。</p>
+                                <p style="font-size:12px;color:var(--ovo-night-muted, #888);padding:8px 16px 0;margin:0;">*如果不选任何角色，则对群内全员生效。</p>
                                 <div id="bilingual-char-list" style="flex:1;overflow-y:auto;padding:10px;min-height:200px;">
                                     <!-- JS populated -->
                                 </div>
-                                <div style="padding:16px;border-top:1px solid #eee;display:flex;gap:10px;">
+                                <div style="padding:16px;border-top:1px solid var(--ovo-night-line, #eee);display:flex;gap:10px;">
                                     <button type="button" class="btn btn-neutral" id="bilingual-char-cancel-btn" style="flex:1;">取消</button>
                                     <button type="button" class="btn btn-primary" id="bilingual-char-confirm-btn" style="flex:1;">确认</button>
                                 </div>
@@ -199,12 +202,12 @@
                             <div class="kkt-item" style="flex-direction:column; align-items:flex-start;">
                                 <div class="kkt-item-label" style="margin-bottom:8px;">可用表情包分组</div>
                                 <div id="setting-group-sticker-groups-container"
-                                    style="width:100%; max-height: 120px; overflow-y: auto; border: 1px solid #eee; padding: 10px; border-radius: 8px;">
+                                    style="width:100%; max-height: 120px; overflow-y: auto; border: 1px solid var(--ovo-night-line, #eee); padding: 10px; border-radius: 8px;">
                                     <!-- JS populate -->
                                 </div>
                             </div>
                             <div class="kkt-item">
-                                <div class="kkt-item-label">将表情包画面描述发给 AI<p style="font-size:12px;color:#999;margin:4px 0 0;">消耗 Token 提升 AI 发图准确率</p></div>
+                                <div class="kkt-item-label">将表情包画面描述发给 AI<p style="font-size:12px;color:var(--ovo-night-muted, #999);margin:4px 0 0;">消耗 Token 提升 AI 发图准确率</p></div>
                                 <div class="kkt-item-control">
                                     <label class="kkt-switch">
                                         <input type="checkbox" id="setting-group-sticker-description-enabled">
@@ -295,6 +298,19 @@
                                 <div class="kkt-item-control">
                                     <input type="number" id="setting-group-auto-journal-interval" value="100" min="10"
                                         style="width:60px; text-align:right; border:none; background: rgba(0,0,0,0.05); border-radius: 4px;">
+                                </div>
+                            </div>
+                            <div class="ovo-poll-settings">
+                                <div class="kkt-item">
+                                    <div class="kkt-item-label">群聊投票<p class="kkt-item-hint">在聊天拓展中发起投票，邀请群成员一起参与</p></div>
+                                    <div class="kkt-item-control"><label class="kkt-switch"><input type="checkbox" id="setting-group-poll-enabled" aria-label="启用群聊投票"><span class="kkt-slider"></span></label></div>
+                                </div>
+                                <div id="setting-group-poll-options" hidden>
+                                    <div class="kkt-item">
+                                        <div class="kkt-item-label">成员主动发起<p class="kkt-item-hint">仅实际发言的成员参与，其他成员保留为未投票</p></div>
+                                        <div class="kkt-item-control"><label class="kkt-switch"><input type="checkbox" id="setting-group-poll-proactive" aria-label="允许群成员主动发起投票"><span class="kkt-slider"></span></label></div>
+                                    </div>
+                                    <div class="kkt-item"><p class="kkt-item-hint">仅对当前群聊生效。点击选项不会额外触发回复。</p></div>
                                 </div>
                             </div>
                             <div class="kkt-item">
@@ -433,6 +449,10 @@
 
                         <!-- 气泡样式分组 -->
                         <div class="kkt-group" style="margin-top:15px;">
+                            <button type="button" id="open-group-beauty-room" class="kkt-item ovo-beauty-entry" aria-haspopup="dialog">
+                                <span class="kkt-item-label">美化室</span>
+                                <span class="kkt-item-control" aria-hidden="true"><span class="kkt-arrow">›</span></span>
+                            </button>
                             <div class="kkt-item">
                                 <div class="kkt-item-label">自定义气泡样式</div>
                                 <div class="kkt-item-control">
@@ -443,10 +463,11 @@
                                 </div>
                             </div>
                             <div class="kkt-item" style="display:block;">
+                                <label class="kkt-item-label" for="setting-group-custom-bubble-css">此聊天 CSS</label>
                                 <div id="group-bubble-css-preview" class="bubble-css-preview"
                                     style="margin-bottom:10px;"></div>
                                 <textarea id="setting-group-custom-bubble-css" rows="4" placeholder="CSS代码..."
-                                    style="width:100%; border:1px solid #eee; border-radius:8px; padding:5px;"
+                                    style="width:100%; border:1px solid var(--ovo-night-line, #eee); border-radius:8px; padding:5px;"
                                     disabled></textarea>
                                 <div style="display:flex; justify-content:flex-end; gap:5px; margin-top:5px;">
                                     <button type="button" id="group-bubble-css-import-doc-btn" class="btn btn-small" style="padding:4px 8px;">导入文档</button>
@@ -474,40 +495,61 @@
             </main>
         </div>
         <!-- Group Member Edit Modal -->
-        <div id="edit-group-member-modal" class="modal-overlay">
-            <div class="modal-window">
-                <h3 id="edit-group-member-title">编辑群成员</h3>
-                <form id="edit-group-member-form">
+        <dialog id="edit-group-member-modal" class="group-member-dialog" aria-labelledby="edit-group-member-title">
+            <div class="group-member-editor">
+                <header class="group-member-editor-header">
+                    <h3 id="edit-group-member-title">编辑群成员</h3>
+                    <button type="button" id="close-group-member-editor" class="group-member-editor-close" aria-label="关闭成员编辑" autofocus>×</button>
+                </header>
+                <form id="edit-group-member-form" class="group-member-editor-form">
                     <input type="hidden" id="editing-member-id">
-                    <div class="avatar-setting" style="justify-content: center;">
-                        <img src="" alt="成员头像" id="edit-member-avatar-preview" class="avatar-preview"
-                            style="cursor: pointer;">
-                        <input type="file" id="edit-member-avatar-upload" accept="image/*" style="display:none;">
+                    <div class="group-member-editor-body">
+                        <div class="group-member-editor-avatar">
+                            <img alt="成员头像" id="edit-member-avatar-preview">
+                            <button type="button" id="change-group-member-avatar">更换头像</button>
+                            <input type="file" id="edit-member-avatar-upload" accept="image/*" hidden>
+                        </div>
+                        <div class="group-member-editor-field">
+                            <label for="edit-member-group-nickname">群昵称</label>
+                            <input type="text" id="edit-member-group-nickname" autocomplete="off" required>
+                        </div>
+                        <div class="group-member-editor-field">
+                            <label for="edit-member-real-name">真名</label>
+                            <input type="text" id="edit-member-real-name" autocomplete="off" required>
+                        </div>
+                        <div class="group-member-editor-field">
+                            <div class="expanded-editor-field-heading">
+                                <label for="edit-member-persona">人设</label>
+                                <button type="button" data-expand-textarea="edit-member-persona" aria-haspopup="dialog" aria-controls="expanded-text-editor">放大编辑</button>
+                            </div>
+                            <textarea id="edit-member-persona" placeholder="详细描述角色的性格、背景等。"></textarea>
+                        </div>
+                        <div class="group-member-editor-field">
+                            <label for="edit-member-poke-suffix">被拍后缀</label>
+                            <input type="text" id="edit-member-poke-suffix" maxlength="20" placeholder="留空则继承角色的单聊设置">
+                        </div>
+                        <button type="button" class="group-member-editor-binding" data-role-api-open="member">
+                            本群成员 API 绑定 <span class="group-member-editor-binding-status" id="group-member-binding-feedback" role="status"></span><span aria-hidden="true">›</span>
+                        </button>
+                        <p class="group-member-editor-error" id="group-member-editor-error" role="alert" hidden></p>
                     </div>
-                    <div class="form-group">
-                        <label for="edit-member-group-nickname">群昵称</label>
-                        <input type="text" id="edit-member-group-nickname" autocomplete="off" required>
-                    </div>
-                    <div class="form-group">
-                        <label for="edit-member-real-name">真名</label>
-                        <input type="text" id="edit-member-real-name" autocomplete="off" required>
-                    </div>
-                    <div class="form-group">
-                        <label for="edit-member-persona">人设</label>
-                        <textarea id="edit-member-persona" placeholder="详细描述角色的性格、背景等。"></textarea>
-                    </div>
-                    <div class="role-api-toolbar"><button type="button" class="btn btn-small" data-role-api-open="member">本群成员 API 绑定</button></div>
-                    <div class="form-group">
-                        <label for="edit-member-poke-suffix">被拍后缀</label>
-                        <input type="text" id="edit-member-poke-suffix" maxlength="20" placeholder="留空则继承角色的单聊设置">
-                    </div>
-                    <div style="display: flex; gap: 10px; margin-top: 15px;">
-                        <button type="button" id="remove-group-member-btn" class="btn btn-danger" style="flex: 1;">移出群聊</button>
-                        <button type="submit" class="btn btn-primary" style="flex: 1;">保存</button>
-                    </div>
+                    <footer class="group-member-editor-footer">
+                        <button type="button" id="remove-group-member-btn">移出群聊</button>
+                        <button type="submit" class="group-member-editor-save">保存</button>
+                    </footer>
                 </form>
             </div>
-        </div>
+        </dialog>
+        <dialog id="remove-group-member-dialog" class="group-member-dialog group-member-confirm" aria-labelledby="remove-group-member-title" aria-describedby="remove-group-member-description">
+            <form method="dialog" class="group-member-editor">
+                <header class="group-member-editor-header"><h3 id="remove-group-member-title">移出群聊</h3></header>
+                <p id="remove-group-member-description" class="group-member-editor-body"></p>
+                <footer class="group-member-editor-footer">
+                    <button value="cancel" autofocus>取消</button>
+                    <button value="remove" class="group-member-confirm-action">确认移出</button>
+                </footer>
+            </form>
+        </dialog>
         <!-- Add Member to Group Action Sheet -->
         <div id="add-member-actionsheet" class="action-sheet-overlay">
             <div class="action-sheet">
@@ -543,7 +585,10 @@
                         <input type="text" id="create-group-member-realname" required>
                     </div>
                     <div class="form-group">
-                        <label for="create-group-member-persona">人设</label>
+                        <div class="expanded-editor-field-heading">
+                            <label for="create-group-member-persona">人设</label>
+                            <button type="button" data-expand-textarea="create-group-member-persona" aria-haspopup="dialog" aria-controls="expanded-text-editor">放大编辑</button>
+                        </div>
                         <textarea id="create-group-member-persona" placeholder="详细描述角色的性格、背景等。"></textarea>
                     </div>
                     <button type="submit" class="btn btn-primary">创建并加入</button>

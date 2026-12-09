@@ -1,0 +1,7 @@
+{
+  "name": "ovo-backup-server",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": { "start": "node --env-file-if-exists=.env server.mjs", "setup": "node setup.mjs" }
+}

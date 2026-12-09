@@ -39,7 +39,7 @@ function parseJournalResponse(rawContent) {
     return { title, content };
 }
 
-async function requestJournalSummary(apiConfig, summaryPrompt) {
+async function requestJournalSummary(apiConfig, summaryPrompt, requestMeta) {
     let { url, key, model, provider } = apiConfig || {};
     if (typeof isApiConfigReady === 'function' ? !isApiConfigReady(apiConfig) : (!url || !key || !model)) {
         throw new Error('API设置不完整。');
@@ -68,7 +68,7 @@ async function requestJournalSummary(apiConfig, summaryPrompt) {
         headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${selectedKey}` };
     }
 
-    return fetchAiResponse(apiConfig, requestBody, headers, endpoint);
+    return fetchAiResponse(apiConfig, requestBody, headers, endpoint, false, { requestMeta });
 }
 
 function renderJournalList(searchQuery = '') {
@@ -146,7 +146,7 @@ function renderJournalList(searchQuery = '') {
 
         let nodeTagHtml = '';
         if (journal.isNodeSummary) {
-            nodeTagHtml = `<span style="font-size: 10px; background: rgba(0,0,0,0.05); padding: 2px 6px; border-radius: 4px; color: #888; margin-left: 8px;">节点总结</span>`;
+            nodeTagHtml = `<span style="font-size: 10px; background: rgba(0,0,0,0.05); padding: 2px 6px; border-radius: 4px; color: var(--ovo-night-muted, #888); margin-left: 8px;">节点总结</span>`;
         }
 
         card.innerHTML = `
@@ -227,7 +227,9 @@ async function generateJournal(start, end, includeFavorited = false, silent = fa
             throw new Error("无效的消息范围。");
         }
 
-        const rangeSnapshot = chat.history.slice(startIndex, endIndex);
+        const node = nodeInfo?.nodeId && chat.nodes?.find(item => item.id === nodeInfo.nodeId);
+        const rangeSnapshot = chat.history.slice(startIndex, endIndex).filter(message =>
+            !node || window.OvoChatViews?.matchesNode(node, message) !== false);
         const rangeMessageIds = rangeSnapshot.map(message => message && message.id).filter(Boolean);
         const rangeMessageSignature = JSON.stringify(rangeSnapshot.map(message => ({
             id: message && message.id,
@@ -283,10 +285,10 @@ async function generateJournal(start, end, includeFavorited = false, silent = fa
             // 群聊逻辑
             // 收集关联的 + 全局的世界书（去重）
             const associatedIds = chat.worldBookIds || [];
-            const globalBooks = db.worldBooks.filter(wb => wb.isGlobal && !wb.disabled);
+            const globalBooks = db.worldBooks.filter(wb => wb.isGlobal && isWorldBookEntryEnabled(wb));
             const globalIds = globalBooks.map(wb => wb.id);
             const allBookIds = [...new Set([...associatedIds, ...globalIds])];
-            const groupWorldBooks = allBookIds.map(id => db.worldBooks.find(wb => wb.id === id)).filter(wb => wb && !wb.disabled);
+            const groupWorldBooks = allBookIds.map(id => db.worldBooks.find(wb => wb.id === id)).filter(isWorldBookEntryEnabled);
             worldBooksContent = groupWorldBooks.map(wb => wb.content).join('\n\n');
 
             summaryPrompt = `你是一个群聊记录总结助手。请以完全客观的第三视角，对以下群聊记录进行精简总结。\n\n`;
@@ -351,12 +353,12 @@ async function generateJournal(start, end, includeFavorited = false, silent = fa
             }
             let associatedIds = chat.worldBookIds || [];
             if (isOfflineNode) {
-                associatedIds = (chat.offlineWorldBookIds && chat.offlineWorldBookIds.length > 0) ? chat.offlineWorldBookIds : (chat.worldBookIds || []);
+                associatedIds = (chat.offlineWorldBookSelectionExplicit || chat.offlineWorldBookIds?.length) ? (chat.offlineWorldBookIds || []) : (chat.worldBookIds || []);
             }
-            const globalBooks = db.worldBooks.filter(wb => wb.isGlobal && !wb.disabled);
+            const globalBooks = db.worldBooks.filter(wb => wb.isGlobal && isWorldBookEntryEnabled(wb));
             const globalIds = globalBooks.map(wb => wb.id);
             const allBookIds = [...new Set([...associatedIds, ...globalIds])];
-            const commonWorldBooks = allBookIds.map(id => db.worldBooks.find(wb => wb.id === id)).filter(wb => wb && !wb.disabled);
+            const commonWorldBooks = allBookIds.map(id => db.worldBooks.find(wb => wb.id === id)).filter(isWorldBookEntryEnabled);
             worldBooksContent = commonWorldBooks.map(wb => wb.content).join('\n\n');
 
             // 2. 获取风格设置
@@ -428,7 +430,7 @@ async function generateJournal(start, end, includeFavorited = false, silent = fa
 
                 // 如果是自定义风格，注入额外要求
                 if (styleSettings.mode === 'custom') {
-                    const customWorldBooks = (styleSettings.customWorldBookIds || []).map(id => db.worldBooks.find(wb => wb.id === id)).filter(wb => wb && !wb.disabled);
+                    const customWorldBooks = (styleSettings.customWorldBookIds || []).map(id => db.worldBooks.find(wb => wb.id === id)).filter(isWorldBookEntryEnabled);
                     const customStyleContent = customWorldBooks.map(wb => wb.content).join('\n\n');
                     
                     if (customStyleContent) {
@@ -466,7 +468,9 @@ async function generateJournal(start, end, includeFavorited = false, silent = fa
         apiConfig = typeof getApiConfigForFeature === 'function' ? getApiConfigForFeature('journal', apiConfig, chat) : apiConfig;
         
         if (journalAuthored) summaryPrompt += BilingualContent.prompt(chat, 'journal', '角色第一人称日记的标题和正文');
-        const rawContent = await requestJournalSummary(apiConfig, summaryPrompt);
+        const rawContent = await requestJournalSummary(apiConfig, summaryPrompt, {
+            chat, chatType: targetChatType, scope: 'journal', roundId: options.requestRoundId
+        });
         const journalData = parseJournalResponse(rawContent);
 
         const newJournal = {
@@ -477,7 +481,7 @@ async function generateJournal(start, end, includeFavorited = false, silent = fa
             createdAt: Date.now(),
             chatId: targetChatId,
             chatType: targetChatType,
-            isFavorited: false,
+            isFavorited: targetChatType === 'private' && !nodeInfo && chat.journalAutoFavorite !== false,
             bilingualAuthored: journalAuthored
         };
 

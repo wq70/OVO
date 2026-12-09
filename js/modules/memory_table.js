@@ -3,6 +3,7 @@
     const MEMORY_TABLE_HISTORY_LIMIT = 20;
     const MEMORY_TABLE_MAX_CONTEXT_MESSAGES = 60;
 
+    const activeMemoryTableUpdates = new Map();
     const uiState = {
         tab: 'tables',
         search: '',
@@ -656,6 +657,9 @@
         ensureMemoryTableState(chat);
         const history = Array.isArray(chat.history) ? chat.history : [];
         const memoryTables = chat.memoryTables;
+        if (memoryTables.autoUpdateState === 'running' && !activeMemoryTableUpdates.has(chat.id)) {
+            memoryTables.autoUpdateState = 'idle';
+        }
 
         if (memoryTables.lastUpdateMsgId) {
             const exists = history.some(message => message.id === memoryTables.lastUpdateMsgId);
@@ -702,7 +706,7 @@
         ensureMemoryTableAutoUpdateState(chat);
         chat.memoryTables.lastUpdateMsgId = message ? message.id : null;
         chat.memoryTables.lastUpdateMsgTimestamp = message ? (message.timestamp || null) : null;
-        chat.memoryTables.autoUpdateState = 'idle';
+        if (!activeMemoryTableUpdates.has(chat.id)) chat.memoryTables.autoUpdateState = 'idle';
     }
 
     function setMemoryTableAutoUpdateCursorByEndIndex(chat, endIndex) {
@@ -738,11 +742,11 @@
 
         ensureMemoryTableAutoUpdateState(chat);
         const info = getMemoryTableAutoUpdateCursorInfo(chat);
-        const isRunning = chat.memoryTables.autoUpdateState === 'running';
+        const isRunning = activeMemoryTableUpdates.has(chat.id);
         const hasFailed = chat.memoryTables.autoUpdateState === 'failed';
         const hasPendingBatch = !!getNextMemoryTableAutoUpdateRange(chat);
 
-        toggle.checked = !!chat.memoryTables.autoUpdateEnabled;
+        toggle.checked = chat.memoryTables.autoUpdateEnabled === true;
         toggle.disabled = !hasTemplates;
         intervalInput.value = String(chat.memoryTables.autoUpdateInterval || 100);
         intervalInput.disabled = !hasTemplates || isRunning;
@@ -765,14 +769,13 @@
 
         if (!enabled) {
             chat.memoryTables.autoUpdatePending = false;
-            if (chat.memoryTables.autoUpdateState === 'running') {
-                chat.memoryTables.autoUpdateState = 'idle';
-            }
+            const running = activeMemoryTableUpdates.get(chat.id);
+            if (running?.automatic) running.cancelled = true;
             refreshMemoryTableAutoUpdateControls(chat, getBoundTemplates(chat).length > 0);
             return { status: 'disabled' };
         }
 
-        chat.memoryTables.autoUpdateState = 'idle';
+        if (!activeMemoryTableUpdates.has(chat.id)) chat.memoryTables.autoUpdateState = 'idle';
         const info = getMemoryTableAutoUpdateCursorInfo(chat);
         if (info.unsyncedCount <= 0) {
             refreshMemoryTableAutoUpdateControls(chat, getBoundTemplates(chat).length > 0);
@@ -814,7 +817,6 @@
         }
 
         return processMemoryTableAutoUpdate(chat, {
-            force: true,
             processAllAvailable: true,
             showNoPendingToast: true,
             showSuccessToast: true
@@ -903,12 +905,12 @@
             const tableCount = Array.isArray(template.tables) ? template.tables.length : 0;
             const fieldCount = (template.tables || []).reduce((sum, table) => sum + ((table.columns || []).length), 0);
             return `
-                <div class="memory-template-card" style="background:#fff; border-radius:16px; padding:14px; margin-bottom:12px; box-shadow:0 6px 20px rgba(0,0,0,0.04); border:1px solid #f1f1f1;">
+                <div class="memory-template-card" style="background:var(--ovo-night-surface, #fff); border-radius:16px; padding:14px; margin-bottom:12px; box-shadow:0 6px 20px var(--ovo-night-shadow, rgba(0,0,0,0.04)); border:1px solid var(--ovo-night-line, #f1f1f1);">
                     <div style="display:flex; justify-content:space-between; gap:12px; align-items:flex-start;">
                         <div style="flex:1;">
-                            <div style="font-size:15px; font-weight:700; color:#333;">${escapeHtml(template.name)}</div>
-                            <div style="font-size:12px; color:#888; margin-top:4px;">${escapeHtml(template.description || '无描述')}</div>
-                            <div style="font-size:12px; color:#999; margin-top:8px;">${tableCount} 张表 · ${fieldCount} 个字段</div>
+                            <div style="font-size:15px; font-weight:700; color:var(--ovo-night-text, #333);">${escapeHtml(template.name)}</div>
+                            <div style="font-size:12px; color:var(--ovo-night-muted, #888); margin-top:4px;">${escapeHtml(template.description || '无描述')}</div>
+                            <div style="font-size:12px; color:var(--ovo-night-muted, #999); margin-top:8px;">${tableCount} 张表 · ${fieldCount} 个字段</div>
                         </div>
                         <label class="kkt-switch">
                             <input type="checkbox" class="memory-template-bind-toggle" data-template-id="${template.id}" ${bound ? 'checked' : ''}>
@@ -967,7 +969,7 @@
                 <textarea rows="3" data-designer-role="template-description" placeholder="说明这个模板适合什么场景">${escapeHtml(draft.description || '')}</textarea>
             </div>
             <div style="display:flex; justify-content:space-between; align-items:center; margin:18px 0 10px;">
-                <div style="font-size:15px; font-weight:700; color:#333;">表格列表</div>
+                <div style="font-size:15px; font-weight:700; color:var(--ovo-night-text, #333);">表格列表</div>
                 <button type="button" class="btn btn-small btn-primary" data-action="designer-add-table">新增表格</button>
             </div>
             ${(draft.tables || []).map((table, tableIndex) => renderDesignerTableCard(table, tableIndex)).join('')}
@@ -977,10 +979,10 @@
     function renderDesignerTableCard(table, tableIndex) {
         const groups = getFieldGroups(table.columns || []);
         return `
-            <div draggable="true" data-designer-draggable="table" data-table-index="${tableIndex}" style="background:#fff; border:1px solid #ececec; border-radius:16px; padding:14px; margin-bottom:14px;">
+            <div draggable="true" data-designer-draggable="table" data-table-index="${tableIndex}" style="background:var(--ovo-night-surface, #fff); border:1px solid var(--ovo-night-line, #ececec); border-radius:16px; padding:14px; margin-bottom:14px;">
                 <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
-                    <div style="display:flex; align-items:center; gap:8px; font-size:14px; font-weight:700; color:#333;">
-                        <span style="cursor:grab; color:#999;">拖拽</span>
+                    <div style="display:flex; align-items:center; gap:8px; font-size:14px; font-weight:700; color:var(--ovo-night-text, #333);">
+                        <span style="cursor:grab; color:var(--ovo-night-muted, #999);">拖拽</span>
                         <span>表格 ${tableIndex + 1}</span>
                     </div>
                     <div style="display:flex; gap:6px; flex-wrap:wrap;">
@@ -1007,14 +1009,14 @@
                     </div>
                 </div>
                 <div style="display:flex; justify-content:space-between; align-items:center; margin:14px 0 8px;">
-                    <div style="font-size:13px; font-weight:700; color:#555;">字段</div>
+                    <div style="font-size:13px; font-weight:700; color:var(--ovo-night-text, #555);">字段</div>
                     <button type="button" class="btn btn-small btn-secondary" data-action="designer-add-field" data-table-index="${tableIndex}">新增字段</button>
                 </div>
                 ${groups.map(group => `
                     <div style="margin-top:10px; padding:10px 12px; border-radius:12px; background:${group.ungrouped ? 'rgba(0,0,0,0.025)' : 'rgba(91,140,255,0.06)'};">
                         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
-                            <div style="font-size:12px; font-weight:700; color:#666;">${escapeHtml(group.ungrouped ? '未分组字段' : group.name)}</div>
-                            <div style="font-size:11px; color:#999;">${group.fields.length} 个字段</div>
+                            <div style="font-size:12px; font-weight:700; color:var(--ovo-night-text, #666);">${escapeHtml(group.ungrouped ? '未分组字段' : group.name)}</div>
+                            <div style="font-size:11px; color:var(--ovo-night-muted, #999);">${group.fields.length} 个字段</div>
                         </div>
                         ${group.fields.map(({ field, index }) => renderDesignerFieldCard(field, tableIndex, index)).join('')}
                     </div>
@@ -1031,15 +1033,15 @@
             field.aiEditable === false ? 'AI只读' : 'AI可编辑'
         ].filter(Boolean).join(' · ');
         return `
-            <div draggable="true" data-designer-draggable="field" data-table-index="${tableIndex}" data-field-index="${fieldIndex}" style="border:1px dashed #e6e6e6; border-radius:14px; padding:12px; margin-top:10px; background:#fcfcfc;">
+            <div draggable="true" data-designer-draggable="field" data-table-index="${tableIndex}" data-field-index="${fieldIndex}" style="border:1px dashed var(--ovo-night-control, #e6e6e6); border-radius:14px; padding:12px; margin-top:10px; background:var(--ovo-night-input, #fcfcfc);">
                 <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; ${isCollapsed ? '' : 'margin-bottom:10px;'}">
                     <div style="flex:1;">
                         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                            <span style="cursor:grab; color:#999; font-size:12px;">拖拽</span>
-                            <div style="font-size:13px; font-weight:700; color:#444;">${escapeHtml(field.key || `字段 ${fieldIndex + 1}`)}</div>
-                            <span style="font-size:11px; color:#8a8a8a; background:rgba(0,0,0,0.05); padding:2px 8px; border-radius:999px;">${escapeHtml(field.type || 'text')}</span>
+                            <span style="cursor:grab; color:var(--ovo-night-muted, #999); font-size:12px;">拖拽</span>
+                            <div style="font-size:13px; font-weight:700; color:var(--ovo-night-text, #444);">${escapeHtml(field.key || `字段 ${fieldIndex + 1}`)}</div>
+                            <span style="font-size:11px; color:var(--ovo-night-muted, #8a8a8a); background:rgba(0,0,0,0.05); padding:2px 8px; border-radius:999px;">${escapeHtml(field.type || 'text')}</span>
                         </div>
-                        <div style="font-size:12px; color:#888; margin-top:4px;">${escapeHtml(summaryTags)}</div>
+                        <div style="font-size:12px; color:var(--ovo-night-muted, #888); margin-top:4px;">${escapeHtml(summaryTags)}</div>
                     </div>
                     <div style="display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end;">
                         <button type="button" class="btn btn-small btn-neutral" data-action="designer-toggle-field-collapse" data-field-id="${field.id}">${isCollapsed ? '展开' : '折叠'}</button>
@@ -1112,15 +1114,15 @@
                     : '手动编辑';
             const changedText = (entry.changedFields || []).map(item => `${escapeHtml(item.label)}：${escapeHtml(getShortValue(item.oldValue))} → ${escapeHtml(getShortValue(item.newValue))}`).join('<br>');
             return `
-                <div style="background:#fff; border-radius:16px; padding:14px; margin-bottom:12px; box-shadow:0 6px 20px rgba(0,0,0,0.04); border:1px solid #f1f1f1;">
+                <div style="background:var(--ovo-night-surface, #fff); border-radius:16px; padding:14px; margin-bottom:12px; box-shadow:0 6px 20px var(--ovo-night-shadow, rgba(0,0,0,0.04)); border:1px solid var(--ovo-night-line, #f1f1f1);">
                     <div style="display:flex; justify-content:space-between; gap:12px; align-items:flex-start;">
                         <div>
-                            <div style="font-weight:700; color:#333;">${formatDateTime(entry.timestamp)}</div>
-                            <div style="font-size:12px; color:#999; margin-top:4px;">来源：${sourceLabel} · ${entry.changedFields ? entry.changedFields.length : 0} 项变化</div>
+                            <div style="font-weight:700; color:var(--ovo-night-text, #333);">${formatDateTime(entry.timestamp)}</div>
+                            <div style="font-size:12px; color:var(--ovo-night-muted, #999); margin-top:4px;">来源：${sourceLabel} · ${entry.changedFields ? entry.changedFields.length : 0} 项变化</div>
                         </div>
                         <button class="btn btn-small btn-primary" data-action="restore-history" data-history-id="${entry.id}">恢复</button>
                     </div>
-                    <div style="font-size:13px; color:#555; line-height:1.65; margin-top:10px;">${changedText || '无变化详情'}</div>
+                    <div style="font-size:13px; color:var(--ovo-night-text, #555); line-height:1.65; margin-top:10px;">${changedText || '无变化详情'}</div>
                 </div>
             `;
         }).join('');
@@ -1167,24 +1169,24 @@
         const color = evaluateConditionalColor(item.field, item.value);
         return `
             <div class="memory-field-card" style="
-                background:#fff;
+                background:var(--ovo-night-input, #fff);
                 border-radius:16px;
                 padding:14px;
                 margin-bottom:12px;
-                box-shadow:0 6px 20px rgba(0,0,0,0.04);
+                box-shadow:0 6px 20px var(--ovo-night-shadow, rgba(0,0,0,0.04));
                 border:1px solid ${item.changed ? '#c6d6ff' : '#f1f1f1'};
                 ${color ? `background:${color};` : ''}
             ">
                 <div style="display:flex; justify-content:space-between; gap:12px; align-items:flex-start;">
                     <div style="flex:1;">
                         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                            <span style="font-size:15px; font-weight:700; color:#333;">${escapeHtml(item.field.key)}</span>
-                            <span style="font-size:11px; color:#8a8a8a; background:rgba(0,0,0,0.05); padding:2px 8px; border-radius:999px;">${escapeHtml(item.field.type)}</span>
-                            ${item.field.group ? `<span style="font-size:11px; color:#5a6ab8; background:rgba(91,140,255,0.08); padding:2px 8px; border-radius:999px;">${escapeHtml(item.field.group)}</span>` : ''}
-                            ${item.changed ? '<span style="font-size:11px; color:#335eea; background:rgba(51,94,234,0.08); padding:2px 8px; border-radius:999px;">刚更新</span>' : ''}
-                            ${item.locked ? '<span style="font-size:11px; color:#b25b00; background:rgba(255,159,67,0.12); padding:2px 8px; border-radius:999px;">已锁定</span>' : ''}
+                            <span style="font-size:15px; font-weight:700; color:var(--ovo-night-text, #333);">${escapeHtml(item.field.key)}</span>
+                            <span style="font-size:11px; color:var(--ovo-night-muted, #8a8a8a); background:rgba(0,0,0,0.05); padding:2px 8px; border-radius:999px;">${escapeHtml(item.field.type)}</span>
+                            ${item.field.group ? `<span style="font-size:11px; color:var(--ovo-night-link, #5a6ab8); background:rgba(91,140,255,0.08); padding:2px 8px; border-radius:999px;">${escapeHtml(item.field.group)}</span>` : ''}
+                            ${item.changed ? '<span style="font-size:11px; color:var(--ovo-night-link, #335eea); background:rgba(51,94,234,0.08); padding:2px 8px; border-radius:999px;">刚更新</span>' : ''}
+                            ${item.locked ? '<span style="font-size:11px; color:var(--ovo-night-warning, #b25b00); background:rgba(255,159,67,0.12); padding:2px 8px; border-radius:999px;">已锁定</span>' : ''}
                         </div>
-                        ${item.field.aiHint ? `<div style="font-size:12px; color:#888; margin-top:6px;">${escapeHtml(item.field.aiHint)}</div>` : ''}
+                        ${item.field.aiHint ? `<div style="font-size:12px; color:var(--ovo-night-muted, #888); margin-top:6px;">${escapeHtml(item.field.aiHint)}</div>` : ''}
                     </div>
                     <button class="btn btn-small ${item.locked ? 'btn-secondary' : 'btn-neutral'}" data-action="toggle-lock" data-template-id="${item.template.id}" data-table-id="${item.table.id}" data-field-id="${item.field.id}">${item.locked ? '解锁' : '锁定'}</button>
                 </div>
@@ -1209,21 +1211,21 @@
         }
 
         return `
-            <div style="background:#fff; border-radius:18px; padding:14px; margin-bottom:16px; box-shadow:0 6px 20px rgba(0,0,0,0.04); border:1px solid #f1f1f1;">
+            <div style="background:var(--ovo-night-surface, #fff); border-radius:18px; padding:14px; margin-bottom:16px; box-shadow:0 6px 20px var(--ovo-night-shadow, rgba(0,0,0,0.04)); border:1px solid var(--ovo-night-line, #f1f1f1);">
                 <div style="display:flex; justify-content:space-between; gap:12px; align-items:flex-start; margin-bottom:10px;">
                     <div>
-                        <div style="font-size:15px; font-weight:700; color:#333;">${escapeHtml(template.name)} / ${escapeHtml(table.name)}</div>
-                        <div style="font-size:12px; color:#888; margin-top:4px;">多行表 · ${visibleRows.length}/${rows.length} 行</div>
-                        ${table.extractPrompt ? `<div style="font-size:12px; color:#999; margin-top:4px;">${escapeHtml(table.extractPrompt)}</div>` : ''}
+                        <div style="font-size:15px; font-weight:700; color:var(--ovo-night-text, #333);">${escapeHtml(template.name)} / ${escapeHtml(table.name)}</div>
+                        <div style="font-size:12px; color:var(--ovo-night-muted, #888); margin-top:4px;">多行表 · ${visibleRows.length}/${rows.length} 行</div>
+                        ${table.extractPrompt ? `<div style="font-size:12px; color:var(--ovo-night-muted, #999); margin-top:4px;">${escapeHtml(table.extractPrompt)}</div>` : ''}
                     </div>
                     <button type="button" class="btn btn-small btn-primary" data-action="add-row" data-template-id="${template.id}" data-table-id="${table.id}">新增行</button>
                 </div>
                 ${rows.length === 0 ? `
-                    <div style="padding:14px; border:1px dashed #e6e6e6; border-radius:14px; color:#999; font-size:13px;">还没有任何行，点击“新增行”开始录入。</div>
+                    <div style="padding:14px; border:1px dashed var(--ovo-night-line, #e6e6e6); border-radius:14px; color:var(--ovo-night-muted, #999); font-size:13px;">还没有任何行，点击“新增行”开始录入。</div>
                 ` : visibleRows.map((row, rowIndex) => `
-                    <div style="border:1px solid #ececec; border-radius:14px; padding:12px; margin-top:10px; background:#fcfcfc;">
+                    <div style="border:1px solid var(--ovo-night-line, #ececec); border-radius:14px; padding:12px; margin-top:10px; background:var(--ovo-night-surface, #fcfcfc);">
                         <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
-                            <div style="font-size:13px; font-weight:700; color:#444;">第 ${rowIndex + 1} 行</div>
+                            <div style="font-size:13px; font-weight:700; color:var(--ovo-night-text, #444);">第 ${rowIndex + 1} 行</div>
                             <div style="display:flex; gap:6px; flex-wrap:wrap;">
                                 <button type="button" class="btn btn-small btn-neutral" data-action="move-row-up" data-template-id="${template.id}" data-table-id="${table.id}" data-row-id="${row.id}">上移</button>
                                 <button type="button" class="btn btn-small btn-neutral" data-action="move-row-down" data-template-id="${template.id}" data-table-id="${table.id}" data-row-id="${row.id}">下移</button>
@@ -1235,13 +1237,13 @@
                                 const locked = isFieldLocked(chat, template.id, table.id, field.id);
                                 const changed = (chat.memoryTables.lastChangedFieldPaths || []).includes(buildFieldPath(template.id, table.id, field.id, row.id));
                                 return `
-                                    <div style="border:1px solid ${changed ? '#c6d6ff' : '#ececec'}; border-radius:12px; padding:10px; background:#fff;">
+                                    <div style="border:1px solid ${changed ? '#c6d6ff' : '#ececec'}; border-radius:12px; padding:10px; background:var(--ovo-night-surface, #fff);">
                                         <div style="display:flex; justify-content:space-between; gap:8px; align-items:flex-start; margin-bottom:8px;">
                                             <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-                                                <span style="font-size:13px; font-weight:700; color:#444;">${escapeHtml(field.key)}</span>
-                                                <span style="font-size:11px; color:#8a8a8a; background:rgba(0,0,0,0.05); padding:2px 8px; border-radius:999px;">${escapeHtml(field.type)}</span>
-                                                ${changed ? '<span style="font-size:11px; color:#335eea;">刚更新</span>' : ''}
-                                                ${locked ? '<span style="font-size:11px; color:#b25b00;">已锁定</span>' : ''}
+                                                <span style="font-size:13px; font-weight:700; color:var(--ovo-night-text, #444);">${escapeHtml(field.key)}</span>
+                                                <span style="font-size:11px; color:var(--ovo-night-muted, #8a8a8a); background:rgba(0,0,0,0.05); padding:2px 8px; border-radius:999px;">${escapeHtml(field.type)}</span>
+                                                ${changed ? '<span style="font-size:11px; color:var(--ovo-night-link, #335eea);">刚更新</span>' : ''}
+                                                ${locked ? '<span style="font-size:11px; color:var(--ovo-night-warning, #b25b00);">已锁定</span>' : ''}
                                             </div>
                                             <button class="btn btn-small ${locked ? 'btn-secondary' : 'btn-neutral'}" data-action="toggle-lock" data-template-id="${template.id}" data-table-id="${table.id}" data-field-id="${field.id}">${locked ? '解锁' : '锁定'}</button>
                                         </div>
@@ -1275,14 +1277,14 @@
                 if (items.length === 0) return;
                 html += `
                     <div style="margin:18px 0 10px;">
-                        <div style="font-size:15px; font-weight:700; color:#333;">${escapeHtml(template.name)} / ${escapeHtml(table.name)}</div>
-                        ${table.extractPrompt ? `<div style="font-size:12px; color:#999; margin-top:4px;">${escapeHtml(table.extractPrompt)}</div>` : ''}
+                        <div style="font-size:15px; font-weight:700; color:var(--ovo-night-text, #333);">${escapeHtml(template.name)} / ${escapeHtml(table.name)}</div>
+                        ${table.extractPrompt ? `<div style="font-size:12px; color:var(--ovo-night-muted, #999); margin-top:4px;">${escapeHtml(table.extractPrompt)}</div>` : ''}
                     </div>
                 `;
                 getFieldGroups(items.map(item => item.field)).forEach(group => {
                     const groupItems = items.filter(item => ((item.field.group || '').trim() || '未分组') === group.name);
                     if (!group.ungrouped) {
-                        html += `<div style="font-size:12px; color:#666; font-weight:700; margin:10px 0 8px;">${escapeHtml(group.name)}</div>`;
+                        html += `<div style="font-size:12px; color:var(--ovo-night-text, #666); font-weight:700; margin:10px 0 8px;">${escapeHtml(group.name)}</div>`;
                     }
                     html += groupItems.map(renderKeyValueFieldCard).join('');
                 });
@@ -1298,18 +1300,18 @@
         const baseAttrs = `class="memory-table-input" data-template-id="${templateId}" data-table-id="${tableId}" data-field-id="${field.id}" ${rowAttr} ${disabled}`;
         switch (normalizeFieldType(field.type)) {
             case 'longtext':
-                return `<textarea ${baseAttrs} rows="3" style="width:100%; border:1px solid #ececec; border-radius:12px; padding:10px; font-size:14px; min-height:88px;">${escapeHtml(String(value || ''))}</textarea>`;
+                return `<textarea ${baseAttrs} rows="3" style="width:100%; border:1px solid var(--ovo-night-control, #ececec); border-radius:12px; padding:10px; font-size:14px; min-height:88px;">${escapeHtml(String(value || ''))}</textarea>`;
             case 'number':
             case 'progress':
-                return `<input ${baseAttrs} type="number" value="${escapeAttribute(String(value ?? ''))}" min="${field.min ?? ''}" max="${field.max ?? ''}" style="width:100%; border:1px solid #ececec; border-radius:12px; padding:10px; font-size:14px;">`;
+                return `<input ${baseAttrs} type="number" value="${escapeAttribute(String(value ?? ''))}" min="${field.min ?? ''}" max="${field.max ?? ''}" style="width:100%; border:1px solid var(--ovo-night-control, #ececec); border-radius:12px; padding:10px; font-size:14px;">`;
             case 'enum':
-                return `<select ${baseAttrs} style="width:100%; border:1px solid #ececec; border-radius:12px; padding:10px; font-size:14px; background:#fff;">
+                return `<select ${baseAttrs} style="width:100%; border:1px solid var(--ovo-night-control, #ececec); border-radius:12px; padding:10px; font-size:14px; background:var(--ovo-night-input, #fff);">
                     ${(field.options || []).map(option => `<option value="${escapeAttribute(option)}" ${option === value ? 'selected' : ''}>${escapeHtml(option)}</option>`).join('')}
                 </select>`;
             case 'boolean':
                 return `
-                    <label style="display:flex; align-items:center; justify-content:space-between; padding:10px 12px; border:1px solid #ececec; border-radius:12px;">
-                        <span style="font-size:14px; color:#666;">${value ? '已开启' : '已关闭'}</span>
+                    <label style="display:flex; align-items:center; justify-content:space-between; padding:10px 12px; border:1px solid var(--ovo-night-line, #ececec); border-radius:12px;">
+                        <span style="font-size:14px; color:var(--ovo-night-text, #666);">${value ? '已开启' : '已关闭'}</span>
                         <label class="kkt-switch">
                             <input ${baseAttrs} type="checkbox" ${value ? 'checked' : ''}>
                             <span class="kkt-slider"></span>
@@ -1317,11 +1319,11 @@
                     </label>
                 `;
             case 'tags':
-                return `<input ${baseAttrs} type="text" value="${escapeAttribute(Array.isArray(value) ? value.join(', ') : String(value || ''))}" placeholder="用逗号分隔多个标签" style="width:100%; border:1px solid #ececec; border-radius:12px; padding:10px; font-size:14px;">`;
+                return `<input ${baseAttrs} type="text" value="${escapeAttribute(Array.isArray(value) ? value.join(', ') : String(value || ''))}" placeholder="用逗号分隔多个标签" style="width:100%; border:1px solid var(--ovo-night-control, #ececec); border-radius:12px; padding:10px; font-size:14px;">`;
             case 'date':
-                return `<input ${baseAttrs} type="date" value="${escapeAttribute(String(value || ''))}" style="width:100%; border:1px solid #ececec; border-radius:12px; padding:10px; font-size:14px;">`;
+                return `<input ${baseAttrs} type="date" value="${escapeAttribute(String(value || ''))}" style="width:100%; border:1px solid var(--ovo-night-control, #ececec); border-radius:12px; padding:10px; font-size:14px;">`;
             default:
-                return `<input ${baseAttrs} type="text" value="${escapeAttribute(String(value || ''))}" style="width:100%; border:1px solid #ececec; border-radius:12px; padding:10px; font-size:14px;">`;
+                return `<input ${baseAttrs} type="text" value="${escapeAttribute(String(value || ''))}" style="width:100%; border:1px solid var(--ovo-night-control, #ececec); border-radius:12px; padding:10px; font-size:14px;">`;
         }
     }
 
@@ -1330,18 +1332,18 @@
         const baseAttrs = `class="memory-table-input" data-template-id="${templateId}" data-table-id="${tableId}" data-field-id="${field.id}" ${disabled}`;
         switch (normalizeFieldType(field.type)) {
             case 'longtext':
-                return `<textarea ${baseAttrs} rows="3" style="width:100%; border:1px solid #ececec; border-radius:12px; padding:10px; font-size:14px; min-height:88px;">${escapeHtml(String(value || ''))}</textarea>`;
+                return `<textarea ${baseAttrs} rows="3" style="width:100%; border:1px solid var(--ovo-night-control, #ececec); border-radius:12px; padding:10px; font-size:14px; min-height:88px;">${escapeHtml(String(value || ''))}</textarea>`;
             case 'number':
             case 'progress':
-                return `<input ${baseAttrs} type="number" value="${escapeAttribute(String(value ?? ''))}" min="${field.min ?? ''}" max="${field.max ?? ''}" style="width:100%; border:1px solid #ececec; border-radius:12px; padding:10px; font-size:14px;">`;
+                return `<input ${baseAttrs} type="number" value="${escapeAttribute(String(value ?? ''))}" min="${field.min ?? ''}" max="${field.max ?? ''}" style="width:100%; border:1px solid var(--ovo-night-control, #ececec); border-radius:12px; padding:10px; font-size:14px;">`;
             case 'enum':
-                return `<select ${baseAttrs} style="width:100%; border:1px solid #ececec; border-radius:12px; padding:10px; font-size:14px; background:#fff;">
+                return `<select ${baseAttrs} style="width:100%; border:1px solid var(--ovo-night-control, #ececec); border-radius:12px; padding:10px; font-size:14px; background:var(--ovo-night-input, #fff);">
                     ${(field.options || []).map(option => `<option value="${escapeAttribute(option)}" ${option === value ? 'selected' : ''}>${escapeHtml(option)}</option>`).join('')}
                 </select>`;
             case 'boolean':
                 return `
-                    <label style="display:flex; align-items:center; justify-content:space-between; padding:10px 12px; border:1px solid #ececec; border-radius:12px;">
-                        <span style="font-size:14px; color:#666;">${value ? '已开启' : '已关闭'}</span>
+                    <label style="display:flex; align-items:center; justify-content:space-between; padding:10px 12px; border:1px solid var(--ovo-night-line, #ececec); border-radius:12px;">
+                        <span style="font-size:14px; color:var(--ovo-night-text, #666);">${value ? '已开启' : '已关闭'}</span>
                         <label class="kkt-switch">
                             <input ${baseAttrs} type="checkbox" ${value ? 'checked' : ''}>
                             <span class="kkt-slider"></span>
@@ -1349,11 +1351,11 @@
                     </label>
                 `;
             case 'tags':
-                return `<input ${baseAttrs} type="text" value="${escapeAttribute(Array.isArray(value) ? value.join(', ') : String(value || ''))}" placeholder="用逗号分隔多个标签" style="width:100%; border:1px solid #ececec; border-radius:12px; padding:10px; font-size:14px;">`;
+                return `<input ${baseAttrs} type="text" value="${escapeAttribute(Array.isArray(value) ? value.join(', ') : String(value || ''))}" placeholder="用逗号分隔多个标签" style="width:100%; border:1px solid var(--ovo-night-control, #ececec); border-radius:12px; padding:10px; font-size:14px;">`;
             case 'date':
-                return `<input ${baseAttrs} type="date" value="${escapeAttribute(String(value || ''))}" style="width:100%; border:1px solid #ececec; border-radius:12px; padding:10px; font-size:14px;">`;
+                return `<input ${baseAttrs} type="date" value="${escapeAttribute(String(value || ''))}" style="width:100%; border:1px solid var(--ovo-night-control, #ececec); border-radius:12px; padding:10px; font-size:14px;">`;
             default:
-                return `<input ${baseAttrs} type="text" value="${escapeAttribute(String(value || ''))}" style="width:100%; border:1px solid #ececec; border-radius:12px; padding:10px; font-size:14px;">`;
+                return `<input ${baseAttrs} type="text" value="${escapeAttribute(String(value || ''))}" style="width:100%; border:1px solid var(--ovo-night-control, #ececec); border-radius:12px; padding:10px; font-size:14px;">`;
         }
     }
 
@@ -1361,8 +1363,8 @@
         const type = normalizeFieldType(field.type);
         if (!['number', 'progress'].includes(type)) return '';
         return `
-            <div style="margin-top:12px; border-top:1px dashed #efefef; padding-top:12px;">
-                <div style="font-size:12px; color:#999; margin-bottom:6px;">趋势</div>
+            <div style="margin-top:12px; border-top:1px dashed var(--ovo-night-line, #efefef); padding-top:12px;">
+                <div style="font-size:12px; color:var(--ovo-night-muted, #999); margin-bottom:6px;">趋势</div>
                 <canvas class="memory-field-chart" data-template-id="${templateId}" data-table-id="${tableId}" data-field-id="${field.id}" height="54" style="width:100%; height:54px;"></canvas>
             </div>
         `;
@@ -1565,7 +1567,7 @@
         return apiConfig;
     }
 
-    async function requestSummaryContent(prompt, temperature = 0.2, chat) {
+    async function requestSummaryContent(prompt, temperature = 0.2, chat, requestMeta) {
         const apiConfig = getSummaryApiConfig(chat);
         let { url, key, model } = apiConfig;
         if (url.endsWith('/')) url = url.slice(0, -1);
@@ -1579,7 +1581,7 @@
             temperature,
             messages: [{ role: 'user', content: prompt }]
         };
-        return fetchAiResponse(apiConfig, requestBody, headers, endpoint);
+        return fetchAiResponse(apiConfig, requestBody, headers, endpoint, false, { requestMeta });
     }
 
     function getJournalCandidates(chat) {
@@ -1637,13 +1639,13 @@
                 </div>
                 <div class="form-group">
                     <label>选择要读取的日记</label>
-                    <div style="max-height:180px; overflow:auto; border:1px solid #ececec; border-radius:12px; padding:10px; background:#fafafa;">
-                        ${journals.length === 0 ? '<div style="font-size:13px; color:#999;">没有可用日记</div>' : journals.map(item => `
-                            <label style="display:flex; gap:8px; align-items:flex-start; padding:8px 0; border-bottom:1px dashed #eee;">
+                    <div style="max-height:180px; overflow:auto; border:1px solid var(--ovo-night-line, #ececec); border-radius:12px; padding:10px; background:var(--ovo-night-surface, #fafafa);">
+                        ${journals.length === 0 ? '<div style="font-size:13px; color:var(--ovo-night-muted, #999);">没有可用日记</div>' : journals.map(item => `
+                            <label style="display:flex; gap:8px; align-items:flex-start; padding:8px 0; border-bottom:1px dashed var(--ovo-night-line, #eee);">
                                 <input type="checkbox" data-conversion-role="journal-toggle" value="${item.id}" ${state.selectedJournalIds.includes(item.id) ? 'checked' : ''}>
-                                <span style="font-size:13px; color:#444;">
+                                <span style="font-size:13px; color:var(--ovo-night-text, #444);">
                                     <strong>${escapeHtml(item.title || '无标题')}</strong>
-                                    <span style="display:block; color:#999; margin-top:2px;">${item.isFavorited ? '已收藏' : '未收藏'} · ${formatDateTime(item.createdAt || Date.now())}</span>
+                                    <span style="display:block; color:var(--ovo-night-muted, #999); margin-top:2px;">${item.isFavorited ? '已收藏' : '未收藏'} · ${formatDateTime(item.createdAt || Date.now())}</span>
                                 </span>
                             </label>
                         `).join('')}
@@ -1667,13 +1669,13 @@
                         <option value="fill_empty" ${state.strategy === 'fill_empty' ? 'selected' : ''}>只填空字段</option>
                     </select>
                 </div>
-                <div style="background:#fafafa; border:1px solid #ececec; border-radius:12px; padding:12px;">
-                    <div style="font-size:13px; font-weight:700; color:#444;">转换预览</div>
-                    <div style="font-size:12px; color:#777; margin-top:8px; line-height:1.6;">
+                <div style="background:var(--ovo-night-surface, #fafafa); border:1px solid var(--ovo-night-line, #ececec); border-radius:12px; padding:12px;">
+                    <div style="font-size:13px; font-weight:700; color:var(--ovo-night-text, #444);">转换预览</div>
+                    <div style="font-size:12px; color:var(--ovo-night-muted, #777); margin-top:8px; line-height:1.6;">
                         将读取 <strong>${selectedJournals.length}</strong> 篇日记，写入 <strong>${selectedTemplates.length}</strong> 个模板。<br>
                         当前策略：${state.strategy === 'fill_empty' ? '只填空字段' : '覆盖所有未锁定字段'}。
                     </div>
-                    ${selectedJournals.length > 0 ? `<div style="margin-top:10px; font-size:12px; color:#666;">样本：${selectedJournals.slice(0, 3).map(item => escapeHtml(item.title)).join('、')}${selectedJournals.length > 3 ? '...' : ''}</div>` : ''}
+                    ${selectedJournals.length > 0 ? `<div style="margin-top:10px; font-size:12px; color:var(--ovo-night-text, #666);">样本：${selectedJournals.slice(0, 3).map(item => escapeHtml(item.title)).join('、')}${selectedJournals.length > 3 ? '...' : ''}</div>` : ''}
                 </div>
             `;
         } else {
@@ -1709,20 +1711,20 @@
                         <input type="text" data-conversion-role="title-prefix" value="${escapeAttribute(state.titlePrefix || '')}" placeholder="可选，例如：结构记忆·">
                     </div>
                 </div>
-                <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; padding: 10px 12px; border: 1px solid #ececec; border-radius: 12px; background: #fff;">
-                    <span style="font-size:14px; color:#444; font-weight:bold;">生成后自动收藏</span>
+                <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; padding: 10px 12px; border: 1px solid var(--ovo-night-line, #ececec); border-radius: 12px; background: var(--ovo-night-surface, #fff);">
+                    <span style="font-size:14px; color:var(--ovo-night-text, #444); font-weight:bold;">生成后自动收藏</span>
                     <label class="kkt-switch">
                         <input type="checkbox" data-conversion-role="auto-favorite" ${state.autoFavorite ? 'checked' : ''}>
                         <span class="kkt-slider"></span>
                     </label>
                 </div>
-                <div style="background:#fafafa; border:1px solid #ececec; border-radius:12px; padding:12px;">
-                    <div style="font-size:13px; font-weight:700; color:#444;">转换预览</div>
-                    <div style="font-size:12px; color:#777; margin-top:8px; line-height:1.6;">
+                <div style="background:var(--ovo-night-surface, #fafafa); border:1px solid var(--ovo-night-line, #ececec); border-radius:12px; padding:12px;">
+                    <div style="font-size:13px; font-weight:700; color:var(--ovo-night-text, #444);">转换预览</div>
+                    <div style="font-size:12px; color:var(--ovo-night-muted, #777); margin-top:8px; line-height:1.6;">
                         将读取 <strong>${selectedTemplates.length}</strong> 个模板，并生成一篇新的记忆日记。<br>
                         风格：${state.journalStyle === 'timeline' ? '时间线整理' : state.journalStyle === 'archive' ? '档案总结' : '客观回忆'}。
                     </div>
-                    <pre style="white-space:pre-wrap; margin:10px 0 0; font-size:12px; color:#555; max-height:180px; overflow:auto;">${escapeHtml(previewBlock || '暂无可用表格内容')}</pre>
+                    <pre style="white-space:pre-wrap; margin:10px 0 0; font-size:12px; color:var(--ovo-night-text, #555); max-height:180px; overflow:auto;">${escapeHtml(previewBlock || '暂无可用表格内容')}</pre>
                 </div>
             `;
         }
@@ -1866,7 +1868,11 @@ ${templateText}
 ${historyText}`;
 
         try {
-            const rawContent = await requestSummaryContent(prompt, 0.2, chat);
+            const chatType = db.groups?.includes(chat) ? 'group' : 'private';
+            const rawContent = await requestSummaryContent(prompt, 0.2, chat, {
+                chat, chatType, scope: 'memoryTable', roundId: options.requestRoundId
+            });
+            if (options.isCurrent && !options.isCurrent()) return { status: 'stale', changedFields: [] };
             const changedFields = applyMemoryUpdatesFromXml(chat, rawContent, { source: options.source || 'api' });
             if (!options.isAutoUpdate && !options.skipCursorSync) {
                 const endIndex = options.end || (Array.isArray(chat.history) ? chat.history.length : 0);
@@ -1875,7 +1881,7 @@ ${historyText}`;
                     chat.memoryTables.autoUpdatePending = false;
                 }
             }
-            await saveCharacter(chat.id);
+            if (!options.isAutoUpdate) await saveCharacter(chat.id);
             if (!options.skipRender) {
                 renderMemoryTableScreen();
             }
@@ -1894,15 +1900,60 @@ ${historyText}`;
         }
     }
 
+    async function withMemoryTableUpdate(chat, automatic, run) {
+        if (activeMemoryTableUpdates.has(chat.id)) return { status: 'running', updatedCount: 0 };
+        const group = db.groups?.includes(chat);
+        const isCurrent = () => (group ? db.groups : db.characters).find(item => item.id === chat.id) === chat;
+        const task = { automatic, cancelled: false };
+        const save = async () => {
+            const saved = await (group ? saveGroup(chat.id) : saveCharacter(chat.id));
+            if (saved === false) throw new Error('表格更新结果尚未保存，请先重试存储');
+        };
+        const execute = async () => {
+            if (!isCurrent()) return { status: 'stale', updatedCount: 0 };
+            const store = typeof dexieDB === 'undefined' ? null : group ? dexieDB?.groups : dexieDB?.characters;
+            const persisted = await store?.get?.(chat.id);
+            if (!isCurrent()) return { status: 'stale', updatedCount: 0 };
+            const storedCursor = persisted?.memoryTables?.lastUpdateMsgId;
+            if (storedCursor && storedCursor !== chat.memoryTables.lastUpdateMsgId) {
+                const cursorIndex = id => chat.history.findIndex(message => message.id === id);
+                if (cursorIndex(storedCursor) > cursorIndex(chat.memoryTables.lastUpdateMsgId)) {
+                    const { data, history, lastChangedFieldPaths, lastUpdateMsgId, lastUpdateMsgTimestamp } = persisted.memoryTables;
+                    Object.assign(chat.memoryTables, { data, history, lastChangedFieldPaths, lastUpdateMsgId, lastUpdateMsgTimestamp });
+                    ensureMemoryTableState(chat);
+                }
+            }
+            return run({ task, isCurrent, save });
+        };
+        activeMemoryTableUpdates.set(chat.id, task);
+        try {
+            const locks = typeof navigator === 'undefined' ? null : navigator.locks;
+            if (!locks?.request) return await execute();
+            return await locks.request('ovo-memory-table-' + chat.id, { ifAvailable: true }, lock =>
+                lock ? execute() : { status: 'running', updatedCount: 0 });
+        } catch (error) {
+            console.error('[MemoryTable] update could not start:', error);
+            if (isCurrent()) showToast('暂时无法核对表格更新进度');
+            return { status: 'failed', updatedCount: 0, error };
+        } finally {
+            activeMemoryTableUpdates.delete(chat.id);
+            if (isCurrent()) refreshMemoryTableAutoUpdateControls(chat, getBoundTemplates(chat).length > 0);
+        }
+    }
+
     async function processMemoryTableAutoUpdate(chat, options = {}) {
         if (!chat) return { status: 'noop', updatedCount: 0 };
         ensureMemoryTableAutoUpdateState(chat);
+        return withMemoryTableUpdate(chat, !options.force, operation => runMemoryTableAutoUpdate(chat, options, operation));
+    }
+
+    async function runMemoryTableAutoUpdate(chat, options, { task, isCurrent, save }) {
         if (getBoundTemplates(chat).length === 0) {
             refreshMemoryTableAutoUpdateControls(chat, false);
             return { status: 'noop', updatedCount: 0 };
         }
 
-        if (!options.force && !chat.memoryTables.autoUpdateEnabled) {
+        if (!options.force && (task.cancelled || chat.memoryTables.autoUpdateEnabled !== true)) {
             refreshMemoryTableAutoUpdateControls(chat, getBoundTemplates(chat).length > 0);
             return { status: 'disabled', updatedCount: 0 };
         }
@@ -1910,10 +1961,6 @@ ${historyText}`;
         if (chat.memoryTables.autoUpdateState === 'failed' && !options.ignoreFailedState) {
             refreshMemoryTableAutoUpdateControls(chat, getBoundTemplates(chat).length > 0);
             return { status: 'failed', updatedCount: 0 };
-        }
-
-        if (chat.memoryTables.autoUpdateState === 'running') {
-            return { status: 'running', updatedCount: 0 };
         }
 
         const nextRange = getNextMemoryTableAutoUpdateRange(chat);
@@ -1933,28 +1980,34 @@ ${historyText}`;
         refreshMemoryTableAutoUpdateControls(chat, getBoundTemplates(chat).length > 0);
 
         try {
-            do {
+            while (isCurrent() && (options.force || (!task.cancelled && chat.memoryTables.autoUpdateEnabled === true))) {
                 const currentRange = getNextMemoryTableAutoUpdateRange(chat);
                 if (!currentRange) break;
+                const endMessage = chat.history[currentRange.end - 1];
                 await updateMemoryTablesFromApi({
                     chat,
                     start: currentRange.start,
                     end: currentRange.end,
                     source: 'auto',
+                    isCurrent,
+                    requestRoundId: options.requestRoundId,
                     isAutoUpdate: true,
                     silent: true,
                     skipRender: true,
                     suppressSuccessToast: true,
                     propagateError: true
                 });
-                setMemoryTableAutoUpdateCursorByEndIndex(chat, currentRange.end);
+                if (!isCurrent()) return { status: 'stale', updatedCount };
+                setMemoryTableAutoUpdateCursorByMessage(chat, endMessage);
                 updatedCount++;
-                await saveCharacter(chat.id);
-            } while (options.processAllAvailable && getNextMemoryTableAutoUpdateRange(chat));
+                await save();
+                if (!options.processAllAvailable) break;
+            }
 
+            if (!isCurrent()) return { status: 'stale', updatedCount };
             chat.memoryTables.autoUpdateState = 'idle';
             chat.memoryTables.autoUpdatePending = false;
-            await saveCharacter(chat.id);
+            if (updatedCount > 0) await save();
             renderMemoryTableScreen();
             refreshMemoryTableAutoUpdateControls(chat, getBoundTemplates(chat).length > 0);
             if (options.showSuccessToast && updatedCount > 0) {
@@ -1962,10 +2015,11 @@ ${historyText}`;
             }
             return { status: 'success', updatedCount };
         } catch (error) {
+            if (!isCurrent()) return { status: 'stale', updatedCount };
             console.error('[MemoryTable] auto update failed:', error);
             chat.memoryTables.autoUpdateState = 'failed';
             chat.memoryTables.autoUpdatePending = false;
-            await saveCharacter(chat.id);
+            try { await save(); } catch (_) { /* Keep the failure state in memory. */ }
             refreshMemoryTableAutoUpdateControls(chat, getBoundTemplates(chat).length > 0);
             if (typeof showApiError === 'function') showApiError(error);
             else showToast(error.message || '表格自动更新失败');
@@ -1976,7 +2030,6 @@ ${historyText}`;
     async function retryMemoryTableAutoUpdate(chat) {
         if (!chat) return { status: 'noop', updatedCount: 0 };
         ensureMemoryTableAutoUpdateState(chat);
-        chat.memoryTables.autoUpdateState = 'idle';
         return processMemoryTableAutoUpdate(chat, {
             force: true,
             processAllAvailable: true,
@@ -1993,11 +2046,12 @@ ${historyText}`;
             showToast('请先绑定至少一个模板');
             return { status: 'noop', changedFields: [] };
         }
-        if (chat.memoryTables.autoUpdateState === 'running') {
-            showToast('表格自动更新进行中，请稍候...');
-            return { status: 'running', changedFields: [] };
-        }
+        return withMemoryTableUpdate(chat, false, operation => runMemoryTableToLatest(chat, operation));
+    }
+
+    async function runMemoryTableToLatest(chat, { isCurrent, save }) {
         const info = getMemoryTableAutoUpdateCursorInfo(chat);
+        const endMessage = info.history.at(-1);
         if (info.unsyncedCount <= 0) {
             showToast('当前没有新增消息需要更新表格');
             return { status: 'noop', changedFields: [] };
@@ -2013,25 +2067,28 @@ ${historyText}`;
                 start: info.nextStartIndex + 1,
                 end: info.history.length,
                 source: 'auto_latest',
+                isCurrent,
                 isAutoUpdate: true,
                 silent: true,
                 skipRender: true,
                 suppressSuccessToast: true,
                 propagateError: true
             });
-            setMemoryTableAutoUpdateCursorByEndIndex(chat, info.history.length);
+            if (!isCurrent()) return result;
+            setMemoryTableAutoUpdateCursorByMessage(chat, endMessage);
             chat.memoryTables.autoUpdateState = 'idle';
             chat.memoryTables.autoUpdatePending = false;
-            await saveCharacter(chat.id);
+            await save();
             renderMemoryTableScreen();
             refreshMemoryTableAutoUpdateControls(chat, getBoundTemplates(chat).length > 0);
             showToast(`表格已更新到最新（处理 ${info.unsyncedCount} 条新消息）`);
             return result;
         } catch (error) {
+            if (!isCurrent()) return { status: 'stale', changedFields: [] };
             console.error('[MemoryTable] update latest failed:', error);
             chat.memoryTables.autoUpdateState = 'failed';
             chat.memoryTables.autoUpdatePending = false;
-            await saveCharacter(chat.id);
+            try { await save(); } catch (_) { /* Keep the failure state in memory. */ }
             refreshMemoryTableAutoUpdateControls(chat, getBoundTemplates(chat).length > 0);
             if (typeof showApiError === 'function') showApiError(error);
             else showToast(error.message || '更新到最新失败');
@@ -2039,15 +2096,15 @@ ${historyText}`;
         }
     }
 
-    async function checkAndTriggerAutoTableUpdate(chat) {
-        if (!chat || !chat.memoryTables || !chat.memoryTables.autoUpdateEnabled) return;
+    async function checkAndTriggerAutoTableUpdate(chat, requestRoundId) {
+        if (chat?.memoryTables?.autoUpdateEnabled !== true) return;
         ensureMemoryTableAutoUpdateState(chat);
         if (chat.memoryTables.autoUpdateState === 'failed') {
             refreshMemoryTableAutoUpdateControls(chat, getBoundTemplates(chat).length > 0);
             return;
         }
         await processMemoryTableAutoUpdate(chat, {
-            force: false,
+            requestRoundId,
             processAllAvailable: true,
             showNoPendingToast: true
         });
@@ -2797,7 +2854,10 @@ ${tableContext}`;
         });
 
         const updateBtn = document.getElementById('memory-table-update-btn');
-        if (updateBtn) updateBtn.addEventListener('click', updateMemoryTablesFromApi);
+        if (updateBtn) updateBtn.addEventListener('click', async () => {
+            const chat = getCurrentMemoryTableChat();
+            if (chat) await withMemoryTableUpdate(chat, false, ({ isCurrent }) => updateMemoryTablesFromApi({ chat, isCurrent }));
+        });
 
         const autoUpdateToggle = document.getElementById('memory-table-auto-update-toggle');
         if (autoUpdateToggle) {
@@ -2807,7 +2867,6 @@ ${tableContext}`;
                 const intervalInput = document.getElementById('memory-table-auto-update-interval');
                 const interval = parseInt(intervalInput?.value, 10);
                 chat.memoryTables.autoUpdateInterval = (isNaN(interval) || interval < 10) ? 100 : interval;
-                await saveCharacter(chat.id);
                 await applyMemoryTableAutoUpdateToggle(chat, autoUpdateToggle.checked);
                 await saveCharacter(chat.id);
                 renderMemoryTableScreen();

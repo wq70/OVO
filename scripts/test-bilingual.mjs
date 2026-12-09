@@ -7,14 +7,14 @@ const character = { id: 'foreign-1', bilingualModeEnabled: true, bilingualLangua
 const requests = [];
 const db = {
     characters: [character], apiSettings: { url: 'https://example.test', key: 'key', model: 'model' },
-    bilingualSettings: { display: 'click', scopes: { moments: true, peek: false } }, bilingualTranslations: {}
+    bilingualSettings: { display: 'click', scopes: { journal: true, peek: false } }, bilingualTranslations: {}
 };
 const listeners = {};
 const context = {
     db, console, Math, Date, structuredClone,
     document: { readyState: 'loading', documentElement: {}, querySelectorAll: () => [], addEventListener(type, callback) { listeners[type] = callback; } },
     MutationObserver: class { observe() {} },
-    getApiConfigForFeature(feature, fallback) { assert.ok(['moments', 'peek'].includes(feature)); return fallback; },
+    getApiConfigForFeature(feature, fallback) { assert.ok(['journal', 'peek'].includes(feature)); return fallback; },
     isApiConfigReady(config) { return !!config.url && !!config.model && !!config.key; },
     fetchAiResponse: async (_config, body) => { requests.push(body); return '你好，朋友。'; },
     saveGlobalSettings: async keys => { assert.deepEqual(Array.from(keys), ['bilingualTranslations']); return true; }
@@ -23,20 +23,20 @@ context.window = context;
 vm.runInNewContext(source, context, { filename: 'bilingual-content.js' });
 const bilingual = context.BilingualContent;
 
-assert.equal(bilingual.enabled(character, 'moments'), true);
+assert.equal(bilingual.enabled(character, 'journal'), true);
 assert.equal(bilingual.enabled(character, 'peek'), false);
 assert.equal(bilingual.enabled(character, 'friendRequest'), true);
-assert.match(bilingual.prompt(character, 'moments'), /法语/);
+assert.match(bilingual.prompt(character, 'journal'), /法语/);
 assert.match(bilingual.prompt(character, 'friendRequest'), /法语/);
-assert.match(bilingual.html('Bonjour, ami.', character, 'moments'), /查看翻译/);
+assert.match(bilingual.html('Bonjour, ami.', character, 'journal'), /查看翻译/);
 assert.doesNotMatch(bilingual.html('Bonjour, ami.', character, 'peek'), /查看翻译/);
-assert.doesNotMatch(bilingual.html('这是一句中文。', character, 'moments'), /查看翻译/);
+assert.doesNotMatch(bilingual.html('这是一句中文。', character, 'journal'), /查看翻译/);
 
-assert.equal(await bilingual.translate(character, 'moments', 'Bonjour, ami.', 'moments'), '你好，朋友。');
-assert.equal(await bilingual.translate(character, 'moments', 'Bonjour, ami.', 'moments'), '你好，朋友。');
+assert.equal(await bilingual.translate(character, 'journal', 'Bonjour, ami.', 'journal'), '你好，朋友。');
+assert.equal(await bilingual.translate(character, 'journal', 'Bonjour, ami.', 'journal'), '你好，朋友。');
 assert.equal(requests.length, 1, 'cached translations must not repeat API calls');
-assert.match(bilingual.html('Bonjour, ami.', character, 'moments'), /你好，朋友。/);
-assert.doesNotMatch(bilingual.html('<img src=x>', character, 'moments'), /<img src=x>/);
+assert.match(bilingual.html('Bonjour, ami.', character, 'journal'), /你好，朋友。/);
+assert.doesNotMatch(bilingual.html('<img src=x>', character, 'journal'), /<img src=x>/);
 
 const peekStorage = fs.readFileSync(new URL('../js/modules/peek/setup-and-storage.js', import.meta.url), 'utf8');
 vm.runInContext(peekStorage, context, { filename: 'setup-and-storage.js' });
@@ -53,12 +53,12 @@ assert.equal(context.peekConversationMessageHtml({ ...npcMessage, isImpersonated
 assert.equal(context.peekConversationMessageHtml({ sender: 'partner', content: '我说的是中文。' }, { ...character, bilingualLanguage: '日语' }), '我说的是中文。');
 assert.equal(npcMessage.content, 'Bonjour, ami.');
 assert.match(bilingual.html(npcMessage.content, character, 'peek'), /data-bilingual-display="both"/);
-assert.doesNotMatch(bilingual.html(npcMessage.content, character, 'moments'), /「你好，朋友。」/);
+assert.doesNotMatch(bilingual.html(npcMessage.content, character, 'journal'), /「你好，朋友。」/);
 db.bilingualSettings.scopes.peek = false;
 assert.equal(context.peekConversationMessageHtml(npcMessage, character), npcMessage.content);
 db.bilingualSettings.scopes.peek = true;
 character.bilingualModeEnabled = false;
-assert.equal(bilingual.enabled(character, 'moments'), false);
-assert.equal(bilingual.prompt(character, 'moments'), '');
+assert.equal(bilingual.enabled(character, 'journal'), false);
+assert.equal(bilingual.prompt(character, 'journal'), '');
 assert.equal(context.peekConversationMessageHtml(npcMessage, character), npcMessage.content);
 console.log('Bilingual content policy and translation cache tests passed.');

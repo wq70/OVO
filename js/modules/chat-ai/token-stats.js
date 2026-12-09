@@ -49,11 +49,11 @@ const ChatTokenStats = (() => {
         if (type === 'group') {
             const offline = isOffline(chat);
             const ids = offline && (chat.offlineWorldBookSelectionExplicit || chat.offlineWorldBookIds?.length) ? chat.offlineWorldBookIds || [] : chat.worldBookIds || [];
-            world = { entries: (db.worldBooks || []).filter(w => !w.disabled && (ids.includes(w.id) || w.isGlobal)) };
+            world = { entries: (db.worldBooks || []).filter(w => isWorldBookEntryEnabled(w) && (ids.includes(w.id) || w.isGlobal)) };
         }
         if (world.entries?.length) world.entries.forEach(w => add('worldBook', w.content, w.id, `${w.name || '世界书条目'} · ${w.origin || (w.isGlobal ? '全局' : '绑定')} · ${w.reason || '注入'}`));
         else if ((db.worldBooks || []).length) ['before', 'middle', 'after'].forEach(k => add('worldBook', world[k], k));
-        (node?.customConfig?.styleWorldBookIds || []).forEach(id => { const w = db.worldBooks?.find(w => w.id === id && !w.disabled); if (w) add('worldBook', w.content, id, `${w.name} · 文风参考`); });
+        (node?.customConfig?.styleWorldBookIds || []).forEach(id => { const w = db.worldBooks?.find(w => w.id === id && isWorldBookEntryEnabled(w)); if (w) add('worldBook', w.content, id, `${w.name} · 文风参考`); });
         if (type === 'private') add('charPersona', typeof getEffectivePersona === 'function' ? getEffectivePersona(linked || chat) : chat.persona, (linked || chat).id);
         else (chat.members || []).forEach(m => add('charPersona', m.persona, m.id, m.realName || '群成员'));
         add('userPersona', chat.myPersona || chat.me?.persona);
@@ -160,7 +160,7 @@ const ChatTokenStats = (() => {
         if (db.cotSettings?.modePolicies?.[isOffline(shadow) ? 'offline' : 'chat']?.runMode) pending.push('CoT 规则将在实际发送时确定');
         if (shadow.webSearchEnabled) { try { if (shadow.webSearchPayload?.trim()) Object.assign(body,JSON.parse(shadow.webSearchPayload)); else body.tools = settings.provider === 'gemini' ? [{ googleSearch:{} }] : [{ type:'web_search' }]; } catch (_) { pending.push('联网参数无法解析'); } }
         if (typeof prepareAiProviderRequest === 'function' && settings.url) { try { prepared = prepareAiProviderRequest(settings,body,typeof getApiConfigHeaders === 'function' ? getApiConfigHeaders(settings) : {},typeof getApiConfigEndpoint === 'function' ? getApiConfigEndpoint(settings) : '',false); body = prepared.body; } catch (e) { pending.push('接口参数需在发送时确认：' + e.message); } }
-        if (window.WeatherService) pending.push('天气在发送时准备'); if (shadow.memoryMode === 'vector') pending.push('发送时可能更新检索记忆'); if (window.Moments?.prepareForChat) pending.push('动态在发送时准备');
+        if (window.WeatherService) pending.push('天气在发送时准备'); if (shadow.memoryMode === 'vector') pending.push('发送时可能更新检索记忆');
         const candidates = sources(shadow,type,prompt), data = analyze(body,settings,candidates,{ history:selected,pending,historyTexts:historyTexts(shadow,type,selected,settings) });
         data.actualUsage = chat._lastTokenUsage || null; data.worldBookCount = new Set(data.details.find(d => d.key === 'worldBook')?.sources?.map(s => s.id) || []).size;
         data.excludedMessages = Math.max(0,(shadow.history || []).length - selected.length); data.historyIds = selected.map(m => m.id || ''); data.requestLedger = chat._tokenRequests || [];
@@ -204,7 +204,7 @@ const ChatTokenStats = (() => {
     }
     function record(chat,type,body,settings,meta = {}) {
         if (meta.history) meta = { ...meta,historyTexts:historyTexts(chat,type,meta.history,settings,meta.memberId) };
-        const owner = findChat(chat.id,type) || chat, candidates = type === 'auxiliary' ? [] : sources(chat,type,meta.systemPrompt || ''), stats = analyze(body,settings,candidates,meta);
+        const owner = findChat(chat.id,type) || chat, candidates = ['auxiliary', 'journal', 'memoryTable'].includes(meta.scope) ? [] : sources(chat,type,meta.systemPrompt || ''), stats = analyze(body,settings,candidates,meta);
         const r = { id:`token-${Date.now()}-${++sequence}`,roundId:meta.roundId || `turn-${chat.history?.at(-1)?.id || Date.now()}`,at:Date.now(),model:stats.model,protocol:settings.apiProtocol || settings.provider || 'openai_chat',
             scope:meta.scope || 'chat',memberId:meta.memberId || '',estimatedInput:stats.total,method:stats.method,mediaUnknown:stats.mediaUnknown,messageCount:stats.messageCount,fingerprint:stats.fingerprint,
             details:stats.details.map(d => ({ key:d.key,name:d.name,value:d.value })),status:'sending',usage:null };
@@ -225,7 +225,12 @@ const ChatTokenStats = (() => {
         if (output != null) next.output = output; const thinking = take(u.completion_tokens_details?.reasoning_tokens,u.thoughtsTokenCount); if (thinking != null) next.thinking = thinking;
         if (next.input == null && next.output == null) return;
         if (record) { record.usage = next; record.status = 'completed'; }
-        chat._lastTokenUsage = next; const s = record && sessions.get(record); if (s) s.owner._lastTokenUsage = next; changed(chat.id,s?.type || 'private');
+        const s = record && sessions.get(record);
+        if (!['journal', 'memoryTable', 'reminder'].includes(record?.scope)) {
+            chat._lastTokenUsage = next;
+            if (s) s.owner._lastTokenUsage = next;
+        }
+        changed(chat.id,s?.type || 'private');
     }
     function validate(chat,data) {
         const issues = [];

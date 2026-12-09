@@ -11,7 +11,7 @@ function loadGroupSettingsToSidebar() {
             themeSelect.appendChild(option);
         });
     }
-    document.getElementById('setting-group-avatar-preview').src = group.avatar;
+    setGroupChatAvatar(document.getElementById('setting-group-avatar-preview'), group);
     document.getElementById('setting-group-name').value = group.name;
     document.getElementById('setting-group-my-avatar-preview').src = group.me.avatar;
     document.getElementById('setting-group-my-nickname').value = group.me.nickname;
@@ -157,6 +157,7 @@ function loadGroupSettingsToSidebar() {
     document.getElementById('setting-group-timestamp-format').value = group.timestampFormat || 'hm';
     document.getElementById('setting-group-allow-gossip').checked = group.allowGossip || false;
     if (window.PokeSystem) window.PokeSystem.ensureSettings(group);
+    window.PollSystem?.loadSettings(group, 'group');
     const groupPokeEnabledEl = document.getElementById('setting-group-poke-enabled');
     const groupPokeOptionsEl = document.getElementById('setting-group-poke-options');
     if (groupPokeEnabledEl) groupPokeEnabledEl.checked = group.pokeEnabled === true;
@@ -276,7 +277,7 @@ function loadGroupSettingsToSidebar() {
                     const name = document.createElement('span');
                     name.textContent = member.groupNickname;
                     name.style.fontSize = '14px';
-                    name.style.color = '#333';
+                    name.style.color = 'var(--ovo-night-text, #333)';
 
                     leftArea.appendChild(checkbox);
                     leftArea.appendChild(img);
@@ -383,7 +384,7 @@ function loadGroupSettingsToSidebar() {
         }
 
         if (allGroups.length === 0) {
-            stickerGroupsContainer.innerHTML = '<span style="color:#999; font-size:12px;">暂无表情包分组，请先在表情包管理中添加。</span>';
+            stickerGroupsContainer.innerHTML = '<span style="color:var(--ovo-night-muted, #999); font-size:12px;">暂无表情包分组，请先在表情包管理中添加。</span>';
         } else {
             allGroups.forEach(g => {
                 const tag = document.createElement('div');
@@ -427,13 +428,21 @@ function renderGroupMembersInSettings(group) {
     if (!groupMembersListContainer) return;
     groupMembersListContainer.innerHTML = '';
     group.members.forEach(member => {
-        const memberDiv = document.createElement('div');
+        const memberDiv = document.createElement('button');
+        memberDiv.type = 'button';
         memberDiv.className = 'group-member';
         memberDiv.dataset.id = member.id;
-        memberDiv.innerHTML = `<img src="${member.avatar}" alt="${member.groupNickname}"><span>${member.groupNickname}</span>`;
+        const name = member.groupNickname || member.realName || '群成员';
+        const avatar = document.createElement('img');
+        avatar.alt = '';
+        setGroupAvatarImage(avatar, member.avatar, name);
+        const label = document.createElement('span');
+        label.textContent = name;
+        memberDiv.append(avatar, label);
         groupMembersListContainer.appendChild(memberDiv);
     });
-    const addBtn = document.createElement('div');
+    const addBtn = document.createElement('button');
+    addBtn.type = 'button';
     addBtn.className = 'add-member-btn';
     addBtn.innerHTML = `<div class="add-icon">+</div><span>添加</span>`;
     groupMembersListContainer.appendChild(addBtn);
@@ -453,9 +462,10 @@ function renderGroupRecipientSelectionList(actionText) {
         li.innerHTML = `
                 <input type="checkbox" id="recipient-select-${member.id}" value="${member.id}">
                 <label for="recipient-select-${member.id}">
-                    <img src="${member.avatar}" alt="${member.groupNickname}">
+                    <img alt="">
                     <span>${member.groupNickname}</span>
                 </label>`;
+        setGroupAvatarImage(li.querySelector('img'), member.avatar, member.groupNickname || member.realName || '');
         groupRecipientSelectionList.appendChild(li);
     });
 }
@@ -469,7 +479,6 @@ async function saveGroupSettingsFromSidebar(showToastFlag = true) {
         group.name = newName;
         sendRenameNotification(group, newName);
     }
-    group.avatar = document.getElementById('setting-group-avatar-preview').src;
     group.me.avatar = document.getElementById('setting-group-my-avatar-preview').src;
     group.me.nickname = document.getElementById('setting-group-my-nickname').value;
     group.me.persona = document.getElementById('setting-group-my-persona').value;
@@ -491,6 +500,7 @@ async function saveGroupSettingsFromSidebar(showToastFlag = true) {
 
     group.theme = document.getElementById('setting-group-theme-color').value;
     group.maxMemory = document.getElementById('setting-group-max-memory').value;
+    window.PollSystem?.readSettings(group, 'group');
     const groupPokeEnabledEl = document.getElementById('setting-group-poke-enabled');
     group.pokeEnabled = !!(groupPokeEnabledEl && groupPokeEnabledEl.checked);
     if (window.PokeSystem) window.PokeSystem.updateTriggerUI(group, 'group');
@@ -601,19 +611,32 @@ async function saveGroupSettingsFromSidebar(showToastFlag = true) {
     renderMessages(false, true);
 }
 
+function updateGroupMemberAvatarPreview(source = document.getElementById('edit-group-member-modal').dataset.avatar) {
+    const name = document.getElementById('edit-member-group-nickname').value.trim() ||
+        document.getElementById('edit-member-real-name').value.trim();
+    setGroupAvatarImage(document.getElementById('edit-member-avatar-preview'), source, name);
+}
+
 function openGroupMemberEditModal(memberId) {
     const group = db.groups.find(g => g.id === currentChatId);
-    const member = group.members.find(m => m.id === memberId);
-    if (!member) return;
-    document.getElementById('edit-group-member-title').textContent = `编辑 ${member.groupNickname}`;
+    const member = group?.members.find(m => m.id === memberId);
+    const modal = document.getElementById('edit-group-member-modal');
+    if (!member || modal.open) return;
+    document.getElementById('edit-group-member-title').textContent = `编辑 ${member.groupNickname || member.realName || '群成员'}`;
     document.getElementById('editing-member-id').value = member.id;
-    document.getElementById('edit-member-avatar-preview').src = member.avatar;
-    document.getElementById('edit-member-group-nickname').value = member.groupNickname;
-    document.getElementById('edit-member-real-name').value = member.realName;
-    document.getElementById('edit-member-persona').value = member.persona;
+    modal.dataset.avatar = member.avatar || '';
+    document.getElementById('edit-member-group-nickname').value = member.groupNickname || member.realName || '';
+    document.getElementById('edit-member-real-name').value = member.realName || '';
+    document.getElementById('edit-member-persona').value = member.persona || '';
     const pokeSuffixInput = document.getElementById('edit-member-poke-suffix');
     if (pokeSuffixInput) pokeSuffixInput.value = member.pokeSuffix || '';
-    document.getElementById('edit-group-member-modal').classList.add('visible');
+    document.getElementById('group-member-editor-error').hidden = true;
+    document.getElementById('group-member-binding-feedback').textContent = '';
+    document.getElementById('edit-member-avatar-upload').value = '';
+    updateGroupMemberAvatarPreview();
+    modal.querySelector('.group-member-editor-body').scrollTop = 0;
+    modal.showModal();
+    pushGroupMemberEditorHistory();
 }
 
 function renderInviteSelectionList() {
@@ -626,7 +649,7 @@ function renderInviteSelectionList() {
     const currentMemberCharIds = new Set(group.members.map(m => m.originalCharId));
     const availableChars = db.characters.filter(c => !currentMemberCharIds.has(c.id));
     if (availableChars.length === 0) {
-        inviteMemberSelectionList.innerHTML = '<li style="color:#aaa; text-align:center; padding: 10px 0;">没有可邀请的新成员了。</li>';
+        inviteMemberSelectionList.innerHTML = '<li style="color:var(--ovo-night-muted, #aaa); text-align:center; padding: 10px 0;">没有可邀请的新成员了。</li>';
         confirmInviteBtn.disabled = true;
         return;
     }
@@ -684,13 +707,13 @@ function generateGroupSystemPrompt(group, opts) {
     if (isOfflineNode) {
         associatedIds = (group.offlineWorldBookSelectionExplicit || (group.offlineWorldBookIds && group.offlineWorldBookIds.length > 0)) ? (group.offlineWorldBookIds || []) : (group.worldBookIds || []);
     }
-    const globalBooks = db.worldBooks.filter(wb => wb.isGlobal && !wb.disabled);
+    const globalBooks = db.worldBooks.filter(wb => wb.isGlobal && isWorldBookEntryEnabled(wb));
     const globalIds = globalBooks.map(wb => wb.id);
     const allBookIds = [...new Set([...associatedIds, ...globalIds])];
     
-    const worldBooksBefore = allBookIds.map(id => db.worldBooks.find(wb => wb.id === id && wb.position === 'before')).filter(wb => wb && !wb.disabled).map(wb => wb.content).join('\n');
-    const worldBooksMiddle = allBookIds.map(id => db.worldBooks.find(wb => wb.id === id && wb.position === 'middle')).filter(wb => wb && !wb.disabled).map(wb => wb.content).join('\n');
-    const worldBooksAfter = allBookIds.map(id => db.worldBooks.find(wb => wb.id === id && wb.position === 'after')).filter(wb => wb && !wb.disabled).map(wb => wb.content).join('\n');
+    const worldBooksBefore = allBookIds.map(id => db.worldBooks.find(wb => wb.id === id && wb.position === 'before')).filter(isWorldBookEntryEnabled).map(wb => wb.content).join('\n');
+    const worldBooksMiddle = allBookIds.map(id => db.worldBooks.find(wb => wb.id === id && wb.position === 'middle')).filter(isWorldBookEntryEnabled).map(wb => wb.content).join('\n');
+    const worldBooksAfter = allBookIds.map(id => db.worldBooks.find(wb => wb.id === id && wb.position === 'after')).filter(isWorldBookEntryEnabled).map(wb => wb.content).join('\n');
 
     let prompt = `你正在一个名为“404”的线上聊天软件中，在一个名为“${group.name}”的群聊里进行角色扮演。请严格遵守以下所有规则：\n\n`;
 
@@ -963,7 +986,7 @@ function generateGroupSystemPrompt(group, opts) {
         prompt += '\n' + opts.historyText;
     }
 
-    return prompt;
+    return prompt + (window.PollSystem?.prompt(group, 'group', opts?.targetMember) || '');
 }
 
 function injectGossipContext(chat, historySlice) {

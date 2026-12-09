@@ -1,0 +1,219 @@
+.ovo-tavern-phone, .ovo-tavern-panel, .ovo-tavern-dialog {
+    --ovo-phone-ink: #253744;
+    --ovo-phone-subtle: #4c6270;
+    --ovo-phone-surface: #f7fbfd;
+    --ovo-phone-line: #cbdce5;
+    --ovo-phone-accent: #365a72;
+    --ovo-phone-on-accent: #fff;
+    --ovo-phone-received: #e9f0f4;
+    --ovo-phone-sent: #cee4f1;
+    color: var(--ovo-phone-ink);
+    text-align: start;
+}
+
+@media (prefers-color-scheme: dark) {
+    .ovo-tavern-phone, .ovo-tavern-panel, .ovo-tavern-dialog {
+        --ovo-phone-ink: #e6edf1;
+        --ovo-phone-subtle: #b9cedb;
+        --ovo-phone-surface: #1d252b;
+        --ovo-phone-line: #394752;
+        --ovo-phone-accent: #a9cee1;
+        --ovo-phone-on-accent: #15252e;
+        --ovo-phone-received: #293742;
+        --ovo-phone-sent: #344e5f;
+    }
+}
+
+.ovo-tavern-phone {
+    border: 1px solid var(--ovo-phone-line);
+    border-radius: .9rem;
+    background: var(--ovo-phone-surface);
+    margin: .8rem auto;
+    max-width: 38rem;
+    overflow: hidden;
+    font-family: system-ui, sans-serif;
+    font-size: .9rem;
+}
+
+.ovo-tavern-phone > summary, .ovo-tavern-panel > summary { cursor: pointer; padding: .65rem .8rem; }
+.ovo-tavern-phone-title { font-weight: 700; }
+.ovo-tavern-phone-note { display: inline-block; margin-inline-start: .45rem; color: var(--ovo-phone-subtle); font-size: .8em; }
+.ovo-tavern-phone-body { padding: .65rem; }
+.ovo-tavern-phone-history {
+    display: flex;
+    flex-direction: column;
+    min-height: 3rem;
+    max-height: min(21rem, 52dvh);
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: .2rem;
+    margin-bottom: .4rem;
+}
+.ovo-tavern-phone .ovo-tavern-bubble { flex: 0 0 auto; align-self: start; max-width: 89%; background: var(--ovo-phone-received); border-radius: .75rem; padding: .4rem .65rem; margin: .25rem 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.ovo-tavern-phone .ovo-tavern-bubble.sent { align-self: end; background: var(--ovo-phone-sent); }
+.ovo-tavern-sender { display: block; font-size: .78em; color: var(--ovo-phone-subtle); }
+.ovo-tavern-media { display: block; max-width: 100%; max-height: 52dvh; }
+.ovo-tavern-kind { display: inline-flex; border: 1px solid var(--ovo-phone-line); border-radius: .3rem; font-size: .72em; padding: 0 .25rem; margin-inline-end: .4rem; }
+.ovo-tavern-row { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem; margin: .35rem 0; }
+.ovo-tavern-compose { align-items: end; flex-wrap: nowrap; }
+.ovo-tavern-compose textarea { flex: 1 1 auto; min-width: 0; resize: vertical; }
+.ovo-tavern-btn { border-radius: .5rem; padding: .3rem .55rem; font-family: inherit; font-size: .84rem; cursor: pointer; min-height: 2.15rem; border: 1px solid var(--ovo-phone-line, #9bb2c1); background: var(--ovo-phone-received, #edf4f8); color: var(--ovo-phone-ink, #253744); }
+.ovo-tavern-btn.primary { color: var(--ovo-phone-on-accent, #fff); background: var(--ovo-phone-accent, #365a72); border-color: transparent; }
+.ovo-tavern-btn:disabled { opacity: .62; cursor: wait; }
+.ovo-tavern-insert { padding: .16rem .37rem; font-size: .72rem; min-height: 1.65rem; width: auto; }
+.ovo-tavern-phone [hidden], .ovo-tavern-dialog [hidden] { display: none !important; }
+.ovo-tavern-feedback { font-size: .8rem; color: var(--ovo-phone-subtle); overflow-wrap: anywhere; }
+.ovo-tavern-feedback:empty { display: none; }
+.ovo-tavern-panel { background: var(--ovo-phone-surface); padding: .45rem .8rem; border: 1px solid var(--ovo-phone-line); border-radius: .7rem; }
+.ovo-tavern-connection { font-size: .85rem; }
+
+.ovo-tavern-dialog {
+    box-sizing: border-box;
+    width: min(40rem, calc(100% - 1.1rem));
+    max-height: min(44rem, 85dvh);
+    border: 1px solid var(--ovo-phone-line);
+    border-radius: 1rem;
+    padding: 1rem;
+    background: var(--ovo-phone-surface);
+    font: .9rem/1.5 system-ui, sans-serif;
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+.ovo-tavern-dialog::backdrop { background: #15263380; }
+.ovo-tavern-dialog h2 { margin: 0 0 .55rem; font-size: 1.15rem; }
+.ovo-tavern-dialog h3 { font-size: .9rem; margin: .55rem 0 .2rem; }
+.ovo-tavern-scroll { max-height: 61dvh; overflow-y: auto; overscroll-behavior: contain; padding: .15rem .2rem .15rem 0; }
+.ovo-tavern-checks { margin: .4rem 0; max-height: 13rem; overflow: auto; overscroll-behavior: contain; }
+.ovo-tavern-preview { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 11rem; overflow: auto; margin: .3rem 0; padding: .5rem; border: 1px solid var(--ovo-phone-line); border-radius: .4rem; font: inherit; }
+.ovo-tavern-field { display: flex; align-items: start; flex-direction: column; gap: .2rem; margin: .4rem 0; overflow-wrap: anywhere; }
+.ovo-tavern-field:has(input[type=checkbox]) { flex-direction: row-reverse; justify-content: start; align-items: baseline; gap: .55rem; }
+.ovo-tavern-field input[type=checkbox] { flex: 0 0 auto; margin: 0; }
+.ovo-tavern-field input:not([type=checkbox]), .ovo-tavern-field select, .ovo-tavern-field textarea, .ovo-tavern-compose textarea {
+    box-sizing: border-box;
+    width: 100%;
+    color: var(--ovo-phone-ink);
+    background: var(--ovo-phone-surface);
+    border: 1px solid var(--ovo-phone-line);
+    border-radius: .45rem;
+    padding: .35rem .45rem;
+    font: inherit;
+}
+.ovo-tavern-field select, .ovo-tavern-field input:not([type=checkbox]) { min-height: 2.1rem; }
+
+@media (max-width: 520px) {
+    .ovo-tavern-phone { margin: .5rem 0; }
+    .ovo-tavern-phone-body { padding: .4rem; }
+    .ovo-tavern-btn { min-height: 2.45rem; }
+    .ovo-tavern-insert { min-height: 1.8rem; }
+}
+
+.ovo-tavern-launcher {
+    --ovo-launcher-size: 3.55rem;
+    --ovo-launcher-half-size: calc(var(--ovo-launcher-size) / 2);
+    position: fixed;
+    z-index: 950;
+    inset: auto;
+    left: clamp(
+        calc(var(--ovo-launcher-half-size) + max(.4rem, env(safe-area-inset-left))),
+        var(--ovo-launcher-x, 100%),
+        calc(100% - var(--ovo-launcher-half-size) - max(.4rem, env(safe-area-inset-right)))
+    );
+    top: clamp(
+        calc(var(--ovo-launcher-half-size) + max(.4rem, env(safe-area-inset-top))),
+        var(--ovo-launcher-y, 72dvh),
+        calc(100dvh - var(--ovo-launcher-half-size) - max(.4rem, env(safe-area-inset-bottom)))
+    );
+    transform: translate(-50%, -50%);
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    width: var(--ovo-launcher-size);
+    height: var(--ovo-launcher-size);
+    border: 1px solid #96aebe;
+    border-radius: 1.1rem;
+    background: #eef6fa;
+    padding: .15rem;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    box-shadow: 0 .25rem 1rem #182c3c38;
+}
+.ovo-tavern-launcher[hidden], .ovo-tavern-launcher-badge[hidden] { display: none; }
+.ovo-tavern-launcher:focus-visible { outline: 2px solid #4a728b; outline-offset: 2px; }
+.ovo-tavern-launcher img { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+.ovo-tavern-launcher-badge { position: absolute; top: -.28rem; right: -.18rem; min-width: 1.25rem; height: 1.25rem; padding: 0 .22rem; border-radius: 1rem; border: 1px solid #fff; background: #325871; color: #fff; font: 700 .7rem/1.15rem system-ui, sans-serif; text-align: center; }
+
+.ovo-tavern-floating-dialog {
+    position: fixed;
+    inset: auto max(.85rem, env(safe-area-inset-right)) max(.85rem, env(safe-area-inset-bottom)) auto;
+    margin: 0;
+    width: min(30rem, calc(100% - 1.7rem));
+    max-height: min(44rem, 88dvh);
+}
+.ovo-tavern-floating-dialog .ovo-tavern-phone {
+    margin-block: .55rem;
+}
+.ovo-tavern-floating-dialog .ovo-tavern-phone > summary { pointer-events: none; list-style: none; }
+.ovo-tavern-floating-dialog .ovo-tavern-phone > summary::-webkit-details-marker { display: none; }
+.ovo-tavern-floating-dialog .ovo-tavern-phone-title { display: none; }
+.ovo-tavern-floating-dialog .ovo-tavern-phone-note { margin-inline: 0; }
+.ovo-tavern-floating-dialog .ovo-tavern-phone-history { max-height: min(21rem, 42dvh); }
+@media (min-width: 521px) {
+    .ovo-tavern-floating-dialog[data-side='left'] { right: auto; left: max(.85rem, env(safe-area-inset-left)); }
+}
+@media (prefers-color-scheme: dark) {
+    .ovo-tavern-launcher { background: #283b49; border-color: #637f91; }
+}
+@media (max-width: 520px) {
+    .ovo-tavern-floating-dialog {
+        inset: auto .35rem max(.35rem, env(safe-area-inset-bottom)) .35rem;
+        width: auto;
+    }
+    .ovo-tavern-floating-dialog textarea { font-size: max(1rem, 16px); }
+}
+
+.ovo-tavern-dialog { padding: 0; overflow: hidden; }
+.ovo-tavern-dialog[open] { display: flex; flex-direction: column; }
+.ovo-tavern-dialog-head, .ovo-tavern-dialog-foot { display: flex; align-items: center; flex: none; gap: .6rem; padding: .65rem 1rem; }
+.ovo-tavern-dialog-head { justify-content: space-between; border-bottom: 1px solid var(--ovo-phone-line); }
+.ovo-tavern-dialog-foot { justify-content: flex-end; border-top: 1px solid var(--ovo-phone-line); }
+.ovo-tavern-dialog-head h2 { margin: 0; line-height: 1.3; }
+.ovo-tavern-dialog-head h2:focus { outline: none; }
+.ovo-tavern-dialog-body { padding: .8rem 1rem 1rem; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.ovo-tavern-dialog-body > .ovo-tavern-scroll { overflow: visible; max-height: none; padding: 0; }
+.ovo-tavern-dialog-body > .ovo-tavern-scroll > h3 { margin-top: .85rem; }
+.ovo-tavern-dialog .ovo-tavern-dismiss { flex: none; width: 2.75rem; min-height: 2.75rem; padding: 0; font-size: 1.35rem; }
+.ovo-tavern-dialog :is(button, input, textarea, select, summary, a):focus-visible, .ovo-tavern-phone :is(button, textarea, summary):focus-visible { outline: 2px solid var(--ovo-phone-accent); outline-offset: 2px; }
+.ovo-tavern-dialog p:empty { display: none; }
+.ovo-tavern-dialog .ovo-tavern-preview { background: var(--ovo-phone-received); padding: .65rem; }
+.ovo-tavern-code-section { margin-block: .65rem; padding: .65rem; border: 1px solid var(--ovo-phone-line); border-radius: .75rem; background: var(--ovo-phone-received); }
+.ovo-tavern-code-section .ovo-tavern-field { margin-top: 0; }
+.ovo-tavern-field { gap: .35rem; margin: .65rem 0; }
+.ovo-tavern-field > span { font-weight: 550; }
+.ovo-tavern-field:has(input[type=checkbox]) { padding: .45rem; border-radius: .5rem; }
+.ovo-tavern-field:has(input:checked) { background: var(--ovo-phone-received); }
+.ovo-tavern-field input[type=checkbox] { accent-color: var(--ovo-phone-accent); }
+.ovo-tavern-dialog .ovo-tavern-field :is(input:not([type=checkbox]), textarea, select) { min-height: 2.65rem; }
+.ovo-tavern-panel > summary { border-bottom: 1px solid transparent; font-weight: 700; }
+.ovo-tavern-panel[open] > summary { border-bottom-color: var(--ovo-phone-line); }
+.ovo-tavern-panel-section { padding: .75rem 0; }
+.ovo-tavern-panel-section + .ovo-tavern-panel-section { border-top: 1px solid var(--ovo-phone-line); }
+.ovo-tavern-panel-section h3 { margin: 0; font-size: .95rem; }
+.ovo-tavern-connection { border-radius: .55rem; background: var(--ovo-phone-received); padding: .45rem .6rem; }
+.ovo-tavern-phone > summary { background: var(--ovo-phone-received); }
+.ovo-tavern-phone[open] > summary { border-bottom: 1px solid var(--ovo-phone-line); }
+.ovo-tavern-phone-history { padding: .45rem; }
+.ovo-tavern-phone .ovo-tavern-bubble { padding: .48rem .7rem; line-height: 1.45; }
+.ovo-tavern-phone-actions { display: flex; flex-wrap: wrap; align-items: start; gap: .45rem; margin-top: .4rem; }
+.ovo-tavern-phone-tools { flex: 1 1 auto; min-width: 6.5rem; }
+.ovo-tavern-phone-tools > summary { width: fit-content; box-sizing: border-box; min-height: 2.2rem; border: 1px solid var(--ovo-phone-line); border-radius: .5rem; padding: .37rem .62rem; background: var(--ovo-phone-received); cursor: pointer; }
+.ovo-tavern-tool-list { display: flex; flex-wrap: wrap; gap: .35rem; padding: .45rem 0 0; }
+.ovo-tavern-tool-list button { flex: 1 1 6.5rem; }
+.ovo-tavern-floating-dialog .ovo-tavern-phone { margin: 0; }
+.ovo-tavern-compose textarea, .ovo-tavern-compose button { min-height: 2.65rem; }
+.ovo-tavern-compose button { flex: none; min-width: 3.5rem; white-space: nowrap; }
+@media (max-width: 520px) {
+    .ovo-tavern-floating-dialog { width: calc(100vw - .7rem); max-width: none; }
+    .ovo-tavern-dialog-body, .ovo-tavern-dialog-head, .ovo-tavern-dialog-foot { padding-inline: .72rem; }
+    .ovo-tavern-dialog :is(input:not([type=checkbox]), textarea, select), .ovo-tavern-compose textarea { font-size: max(1rem, 16px); }
+}

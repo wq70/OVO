@@ -17,7 +17,21 @@ const subscriptionData = { endpoint: 'https://fcm.googleapis.com/fcm/send/test-d
 const store = new JsonSubscriptionStore(filename);
 const delivered = [];
 let deliveryError;
+const musicRequests = [];
+const spotifyRequests = [];
 const server = createPushServer({ clientToken, sendToken, publicKey, allowedOrigins: ['https://example.github.io'], store,
+    fetchMusic: async (url, { signal, redirect, headers }) => {
+        assert.ok(signal instanceof AbortSignal);
+        assert.equal(redirect, 'error');
+        if (url.host === 'api.scrapesocial.ai') {
+            spotifyRequests.push({ url, headers });
+            if (headers['x-api-key'] === 'test-exhausted') return Response.json({ message: headers['x-api-key'] }, { status: 402 });
+            return Response.json({ success: true, tracks: [{ name: '测试歌曲' }] });
+        }
+        musicRequests.push(url);
+        if (url.searchParams.get('s') === '离线') return new Response(null, { status: 503 });
+        return Response.json({ code: 200, result: { artistCount: 61, artists: [{ id: 6452, name: '周杰伦', alias: ['Jay Chou'], picUrl: 'https://p1.music.126.net/artist.jpg', unwanted: 'extra' }] } });
+    },
     sendNotification: async (subscription, payload) => {
         if (deliveryError) throw deliveryError;
         delivered.push({ subscription, payload: JSON.parse(payload) });
@@ -56,6 +70,35 @@ async function call(route, body, token = clientToken, origin = 'https://example.
     return { status: response.status, body: await response.json() };
 }
 try {
+    const artistRoute = '/public/music/artists/search';
+    const searchArtists = (body, origin) => fetch(url + artistRoute, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', ...(origin ? { Origin: origin } : {}) }, body: JSON.stringify(body)
+    });
+    const allowed = 'https://example.github.io';
+    assert.equal((await searchArtists({ keywords: '周杰伦' })).status, 403);
+    assert.equal((await searchArtists({ keywords: '周杰伦' }, 'https://untrusted.example')).status, 403);
+    assert.equal((await searchArtists({ keywords: '周杰伦', page: -1 }, allowed)).status, 400);
+    assert.equal(musicRequests.length, 0);
+    const music = await searchArtists({ keywords: ' 周杰伦 ', page: 2, url: 'https://unused.example' }, allowed);
+    assert.equal(music.status, 200);
+    assert.equal(music.headers.get('access-control-allow-origin'), allowed);
+    assert.deepEqual(await music.json(), { code: 200, result: { hasMore: true, artists: [{ id: '6452', name: '周杰伦', alias: ['Jay Chou'], picUrl: 'https://p1.music.126.net/artist.jpg' }] } });
+    assert.equal(musicRequests[0].origin + musicRequests[0].pathname, 'https://music.163.com/api/search/get/web');
+    assert.deepEqual(Object.fromEntries(musicRequests[0].searchParams), { s: '周杰伦', type: '100', offset: '30', limit: '30' });
+    assert.equal((await searchArtists({ keywords: '离线' }, allowed)).status, 502);
+
+    const spotifyRoute = '/public/music/spotify/search';
+    assert.equal((await call(spotifyRoute, { query: 'love' }, 'test-user-key', 'https://untrusted.example')).status, 403);
+    assert.equal((await call(spotifyRoute, { query: '' }, 'test-user-key')).status, 400);
+    assert.equal(spotifyRequests.length, 0);
+    const spotify = await call(spotifyRoute, { query: ' love ', url: 'https://unused.example' }, 'test-user-key');
+    assert.deepEqual(spotify, { status: 200, body: { tracks: [{ name: '测试歌曲' }] } });
+    assert.equal(spotifyRequests[0].url.href, 'https://api.scrapesocial.ai/v1/spotify/search?query=love&type=tracks');
+    assert.equal(spotifyRequests[0].headers['x-api-key'], 'test-user-key');
+    const exhausted = await call(spotifyRoute, { query: 'love' }, 'test-exhausted');
+    assert.equal(exhausted.status, 402);
+    assert.equal(JSON.stringify(exhausted).includes('test-exhausted'), false);
+
     assert.throws(() => push.config({ url: 'http://example.com', key: clientToken }), /HTTPS/);
     assert.throws(() => push.config({ url: 'https://example.com/?token=x', key: clientToken }), /查询参数/);
     assert.throws(() => push.config({ url, key: '' }), /Token/);
