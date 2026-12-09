@@ -46,8 +46,11 @@ async function verifyResponse(response, asset, manifest) {
     if (!response || !response.ok) throw new Error(`下载失败：${asset}`);
     const expected = manifest.integrity && manifest.integrity[asset];
     if (expected) {
-        const content = (await response.clone().text()).replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
-        const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(content));
+        const copy = response.clone();
+        const content = /\.(?:wasm|bcmap|pfb|ttf|icc)$/i.test(asset)
+            ? await copy.arrayBuffer()
+            : new TextEncoder().encode((await copy.text()).replace(/^\uFEFF/, '').replace(/\r\n/g, '\n'));
+        const digest = await crypto.subtle.digest('SHA-256', content);
         const actual = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
         if (actual !== expected) throw new Error(`文件尚未同步完成：${asset}，请稍后重试`);
     }
@@ -146,11 +149,13 @@ self.addEventListener('fetch', (event) => {
 
     // Only handle app files; API requests, uploads and remote resources keep their existing behavior.
     const relative = url.href.startsWith(OVO_SCOPE) ? url.pathname.slice(new URL(OVO_SCOPE).pathname.length) : '';
-    if (request.mode !== 'navigate' && !/\.(?:js|css)$/.test(relative) && relative !== 'manifest.json') return;
+    if (request.mode !== 'navigate' && !/\.(?:js|mjs|css)$/.test(relative) && relative !== 'manifest.json'
+        && !(relative.startsWith('js/vendor/reading/') && /\.(?:wasm|bcmap|pfb|ttf|icc|metadata|html)$/.test(relative))) return;
     event.respondWith((async () => {
         const shell = await readShell();
         const cache = await caches.open(shell.name);
-        const asset = request.mode === 'navigate' ? 'index.html' : relative;
+        const readerSupportPage = relative === 'js/vendor/reading/office/engine.html';
+        const asset = request.mode === 'navigate' && !readerSupportPage ? 'index.html' : relative;
         if (!shell.manifest.assets.includes(asset)) return fetch(request);
         const key = new URL(asset, OVO_SCOPE).href;
         const cached = await cache.match(key);

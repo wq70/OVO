@@ -33,7 +33,7 @@ const switchScreen = (targetId) => {
         customStyles.forEach(style => style.remove());
         
         // 防止串线：仅在返回大厅类主页面时清空当前聊天目标ID，防止影响聊天设置页等二级页面
-        const mainScreens = ['chat-list-screen', 'contacts-screen', 'more-screen', 'phone-screen', 'home-screen', 'forum-screen', 'piggy-bank-screen', 'music-screen'];
+        const mainScreens = ['chat-list-screen', 'contacts-screen', 'more-screen', 'phone-screen', 'home-screen', 'forum-screen', 'piggy-bank-screen', 'music-screen', 'read-together-app'];
         if (mainScreens.includes(targetId)) {
             if (typeof currentChatId !== 'undefined') currentChatId = null;
             if (typeof currentChatType !== 'undefined') currentChatType = null;
@@ -53,6 +53,7 @@ const switchScreen = (targetId) => {
     if (targetScreen) targetScreen.classList.add('active');
     if (window.ReplyResilience) window.ReplyResilience.scheduleSessionSave();
     if (window.MusicApp) window.MusicApp.onScreen(targetId);
+    window.OVOReading?.onScreen(targetId);
     
     // 关闭所有覆盖层和侧边栏
     const overlays = document.querySelectorAll('.modal-overlay, .action-sheet-overlay, .settings-sidebar');
@@ -448,6 +449,10 @@ function setupHomeScreen() {
                 <a href="#" class="app-icon" data-target="piggy-bank-screen">
                     <img src="${getIcon('piggy-bank-screen')}" alt="存钱罐" class="icon-img">
                     <span class="app-name">${getName('piggy-bank-screen')}</span>
+                </a>
+                <a href="#" class="app-icon" data-target="read-together-app">
+                    <img src="${getIcon('read-together-app')}" alt="一起读" class="icon-img">
+                    <span class="app-name">${getName('read-together-app')}</span>
                 </a>
                 <a href="#" class="app-icon" data-target="music-screen">
                     <img src="${getIcon('music-screen')}" alt="音乐" class="icon-img">

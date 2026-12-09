@@ -276,6 +276,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     try {
         initDatabase();
         await init();
+        window.OVOReading?.openLocalPreview();
         if (typeof compactLegacyChatMedia === 'function') {
             void compactLegacyChatMedia().catch(error => console.error('聊天媒体整理失败:', error));
         }

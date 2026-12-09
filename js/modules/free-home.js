@@ -3,7 +3,7 @@ const FREE_HOME_APPS = [
     'chat-list-screen', 'api-settings-screen', 'wallpaper-screen', 'world-book-screen',
     'customize-screen', 'tutorial-screen', 'pomodoro-screen', 'forum-screen',
     'piggy-bank-screen', 'music-screen', 'theater-screen', 'appearance-settings-screen',
-    'biekan-app'
+    'biekan-app', 'read-together-app'
 ];
 const FREE_HOME_DOCK = ['day-mode-btn', 'night-mode-btn', 'storage-analysis-screen', 'magic-room-screen'];
 const FREE_WIDGETS = {
@@ -87,6 +87,25 @@ function freeHomeData() {
                 item.settings = complete;
                 migrated = true;
             }
+        }
+    }
+    const pages = db.freeHomeLayout.pages;
+    if (!pages.some(page => page.items.some(item => item.appId === 'read-together-app' || item.apps?.includes('read-together-app')))) {
+        const item = { id: freeHomeId(), type: 'app', appId: 'read-together-app' };
+        let added = false;
+        for (const page of [...pages].reverse()) {
+            const cells = Array.from({ length: 4 }, () => Array(4).fill(false));
+            page.items.forEach(entry => freeHomeMarkArea(cells, entry, entry.row, entry.col));
+            const position = freeHomeFirstSpace(cells, item);
+            if (!position) continue;
+            page.items.push({ ...item, ...position });
+            added = true;
+            migrated = true;
+            break;
+        }
+        if (!added && pages.length < 30) {
+            pages.push({ id: freeHomeId(), items: [{ ...item, row: 0, col: 0 }] });
+            migrated = true;
         }
     }
     if (migrated) saveGlobalSettings(['freeHomeLayout']);

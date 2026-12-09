@@ -86,6 +86,7 @@ function collectRuntimeAssets(directory, relativePrefix = '') {
         if (entry.name === 'node_modules' || entry.name === '.git' || entry.name === 'src' || entry.name === 'scripts') continue;
         const absolute = path.join(directory, entry.name);
         const relative = path.posix.join(relativePrefix, entry.name);
+        if (relative === 'js/modules/read-together/local-assets' || relative === 'js/modules/read-together/local-app.js') continue;
         if (entry.isDirectory()) {
             if (relative === 'js' || relative.startsWith('js/') || relative === 'css' || relative.startsWith('css/')) {
                 assets.push(...collectRuntimeAssets(absolute, relative));
@@ -93,7 +94,8 @@ function collectRuntimeAssets(directory, relativePrefix = '') {
             continue;
         }
         if (relative === 'sw.js' || relative === 'sw-assets.js') continue;
-        if (relative === 'index.html' || relative === 'manifest.json' || /\.(?:js|css)$/i.test(relative)) assets.push(relative);
+        if (relative === 'index.html' || relative === 'manifest.json' || /\.(?:js|mjs|css)$/i.test(relative)
+            || (relative.startsWith('js/vendor/reading/') && /\.(?:wasm|bcmap|pfb|ttf|icc|metadata|html)$/i.test(relative))) assets.push(relative);
     }
     return assets.sort();
 }
@@ -101,13 +103,14 @@ function collectRuntimeAssets(directory, relativePrefix = '') {
 const serviceWorkerAssets = collectRuntimeAssets(root);
 // Git may normalize Windows CRLF to LF when publishing; both represent the same text asset.
 const runtimeText = asset => read(asset).replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
+const serviceWorkerIntegrity = Object.fromEntries(serviceWorkerAssets.map(asset => [asset,
+    createHash('sha256').update(/\.(?:wasm|bcmap|pfb|ttf|icc)$/i.test(asset)
+        ? fs.readFileSync(path.join(root, asset)) : runtimeText(asset)).digest('hex')]));
 const serviceWorkerVersion = createHash('sha256')
-    .update(serviceWorkerAssets.map(asset => `${asset}\0${runtimeText(asset)}`).join('\0'))
+    .update(JSON.stringify(serviceWorkerIntegrity))
     .update(runtimeText('sw.js'))
     .digest('hex')
     .slice(0, 16);
-const serviceWorkerIntegrity = Object.fromEntries(serviceWorkerAssets.map(asset => [asset,
-    createHash('sha256').update(runtimeText(asset)).digest('hex')]));
 writeIfChanged('sw-assets.js', `self.__OVO_SW_MANIFEST=${JSON.stringify({ version: serviceWorkerVersion, assets: serviceWorkerAssets, integrity: serviceWorkerIntegrity })};\n`);
 
 console.log('Built compact index.html, local HTML loaders, legacy runtime bundles, and the service-worker asset manifest.');

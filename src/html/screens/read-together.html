@@ -1,0 +1,77 @@
+        <section id="read-together-app" class="screen reading-shelf" aria-label="一起读书架">
+            <header class="reading-top">
+                <div class="reading-top-inner">
+                    <div class="reading-brand">
+                        <button type="button" class="back-btn reading-icon" data-target="home-screen" aria-label="返回桌面">‹</button>
+                        <div><h1>一起读 · 书架</h1><p id="reading-today">今日阅读 0 分钟</p></div>
+                    </div>
+                    <form class="reading-tools" id="reading-search-form" role="search">
+                        <label class="reading-search-field">
+                            <span class="reading-search-icon" aria-hidden="true"></span>
+                            <input id="reading-filter" type="search" placeholder="输入书名或作者" aria-label="书名或作者">
+                        </label>
+                        <button type="submit" class="reading-pill" id="reading-online" disabled>在线搜书</button>
+                        <button type="button" class="reading-pill reading-import-action" id="reading-import" disabled><span aria-hidden="true">＋</span> 导入</button>
+                    </form>
+                </div>
+            </header>
+            <div class="reading-scroll">
+                <main class="reading-width">
+                    <section id="reading-feature" class="reading-feature" aria-label="最近在读" hidden></section>
+                    <div class="reading-filters">
+                        <div role="group" aria-label="书架分类">
+                            <button type="button" data-reading-filter="all" aria-pressed="true">全部</button>
+                            <button type="button" data-reading-filter="book" aria-pressed="false">书籍</button>
+                            <button type="button" data-reading-filter="comic" aria-pressed="false">漫画</button>
+                            <button type="button" data-reading-filter="done" aria-pressed="false">已读完</button>
+                        </div>
+                        <div class="reading-filter-actions">
+                            <select id="reading-sort" aria-label="书架排序">
+                                <option value="recent">最近阅读</option>
+                                <option value="added">添加时间</option>
+                                <option value="progress">阅读进度</option>
+                            </select>
+                            <button type="button" class="reading-pill" id="reading-select-mode" aria-expanded="false" aria-controls="reading-selection" disabled>多选</button>
+                        </div>
+                    </div>
+                    <div class="reading-selection" id="reading-selection" role="group" aria-label="书架批量操作" hidden>
+                        <button type="button" class="reading-pill" id="reading-select-all">全选</button>
+                        <span class="reading-status" id="reading-selected-count" role="status">已选 0 本</span>
+                        <button type="button" class="reading-pill reading-danger" id="reading-delete-selected" disabled>删除</button>
+                    </div>
+                    <section class="reading-empty" id="reading-shelf-empty" aria-labelledby="reading-empty-title">
+                        <div class="reading-empty-art" aria-hidden="true">
+                            <span></span><span></span><span></span>
+                        </div>
+                        <h2 id="reading-empty-title">正在打开书架</h2>
+                        <p class="reading-status" id="reading-shelf-status" role="status">正在读取本机藏书…</p>
+                        <div class="reading-empty-actions" id="reading-empty-actions"></div>
+                    </section>
+                    <div id="reading-grid" class="reading-grid"></div>
+                </main>
+            </div>
+            <input type="file" id="reading-file-picker" multiple hidden>
+        </section>
+        <section id="reading-reader-screen" class="screen reading-shelf reading-reader" aria-label="阅读页">
+            <header class="reading-top">
+                <div class="reading-top-inner">
+                    <div class="reading-brand">
+                        <button type="button" class="back-btn reading-icon" data-target="read-together-app" aria-label="返回书架">‹</button>
+                        <div><h1 id="reading-title"></h1><p id="reading-chapter"></p></div>
+                    </div>
+                    <div class="reading-reader-tools">
+                        <button type="button" class="reading-pill" id="reading-bookmark" aria-pressed="false">书签</button>
+                        <button type="button" class="reading-pill" id="reading-contents">目录</button>
+                    </div>
+                </div>
+            </header>
+            <div id="reading-page-scroll" class="reading-scroll reading-desk">
+                <p id="reading-page-status" role="status" class="reading-status"></p>
+                <article id="reading-page" class="reading-paper" aria-label="当前页"></article>
+            </div>
+            <footer class="reading-footer">
+                <button type="button" class="reading-pill" id="reading-prev">上一页</button>
+                <span id="reading-page-count"></span>
+                <button type="button" class="reading-pill" id="reading-next">下一页</button>
+            </footer>
+        </section>
