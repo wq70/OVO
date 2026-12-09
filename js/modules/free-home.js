@@ -1274,18 +1274,6 @@ function freeHomeOpenApp(appId) {
     }
     if (appId === 'world-book-screen') renderWorldBookList();
     if (appId === 'customize-screen') renderCustomizeForm();
-    if (appId === 'tutorial-screen') {
-        renderTutorialContent();
-        const bgToastEl = document.getElementById('setting-bg-toast-enabled');
-        if (bgToastEl) {
-            bgToastEl.checked = db.globalToastEnabled !== false;
-            bgToastEl.onchange = async e => {
-                db.globalToastEnabled = e.target.checked;
-                await saveData();
-                showToast(e.target.checked ? '已开启全局消息弹窗' : '已关闭全局消息弹窗');
-            };
-        }
-    }
     return switchScreen(appId);
 }
 
