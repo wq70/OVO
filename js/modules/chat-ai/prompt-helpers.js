@@ -118,6 +118,25 @@ function getAvailablePrivateStickers(character) {
     return db.myStickers.filter(s => groups.includes(s.group));
 }
 
+function getUserFavoritePromptLines(character, historyContext) {
+    const allChats = character.awareFavoriteScope === 'all';
+    return (db.favorites || [])
+        .filter(entry => entry.favoriteBy === 'user' && (allChats || (entry.chatId === character.id && entry.chatType === 'private')))
+        .flatMap(entry => {
+            const chats = entry.chatType === 'group' ? db.groups : db.characters;
+            const original = entry.messageId && chats?.find(chat => chat.id === entry.chatId)?.history?.find(message => message.id === entry.messageId);
+            if (original && !isOutboundHistoryMessage(original)) return [];
+            const imageParts = original?.parts?.filter(part => part.type === 'image') || [];
+            const legacyImage = historyContext && getLegacyOutboundImage(entry);
+            if (legacyImage && original?.content === legacyImage.data) legacyImage.description ||= original.imageDescription;
+            const content = legacyImage ? historyContext.messageText({ parts: [legacyImage] }) : stripOutboundImageData(entry.content || '');
+            const imageText = historyContext && !legacyImage && imageParts.length ? ` ${historyContext.messageText({ parts: imageParts })}` : '';
+            const note = entry.note ? ` （用户寄语：${stripOutboundImageData(entry.note)}）` : '';
+            return [`- 内容：${content}${imageText}${note}`];
+        })
+        .join('\n');
+}
+
 function getOnlineLogicRules(character, startIndex = 4, roleStickerRound) {
     let rules = `${startIndex}. 我的消息中可能会出现特殊格式，请根据其内容和你的角色设定进行回应：
 - [${character.myName}发送的表情包：xxx]：我给你发送了一个名为xxx的网络聊天表情包/贴图。若后面附有画面描述，描述的是同一张表情包。请结合名字、画面和上下文理解我的情绪或意图并自然回应；这不是真实的物理照片，也不需要你真的发送图片。

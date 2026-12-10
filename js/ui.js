@@ -428,13 +428,13 @@ function setupHomeScreen() {
         renderFreeHomeScreen();
         return;
     }
-    const getIcon = (id) => db.customIcons[id] || defaultIcons[id].url;
+    const getIcon = (id) => resolveHomeImage(db.customIcons[id]) || defaultIcons[id].url;
     const getName = (id) => (db.customAppNames && db.customAppNames[id]) || defaultIcons[id].name;
     if (!db.insWidgetSettings) {
         db.insWidgetSettings = {
-            avatar1: 'https://i.postimg.cc/Y96LPskq/o-o-2.jpg',
+            avatar1: DEFAULT_INS_AVATAR1,
             bubble1: '„- ω -„',
-            avatar2: 'https://i.postimg.cc/GtbTnxhP/o-o-1.jpg',
+            avatar2: DEFAULT_INS_AVATAR2,
             bubble2: 'ｷ...✩'
         };
     }
@@ -480,13 +480,13 @@ function setupHomeScreen() {
                    <div class="app-grid-widget">
                         <div class="ins-widget">
                             <div class="ins-widget-row user">
-                                <img src="${insWidget.avatar1}" alt="Character Avatar" class="ins-widget-avatar" id="ins-widget-avatar-1">
+                                <img src="${resolveHomeImage(insWidget.avatar1)}" alt="Character Avatar" class="ins-widget-avatar" id="ins-widget-avatar-1">
                                 <div class="ins-widget-bubble" id="ins-widget-bubble-1" contenteditable="true">${insWidget.bubble1}</div>
                             </div>
                             <div class="ins-widget-divider"><span>୨୧</span></div>
                             <div class="ins-widget-row character">
                                 <div class="ins-widget-bubble" id="ins-widget-bubble-2" contenteditable="true">${insWidget.bubble2}</div>
-                                <img src="${insWidget.avatar2}" alt="User Avatar" class="ins-widget-avatar" id="ins-widget-avatar-2">
+                                <img src="${resolveHomeImage(insWidget.avatar2)}" alt="User Avatar" class="ins-widget-avatar" id="ins-widget-avatar-2">
                             </div>
                         </div>
                    </div>

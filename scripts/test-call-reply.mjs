@@ -6,9 +6,11 @@ const replySource = fs.readFileSync(new URL('../js/modules/chat-ai/call-reply.js
 const replyContext = vm.createContext({
     console,
     TextDecoder,
+    window: {},
     globalThis: null
 });
 replyContext.globalThis = replyContext;
+vm.runInContext(fs.readFileSync(new URL('../js/core/ui-and-content-utils.js', import.meta.url), 'utf8'), replyContext);
 vm.runInContext(`${replySource}\nglobalThis.__callReplyTest = { normalizeCallResponseContent, extractCallResponseText, parseCallStreamBlock, readCallStreamResponse, getCallReply };`, replyContext);
 
 const {
@@ -62,7 +64,6 @@ assert.equal(
     'Gemini流'
 );
 
-replyContext.window = {};
 replyContext.pad = value => String(value).padStart(2, '0');
 replyContext.getLocalTimeInTimezone = () => null;
 replyContext.getActiveWorldBooksContents = () => ({ before: '', middle: '', after: '' });

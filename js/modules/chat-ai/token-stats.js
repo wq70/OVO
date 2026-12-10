@@ -81,13 +81,38 @@ const ChatTokenStats = (() => {
         for (const r of ranges) { if (r.start > at) result.push({ start: at, end: r.start, key: fallback, id: fallback }); result.push(r); at = r.end; }
         if (at < text.length) result.push({ start: at, end: text.length, key: fallback, id: fallback }); return result;
     }
+    function systemRuleSections(text, span) {
+        const original = text.slice(span.start, span.end), sections = [];
+        const boundaries = /\r?\n(?:[ \t]*\r?\n)+|^[ \t]*(?:#{1,6}[ \t]+([^\r\n]{1,80})|【([^】\r\n]{1,45})】[：:]?|([^<>【】\r\n]{1,40})[：:])[ \t]*(?=\r?$)/gm;
+        let start = 0, headingEnd = 0, title = '';
+        for (const match of original.matchAll(boundaries)) {
+            const heading = (match[1] || match[2] || match[3] || '').trim();
+            const end = match.index + (heading ? 0 : match[0].length);
+            if (original.slice(heading ? start : headingEnd, end).trim()) {
+                sections.push({ start: span.start + start, end: span.start + end, title });
+                start = end;
+                headingEnd = end;
+                title = '';
+            }
+            if (heading) {
+                title = heading;
+                headingEnd = match.index + match[0].length;
+            }
+        }
+        if (start < original.length) sections.push({ start: span.start + start, end: span.end, title });
+        return sections;
+    }
     function documents(body, candidates = [], meta = {}) {
         const docs = []; let mediaCount = 0, messageCount = 0, index = 0, encodedMediaText = 0;
         const add = (value, key, role, messageId = '') => {
             if (typeof value !== 'string' || !value) return; const text = cleanText(value);
             if (meta.historyTexts && !['system','developer','tools'].includes(role)) key = meta.historyTexts.includes(value) ? 'shortTermMemory' : key === 'tools' ? 'tools' : 'extra';
             for (const m of text.matchAll(/data:(?:image|audio|video|application)\/[\w.+-]+(?:;[\w=.+-]+)*;base64,[A-Za-z0-9+/=\r\n]+/gi)) encodedMediaText += m[0].length;
-            docs.push({ text, role, messageId, spans: spans(text, ['systemRules','extra','cot'].includes(key) ? candidates : [], key) });
+            const ranges = spans(text, ['systemRules','extra','cot'].includes(key) ? candidates : [], key);
+            if (meta.ruleDetails) for (const range of ranges) {
+                if (range.key === 'systemRules') range.sections = systemRuleSections(text, range);
+            }
+            docs.push({ text, role, messageId, spans: ranges });
         };
         const parts = (content, key, role, id) => {
             if (typeof content === 'string') { add(content, key, role, id); return; }
@@ -111,14 +136,43 @@ const ChatTokenStats = (() => {
     function measure(docs, counts) {
         const map = new Map(); let total = 0;
         docs.forEach((d, index) => {
-            let cumulative = 0, assigned = 0;
-            d.spans.forEach((s, i) => {
-                cumulative += weight(d.text.slice(s.start, s.end)); const next = Math.ceil(cumulative), n = counts ? counts[index]?.[i] || 0 : next - assigned; assigned = next; total += n;
-                const entry = map.get(s.key) || { key: s.key, name: labels[s.key] || '其他提示词', value: 0, sources: [] }; entry.value += n;
+            let cumulative = 0, assigned = 0, countIndex = 0;
+            d.spans.forEach(s => {
+                let sectionWeight = cumulative;
+                cumulative += weight(d.text.slice(s.start, s.end));
+                const next = Math.ceil(cumulative);
+                const entry = map.get(s.key) || { key: s.key, name: labels[s.key] || '其他提示词', value: 0, sources: [] };
+                let n = next - assigned;
+                if (s.sections) {
+                    entry.sections ||= [];
+                    let sectionAssigned = assigned;
+                    n = 0;
+                    s.sections.forEach((section, i) => {
+                        const text = d.text.slice(section.start, section.end);
+                        let tokens;
+                        if (counts) tokens = counts[index]?.[countIndex++] || 0;
+                        else {
+                            // Keep the original span's rounding at its end so the category total stays the same.
+                            let sectionNext = next;
+                            if (i < s.sections.length - 1) {
+                                sectionWeight += weight(text);
+                                sectionNext = Math.min(next, Math.ceil(sectionWeight));
+                            }
+                            tokens = sectionNext - sectionAssigned;
+                            sectionAssigned = sectionNext;
+                        }
+                        n += tokens;
+                        entry.sections.push({ id: `${index}:${section.start}`, title: section.title, text, tokens });
+                    });
+                } else if (counts) n = counts[index]?.[countIndex++] || 0;
+                assigned = next; total += n; entry.value += n;
                 if (s.desc || s.id !== s.key || d.messageId) entry.sources.push({ id: s.id, desc: s.desc || '', tokens: n, messageId: d.messageId, chars: s.end - s.start }); map.set(s.key, entry);
             });
         });
-        return { total, details: [...map.values()].filter(e => e.value > 0).map(e => ({ ...e, desc: `${e.name}：按实际上下文中的文本归类。\n${e.sources.slice(0,12).map(s => `${s.desc || (s.messageId ? '消息 ' + s.messageId : '来源 ' + s.id)} · ${s.tokens} Token`).join('\n')}` })) };
+        return { total, details: [...map.values()].filter(e => e.value > 0).map(e => {
+            e.sections?.sort((a, b) => b.tokens - a.tokens);
+            return { ...e, desc: `${e.name}：按实际上下文中的文本归类。\n${e.sources.slice(0,12).map(s => `${s.desc || (s.messageId ? '消息 ' + s.messageId : '来源 ' + s.id)} · ${s.tokens} Token`).join('\n')}` };
+        }) };
     }
     function analyze(body, settings = {}, candidates = [], meta = {}) {
         const doc = documents(body, candidates, meta), model = body.model || settings.model || '', enc = encoding(model);
@@ -140,14 +194,19 @@ const ChatTokenStats = (() => {
         // Existing memory getters refresh nested caches. Give preview its own state so
         // opening statistics cannot replace the live retrieval/table state.
         for (const key of ['memoryTables','vectorMemory']) if (shadow[key]) shadow[key] = JSON.parse(JSON.stringify(shadow[key]));
-        const prompt = type === 'private' ? (typeof generatePrivateSystemPrompt === 'function' ? generatePrivateSystemPrompt(shadow,{ preview:true }) : '') : (typeof generateGroupSystemPrompt === 'function' ? generateGroupSystemPrompt(shadow,{ preview:true }) : '');
+        const historyContext = createOutboundHistoryContext(settings);
+        const promptOptions = { preview: true, historyContext };
+        const previewPrompt = type === 'private' ? (typeof generatePrivateSystemPrompt === 'function' ? generatePrivateSystemPrompt(shadow,promptOptions) : '') : (typeof generateGroupSystemPrompt === 'function' ? generateGroupSystemPrompt(shadow,promptOptions) : '');
+        const { content: prompt, images } = historyContext.finish(previewPrompt);
         let body, prepared;
         if (settings.provider === 'gemini' && typeof serializeChatHistoryForGemini === 'function') {
             const contents = serializeChatHistoryForGemini(shadow,type,selected,settings); if (contents.at(-1)?.role === 'model') contents.push({ role:'user', parts:[{ text:'[继续对话。]' }] });
+            if (images.length) contents.unshift({ role: 'user', parts: images.map(part => normalizeMultimodalPart(part, 'gemini')) });
             body = { model:settings.model, contents, system_instruction:{ parts:[{ text:prompt }] } };
         } else {
             const messages = [{ role:'system', content:prompt }, ...(typeof serializeChatHistoryMessages === 'function' ? serializeChatHistoryMessages(shadow,type,selected,settings) : fallbackMessages(selected))];
             if (messages.at(-1)?.role === 'assistant') messages.push({ role:'user', content:'[继续对话。]' });
+            if (images.length) messages.splice(1, 0, { role: 'user', content: images });
             const offline = isOffline(shadow), cot = type === 'private' && shadow.cotSettings?.enabled ? shadow.cotSettings : db.cotSettings;
             const enabled = offline ? cot?.offlineEnabled : shadow.cotSettings?.enabled ? cot?.chatEnabled : cot?.enabled, mode = offline ? 'offline' : 'chat';
             if (enabled && !db.cotSettings?.modePolicies?.[mode]?.runMode) {
@@ -161,7 +220,7 @@ const ChatTokenStats = (() => {
         if (shadow.webSearchEnabled) { try { if (shadow.webSearchPayload?.trim()) Object.assign(body,JSON.parse(shadow.webSearchPayload)); else body.tools = settings.provider === 'gemini' ? [{ googleSearch:{} }] : [{ type:'web_search' }]; } catch (_) { pending.push('联网参数无法解析'); } }
         if (typeof prepareAiProviderRequest === 'function' && settings.url) { try { prepared = prepareAiProviderRequest(settings,body,typeof getApiConfigHeaders === 'function' ? getApiConfigHeaders(settings) : {},typeof getApiConfigEndpoint === 'function' ? getApiConfigEndpoint(settings) : '',false); body = prepared.body; } catch (e) { pending.push('接口参数需在发送时确认：' + e.message); } }
         if (window.WeatherService) pending.push('天气在发送时准备'); if (shadow.memoryMode === 'vector') pending.push('发送时可能更新检索记忆');
-        const candidates = sources(shadow,type,prompt), data = analyze(body,settings,candidates,{ history:selected,pending,historyTexts:historyTexts(shadow,type,selected,settings) });
+        const candidates = sources(shadow,type,prompt), data = analyze(body,settings,candidates,{ history:selected,pending,historyTexts:historyTexts(shadow,type,selected,settings),ruleDetails:true });
         data.actualUsage = chat._lastTokenUsage || null; data.worldBookCount = new Set(data.details.find(d => d.key === 'worldBook')?.sources?.map(s => s.id) || []).size;
         data.excludedMessages = Math.max(0,(shadow.history || []).length - selected.length); data.historyIds = selected.map(m => m.id || ''); data.requestLedger = chat._tokenRequests || [];
         Object.defineProperty(data,'_context',{ value:{ body,settings,candidates,selected,prepared },enumerable:false }); return data;
@@ -179,9 +238,10 @@ const ChatTokenStats = (() => {
             w.onmessage = e => { const j = jobs.get(e.data.id); if (!j) return; jobs.delete(e.data.id); e.data.error ? j.reject(new Error(e.data.error)) : j.resolve(e.data.counts); };
             w.onerror = () => { for (const [id,j] of jobs) if (j.worker === w) { jobs.delete(id); j.reject(new Error('模型分词加载失败')); } workers.delete(data.encoding); w.terminate(); };
         }
+        const docs = data.docs.map(({ text, spans }) => ({ text, spans: spans.flatMap(span => span.sections || [span]) }));
         const id = ++sequence, counts = await new Promise((resolve,reject) => {
             const t = setTimeout(() => { jobs.delete(id); reject(new Error('本地分词超时')); },20000);
-            jobs.set(id,{ worker:w,resolve:v => { clearTimeout(t); resolve(v); },reject:e => { clearTimeout(t); reject(e); } }); w.postMessage({ id,encoding:data.encoding,docs:data.docs });
+            jobs.set(id,{ worker:w,resolve:v => { clearTimeout(t); resolve(v); },reject:e => { clearTimeout(t); reject(e); } }); w.postMessage({ id,encoding:data.encoding,docs });
         });
         measured.set(data.fingerprint,counts); if (measured.size > 40) measured.delete(measured.keys().next().value);
     }

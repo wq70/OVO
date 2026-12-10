@@ -148,6 +148,7 @@
             if (signal.aborted || token !== generation) return;
             loadedKey = t.key;
             L.data().recent = [key, ...L.data().recent.filter(k => k !== key)].slice(0, 200); store(); changed();
+            return token;
         }
         let routes;
         try { routes = sourceTrack.platform === 'local' ? [null] : P.candidates(sourceTrack.platform, 'url', options.provider); }
@@ -164,8 +165,7 @@
                 } else result = await P.run('url', sourceTrack.id, sourceTrack.platform, { provider: p.id, only: true, signal });
                 if (signal.aborted || token !== generation) return;
                 if (result.trial) { preview ??= result; continue; }
-                await start(result);
-                return;
+                return await start(result);
             } catch (e) {
                 if (signal.aborted || token !== generation) return;
                 if (e.name === 'NotAllowedError') { state.status = 'paused'; state.error = '浏览器需要你再点击一次播放'; changed(); return; }
@@ -174,7 +174,7 @@
             }
         }
         if (preview) {
-            try { await start(preview); return; }
+            try { return await start(preview); }
             catch (e) {
                 if (signal.aborted || token !== generation) return;
                 if (e.name === 'NotAllowedError') { state.status = 'paused'; state.error = '浏览器需要你再点击一次播放'; changed(); return; }
@@ -193,9 +193,19 @@
         if (focus.size) { state.error = '请先结束语音或通话'; changed(); return; }
         if (state.status === 'loading') return;
         if (loadedKey === current().key && audio?.src && audio.readyState > 0) {
-            try { pendingResume = false; acquire(); await audio.play(); return; } catch (e) { if (e.name === 'NotAllowedError') { state.error = '请再次点击播放'; changed(); return; } }
+            const token = ++generation;
+            pendingResume = false;
+            acquire();
+            try {
+                await audio.play();
+                if (token === generation) return token;
+                return;
+            } catch (e) {
+                if (token !== generation) return;
+                if (e.name === 'NotAllowedError') { state.error = '请再次点击播放'; changed(); return; }
+            }
         }
-        await play(current().key, { resume: true });
+        return play(current().key, { resume: true });
     }
     function next(manual = true) {
         if (!C.playbackEnabled) return;
@@ -204,13 +214,14 @@
         if (!manual && d.mode === 'one') index = state.queueIndex;
         else if (d.mode === 'shuffle' && d.queue.length > 1) { do { index = Math.floor(Math.random() * d.queue.length); } while (index === state.queueIndex); }
         if (index >= d.queue.length) { if (!manual && d.mode === 'order') { pause(); return; } index = 0; }
-        void play(d.queue[index], { index });
+        return play(d.queue[index], { index });
     }
     function previous() {
         if (!C.playbackEnabled) return;
         const previous = history.pop();
-        if (previous && L.find(previous)) void play(previous, { history });
-        else { const d = L.data(); const index = Math.max(0, state.queueIndex - 1); if (d.queue[index]) void play(d.queue[index], { index }); }
+        if (previous && L.find(previous)) return play(previous, { history });
+        const d = L.data(), index = Math.max(0, state.queueIndex - 1);
+        if (d.queue[index]) return play(d.queue[index], { index });
     }
     function seek(position) { if (!audio?.src) return; const duration = audio.duration; if (Number.isFinite(duration)) audio.currentTime = Math.max(0, Math.min(duration, Number(position) || 0)); }
     function volume(value) {
@@ -231,5 +242,5 @@
         if (objectUrl) { URL.revokeObjectURL(objectUrl); objectUrl = ''; }
         state.status = current() ? 'paused' : 'idle'; state.error = ''; state.queueIndex = Math.max(0, L.data().queue.indexOf(L.data().current)); changed();
     }
-    window.MusicPlayer = { init, state, current, play, pause, resume, next, previous, seek, volume, lyrics, interrupt, holdsMedia, ownMedia, changed, syncLibrary, get audio() { return audio; } };
+    window.MusicPlayer = { init, state, current, play, pause, resume, next, previous, seek, volume, lyrics, interrupt, holdsMedia, ownMedia, changed, syncLibrary, get revision() { return generation; }, get audio() { return audio; } };
 })();

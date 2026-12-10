@@ -748,7 +748,7 @@ function renderCustomizeForm() {
     let appItemsHTML = '';
     iconOrder.forEach(id => {
         const { name, url } = defaultIcons[id];
-        const currentIcon = (db.customIcons && db.customIcons[id]) || url;
+        const currentIcon = resolveHomeImage(db.customIcons?.[id]) || url;
         const currentName = (db.customAppNames && db.customAppNames[id]) || '';
         const iconUrlVal = (db.customIcons && db.customIcons[id]) || '';
 

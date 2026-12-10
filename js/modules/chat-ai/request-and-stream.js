@@ -142,7 +142,7 @@ function getChatRequestHistory(chat, chatType = 'private', tavernStory = null) {
     // 使用工具函数进行过滤（包含深度克隆、屏蔽过滤、双语修正、状态栏剔除）
     historySlice = filterHistoryForAI(chat, historySlice);
     // MCP 状态卡只供用户查看，所有模型供应商都不得把它当作聊天上下文。
-    historySlice = historySlice.filter(m => !m.excludeFromContext && m.type !== 'mcp_activity');
+    historySlice = historySlice.filter(isOutboundHistoryMessage);
     // 【新增】过滤掉不应进入上下文的消息（如思考过程、被撤回的消息标记等）
     historySlice = historySlice.filter(m => !m.isContextDisabled);
 
@@ -153,6 +153,12 @@ function getChatRequestHistory(chat, chatType = 'private', tavernStory = null) {
         return true;
     });
     return historySlice.map(requestMessage);
+}
+
+function getOutboundChatParts(message) {
+    if (message.parts?.length) return collapseStickerPartsForAI(message.parts);
+    const legacy = getLegacyOutboundImage(message);
+    return legacy ? [legacy] : [];
 }
 
 function serializeChatHistoryForGemini(chat, chatType, historySlice, apiConfig = {}, replyOptions = {}, latestTurnProtectionEnabled = false) {
@@ -179,29 +185,18 @@ function serializeChatHistoryForGemini(chat, chatType, historySlice, apiConfig =
         lastMsgTimeForAI = currentMsgTime;
 
         let parts;
+        const messageParts = getOutboundChatParts(msg);
         if (msg.role === 'user' && msg.quote) {
             const replyTextMatch = msg.content.match(/\[.*?的消息：([\s\S]+?)\]/);
             const replyText = replyTextMatch ? replyTextMatch[1] : msg.content;
             let content = `[${chat.myName}引用“${msg.quote.content}”并回复：${replyText}]`;
             parts = [{text: content}];
-        } else if (msg.parts && msg.parts.length > 0) {
-            parts = collapseStickerPartsForAI(msg.parts).map(p => {
+        } else if (messageParts.length > 0) {
+            parts = messageParts.map(p => {
                 if (p.type === 'text' || p.type === 'html') {
                     return {text: p.text};
                 } else if (p.type === 'image') {
-                    if (apiConfig.imageMode === 'reject') return {text: '[图片未发送：当前节点被用户设为不接收图片]'};
-                    if (apiConfig.imageMode === 'description') return {text: p.description ? `[图片描述：${p.description}]` : '[图片：尚无可用描述]'};
-                    if (p.description) {
-                        return {text: `[图片描述：${p.description}]`};
-                    } else {
-                        const match = p.data.match(/^data:(image\/(.+));base64,(.*)$/);
-                        if (match) {
-                            if (match[1] === 'image/gif') {
-                                return {text: `[动态图片(GIF)]`};
-                            }
-                            return {inline_data: {mime_type: match[1], data: match[3]}};
-                        }
-                    }
+                    return normalizeMultimodalPart(outboundImagePart(p, apiConfig), 'gemini');
                 }
                 return null;
             }).filter(p => p);
@@ -252,6 +247,7 @@ function serializeChatHistoryForGemini(chat, chatType, historySlice, apiConfig =
             parts[0].text = '[id:' + msg.id + ']\n' + parts[0].text;
         }
 
+        parts = parts.map(part => typeof part.text === 'string' ? { text: stripOutboundImageData(part.text) } : part);
         return { role, parts, ...(latestTurnProtectionEnabled && msg.id ? { __ovoMessageId: msg.id } : {}) };
     });
 
@@ -277,6 +273,7 @@ function serializeChatHistoryMessages(chat, chatType, historySlice, apiConfig = 
        }
        lastMsgTimeForAI = currentMsgTime;
 
+       const messageParts = getOutboundChatParts(msg);
        if (msg.role === 'user' && msg.quote) {
            const replyTextMatch = msg.content.match(/\[.*?的消息：([\s\S]+?)\]/);
            const replyText = replyTextMatch ? replyTextMatch[1] : msg.content;
@@ -288,39 +285,23 @@ function serializeChatHistoryMessages(chat, chatType, historySlice, apiConfig = 
            content = [{type: 'text', text: textContent}];
 
        } else {
-           if (msg.parts && msg.parts.length > 0) {
+           if (messageParts.length > 0) {
                let prefixAdded = false;
-               content = collapseStickerPartsForAI(msg.parts).map(p => {
+               content = messageParts.map(p => {
                    if (p.type === 'text' || p.type === 'html') {
                        const textContent = (!prefixAdded) ? (prefix + p.text) : p.text;
                        prefixAdded = true;
                        return {type: 'text', text: textContent};
                    } else if (p.type === 'image') {
-                       const imageMode = apiConfig.imageMode || '';
-                       if (imageMode === 'reject') {
-                           const textContent = (!prefixAdded ? prefix : '') + '[图片未发送：当前节点被用户设为不接收图片]';
+                       const part = outboundImagePart(p, apiConfig);
+                       if (part.type === 'text' && !prefixAdded) {
+                           part.text = prefix + part.text;
                            prefixAdded = true;
-                           return {type: 'text', text: textContent};
                        }
-                       if (imageMode === 'description') {
-                           const textContent = (!prefixAdded ? prefix : '') + (p.description ? `[图片描述：${p.description}]` : '[图片：尚无可用描述]');
-                           prefixAdded = true;
-                           return {type: 'text', text: textContent};
-                       }
-                       if (p.description) {
-                           // 即便有描述，也同时把原图发给模型（如果模型支持的话）
-                           const textContent = (!prefixAdded) ? (prefix + `[图片描述：${p.description}]`) : `[图片描述：${p.description}]`;
-                           prefixAdded = true;
-                           return [
-                                {type: 'text', text: textContent},
-                                {type: 'image_url', image_url: {url: p.data}}
-                           ];
-                       } else {
-                           return {type: 'image_url', image_url: {url: p.data}};
-                       }
+                       return part;
                    }
                    return null;
-               }).flat().filter(p => p);
+               }).filter(Boolean);
            } else {
                content = prefix + msg.content;
                const theaterShareMatch = content.match(/\[小剧场分享[：:](.+?)\]/);
@@ -366,6 +347,7 @@ function serializeChatHistoryMessages(chat, chatType, historySlice, apiConfig = 
            }
        }
 
+       content = content.map(part => part.type === 'text' ? { ...part, text: stripOutboundImageData(part.text) } : part);
        const role = (msg.role === 'assistant' || msg.role === 'char') && (!replyOptions.member || msg.senderId === replyOptions.member.id) ? 'assistant' : 'user';
 
        if (Array.isArray(content) && content.every(c => c.type === 'text')) {
@@ -725,6 +707,7 @@ async function getAiReply(chatId, chatType, isBackground = false, isSummary = fa
             }
         }
 
+        const historyContext = createOutboundHistoryContext(apiConfig);
         let systemPrompt;
         if (chatType === 'private') {
             if (chat.memoryMode === 'vector' && typeof prepareVectorMemoryContext === 'function') {
@@ -746,12 +729,12 @@ async function getAiReply(chatId, chatType, isBackground = false, isSummary = fa
                 allowMusicInvites: !replyOptions.prepareOnly && !replyOptions.suppressAutoTasks &&
                     !serverHandoff && !isSummary && !isCharBlockedMonologue && !isPhoneControlRevokeAttempt,
                 roleStickerRound: replyOptions.roleStickerRound, tavernStory, forwardRound, chatViewScope,
-                reactionRound: replyOptions.reactionRound,
+                reactionRound: replyOptions.reactionRound, historyContext,
                 relationshipHistory: !isSummary && !isCharBlockedMonologue && !isPhoneControlRevokeAttempt ? historySlice : null,
             });
         } else {
             if (typeof generateGroupSystemPrompt === 'function') {
-                systemPrompt = generateGroupSystemPrompt(chat, { targetMember: replyOptions.member || null });
+                systemPrompt = generateGroupSystemPrompt(chat, { targetMember: replyOptions.member || null, historyContext });
             } else {
                 systemPrompt = "Group chat system prompt not available.";
             }
@@ -818,8 +801,11 @@ async function getAiReply(chatId, chatType, isBackground = false, isSummary = fa
             historySlice = await window.OvoChatFiles.historyForRequest(chat, historySlice, { includeText: allowChatFiles && (!isBackground || serverSchedule) });
         }
 
+        const historyAttachment = historyContext.finish(systemPrompt);
+        systemPrompt = historyAttachment.content;
         if (provider === 'gemini') {
             const contents = serializeChatHistoryForGemini(chat, chatType, historySlice, apiConfig, replyOptions, latestTurnProtectionEnabled);
+            if (historyAttachment.images.length) contents.unshift({ role: 'user', parts: historyAttachment.images.map(part => normalizeMultimodalPart(part, 'gemini')) });
 
             if (contents.length > 0 && contents[contents.length - 1].role === 'model' && !isBackground && !isCharBlockedMonologue) {
                 contents.push({
@@ -867,6 +853,7 @@ async function getAiReply(chatId, chatType, isBackground = false, isSummary = fa
             }
         } else {
             let messages = [{role: 'system', content: systemPrompt}];
+            if (historyAttachment.images.length) messages.push({ role: 'user', content: historyAttachment.images });
             
             messages.push(...serializeChatHistoryMessages(chat, chatType, historySlice, apiConfig, replyOptions, latestTurnProtectionEnabled));
 
@@ -1029,6 +1016,7 @@ async function getAiReply(chatId, chatType, isBackground = false, isSummary = fa
                         if (part.text !== undefined) return { type: 'text', text: part.text };
                         const inline = part.inline_data || part.inlineData;
                         if (inline) return { type: 'image_url', image_url: { url: `data:${inline.mime_type || inline.mimeType};base64,${inline.data}` } };
+                        if (part.fileData?.fileUri) return { type: 'image_url', image_url: { url: part.fileData.fileUri } };
                         return { type: 'text', text: '' };
                     }) });
                 });
@@ -1130,7 +1118,7 @@ async function getAiReply(chatId, chatType, isBackground = false, isSummary = fa
                     }
                     const toolProtocol = provider === 'gemini' ? 'gemini' : 'openai_chat';
                     const prepareToolRequest = mode => {
-                        const { __ovoThinking: thinking, ...body } = toolRequestBody;
+                        const { __ovoThinking: thinking, ...body } = applyOutboundHistoryImagePolicy(toolRequestBody, apiConfig);
                         if (body.generationConfig) body.generationConfig = { ...body.generationConfig };
                         const prefill = resolveReplyPrefill(body, toolProtocol, model, mode, activeCotRuntime?.simulatedPrefillContent);
                         applyReplyThinkingConfig(body, toolProtocol, model, thinking, prefill);
@@ -1185,6 +1173,7 @@ async function getAiReply(chatId, chatType, isBackground = false, isSummary = fa
             'Content-Type': 'application/json',
             Authorization: `Bearer ${key}`
         };
+        requestBody.__ovoOutboundHistoryImages = true;
         // prepareAiProviderRequest 自己复制请求体；保留原对象供重试，避免额外序列化图片。
         const unpreparedRequestBody = requestBody;
         const preparedRequest = prepareAiProviderRequest(apiConfig, requestBody, headers, endpoint, streamEnabled);

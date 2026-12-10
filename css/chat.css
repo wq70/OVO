@@ -3253,8 +3253,6 @@ button.ovo-message-reaction:focus-visible {
     left: 0;
     width: 100%;
     height: 100%;
-    background-color: var(--ovo-night-scrim, rgba(0, 0, 0, 0.2));
-    backdrop-filter: blur(3px);
     z-index: 1000;
     display: flex;
     flex-direction: column;
@@ -3265,6 +3263,17 @@ button.ovo-message-reaction:focus-visible {
     visibility: hidden;
     pointer-events: none;
     transition: opacity 0.3s ease, visibility 0.3s ease;
+}
+
+/* Keep the scrim below the content so the toolbar can blur the chat behind it. */
+.status-panel-overlay::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-color: var(--ovo-night-scrim, rgb(0 0 0 / 20%));
+    -webkit-backdrop-filter: blur(3px);
+    backdrop-filter: blur(3px);
+    pointer-events: none;
 }
 
 .status-panel-overlay.visible {
@@ -3371,7 +3380,7 @@ button.ovo-message-reaction:focus-visible {
     --status-line: var(--ovo-night-line, #dbe4ee);
 }
 
-body.night-mode-active .status-panel-overlay {
+:is(html[data-ovo-theme="dark"], body.night-mode-active) .status-panel-overlay {
     --status-surface: #252c37;
     --status-ink: #edf2f9;
     --status-muted: #b0bed0;
@@ -3384,6 +3393,9 @@ body.night-mode-active .status-panel-overlay {
 }
 
 .status-toolbar {
+    --status-toolbar-glass: rgb(246 249 255 / 82%);
+    --status-toolbar-edge: rgb(255 255 255 / 65%);
+    --status-toolbar-control: rgb(53 87 121 / 9%);
     position: absolute;
     inset-inline: 10px;
     bottom: calc(14px + env(safe-area-inset-bottom, 0px));
@@ -3397,6 +3409,21 @@ body.night-mode-active .status-panel-overlay {
     color: var(--status-ink);
     box-shadow: 0 10px 32px var(--ovo-night-shadow, rgb(17 32 52 / 18%));
     z-index: 1002;
+}
+
+:is(html[data-ovo-theme="dark"], body.night-mode-active) .status-toolbar {
+    --status-toolbar-glass: rgb(22 27 40 / 74%);
+    --status-toolbar-edge: rgb(220 231 255 / 24%);
+    --status-toolbar-control: rgb(220 231 255 / 12%);
+}
+
+@supports ((backdrop-filter: blur(12px)) or (-webkit-backdrop-filter: blur(12px))) {
+    .status-toolbar {
+        background: var(--status-toolbar-glass);
+        border-color: var(--status-toolbar-edge);
+        -webkit-backdrop-filter: blur(12px) saturate(112%);
+        backdrop-filter: blur(12px) saturate(112%);
+    }
 }
 
 .status-toolbar-heading, .status-toolbar-row, .status-pagination {
@@ -3416,14 +3443,14 @@ body.night-mode-active .status-panel-overlay {
 
 .status-pagination {
     border-radius: 11px;
-    background: var(--status-soft);
+    background: var(--status-toolbar-control);
 }
 
 .status-toolbar button, .status-edit-actions button {
     appearance: none;
     border: 0;
     border-radius: 11px;
-    background: var(--status-soft);
+    background: var(--status-toolbar-control, var(--status-soft));
     color: var(--status-ink);
     cursor: pointer;
     display: inline-flex;

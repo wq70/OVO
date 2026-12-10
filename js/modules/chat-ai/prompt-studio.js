@@ -94,8 +94,9 @@
         };
     }
 
-    function buildGroupMemory(character) {
+    function buildGroupMemory(character, historyContext) {
         if (!character.syncGroupMemory || !Array.isArray(db.groups)) return '';
+        const context = historyContext || createOutboundHistoryContext();
         let groups = db.groups.filter(group => group.members?.some(member => member.originalCharId === character.id));
         if (Array.isArray(character.syncGroupIds) && character.syncGroupIds.length) {
             groups = groups.filter(group => character.syncGroupIds.includes(group.id));
@@ -108,13 +109,13 @@
             const journalText = journals.map(entry => `标题：${entry.title}\n内容：${entry.content}`).join('\n\n---\n\n');
             let history = (group.history || []).slice(-(Number(character.groupMemoryHistoryCount) || 20));
             if (typeof filterHistoryForAI === 'function') history = filterHistoryForAI(group, history);
-            history = history.filter(message => !message.isContextDisabled);
+            history = history.filter(message => isOutboundHistoryMessage(message) && !message.isContextDisabled);
             if (!journalText && !history.length) return;
             result += `\n【群聊“${group.name}”的背景信息】\n`;
             if (journalText) result += `群聊总结：\n${journalText}\n`;
             if (history.length) {
                 const historyText = history.map(message => {
-                    const content = message.parts?.length ? message.parts.map(part => part.text || '[图片]').join('') : message.content;
+                    const content = context.messageText(message);
                     const sender = message.senderId
                         ? (group.members.find(member => member.id === message.senderId)?.groupNickname || '未知')
                         : (message.role === 'user' ? group.me?.nickname : '系统');
@@ -126,7 +127,7 @@
         return result ? `【群聊记忆互通】\n以下是你所在群聊的相关背景信息：${result}` : '';
     }
 
-    function buildMemory(character) {
+    function buildMemory(character, historyContext) {
         let primary = '';
         if (character.memoryMode === 'table' && typeof getMemoryTableContextBlock === 'function') primary = getMemoryTableContextBlock(character) || '';
         else if (character.memoryMode === 'vector' && typeof getVectorMemoryContextBlock === 'function') primary = getVectorMemoryContextBlock(character) || '';
@@ -135,7 +136,7 @@
                 .map(entry => `标题：${entry.title}\n内容：${entry.content}`).join('\n\n---\n\n');
             if (journals) primary = `【共同回忆】\n这是你需要长期记住的、我们之间发生过的往事背景：\n${journals}`;
         }
-        return [primary, buildGroupMemory(character)].filter(Boolean).join('\n\n');
+        return [primary, buildGroupMemory(character, historyContext)].filter(Boolean).join('\n\n');
     }
 
     function buildIdentity(character, linkedChar) {
@@ -251,13 +252,10 @@
         return blocks.filter(Boolean).join('\n');
     }
 
-    function buildUserFavorites(character) {
+    function buildUserFavorites(character, historyContext) {
         if (!character.charAwareUserFavorites) return '';
-        let favorites = (db.favorites || []).filter(entry => entry.favoriteBy === 'user');
-        if (character.awareFavoriteScope !== 'all') favorites = favorites.filter(entry => entry.chatId === character.id && entry.chatType === 'private');
-        if (!favorites.length) return '';
-        const lines = favorites.map(entry => `- 内容：${entry.content || ''}${entry.note ? ` （用户寄语：${entry.note}）` : ''}`).join('\n');
-        return `【用户收藏的内容】\n这是用户主动收藏的消息，你可以借此了解用户的喜好和内心想法：\n${lines}`;
+        const lines = getUserFavoritePromptLines(character, historyContext);
+        return lines ? `【用户收藏的内容】\n这是用户主动收藏的消息，你可以借此了解用户的喜好和内心想法：\n${lines}` : '';
     }
 
     function buildVariables(character, opts) {
@@ -318,14 +316,14 @@
             '身份与伪装': buildIdentity(character, linkedChar),
             '关系与功能上下文': buildRelationshipContext(character, opts),
             '角色增强上下文': buildEnhancements(character),
-            '共同回忆': buildMemory(character),
+            '共同回忆': buildMemory(character, opts?.historyContext),
             '在线逻辑规则': getOnlineLogicRules(character, 4, opts?.roleStickerRound),
             '输出格式': getOnlineOutputFormats(character, world.before, world.after, opts?.roleStickerRound),
             '状态栏要求': character.statusPanel?.enabled && character.statusPanel.promptSuffix ? `额外输出要求：${character.statusPanel.promptSuffix}` : '',
             '双语规则': bilingual,
             '回复条数规则': replyRule,
             '自主收藏规则': autoFavorite,
-            '用户收藏内容': buildUserFavorites(character)
+            '用户收藏内容': buildUserFavorites(character, opts?.historyContext)
         };
     }
 

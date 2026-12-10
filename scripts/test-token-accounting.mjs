@@ -39,8 +39,10 @@ const context = vm.createContext({
     getVectorMemoryContextBlock:() => '<vector_memory>向量专属内容</vector_memory>',
     saveCharacter:async () => { saves++; return saveResult; }, saveGroup:async () => { saves++; return saveResult; }
 });
-for (const file of ['js/core/api-and-image-utils.js','js/modules/chat-ai/context-and-image.js','js/modules/chat-ai/private-prompt.js',
+const fixtureHelpers = { ...context };
+for (const file of ['js/core/ui-and-content-utils.js','js/modules/worldbook/import-export.js','js/core/api-and-image-utils.js','js/modules/chat-ai/context-and-image.js','js/modules/chat-ai/private-prompt.js',
     'js/modules/chat-ai/request-and-stream.js','js/modules/chat-ai/token-stats.js']) vm.runInContext(read(file),context,{ filename:file });
+for (const name of ['filterHistoryForAI', 'getLocalTimeInTimezone', 'formatTimeGap', 'normalizeMessagesForProvider']) context[name] = fixtureHelpers[name];
 const engine = context.window.ChatTokenStats;
 const preview = () => context.getChatTokenBreakdown('c','private');
 const category = (data,key) => data.details.find(d => d.key === key)?.value || 0;
@@ -95,11 +97,12 @@ preview(); assert.deepEqual(character.vectorMemory,memoryBefore,'preview must no
 delete character.memoryMode;
 character.memoryJournals=[{title:'往事',content:'共同回忆专属内容',isFavorited:true}]; assert.ok(category(preview(),'memoir') > 0);
 
-// Typed image transport is not text. Encoded data really sent as text must be counted and diagnosed.
+// Count image attachments separately and keep embedded image data out of chat text.
 character.worldBookIds=[]; character.history=[message('img',image,{parts:[{type:'text',text:'看图'},{type:'image',data:image}]})];
 data=preview(); assert.equal(data.mediaCount,1); assert.ok(data.total < 10000); assert.equal(data.encodedMediaText,0);
 character.history=[message('html','<img src="'+image+'">',{parts:[{type:'html',text:'<img src="'+image+'">'}]})];
-data=preview(); assert.ok(data.encodedMediaText > 100000); assert.ok(data.historyTokens > 40000);
+data=preview(); assert.equal(data.encodedMediaText,0); assert.ok(data.historyTokens < 100);
+assert.ok(data.docs.some(doc => doc.text.includes('[图片]')));
 character.history=[message('quote','回复',{quote:{content:'引用的原文'}}),message('theater','[小剧场分享:s]')];
 db.theaterScenarios=[{id:'s',title:'故事',mode:'html',content:'<style>hidden</style><p>剧场正文</p>'}];
 for (const provider of ['openai','gemini']) { db.apiSettings.provider=provider; data=preview(); const texts=data.docs.map(d=>d.text).join('\n'); assert.ok(texts.includes('引用的原文')); assert.ok(texts.includes('剧场正文')); assert.ok(!texts.includes('<style>hidden')); }
@@ -156,7 +159,7 @@ if(fs.existsSync(baseline)) {
     const end=old.lastIndexOf('});',tail)+3;
     vm.runInContext(`function oldGemini(chat,chatType,historySlice,apiConfig={},replyOptions={},latestTurnProtectionEnabled=false){${geminiBody};return contents;}`,context);
     vm.runInContext(`function oldOpen(chat,chatType,historySlice,apiConfig={},replyOptions={},latestTurnProtectionEnabled=false){const messages=[];${old.slice(openStart,end)};return messages;}`,context);
-    const fixtures=[message('q','回复',{quote:{content:'引用'}}),message('i',image,{parts:[{type:'text',text:'图片说明'},{type:'image',data:image,description:'画面'}]}),message('t','[小剧场分享:s]'),message('a','回复',{role:'assistant'})];
+    const fixtures=[message('q','回复',{quote:{content:'引用'}}),message('t','[小剧场分享:s]'),message('a','回复',{role:'assistant'})];
     for(const mode of ['','reject','description']) for(const member of [undefined,{id:'member'}]) {
         const args=[character,'private',clone(fixtures),{imageMode:mode},{member},true];
         assert.deepEqual(clone(context.serializeChatHistoryForGemini(...args)),clone(context.oldGemini(...args)));
@@ -174,6 +177,9 @@ if(JSDOM) {
     ui.generatePrivateSystemPrompt=chat=>'规则\n'+context.getActiveWorldBooksContents(chat).middle;
     ui.generateGroupSystemPrompt=chat=>'群聊规则\n'+(chat.worldBookIds||[]).map(id=>db.worldBooks.find(w=>w.id===id)?.content||'').join('\n');
     ui.getActiveWorldBooksContents=context.getActiveWorldBooksContents; ui.getEffectivePersona=context.getEffectivePersona;
+    vm.runInContext(read('js/core/ui-and-content-utils.js'),ui);
+    ui.filterHistoryForAI = (_,list) => clone(list);
+    ui.isWorldBookEntryEnabled = context.isWorldBookEntryEnabled;
     vm.runInContext(read('js/modules/chat-ai/request-and-stream.js'),ui); ui.pad=context.pad; ui.collapseStickerPartsForAI=context.collapseStickerPartsForAI;
     vm.runInContext(read('js/modules/chat-ai/token-stats.js'),ui); vm.runInContext(read('js/contacts.js'),ui); vm.runInContext(read('js/modules/chat-ai/token-ui.js'),ui);
     const contacts=read('js/contacts.js'); vm.runInContext(contacts.slice(contacts.indexOf('const tokenDistCloseBtn'),contacts.indexOf('document.getElementById(\'token-storage-link\')')),ui);

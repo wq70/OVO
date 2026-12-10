@@ -532,6 +532,8 @@ function parseOvoImageDataUrl(value) {
 function normalizeMultimodalPart(part, protocol) {
     if (!part || typeof part !== 'object') return part;
     if (part.type === 'text') return protocol === 'gemini' ? { text: part.text || '' } : { type: 'text', text: part.text || '' };
+    if (protocol === 'anthropic' && part.type === 'image' && part.source) return part;
+    if (protocol === 'gemini' && (part.inlineData || part.fileData)) return part;
     const raw = part.image_url?.url || part.url || '';
     const data = parseOvoImageDataUrl(raw);
     if (protocol === 'anthropic') {
@@ -869,6 +871,7 @@ async function sendWithReplyPrefillRetry(prepared, send, prepareRetry, cotRuntim
 }
 
 function prepareAiProviderRequest(settings = {}, originalBody = {}, originalHeaders = {}, originalEndpoint = '', forceStream = false, prefillRetry = null) {
+    if (originalBody.__ovoOutboundHistoryImages) originalBody = applyOutboundHistoryImagePolicy(originalBody, settings);
     if (settings._roleBinding) {
         if (settings._bindingError) throw new Error(settings._bindingError);
         originalBody = { ...originalBody, model: settings.model };
@@ -879,7 +882,8 @@ function prepareAiProviderRequest(settings = {}, originalBody = {}, originalHead
                 ...originalBody.contents.map(content => ({ role: content.role === 'model' ? 'assistant' : 'user', content: (content.parts || []).map(part => {
                     if (part.text !== undefined) return { type: 'text', text: part.text };
                     const inline = part.inlineData || part.inline_data;
-                    return inline ? { type: 'image_url', image_url: { url: `data:${inline.mimeType || inline.mime_type};base64,${inline.data}` } } : null;
+                    if (inline) return { type: 'image_url', image_url: { url: `data:${inline.mimeType || inline.mime_type};base64,${inline.data}` } };
+                    return part.fileData?.fileUri ? { type: 'image_url', image_url: { url: part.fileData.fileUri } } : null;
                 }).filter(Boolean), ...(content.__ovoReplyPrefill ? { __ovoReplyPrefill: content.__ovoReplyPrefill } : {}) }))
             ];
             const temperature = originalBody.generationConfig?.temperature;

@@ -7,7 +7,7 @@
         '【一起听邀请】',
         '当聊到音乐、想分享一首歌，或当前对话适合一起听时，可以主动邀请。',
         '一次回复最多发一张邀请卡。已有邀请待回应，或正在一起听时，不重复发。',
-        '要发邀请时，另起一行输出：',
+        '要发邀请时，把整条邀请放在单独一行，不要包在普通消息、双语翻译、思考或代码块里。邀请格式如下：',
         '<music-invite>{"song":"歌名","artist":"歌手","message":"邀请语"}</music-invite>'
     ].join('\n');
     const strip = (value, limit) => typeof value === 'string' ? value.trim().slice(0, limit) : '';
@@ -28,24 +28,46 @@
         if (input) chat.musicTogetherInvitesEnabled = input.checked;
     }
 
-    function readReply(response) {
-        let invite;
-        // Ignore examples in thinking blocks and fenced code. Only independent command lines can send a card.
-        const pattern = /(<(think|thinking)>[\s\S]*?(?:<\/\2>|(?![\s\S]))|^[ \t]*(\x60{3,}|~{3,})[^\r\n]*\r?\n[\s\S]*?(?:^[ \t]*\3[ \t]*\r?$|(?![\s\S])))|^[ \t]*<music-invite>([^\r\n]*)<\/music-invite>[ \t]*\r?$/gim;
-        const text = response.replace(pattern, (whole, protectedText, _thinking, _fence, payload) => {
-            if (protectedText) return whole;
-            if (!invite && payload.length <= 2000) {
-                try {
-                    const data = JSON.parse(payload);
-                    const song = strip(data?.song, 250);
-                    const artist = strip(data?.artist, 400);
-                    const message = strip(data?.message, 300);
-                    if (song && artist && message && !/[\r\n]/.test(song + artist)) invite = { song, artist, message };
-                } catch (_) { /* A malformed invite line is not a chat message. */ }
-            }
+    function removeInviteCommands(text, receiveInvite) {
+        // A new invite or a new chat line ends the search for a matching closing tag.
+        const complete = /<music-invite>((?:(?!<\/?music-invite\b|^[ \t]*\[)[\s\S])*?)<\/music-invite>/gim;
+        const cleaned = text.replace(complete, (_, payload) => {
+            receiveInvite?.(payload.trim());
             return '';
         });
-        return { text, invite };
+        // Remove unmatched tags and the adjacent invite data, stopping before other chat content.
+        const unclosed = /<music-invite(?=[\s>]|$)[ \t]*>?(?:\s*\{[^\r\n<>\[\]}]*(?:\r?\n[ \t]*["']?(?:song|artist|message)["']?[ \t]*:[^\r\n<>\[\]}]*)*(?:\s*\})?)?(?:\s*<\/music-(?:invite)?(?=[\s>]|$)[ \t]*>?)?/gim;
+        const unopened = /(?:\{\s*"(?:song|artist|message)"\s*:[^{}<>]*\}\s*)?<\/music-invite(?=[\s>]|$)[ \t]*>?/gim;
+        const withoutFragments = cleaned.replace(unclosed, '').replace(unopened, '');
+        // A command wrapped as an ordinary message can leave an empty bubble after removal.
+        return withoutFragments === text ? text : withoutFragments.replace(/\[[^\[\]\r\n]+的消息[：:][ \t\r\n]*\]/g, '');
+    }
+
+    function readReply(response) {
+        let invite;
+        const collectInvite = payload => {
+            if (invite || payload.length > 2000) return;
+            try {
+                const data = JSON.parse(payload);
+                const song = strip(data?.song, 250);
+                const artist = strip(data?.artist, 400);
+                const message = strip(data?.message, 300);
+                if (song && artist && message && !/[\r\n]/.test(song + artist)) invite = { song, artist, message };
+            } catch (_) { /* Invalid invite data is discarded. */ }
+        };
+        const protectedBlocks = /(?<thinkingOpen><(?<thinking>think|thinking)>)(?<thinkingText>[\s\S]*?)(?<thinkingClose><\/\k<thinking>>|(?![\s\S]))|(?<fenceOpen>^[ \t]*(?<fence>\x60{3,}|~{3,})[^\r\n]*\r?\n)(?<fenceText>[\s\S]*?)(?<fenceClose>^[ \t]*\k<fence>[ \t]*\r?$|(?![\s\S]))/gim;
+        const sections = [];
+        let cursor = 0;
+        for (const block of response.matchAll(protectedBlocks)) {
+            sections.push(removeInviteCommands(response.slice(cursor, block.index), collectInvite));
+            const { thinkingOpen, thinkingText, thinkingClose, fenceOpen, fenceText, fenceClose } = block.groups;
+            const body = thinkingText ?? fenceText;
+            const cleaned = removeInviteCommands(body);
+            if (cleaned === body || cleaned.trim()) sections.push(thinkingOpen ?? fenceOpen, cleaned, thinkingClose ?? fenceClose);
+            cursor = block.index + block[0].length;
+        }
+        sections.push(removeInviteCommands(response.slice(cursor), collectInvite));
+        return { text: sections.join(''), invite };
     }
 
     function summary(message, chat) {

@@ -101,6 +101,7 @@
   #character-relationships-screen .rel-field { display: grid; gap: 5px; min-width: 0; align-content: start; font-size: 13px; font-weight: 600; }
   #character-relationships-screen .rel-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
   #character-relationships-screen :is(.rel-field input, .rel-field textarea, .rel-field select) { min-width: 0; width: 100%; border: 1px solid var(--rel-line); border-radius: 9px; background: var(--rel-subtle); min-height: 38px; padding: 7px 9px; font-weight: 400; }
+  #character-relationships-screen .rel-count-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
   #character-relationships-screen .rel-field textarea { resize: vertical; }
   #character-relationships-screen .rel-options { display: grid; gap: 6px; }
   #character-relationships-screen .rel-option { display: flex; align-items: center; gap: 8px; padding: 7px 9px; border-radius: 9px; background: var(--rel-subtle); min-height: 38px; }

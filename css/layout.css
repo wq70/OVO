@@ -500,7 +500,7 @@ body.has-statusbar #home-screen {
     left: 12px;
     right: 12px;
     bottom: 35px;
-    background-image: url('https://i.postimg.cc/XvFDdTKY/Smart-Select-20251013-023208.jpg');
+    background-image: url('../assets/home-icons/Smart-Select-20251013-023208.jpg');
     background-size: cover;
     background-position: center;
     box-shadow: inset 0px 1px 4px var(--ovo-night-shadow, rgba(0, 0, 0, 0.25));

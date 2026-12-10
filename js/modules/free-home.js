@@ -130,13 +130,13 @@ function freeHomeAddMissingPlaceholders(layout) {
 
 function freeHomeWidgetSnapshot(widget, settings = {}) {
     const value = settings && typeof settings === 'object' ? settings : {};
-    if (widget === 'photo') return { ...value, image: value.image ?? db.homeWidgetSettings?.polaroidImage ?? 'https://i.postimg.cc/XvFDdTKY/Smart-Select-20251013-023208.jpg' };
+    if (widget === 'photo') return { ...value, image: resolveHomeImage(value.image ?? db.homeWidgetSettings?.polaroidImage ?? DEFAULT_HOME_PHOTO) };
     if (widget === 'ins') {
         const classic = db.insWidgetSettings || {};
         return {
             ...value,
-            avatar1: value.avatar1 ?? classic.avatar1 ?? 'https://i.postimg.cc/Y96LPskq/o-o-2.jpg',
-            avatar2: value.avatar2 ?? classic.avatar2 ?? 'https://i.postimg.cc/GtbTnxhP/o-o-1.jpg',
+            avatar1: resolveHomeImage(value.avatar1 ?? classic.avatar1 ?? DEFAULT_INS_AVATAR1),
+            avatar2: resolveHomeImage(value.avatar2 ?? classic.avatar2 ?? DEFAULT_INS_AVATAR2),
             bubble1: value.bubble1 ?? classic.bubble1 ?? 'love u.',
             bubble2: value.bubble2 ?? classic.bubble2 ?? 'miss u.'
         };
@@ -301,7 +301,7 @@ function freeHomeAppName(id) {
 }
 
 function freeHomeIcon(id) {
-    return (db.customIcons && db.customIcons[id]) || defaultIcons[id]?.url || '';
+    return resolveHomeImage(db.customIcons?.[id]) || defaultIcons[id]?.url || '';
 }
 
 function freeHomeClassicWidget(item) {

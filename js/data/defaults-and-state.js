@@ -100,27 +100,45 @@ const HOME_PLACEHOLDER_APPS = {
     'observatory-app': { name: '观星台', url: './assets/home-icons/alternate-curious-rabbit.png' }
 };
 
+const legacyHomeImageUrls = new Map();
+
+function builtInHomeImage(originalPath) {
+    const filename = originalPath.slice(originalPath.lastIndexOf('/') + 1);
+    const localUrl = `./assets/home-icons/${filename}`;
+    legacyHomeImageUrls.set(`https://i.postimg.cc/${originalPath}`, localUrl);
+    return localUrl;
+}
+
+function resolveHomeImage(url) {
+    return legacyHomeImageUrls.get(url) ?? url;
+}
+
+const DEFAULT_INS_AVATAR1 = builtInHomeImage('Y96LPskq/o-o-2.jpg');
+const DEFAULT_INS_AVATAR2 = builtInHomeImage('GtbTnxhP/o-o-1.jpg');
+const DEFAULT_HOME_PHOTO = builtInHomeImage('XvFDdTKY/Smart-Select-20251013-023208.jpg');
+const DEFAULT_WALLPAPER_URL = builtInHomeImage('W4Z9R9x4/ins-1.jpg');
+
 const defaultIcons = {
-    'chat-list-screen': {name: '404', url: 'https://i.postimg.cc/VvQB8dQT/chan-143.png'},
-    'api-settings-screen': {name: 'api', url: 'https://i.postimg.cc/mr45mv5b/png-(103).png'},
-    'wallpaper-screen': {name: '壁纸', url: 'https://i.postimg.cc/3wqFttL3/chan-90.png'},
-    'world-book-screen': {name: '世界书', url: 'https://i.postimg.cc/prCWkrKT/chan-74.png'},
-    'customize-screen': {name: '自定义', url: 'https://i.postimg.cc/vZVdC7gt/chan-133.png'},
-    'font-settings-screen': {name: '字体', url: 'https://i.postimg.cc/FzVtC0x4/chan-21.png'},
-    'tutorial-screen': {name: '教程', url: 'https://i.postimg.cc/6QgNzCFf/chan-118.png'},
-    'day-mode-btn': {name: '白昼模式', url: 'https://i.postimg.cc/Jz0tYqnT/chan-145.png'},
-    'night-mode-btn': {name: '夜间模式', url: 'https://i.postimg.cc/htYvkdQK/chan-146.png'},
-    'forum-screen': {name: '论坛', url: 'https://i.postimg.cc/fyPVBZf1/1758451183605.png'},
+    'chat-list-screen': {name: '404', url: builtInHomeImage('VvQB8dQT/chan-143.png')},
+    'api-settings-screen': {name: 'api', url: builtInHomeImage('mr45mv5b/png-(103).png')},
+    'wallpaper-screen': {name: '壁纸', url: builtInHomeImage('3wqFttL3/chan-90.png')},
+    'world-book-screen': {name: '世界书', url: builtInHomeImage('prCWkrKT/chan-74.png')},
+    'customize-screen': {name: '自定义', url: builtInHomeImage('vZVdC7gt/chan-133.png')},
+    'font-settings-screen': {name: '字体', url: builtInHomeImage('FzVtC0x4/chan-21.png')},
+    'tutorial-screen': {name: '教程', url: builtInHomeImage('6QgNzCFf/chan-118.png')},
+    'day-mode-btn': {name: '白昼模式', url: builtInHomeImage('Jz0tYqnT/chan-145.png')},
+    'night-mode-btn': {name: '夜间模式', url: builtInHomeImage('htYvkdQK/chan-146.png')},
+    'forum-screen': {name: '论坛', url: builtInHomeImage('fyPVBZf1/1758451183605.png')},
     'read-together-app': {name: '一起读', url: './assets/home-icons/read-together.png'},
-    'music-screen': {name: '音乐', url: 'https://i.postimg.cc/ydd65txK/1758451018266.png'},
-    'diary-screen': {name: '日记本', url: 'https://i.postimg.cc/bJBLzmFH/chan-70.png'},
-    'piggy-bank-screen': {name: '存钱罐', url: 'https://i.postimg.cc/3RmWRRtS/chan-18.png'},
-    'pomodoro-screen': {name: '番茄钟', url: 'https://i.postimg.cc/PrYGRDPF/chan-76.png'},
-    'storage-analysis-screen': {name: '存储分析', url: 'https://i.postimg.cc/J0F3Lt0T/chan-107.png'},
-    'magic-room-screen': {name: '魔法屋', url: 'https://i.postimg.cc/hPCcZG3v/png-(143).png'},
-    'appearance-settings-screen': {name: '外观设置', url: 'https://i.postimg.cc/KcgT1wzQ/DF424409FC54EDFF74D78ECB1311E1D7.png'},
-    'theater-screen': {name: '小剧场', url: 'https://i.postimg.cc/t4gXjG8P/7632D362A35EC703E7A81F6FF0F8AE34.png'},
-    'biekan-app': {name: 'MCP', url: 'https://i.postimg.cc/5y6G7fn4/5A615115038157EA857BB5D4D8E54EC7.png'},
+    'music-screen': {name: '音乐', url: builtInHomeImage('ydd65txK/1758451018266.png')},
+    'diary-screen': {name: '日记本', url: builtInHomeImage('bJBLzmFH/chan-70.png')},
+    'piggy-bank-screen': {name: '存钱罐', url: builtInHomeImage('3RmWRRtS/chan-18.png')},
+    'pomodoro-screen': {name: '番茄钟', url: builtInHomeImage('PrYGRDPF/chan-76.png')},
+    'storage-analysis-screen': {name: '存储分析', url: builtInHomeImage('J0F3Lt0T/chan-107.png')},
+    'magic-room-screen': {name: '魔法屋', url: builtInHomeImage('hPCcZG3v/png-(143).png')},
+    'appearance-settings-screen': {name: '外观设置', url: builtInHomeImage('KcgT1wzQ/DF424409FC54EDFF74D78ECB1311E1D7.png')},
+    'theater-screen': {name: '小剧场', url: builtInHomeImage('t4gXjG8P/7632D362A35EC703E7A81F6FF0F8AE34.png')},
+    'biekan-app': {name: 'MCP', url: builtInHomeImage('5y6G7fn4/5A615115038157EA857BB5D4D8E54EC7.png')},
     ...HOME_PLACEHOLDER_APPS
 };
 
@@ -214,6 +232,24 @@ if (typeof window !== 'undefined') window.globalSettingKeysForBackup = globalSet
 
 const appVersion = "6.9.6";
 const updateLog = [
+    {
+        version: "6.9.6",
+        date: "2026-12-10",
+        revision: "2026-12-10.2",
+        notes: [
+            "## 补充更新",
+            "**修复思维链预设保存问题。** 旧预设的条目可以正常编辑保存，切换场景参数后会自动保存。思维链预设用来设置模型在不同聊天场景里怎样思考和组织回复。",
+            "**优化 Token 用量面板。** Token 是模型计算用量的单位。现在可以查看带入了多少条消息、多少张图片，以及各项文字内容的用量占比。估算值仅供参考，实际用量以模型服务返回的数据为准。",
+            "**修复提示词带图问题。** 引用聊天记录或收藏时，符合发送条件的图片会作为附件带上，避免图片数据混进发给模型的文字里。",
+            "**支持发送历史照片原图。** 没有文字描述的历史照片，在模型支持识图且设置允许发送图片时，可以按原图发送。已有描述的照片优先使用文字描述。",
+            "**修复「一起听」邀请格式跑偏的问题。** 能识别更多格式的邀请并显示为邀请卡片，也会清理误混进聊天里的指令文字。",
+            "**修复头像挂件预览变形。** 不同比例的头像会按固定尺寸显示，避免把预览撑变形。",
+            "**「一起听」支持在聊天中控制播放。** 可以请角色暂停、继续播放、切到上一首或下一首，也可以直接点名换一首歌。",
+            "**生成人脉时可以自己填人数，也可以随机选人数。** 还能填写补充要求。开始生成后可以先去其他页面，完成后会在应用里提示，回到角色关系页就能查看、修改并挑选要保存的人物。",
+            "**桌面自带图片改为随网页一起加载。** 原有的默认应用图标、壁纸和小组件图片都保留，改用项目里自带的图片文件。",
+            "**优化状态栏历史的暗色显示。** 调整了背景变暗和模糊的效果，历史面板的按钮和文字在暗色模式下更容易看清。"
+        ]
+    },
     {
         version: "6.9.6",
         date: "2026-12-10",
@@ -1016,7 +1052,7 @@ var db = {
     vectorApiSettings: {},
     apiNodes: [],
     apiNodeRoutes: {},
-    wallpaper: 'https://i.postimg.cc/W4Z9R9x4/ins-1.jpg',
+    wallpaper: DEFAULT_WALLPAPER_URL,
     globalChatWallpaper: '',
     globalCallWallpaper: '',
     wallpaperAppearance: {},
@@ -1069,9 +1105,9 @@ var db = {
         globalWorldBookIds: []
     },
     insWidgetSettings: {
-        avatar1: 'https://i.postimg.cc/Y96LPskq/o-o-2.jpg',
+        avatar1: DEFAULT_INS_AVATAR1,
         bubble1: 'love u.',
-        avatar2: 'https://i.postimg.cc/GtbTnxhP/o-o-1.jpg',
+        avatar2: DEFAULT_INS_AVATAR2,
         bubble2: 'miss u.'
     },
     chatFolders: [],

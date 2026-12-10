@@ -134,7 +134,9 @@ function initCotSettings() {
     document.getElementById('cot-item-lock')?.addEventListener('change', updateCotItemLockState);
     initCotPromptDialog();
 
-    document.getElementById('cot-save-policy-btn')?.addEventListener('click', saveCotModePolicy);
+    Object.values(COT_POLICY_FIELDS).forEach(id => {
+        document.getElementById(id)?.addEventListener('change', saveCotModePolicy);
+    });
     document.getElementById('cot-quick-reply-switch')?.addEventListener('change', async event => {
         const quickReplyEnabled = event.target.checked;
         const original = document.getElementById('quick-reply-switch');
@@ -478,33 +480,56 @@ function loadCotModePolicy() {
 }
 
 async function saveCotModePolicy() {
-    const previous = db.cotSettings?.modePolicies?.[currentCotMode];
+    const mode = currentCotMode;
+    const previous = db.cotSettings?.modePolicies?.[mode];
+    const inputs = [];
     const policy = {
         ...COT_POLICY_DEFAULTS,
         ...previous,
         triggerMode: previous?.triggerMode || (previous?.runMode ? 'off' : COT_POLICY_DEFAULTS.triggerMode)
     };
     Object.entries(COT_POLICY_FIELDS).forEach(([key, id]) => {
-        policy[key] = document.getElementById(id)?.value || COT_POLICY_DEFAULTS[key] || '';
+        const input = document.getElementById(id);
+        if (input) inputs.push(input);
+        policy[key] = input?.value || COT_POLICY_DEFAULTS[key] || '';
     });
     const usesDefaults = Object.entries(COT_POLICY_DEFAULTS).every(([key, value]) => (policy[key] || value) === value)
         && !['triggerContent', 'prefillContent', 'simulatedPrefillContent', 'tagStart', 'tagEnd'].some(key => policy[key]);
+    const status = document.getElementById('cot-policy-status');
     if (usesDefaults) {
-        if (db.cotSettings?.modePolicies?.[currentCotMode]) {
-            delete db.cotSettings.modePolicies[currentCotMode];
-            await saveCotGlobalSettings();
+        if (!previous) {
+            if (status) status.textContent = '当前沿用现有设置';
+            return;
         }
-        const status = document.getElementById('cot-policy-status');
-        if (status) status.textContent = '当前沿用现有设置';
-        return showToast('当前场景沿用现有设置');
+        delete db.cotSettings.modePolicies[mode];
+    } else {
+        if (!db.cotSettings) db.cotSettings = { enabled: false, activePresetId: 'default' };
+        if (!db.cotSettings.modePolicies) db.cotSettings.modePolicies = {};
+        policy.runMode = ['default', 'off'].includes(policy.nativeEffort) ? 'preset' : 'native_preset';
+        db.cotSettings.modePolicies[mode] = policy;
     }
-    if (!db.cotSettings) db.cotSettings = { enabled: false, activePresetId: 'default' };
-    if (!db.cotSettings.modePolicies) db.cotSettings.modePolicies = {};
-    policy.runMode = ['default', 'off'].includes(policy.nativeEffort) ? 'preset' : 'native_preset';
-    db.cotSettings.modePolicies[currentCotMode] = policy;
-    await saveCotGlobalSettings();
-    const status = document.getElementById('cot-policy-status'); if (status) status.textContent = '已保存';
-    showToast('当前场景设置已保存');
+
+    const activeInput = inputs.find(input => input === document.activeElement);
+    inputs.forEach(input => { input.disabled = true; });
+    if (status) status.textContent = '正在保存…';
+    const saved = await saveGlobalSettings(['cotSettings']);
+    inputs.forEach(input => { input.disabled = false; });
+    if (currentCotMode === mode && activeInput?.getClientRects().length && document.activeElement === document.body) {
+        activeInput.focus({ preventScroll: true });
+    }
+
+    if (saved === false) {
+        if (previous) db.cotSettings.modePolicies[mode] = previous;
+        else delete db.cotSettings.modePolicies[mode];
+        if (currentCotMode === mode) {
+            loadCotModePolicy();
+            if (status) status.textContent = '保存失败，请重新选择';
+        }
+        return;
+    }
+    if (currentCotMode === mode && status) {
+        status.textContent = usesDefaults ? '当前沿用现有设置' : '已保存';
+    }
 }
 
 // 渲染预设下拉框
@@ -750,6 +775,7 @@ function renderCotItems(revealIndex = -1) {
 
         // 编辑按钮
         const editBtn = createIconBtn('✎', () => openEditCotItemModal(item));
+        editBtn.classList.add('cot-item-edit-btn');
         btnGroup.appendChild(editBtn);
         
         // 删除按钮 (锁定条目不可删除)
@@ -956,69 +982,70 @@ function focusCotItemField(input) {
 // 保存条目
 async function saveCotItem(e) {
     e.preventDefault();
+    const saveButton = e.currentTarget.querySelector('button[type="submit"]');
+    if (saveButton.disabled) return;
+
     const id = document.getElementById('cot-item-id').value;
     const name = document.getElementById('cot-item-name').value.trim();
     const content = document.getElementById('cot-item-content').value;
-    const behavior = readCotItemBehavior();
-
     if (!name) return showToast('请输入条目名称');
-    if (!behavior) return;
 
-    let activeId;
-    if (currentCotMode === 'chat') {
-        activeId = db.cotSettings.activePresetId;
-    } else if (currentCotMode === 'call') {
-        activeId = db.cotSettings.activeCallPresetId;
-    } else if (currentCotMode === 'offline') {
-        activeId = db.cotSettings.activeOfflinePresetId;
-    }
-    const activePreset = db.cotPresets.find(p => p.id === activeId);
-    if (!activePreset) return;
+    const items = getActiveCotPreset()?.items;
+    if (!items) return;
+    const existingIndex = id ? items.findIndex(item => item.id === id) : -1;
+    if (id && existingIndex < 0) return;
+    const previous = items[existingIndex];
+    const rules = readCotItemRules(usesLegacyCotItemRules(previous));
+    if (!rules) return;
 
-    if (id) {
-        // 编辑现有
-        const item = activePreset.items.find(i => i.id === id);
-        if (item) {
-            item.name = name;
-            item.content = content;
-            item.enabled = behavior.status === 'enabled';
-            item.locked = behavior.lock === 'locked';
-            item.behavior = behavior;
-        }
+    const status = document.getElementById('cot-item-status').value;
+    const lock = document.getElementById('cot-item-lock').value;
+    const item = {
+        ...previous,
+        id: id || `cot_item_${Date.now()}`,
+        name,
+        content,
+        enabled: status === 'enabled',
+        locked: lock === 'locked'
+    };
+    if (Object.keys(rules).length) {
+        item.behavior = { ...rules, status, lock };
     } else {
-        // 新建：插入到倒数第二个位置（即尾声之前），如果存在尾声的话
-        const newItem = {
-            id: `cot_item_${Date.now()}`,
-            name: name,
-            content: content,
-            enabled: behavior.status === 'enabled',
-            locked: behavior.lock === 'locked',
-            behavior
-        };
-        
-        // 查找最后一个锁定条目（通常是尾声）
-        const lastLockedIndex = activePreset.items.map(i => i.locked).lastIndexOf(true);
-        
-        if (lastLockedIndex !== -1 && lastLockedIndex === activePreset.items.length - 1) {
-            // 如果最后一个是锁定的，插入到它前面
-            activePreset.items.splice(lastLockedIndex, 0, newItem);
-        } else {
-            // 否则追加到末尾
-            activePreset.items.push(newItem);
-        }
+        delete item.behavior;
     }
 
-    await saveCotGlobalSettings();
+    // 新条目放在锁定尾声前，否则追加到列表末尾。
+    const insertIndex = previous ? existingIndex : items.length - (items.at(-1)?.locked === true ? 1 : 0);
+    saveButton.disabled = true;
+    items.splice(insertIndex, previous ? 1 : 0, item);
+    const saved = await saveGlobalSettings(['cotPresets']);
+    saveButton.disabled = false;
+    if (saved === false) {
+        const index = items.indexOf(item);
+        if (index >= 0) {
+            if (previous) items[index] = previous;
+            else items.splice(index, 1);
+        }
+        return;
+    }
+
     document.getElementById('cot-item-edit-modal').classList.remove('visible');
     renderCotItems();
+    const editButton = previous && document.querySelector(`[data-cot-index="${insertIndex}"] .cot-item-edit-btn`);
+    (editButton || document.getElementById('cot-add-item-btn')).focus({ preventScroll: true });
     showToast('条目已保存');
 }
 
-const COT_ITEM_SELECTS = {
-    status: 'cot-item-status', lock: 'cot-item-lock', type: 'cot-item-type', role: 'cot-item-role',
+const COT_ITEM_RULE_SELECTS = {
+    type: 'cot-item-type', role: 'cot-item-role',
     position: 'cot-item-position', nativeRelation: 'cot-item-native-relation', prefillEffect: 'cot-item-prefill-effect',
     incompatible: 'cot-item-incompatible', outputTarget: 'cot-item-output', condition: 'cot-item-condition'
 };
+
+function usesLegacyCotItemRules(item) {
+    return Boolean(item && (!item.behavior?.scopes?.length ||
+        Object.keys(COT_ITEM_RULE_SELECTS).some(key => !item.behavior[key])));
+}
 
 function renderCotItemNodeChoices(selected = []) {
     const box = document.getElementById('cot-item-node-list');
@@ -1038,42 +1065,50 @@ function renderCotItemNodeChoices(selected = []) {
 
 function setCotItemEditorValues(item) {
     const behavior = item?.behavior || {};
-    Object.entries(COT_ITEM_SELECTS).forEach(([key, id]) => {
+    const legacy = usesLegacyCotItemRules(item);
+    document.getElementById('cot-item-status').value = item ? (item.enabled === false ? 'disabled' : 'enabled') : '';
+    document.getElementById('cot-item-lock').value = item ? (item.locked ? 'locked' : 'editable') : '';
+    Object.entries(COT_ITEM_RULE_SELECTS).forEach(([key, id]) => {
         const input = document.getElementById(id);
-        if (!input) return;
-        if (key === 'status') input.value = item ? (item.enabled === false ? 'disabled' : 'enabled') : '';
-        else if (key === 'lock') input.value = item ? (item.locked ? 'locked' : 'editable') : '';
-        else input.value = behavior[key] || '';
+        input.value = behavior[key] || '';
+        input.required = !legacy;
+        input.options[0].textContent = legacy ? '沿用旧规则' : '请选择';
     });
-    document.querySelectorAll('input[name="cot-item-scope"]').forEach(input => { input.checked = behavior.scopes?.includes(input.value) || false; });
+    const scopeFieldset = document.querySelector('#cot-item-edit-form .cot-item-scope-fieldset');
+    scopeFieldset.querySelector('legend').textContent = legacy ? '适用场景（可选）' : '适用场景（至少选择一项）';
+    scopeFieldset.querySelectorAll('input[name="cot-item-scope"]').forEach(input => { input.checked = behavior.scopes?.includes(input.value) || false; });
     document.getElementById('cot-item-condition-value').value = behavior.conditionValue || '';
     renderCotItemNodeChoices(behavior.nodeIds || []);
-    const legacy = document.getElementById('cot-item-legacy-notice'); if (legacy) legacy.hidden = !item || !!item.behavior;
+    document.getElementById('cot-item-legacy-notice').hidden = !legacy;
 }
 
-function readCotItemBehavior() {
+function readCotItemRules(allowPartial) {
     const values = {};
-    for (const [key, id] of Object.entries(COT_ITEM_SELECTS)) {
-        values[key] = document.getElementById(id)?.value || '';
-        if (!values[key]) { showToast('请完成条目的所有选择项'); return null; }
+    for (const [key, id] of Object.entries(COT_ITEM_RULE_SELECTS)) {
+        const value = document.getElementById(id).value;
+        if (value) values[key] = value;
     }
-    values.scopes = Array.from(document.querySelectorAll('input[name="cot-item-scope"]:checked')).map(input => input.value);
-    if (!values.scopes.length) {
+    const scopes = Array.from(document.querySelectorAll('input[name="cot-item-scope"]:checked'), input => input.value);
+    if (!allowPartial && !scopes.length) {
         focusCotItemField(document.querySelector('input[name="cot-item-scope"]'));
         showToast('请至少选择一个适用场景');
         return null;
     }
-    values.nodeIds = Array.from(document.querySelectorAll('input[name="cot-item-node"]:checked')).map(input => input.value);
-    values.conditionValue = document.getElementById('cot-item-condition-value')?.value.trim() || '';
-    if (values.condition === 'custom' && !values.conditionValue) {
-        focusCotItemField(document.getElementById('cot-item-condition-value'));
+    const nodeIds = Array.from(document.querySelectorAll('input[name="cot-item-node"]:checked'), input => input.value);
+    const conditionInput = document.getElementById('cot-item-condition-value');
+    const conditionValue = conditionInput.value.trim();
+    if (values.condition === 'custom' && !conditionValue) {
+        focusCotItemField(conditionInput);
         showToast('请填写自定义触发条件');
         return null;
     }
     if (values.condition === 'custom') {
-        try { new RegExp(values.conditionValue, 'i'); } catch (_) { focusCotItemField(document.getElementById('cot-item-condition-value')); showToast('自定义条件不是有效的匹配表达式'); return null; }
+        try { new RegExp(conditionValue, 'i'); } catch (_) { focusCotItemField(conditionInput); showToast('自定义条件不是有效的匹配表达式'); return null; }
     }
-    if (values.outputTarget === 'xml' && !/^[A-Za-z][\w.-]*$/.test(values.conditionValue)) { focusCotItemField(document.getElementById('cot-item-condition-value')); showToast('输出到 XML 时，请在自定义条件/模型匹配框填写有效标签名'); return null; }
+    if (values.outputTarget === 'xml' && !/^[A-Za-z][\w.-]*$/.test(conditionValue)) { focusCotItemField(conditionInput); showToast('输出到 XML 时，请在自定义条件/模型匹配框填写有效标签名'); return null; }
+    if (scopes.length) values.scopes = scopes;
+    if (nodeIds.length || !allowPartial) values.nodeIds = nodeIds;
+    if (conditionValue || !allowPartial) values.conditionValue = conditionValue;
     return values;
 }
 

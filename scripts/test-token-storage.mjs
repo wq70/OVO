@@ -17,6 +17,7 @@ const tokenContext = vm.createContext({
     generateGroupSystemPrompt: () => '群聊规则。',
     filterHistoryForAI: (_, history) => history
 });
+vm.runInContext(fs.readFileSync('js/core/ui-and-content-utils.js', 'utf8'), tokenContext);
 vm.runInContext(fs.readFileSync('js/modules/chat-ai/token-stats.js', 'utf8'), tokenContext);
 const privateResult = vm.runInContext("getChatTokenBreakdown('char-1', 'private')", tokenContext);
 assert.equal(privateResult.mediaCount, 1);

@@ -54,6 +54,8 @@ function getNodeReplyWordCountRule(wordCount, isDefault = false) {
 function generatePrivateSystemPromptBase(character, opts) {
     const includeOnlineStatus = character.onlineStatusPromptEnabled !== false;
     opts = opts || {};
+    let historyContext = opts.historyContext;
+    const historyTextFor = message => (historyContext ??= createOutboundHistoryContext()).messageText(message);
     const activeNode = !opts.tavernStory && character.activeNodeId && character.nodes?.find(node => node.id === character.activeNodeId);
     const baseMode = activeNode?.customConfig?.baseMode ||
         (activeNode?.type === 'offline' || (activeNode?.type === 'spinoff' && activeNode.spinoffMode === 'offline') ? 'offline' : 'online');
@@ -141,14 +143,13 @@ function generatePrivateSystemPromptBase(character, opts) {
                     if (typeof filterHistoryForAI === 'function') {
                         recentGroupHistory = filterHistoryForAI(group, recentGroupHistory);
                     }
-                    recentGroupHistory = recentGroupHistory.filter(m => !m.isContextDisabled);
+                    recentGroupHistory = recentGroupHistory.filter(m => isOutboundHistoryMessage(m) && !m.isContextDisabled);
                     if (groupFavoritedJournalsText || recentGroupHistory.length > 0) {
                         groupMemoryContext += `\n【群聊"${group.name}"的背景信息】\n`;
                         if (groupFavoritedJournalsText) groupMemoryContext += `群聊总结：\n${groupFavoritedJournalsText}\n`;
                         if (recentGroupHistory.length > 0) {
                             const historyText = recentGroupHistory.map(m => {
-                                let content = m.content;
-                                if (m.parts && m.parts.length > 0) content = m.parts.map(p => p.text || '[图片]').join('');
+                                const content = historyTextFor(m);
                                 const senderName = m.senderId ? (group.members.find(mem => mem.id === m.senderId)?.groupNickname || '未知') : (m.role === 'user' ? group.me.nickname : '系统');
                                 return `${senderName}: ${content}`;
                             }).join('\n');
@@ -221,23 +222,9 @@ function generatePrivateSystemPromptBase(character, opts) {
             template += `\n\n【消息收藏功能】\n你可以主动收藏用户发送的重要消息，以便日后回顾。在 <think> 中可先思考是否需要收藏。\n\n**使用方法**：在回复中加入指令 [FAVORITE:消息ID:收藏寄语]。每条用户消息在上下文中以 [id:消息ID] 标注在消息开头，请使用该 ID。\n\n**收藏标准**：用户分享的重要个人信息（梦想、价值观、经历）、情感转折点的关键对话、用户明确表达的喜好或厌恶、对建立深层关系有帮助的信息。只收藏用户的消息，不要过度收藏，寄语简短精炼（20字以内）。静默收藏，不要在对话中提及收藏行为。\n\n**示例**：若决定收藏某条用户消息（其前有 [id:msg_123]），在回复中写 [FAVORITE:msg_123:他的童年梦想，反映核心价值观]，再写你的正常聊天内容。`;
         }
 
-        if (character.charAwareUserFavorites) {
-            const allFavs = db.favorites || [];
-            let userFavs = allFavs.filter(f => f.favoriteBy === 'user');
-            if (character.awareFavoriteScope !== 'all') {
-                userFavs = userFavs.filter(f => f.chatId === character.id && f.chatType === 'private');
-            }
-            if (userFavs.length > 0) {
-                let favText = '';
-                userFavs.forEach(f => {
-                    favText += `- 内容：${f.content || ''}`;
-                    if (f.note) {
-                        favText += ` （用户寄语：${f.note}）`;
-                    }
-                    favText += `\n`;
-                });
-                template += `\n\n【用户收藏的内容】\n这是用户在${character.awareFavoriteScope === 'all' ? '所有对话' : '与你的对话'}中主动收藏的消息内容，你可以借此了解用户的喜好和内心想法：\n${favText}`;
-            }
+        const favoriteLines = character.charAwareUserFavorites ? getUserFavoritePromptLines(character, opts.historyContext) : '';
+        if (favoriteLines) {
+            template += `\n\n【用户收藏的内容】\n这是用户在${character.awareFavoriteScope === 'all' ? '所有对话' : '与你的对话'}中主动收藏的消息内容，你可以借此了解用户的喜好和内心想法：\n${favoriteLines}\n`;
         }
 
         if (opts && opts.historyText) {
@@ -328,15 +315,14 @@ function generatePrivateSystemPromptBase(character, opts) {
                     if (typeof filterHistoryForAI === 'function') {
                         pastOnlineMsgs = filterHistoryForAI(character, pastOnlineMsgs);
                     }
-                    pastOnlineMsgs = pastOnlineMsgs.filter(m => !m.isContextDisabled && !m.isThinking);
+                    pastOnlineMsgs = pastOnlineMsgs.filter(m => isOutboundHistoryMessage(m) && !m.isContextDisabled && !m.isThinking);
                     
                     const maxMemory = character.maxMemory || 20;
                     pastOnlineMsgs = pastOnlineMsgs.slice(-maxMemory);
                     
                     if (pastOnlineMsgs.length > 0) {
                         const pastOnlineText = pastOnlineMsgs.map(m => {
-                            let content = m.content;
-                            if (m.parts && m.parts.length > 0) content = m.parts.map(p => p.text || '[图片]').join('');
+                            const content = historyTextFor(m);
                             const senderName = m.role === 'user' ? character.myName : character.realName;
                             return `${senderName}: ${content}`;
                         }).join('\n');
@@ -370,14 +356,13 @@ function generatePrivateSystemPromptBase(character, opts) {
                             if (typeof filterHistoryForAI === 'function') {
                                 recentGroupHistory = filterHistoryForAI(group, recentGroupHistory);
                             }
-                            recentGroupHistory = recentGroupHistory.filter(m => !m.isContextDisabled);
+                            recentGroupHistory = recentGroupHistory.filter(m => isOutboundHistoryMessage(m) && !m.isContextDisabled);
                             if (groupFavoritedJournalsText || recentGroupHistory.length > 0) {
                                 groupMemoryContext += `\n【群聊"${group.name}"的背景信息】\n`;
                                 if (groupFavoritedJournalsText) groupMemoryContext += `群聊总结：\n${groupFavoritedJournalsText}\n`;
                                 if (recentGroupHistory.length > 0) {
                                     const historyText = recentGroupHistory.map(m => {
-                                        let content = m.content;
-                                        if (m.parts && m.parts.length > 0) content = m.parts.map(p => p.text || '[图片]').join('');
+                                        const content = historyTextFor(m);
                                         const senderName = m.senderId ? (group.members.find(mem => mem.id === m.senderId)?.groupNickname || '未知') : (m.role === 'user' ? group.me.nickname : '系统');
                                         return `${senderName}: ${content}`;
                                     }).join('\n');
@@ -842,7 +827,7 @@ function generatePrivateSystemPromptBase(character, opts) {
                     if (typeof filterHistoryForAI === 'function') {
                         recentGroupHistory = filterHistoryForAI(group, recentGroupHistory);
                     }
-                    recentGroupHistory = recentGroupHistory.filter(m => !m.isContextDisabled);
+                    recentGroupHistory = recentGroupHistory.filter(m => isOutboundHistoryMessage(m) && !m.isContextDisabled);
                     
                     if (groupFavoritedJournalsText || recentGroupHistory.length > 0) {
                         groupMemoryContext += `\n【群聊"${group.name}"的背景信息】\n`;
@@ -853,10 +838,7 @@ function generatePrivateSystemPromptBase(character, opts) {
                         
                         if (recentGroupHistory.length > 0) {
                             const historyText = recentGroupHistory.map(m => {
-                                let content = m.content;
-                                if (m.parts && m.parts.length > 0) {
-                                    content = m.parts.map(p => p.text || '[图片]').join('');
-                                }
+                                const content = historyTextFor(m);
                                 // 简化消息格式，只保留关键信息
                                 const senderName = m.senderId ? 
                                     (group.members.find(mem => mem.id === m.senderId)?.groupNickname || '未知') : 
@@ -924,28 +906,9 @@ function generatePrivateSystemPromptBase(character, opts) {
 **示例**：若决定收藏某条用户消息（其前有 [id:msg_123]），在回复中写 [FAVORITE:msg_123:他的童年梦想，反映核心价值观]，再写你的正常聊天内容。`;
     }
 
-    if (character.charAwareUserFavorites) {
-        const allFavs = db.favorites || [];
-        let userFavs = allFavs.filter(f => f.favoriteBy === 'user');
-        
-        if (character.awareFavoriteScope === 'all') {
-            // 包含所有的收藏
-        } else {
-            // 仅当前角色
-            userFavs = userFavs.filter(f => f.chatId === character.id && f.chatType === 'private');
-        }
-        
-        if (userFavs.length > 0) {
-            let favText = '';
-            userFavs.forEach(f => {
-                favText += `- 内容：${f.content || ''}`;
-                if (f.note) {
-                    favText += ` （用户寄语：${f.note}）`;
-                }
-                favText += `\n`;
-            });
-            prompt += `\n\n【用户收藏的内容】\n这是用户在${character.awareFavoriteScope === 'all' ? '所有对话' : '与你的对话'}中主动收藏的消息内容，你可以借此了解用户的喜好和内心想法：\n${favText}`;
-        }
+    const favoriteLines = character.charAwareUserFavorites ? getUserFavoritePromptLines(character, opts.historyContext) : '';
+    if (favoriteLines) {
+        prompt += `\n\n【用户收藏的内容】\n这是用户在${character.awareFavoriteScope === 'all' ? '所有对话' : '与你的对话'}中主动收藏的消息内容，你可以借此了解用户的喜好和内心想法：\n${favoriteLines}\n`;
     }
 
     if (character.myName) {

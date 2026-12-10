@@ -740,12 +740,7 @@ function generateGroupSystemPrompt(group, opts) {
         const perMemberHistoryCount = isNaN(rawHistoryCount) ? 20 : Math.max(0, Math.min(rawHistoryCount, 200));
         const perMemberSummaryCount = isNaN(rawSummaryCount) ? 0 : Math.max(0, Math.min(rawSummaryCount, 50));
 
-        const formatMsgContent = (m) => {
-            if (m && Array.isArray(m.parts) && m.parts.length > 0) {
-                return m.parts.map(p => p.text || '[图片]').join('');
-            }
-            return (m && m.content) ? m.content : '';
-        };
+        const historyContext = opts.historyContext || createOutboundHistoryContext();
 
         let privateMemoryContext = '';
 
@@ -780,12 +775,12 @@ function generateGroupSystemPrompt(group, opts) {
                     recent = filterHistoryForAI(char, recent);
                 }
                 recent = recent
-                    .filter(m => !m.isContextDisabled)
+                    .filter(m => isOutboundHistoryMessage(m) && !m.isContextDisabled)
                     .filter(m => m.role === 'user' || m.role === 'assistant');
 
                 if (recent.length > 0) {
                     memberHistoryText = recent.map(m => {
-                        const content = formatMsgContent(m);
+                        const content = historyContext.messageText(m);
                         const sender = (m.role === 'user')
                             ? ((group.me && group.me.nickname) ? group.me.nickname : '我')
                             : (member.realName || member.groupNickname || '成员');

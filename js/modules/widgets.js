@@ -1,9 +1,5 @@
 // --- 小组件管理 (js/modules/widgets.js) ---
 
-// 小组件头像默认图（与 ui.js 中初始化保持一致）
-const DEFAULT_INS_AVATAR1 = 'https://i.postimg.cc/Y96LPskq/o-o-2.jpg';
-const DEFAULT_INS_AVATAR2 = 'https://i.postimg.cc/GtbTnxhP/o-o-1.jpg';
-
 function setupInsWidgetAvatarModal() {
     const modal = document.getElementById('ins-widget-avatar-modal');
     const form = document.getElementById('ins-widget-avatar-form');
@@ -31,7 +27,7 @@ function setupInsWidgetAvatarModal() {
 
         if (targetAvatarId) {
             targetInput.value = targetAvatarId;
-            preview.style.backgroundImage = `url("${currentSrc}")`;
+            preview.style.backgroundImage = `url("${resolveHomeImage(currentSrc)}")`;
             preview.innerHTML = ''; // Clear "预览" text
             urlInput.value = '';
             fileUpload.value = null;
@@ -133,7 +129,7 @@ function updatePolaroidImage(imageUrl) {
    }
    styleElement.innerHTML = `
        .heart-photo-widget::after {
-           background-image: url('${imageUrl}');
+           background-image: url('${resolveHomeImage(imageUrl)}');
        }
    `;
 }
@@ -150,7 +146,7 @@ function setupHeartPhotoModal() {
 
    // 1. Open modal on widget click/tap
    const openModalAction = () => {
-       const currentImage = db.homeWidgetSettings?.polaroidImage || 'https://i.postimg.cc/XvFDdTKY/Smart-Select-20251013-023208.jpg';
+       const currentImage = resolveHomeImage(db.homeWidgetSettings?.polaroidImage) || DEFAULT_HOME_PHOTO;
        preview.style.backgroundImage = `url("${currentImage}")`;
        preview.innerHTML = '';
        urlInput.value = '';

@@ -31,6 +31,7 @@ const harness = `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta n
 </div>
 <nav id="global-bottom-nav" class="bottom-nav" style="display:none">底部导航</nav>
 ${read('src/html/screens/music.html')}</div>
+<script src="/js/data/defaults-and-state.js"></script>
 <script>
 const testModal = document.getElementById('music-test-modal');
 document.getElementById('music-test-open-modal').onclick = () => testModal.classList.add('visible');
@@ -41,10 +42,14 @@ window.openChatRoom=(id,type,{focusMessageId}={})=>{
     currentChatId=id;currentChatType=type;switchScreen('chat-room-screen');
     const chat=db.characters.find(character=>character.id===id);
     messageArea.replaceChildren();
-    for (const message of chat.history) if (MusicTogetherChat.cardData(message)) addMessageBubble(message,id,type);
+    for (const message of chat.history) addMessageBubble(message,id,type);
     if (focusMessageId) messageArea.querySelector('[data-id="'+CSS.escape(focusMessageId)+'"] button')?.focus();
 };
-window.addMessageBubble=(message,id)=>{if(currentChatId===id&&MusicTogetherChat.cardData(message))messageArea.append(renderMessageBubble(message,false,null,db.characters.find(c=>c.id===id)))};
+window.addMessageBubble=(message,id)=>{
+    if(currentChatId!==id)return;
+    const bubble=renderMessageBubble(message,false,null,db.characters.find(c=>c.id===id));
+    if(bubble)messageArea.append(bubble);
+};
 window.OVO_PUBLIC_BACKGROUND_URL=location.origin+'/ovo-background';
 db.musicSettings=JSON.parse(sessionStorage.getItem('musicSettings') || '{}');
 db.musicLibrary={tracks:[{id:'998',platform:'netease',name:'上次播放'}],current:'netease:998',queue:['netease:998'],position:24,recent:['netease:998']};
@@ -52,13 +57,17 @@ window.saved=[];window.notices=[];window.exports=[];window.aiRequests=[];window.
 window.saveGlobalSettings=async keys=>{saved.push(keys);if(keys.includes('musicSettings')){if(window.failMusicSettings)return false;sessionStorage.setItem('musicSettings',JSON.stringify(db.musicSettings))}return true};window.saveCharacter=async()=>true;window.showToast=v=>notices.push(v);window.customConfirm=async()=>true;
 window.dexieDB={musicAssets:{get:async id=>assetMap.get(id),bulkPut:async a=>a.forEach(x=>assetMap.set(x.id,x)),delete:async id=>assetMap.delete(id)},globalSettings:{put:async()=>{}},transaction:async(...args)=>args.at(-1)()};
 window.OvoFileDownload={save:async(blob,name)=>{exports.push({name,body:JSON.parse(await blob.text())});return true}};
-window.fetchAiResponse=async(config,body,headers,endpoint,stream,options)=>{aiRequests.push(body);await new Promise(r=>setTimeout(r,40));return '这首歌让人很放松。'};
+window.fetchAiResponse=async(config,body,headers,endpoint,stream,options)=>{aiRequests.push(body);if(window.musicReplyFixture)return window.musicReplyFixture();await new Promise(r=>setTimeout(r,40));return '这首歌让人很放松。'};
 </script>
 <script src="/js/ui.js"></script><script src="/js/core/centered-select.js"></script><script src="/js/core/ui-and-content-utils.js"></script><script src="/js/core/bilingual-content.js"></script><script src="/js/generated/notification-policy.js"></script><script src="/js/modules/chat-render/message-bubble.js"></script><script src="/js/modules/chat-ai/response-and-control.js"></script><script src="/js/modules/custom-widgets.js"></script><script src="/js/modules/free-home.js"></script>
+<script src="/js/modules/chat-render/message-list.js"></script>
+<script src="/js/modules/chat-ai/request-and-stream.js"></script>
 <script src="/js/modules/music/core.js"></script>
 <script>if(location.search==='?paused') window.OVOMusicCore={...OVOMusicCore,playbackEnabled:false};</script>
 ${files.map(f=>`<script src="/js/modules/music/${f}.js"></script>`).join('')}
-<script>
+<script type="module">
+import DOMPurify from '/js/vendor/reading/purify.es.mjs';
+window.DOMPurify=DOMPurify;
 window.processToastQueue=()=>{while(notificationQueue.length)notices.push(notificationQueue.shift())};
 window.getApiConfigForFeature=(feature,config,owner)=>{window.lastRole=owner.character.id;return config};window.isApiConfigReady=c=>!!c.model;window.getApiConfigHeaders=()=>({});window.getApiConfigEndpoint=()=>'';
 (async()=>{await MusicApp.init();if(OVOMusicCore.playbackEnabled)switchScreen('music-screen');window.ready=true})()
@@ -710,6 +719,11 @@ try {
             if (type === 'search' && query === 'baby') {
                 await route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: [] }); return;
             }
+            if (type === 'search' && query === '海边散步 测试歌手') {
+                await route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: [
+                    { id: 126, name: '海边散步', artist: '同名歌手' }, { id: 127, name: '海边散步', artist: '测试歌手' },
+                ] }); return;
+            }
             if (type === 'search' && query === '跨曲库') {
                 const rows = source === 'tencent' ? [{ id: 700, name: 'QQ 合奏' }]
                     : url.searchParams.get('page') === '2' ? [{ id: 730, name: '网易云第 2 页' }]
@@ -1029,13 +1043,97 @@ try {
         text: aiRequests.at(-1).messages[0].content, song: MusicPlayer.current().name,
         artist: MusicPlayer.current().artist, lyric: MusicPlayer.state.lyricText
     }));
-    const lyrics = musicPrompt.lyric ? '提供的歌词片段：' + musicPrompt.lyric.slice(0, 2000) : '';
-    assert.equal(musicPrompt.text, '你是测试角色，正在与用户一起听音乐。角色设定：温和的音乐爱好者\n用户设定：\n当前歌曲：' +
-        musicPrompt.song + '，歌手：' + musicPrompt.artist + '。' + lyrics);
+    assert.ok(musicPrompt.text.startsWith('测试角色和测试身份正在一起听音乐。以测试角色的身份回复。'));
+    assert.ok(musicPrompt.text.includes(`当前歌曲：${musicPrompt.song}，歌手：${musicPrompt.artist}，正在播放。`));
+    if (musicPrompt.lyric) assert.ok(musicPrompt.text.includes('提供的歌词片段：' + musicPrompt.lyric.slice(0, 2000)));
+    assert.ok(musicPrompt.text.includes('Another Song（测试歌手）') && musicPrompt.text.includes('Third Song（测试歌手）'));
+
+    const trackInTogether = togetherSheet.locator('.music-together-track');
+    const togetherLog = togetherSheet.getByRole('log');
+    const sendTogether = togetherSheet.getByRole('button', { name: '发送', exact: true });
+    const commandLine = (action, song = undefined, artist = undefined) => `<music-control>${JSON.stringify({ action, song, artist })}</music-control>`;
+    async function musicReply(question, reply) {
+        await page.evaluate(text => { window.musicReplyFixture = () => text; }, reply);
+        await togetherInput.fill(question);
+        await sendTogether.tap();
+        await sendTogether.waitFor();
+        assert.ok(!(await togetherLog.textContent()).includes('<music-control'));
+    }
+    const currentMusic = () => page.evaluate(() => [MusicPlayer.current()?.name, MusicPlayer.state.status, MusicPlayer.audio.paused]);
+    await page.setViewportSize({ width: 320, height: 640 });
+    await musicReply('先暂停一下', '好，休息一下。\n' + commandLine('pause'));
+    assert.deepEqual(await currentMusic(), ['测试歌曲', 'paused', true]);
+    await trackInTogether.getByText('测试歌手 · 已暂停').waitFor();
+    await togetherLog.getByText('测试角色暂停了播放。', { exact: true }).waitFor();
+    await musicReply('接着听', commandLine('resume'));
+    assert.deepEqual(await currentMusic(), ['测试歌曲', 'playing', false]);
+    await trackInTogether.getByText('测试歌手 · 正在播放').waitFor();
+    await togetherLog.getByText('测试角色继续播放了《测试歌曲》。', { exact: true }).waitFor();
+    assert.ok(await page.evaluate(() => aiRequests.at(-1).messages.some(message => message.role === 'system' && message.content === '测试角色暂停了播放。')));
+
+    await musicReply('下一首', commandLine('next'));
+    assert.deepEqual(await currentMusic(), ['Another Song', 'playing', false]);
+    await musicReply('上一首', commandLine('previous'));
+    assert.deepEqual(await currentMusic(), ['测试歌曲', 'playing', false]);
+    await musicReply('换成 Third Song', commandLine('change', 'Third Song', '测试歌手'));
+    assert.deepEqual(await currentMusic(), ['Third Song', 'playing', false], 'A named song can skip the next song');
+    await trackInTogether.getByText('Third Song', { exact: true }).waitFor();
+    await togetherLog.getByText('测试角色换到了《Third Song》。', { exact: true }).waitFor();
+    await musicReply('随便换首别的歌', commandLine('change'));
+    assert.ok(['测试歌曲', 'Another Song'].includes((await currentMusic())[0]));
+
+    const beforeNamedChange = routes.length;
+    await musicReply('换成测试歌手的海边散步', commandLine('change', '海边散步', '测试歌手'));
+    assert.deepEqual(await currentMusic(), ['海边散步', 'playing', false]);
+    assert.equal(await page.evaluate(() => MusicPlayer.current()?.key), 'netease:127');
+    assert.ok(routes.slice(beforeNamedChange).some(url => new URL(url).searchParams.get('id') === '海边散步 测试歌手'));
+    await musicReply('换成查不到的歌', commandLine('change', '查不到的歌', '测试歌手'));
+    await togetherLog.getByText('曲库里暂未找到这位歌手的同名歌曲', { exact: false }).waitFor();
+    assert.deepEqual(await currentMusic(), ['海边散步', 'playing', false]);
+    await musicReply('继续聊', `保持现在的歌。\n<think>\n${commandLine('pause')}\n</think>\n\`\`\`\n${commandLine('pause')}\n\`\`\``);
+    await musicReply('继续聊', `保持现在的歌。\n${commandLine('pause')}\n${commandLine('next')}`);
+    assert.deepEqual(await currentMusic(), ['海边散步', 'playing', false]);
+    await musicReply('回到测试歌曲', commandLine('change', '测试歌曲'));
+    assert.deepEqual(await currentMusic(), ['测试歌曲', 'playing', false]);
+    await togetherLog.hover();
+    const logScroll = await togetherLog.evaluate(log => ({ top: log.scrollTop, max: log.scrollHeight - log.clientHeight }));
+    assert.ok(logScroll.top > 0 && logScroll.max > 0, 'The role conversation scrolls on narrow screens');
+    await page.mouse.wheel(0, -100);
+    await page.waitForFunction(top => document.querySelector('.music-conversations').scrollTop < top, logScroll.top);
+
+    async function pauseReplyPending() {
+        await page.evaluate(() => {
+            window.releaseMusicReply = null;
+            window.musicReplyFixture = () => new Promise(resolve => { window.releaseMusicReply = resolve; });
+        });
+        await togetherInput.fill('暂停一下');
+        await sendTogether.tap();
+        await page.waitForFunction(() => typeof window.releaseMusicReply === 'function');
+    }
+    await pauseReplyPending();
+    await page.keyboard.press('Escape');
+    await togetherSheet.waitFor({ state: 'hidden' });
+    const playerAction = action => page.locator(`#music-player [data-music-action="${action}"]`);
+    await playerAction('next').tap();
+    await page.waitForFunction(() => MusicPlayer.current()?.name === 'Another Song' && MusicPlayer.state.status === 'playing');
+    await playerAction('previous').tap();
+    await page.waitForFunction(() => MusicPlayer.current()?.name === '测试歌曲' && MusicPlayer.state.status === 'playing');
+    await playerAction('together').tap();
+    await page.evaluate(reply => window.releaseMusicReply(reply), '好，稍等。\n' + commandLine('pause'));
+    await sendTogether.waitFor();
+    assert.deepEqual(await currentMusic(), ['测试歌曲', 'playing', false], 'A delayed role reply cannot pause a manually reselected song');
+    assert.equal(await togetherLog.getByText('测试角色暂停了播放。', { exact: true }).count(), 1);
+    await page.setViewportSize({ width: 390, height: 844 });
     await togetherSheet.locator('[data-music-action="share-chat"]').click();
     await page.waitForFunction(() => db.characters[0].history.some(message => message.type === 'music_track_share'));
     const sharedMessage = await page.evaluate(() => db.characters[0].history.find(message => message.type === 'music_track_share'));
+    await pauseReplyPending();
+    await page.evaluate(() => { window.endedMusicSession = MusicApp.ui.together; });
     await page.locator('[data-music-action="end-together"]').click();
+    await page.evaluate(reply => window.releaseMusicReply(reply), commandLine('pause'));
+    await page.waitForFunction(() => !window.endedMusicSession.busy);
+    assert.deepEqual(await currentMusic(), ['测试歌曲', 'playing', false]);
+    await page.evaluate(() => { delete window.musicReplyFixture; });
     await page.locator('#music-player [data-music-action="close-player"]').click();
     await page.locator('[data-music-page="library"]').click();
     await page.locator('[data-music-action="create"]').click();
@@ -1493,39 +1591,72 @@ try {
     await page.locator('#music-player').getByText(/暂未找到同一版本/).waitFor();
     assert.ok(await page.locator('#music-player').getByRole('link', { name: '在 Spotify 打开原曲' }).isVisible());
     await page.setViewportSize({ width: 320, height: 700 });
-    const approvedPrompt = '【一起听邀请】\n当聊到音乐、想分享一首歌，或当前对话适合一起听时，可以主动邀请。\n一次回复最多发一张邀请卡。已有邀请待回应，或正在一起听时，不重复发。\n要发邀请时，另起一行输出：\n<music-invite>{"song":"歌名","artist":"歌手","message":"邀请语"}</music-invite>';
-    const submitInvites = commands => page.evaluate(async lines => {
+    const approvedPrompt = '【一起听邀请】\n当聊到音乐、想分享一首歌，或当前对话适合一起听时，可以主动邀请。\n一次回复最多发一张邀请卡。已有邀请待回应，或正在一起听时，不重复发。\n要发邀请时，把整条邀请放在单独一行，不要包在普通消息、双语翻译、思考或代码块里。邀请格式如下：\n<music-invite>{"song":"歌名","artist":"歌手","message":"邀请语"}</music-invite>';
+    const submitReply = reply => page.evaluate(async text => {
         const chat = db.characters[0];
-        const reply = lines.map(data => '<music-invite>' + JSON.stringify(data) + '</music-invite>').join('\n');
-        await handleAiReplyContent(reply, chat, chat.id, 'private');
-    }, commands);
-    const candidate = { song: '同一首歌', artist: '测试歌手', message: '一起听这首？' };
+        await handleAiReplyContent(text, chat, chat.id, 'private');
+    }, reply);
+    const command = (data, indent) => '<music-invite>' + JSON.stringify(data, null, indent) + '</music-invite>';
+    const candidate = { song: 'ヒロイン', artist: 'back number', message: '冬の夜にぴったりの曲' };
+    const dialogue = '[测试角色的消息：一緒に聴こ 片耳ずつね「一起听吧 一人一边耳机哦」]';
+    const noRawInvite = /<\/?music-|invite>|"(?:song|artist|message)":|坏邀请残片|围栏里的邀请/;
+    const getNextModelHistory = () => page.evaluate(() => {
+        const chat = db.characters[0];
+        const history = getChatRequestHistory(chat);
+        return [serializeChatHistoryMessages(chat, 'private', history), serializeChatHistoryForGemini(chat, 'private', history)]
+            .map(payload => payload.flatMap(message => message.parts?.map(part => part.text) || [message.content]).join('\n'));
+    });
     const listenCard = page.locator('.music-chat-card').filter({ has: page.getByRole('heading', { name: '一起听邀请' }) }).last();
     await page.evaluate(message => {
         db.characters[0].history.push(message);
+        db.characters[0].bilingualModeEnabled = true;
+        db.characters[0].autoExpandTranslation = true;
         openChatRoom('c1', 'private');
         MusicTogetherChat.loadSettings(db.characters[0]);
     }, sharedMessage);
     await page.getByRole('heading', { name: '分享歌曲' }).waitFor();
     assert.equal(await page.locator('#setting-music-together-invites').isChecked(), false);
     assert.equal(await page.evaluate(() => MusicTogetherChat.prompt(db.characters[0])), '');
-    await submitInvites([candidate]);
+    await submitReply(command(candidate));
     assert.equal(await listenCard.count(), 0, 'Disabled setting suppresses unexpected commands');
     await page.locator('#setting-music-together-invites').check();
     assert.equal(await page.evaluate(() => {
         MusicTogetherChat.readSettings(db.characters[0]);
         return MusicTogetherChat.prompt(db.characters[0]);
     }), approvedPrompt);
-    await page.evaluate(async data => {
-        const chat = db.characters[0];
-        await handleAiReplyContent('<thinking>\n<music-invite>' + JSON.stringify(data) + '</music-invite>\n</thinking>', chat, chat.id, 'private');
-    }, candidate);
-    assert.equal(await listenCard.count(), 0, 'Thinking blocks never create invitations');
-    await submitInvites([candidate, { ...candidate, song: '重复的邀请' }]);
+    await submitReply([
+        '<thinking>\n' + command(candidate) + '\n</thinking>',
+        '```json\n' + command({ ...candidate, song: '围栏里的邀请' }) + '\n```',
+        '<music-invite>{"song":"坏邀请残片",}</music-invite>',
+        '<music-invite>{\n  "song":"坏邀请残片",\n  "artist":"back number"',
+        '[测试角色的消息：こっちだよ「这句照常显示」]',
+        '<music-invite>{\n  song: "坏邀请残片",\n  artist: "back number"\n}\n</music-',
+        '{"song":"坏邀请残片","artist":"back number","message":"一起听？"}</music-invite>',
+        '[测试角色的消息：<music-invite>{"song":"坏邀请残片"}</music-invite>]'
+    ].join('\n'));
+    assert.equal(await listenCard.count(), 0, 'Invalid and protected invitations never create cards');
+    const timeline = page.locator('#message-area');
+    await timeline.getByText('这句照常显示').waitFor();
+    assert.doesNotMatch(await timeline.innerText(), noRawInvite);
+    const stored = await page.evaluate(() => db.characters[0].history.slice(1));
+    assert.equal(stored.length, 1, 'Only the surrounding dialogue is saved');
+    assert.doesNotMatch(JSON.stringify(stored), noRawInvite);
+    for (const outbound of await getNextModelHistory()) {
+        assert.match(outbound, /这句照常显示/);
+        assert.doesNotMatch(outbound, noRawInvite);
+    }
+    await submitReply(dialogue + command(candidate) + '\n' + command({ ...candidate, song: '重复的邀请' }));
     await listenCard.getByText(candidate.song).waitFor();
+    await timeline.getByText('一緒に聴こ 片耳ずつね').waitFor();
+    await timeline.getByText('一起听吧 一人一边耳机哦').waitFor();
+    assert.doesNotMatch(await timeline.innerText(), noRawInvite);
+    for (const outbound of await getNextModelHistory()) {
+        assert.match(outbound, /测试角色邀请测试身份一起听《ヒロイン》/);
+        assert.doesNotMatch(outbound, noRawInvite);
+    }
     assert.equal(await page.getByRole('heading', { name: '一起听邀请' }).count(), 1);
     assert.equal(await page.evaluate(() => MusicTogetherChat.prompt(db.characters[0])), '');
-    await submitInvites([candidate]);
+    await submitReply(command(candidate));
     assert.equal(await page.getByRole('heading', { name: '一起听邀请' }).count(), 1, 'A pending invitation suppresses new cards');
     await listenCard.getByRole('button', { name: '加入一起听' }).tap();
     await listenCard.getByRole('status').filter({ hasText: '暂未找到' }).waitFor();
@@ -1533,13 +1664,13 @@ try {
     await listenCard.getByRole('button', { name: '暂不加入' }).tap();
     await listenCard.getByText('已跳过邀请').waitFor();
     assert.ok(await page.evaluate(() => MusicTogetherChat.historyMessage(db.characters[0].history.at(-1), db.characters[0]).content.includes('测试身份跳过了')));
-    const playableInvite = { ...candidate, song: '测试歌曲' };
+    const playableInvite = { ...candidate, song: '测试歌曲', artist: '测试歌手' };
     await page.evaluate(() => {
         MusicLibrary.setProviders(['qijie-old']);
         db.musicLibrary.tracks = db.musicLibrary.tracks.filter(track => track.name !== '测试歌曲');
     });
     const beforeSearch = routes.length;
-    await submitInvites([playableInvite]);
+    await submitReply(command(playableInvite, 2));
     await listenCard.getByRole('button', { name: '加入一起听' }).waitFor();
     await listenCard.getByRole('button', { name: '加入一起听' }).tap();
     await page.locator('#music-sheet.music-together-sheet').getByText(playableInvite.song).waitFor();
@@ -1556,5 +1687,5 @@ try {
     await listenCard.getByText('已加入一起听').waitFor();
     assert.ok(await listenCard.getByRole('button', { name: '在音乐里打开' }).evaluate(el => el === document.activeElement));
     assert.deepEqual(errors,[]);
-    console.log('Music browser: catalog, playback, lyrics, floating player, Spotify, and narrow-screen listen-together chat and invitation flows passed.');
+    console.log('Music browser: catalog, playback, lyrics, floating player, Spotify, and narrow-screen listen-together chat, role playback controls, and invitation flows passed.');
 } finally { await browser.close(); await new Promise(r=>relay.close(r)); await new Promise(r=>server.close(r)); }

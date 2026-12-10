@@ -1012,6 +1012,102 @@ function filterHistoryForAI(chat, historySlice, ignoreContextDisabled = false) {
     return filteredHistory;
 }
 
+function stripOutboundImageData(text) {
+    return String(text ?? '').replace(/data:image\/[\w.+-]+(?:;[\w.+-]+=[^;,\s"'<>]+)*;base64,[A-Za-z0-9+/_%-]+={0,2}/gi, '[图片]');
+}
+
+function isOutboundHistoryMessage(message) {
+    return !!message && !message.excludeFromContext && message.type !== 'mcp_activity';
+}
+
+function canSendOutboundImage(settings, data) {
+    if (!settings || !data || ['reject', 'description'].includes(settings.imageMode)) return false;
+    if (settings.imageMode === 'url' && /^data:/i.test(data)) return false;
+    if ((settings.provider === 'gemini' || settings.apiProtocol === 'gemini') && /^data:image\/gif[;,]/i.test(data)) return false;
+    const node = settings._nodeId && db.apiNodes?.find(entry => entry.id === settings._nodeId);
+    const capabilities = node?.capabilities || settings.capabilities;
+    return !capabilities?.length || capabilities.includes('vision');
+}
+
+function applyOutboundHistoryImagePolicy(body, settings) {
+    const { __ovoOutboundHistoryImages: _policy, ...request } = body;
+    if (Array.isArray(request.messages)) {
+        request.messages = request.messages.map(message => Array.isArray(message.content) ? {
+            ...message,
+            content: message.content.map(part => part?.type === 'image_url' && !canSendOutboundImage(settings, part.image_url?.url)
+                ? { type: 'text', text: '[图片]' } : part)
+        } : message);
+    }
+    if (Array.isArray(request.contents)) {
+        request.contents = request.contents.map(content => ({ ...content, parts: (content.parts || []).map(part => {
+            const inline = part.inlineData || part.inline_data;
+            const url = inline ? 'data:' : part.fileData?.fileUri;
+            return url && !canSendOutboundImage(settings, url) ? { text: '[图片]' } : part;
+        }) }));
+    }
+    return request;
+}
+
+function outboundImagePart(part, settings) {
+    const description = stripOutboundImageData(part.description).trim();
+    if (description) return { type: 'text', text: `[图片描述：${description}]` };
+    if ((settings?.provider === 'gemini' || settings?.apiProtocol === 'gemini') && /^data:image\/gif[;,]/i.test(part.data || '')) {
+        return { type: 'text', text: '[动态图片(GIF)]' };
+    }
+    if (canSendOutboundImage(settings, part.data)) return { type: 'image_url', image_url: { url: part.data } };
+    return { type: 'text', text: '[图片]' };
+}
+
+function getLegacyOutboundImage(message) {
+    const content = typeof message.content === 'string' ? message.content.trim() : '';
+    // A displayable legacy photo can be attached as media. Never promote a data URL
+    // found inside prose or a card, or an invalid image header stored as text.
+    const match = /^data:image\/(png|jpeg|webp|gif);base64,([A-Za-z0-9+/]+={0,2})$/i.exec(content);
+    if (!match) return null;
+    const signatures = { png: /^iVBORw0KGgo/, jpeg: /^\/9j\//, webp: /^UklGR.{6}XRUJQ/, gif: /^R0lGOD[dl]h/ };
+    if (!signatures[match[1].toLowerCase()].test(match[2])) return null;
+    return { type: 'image', data: content, description: message.imageDescription };
+}
+
+function createOutboundHistoryContext(settings) {
+    // Use temporary references so an unused custom-template variable cannot attach photos.
+    const prefix = `\u0001history-${Math.random().toString(36).slice(2)}-`;
+    const pending = [];
+    const formatPart = part => {
+        if (part.type !== 'image') return part.text ? stripOutboundImageData(part.text) : '[图片]';
+        const prepared = outboundImagePart(part, settings);
+        if (prepared.type === 'text') return prepared.text;
+        return `${prefix}${pending.push(prepared) - 1}\u0002`;
+    };
+    return {
+        messageText(message, { preserveContent = false } = {}) {
+            const legacy = !message.parts?.length && getLegacyOutboundImage(message);
+            const parts = legacy ? [legacy] : message.parts;
+            if (!parts?.length) return stripOutboundImageData(message.content);
+            if (preserveContent && !legacy && typeof message.content === 'string') {
+                const images = parts.filter(part => part.type === 'image').map(formatPart);
+                return [stripOutboundImageData(message.content), ...images].filter(Boolean).join(' ');
+            }
+            return parts.map(formatPart).join('');
+        },
+        finish(text) {
+            const images = [], labels = new Map();
+            const content = stripOutboundImageData(text).replace(new RegExp(`${prefix}(\\d+)\u0002`, 'g'), (_, index) => {
+                const part = pending[index];
+                if (!part) return '[图片]';
+                const url = part.image_url.url;
+                if (!labels.has(url)) {
+                    const label = `[历史图片 ${labels.size + 1}]`;
+                    labels.set(url, label);
+                    images.push({ type: 'text', text: label }, part);
+                }
+                return labels.get(url);
+            });
+            return { content, images };
+        }
+    };
+}
+
 function aiMessageContentToText(content) {
     if (typeof content === 'string') return content;
     if (Array.isArray(content)) {

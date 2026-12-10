@@ -15,8 +15,7 @@
         return apiConfig;
     }
 
-    async function requestSummaryContent(prompt, temperature = 0.2, chat, requestMeta) {
-        const apiConfig = getSummaryApiConfig(chat);
+    async function requestSummaryContent(prompt, temperature = 0.2, chat, requestMeta, images = [], apiConfig = getSummaryApiConfig(chat)) {
         let { url, key, model } = apiConfig;
         if (url.endsWith('/')) url = url.slice(0, -1);
         const endpoint = `${url}/v1/chat/completions`;
@@ -27,7 +26,8 @@
         const requestBody = {
             model,
             temperature,
-            messages: [{ role: 'user', content: prompt }]
+            ...(images.length && { __ovoOutboundHistoryImages: true }),
+            messages: [{ role: 'user', content: images.length ? [{ type: 'text', text: prompt }, ...images] : prompt }]
         };
         return fetchAiResponse(apiConfig, requestBody, headers, endpoint, false, { requestMeta });
     }
@@ -178,14 +178,6 @@
         }
     }
 
-    function getHistoryMessageContent(item) {
-        let content = item.content || '';
-        if (item.parts && item.parts.length > 0) {
-            content = item.parts.map(part => part.text || '[图片]').join('');
-        }
-        return content;
-    }
-
     function collectMessagesForMemoryTable(chat, options = {}) {
         let history = Array.isArray(chat.history) ? [...chat.history] : [];
         if (options.start && options.end) {
@@ -196,7 +188,7 @@
         if (typeof filterHistoryForAI === 'function') {
             history = filterHistoryForAI(chat, history);
         }
-        history = history.filter(item => !item.isContextDisabled && !item.isThinking);
+        history = history.filter(item => isOutboundHistoryMessage(item) && !item.isContextDisabled && !item.isThinking);
         if (!options.start && !options.end) {
             history = history.slice(-MEMORY_TABLE_MAX_CONTEXT_MESSAGES);
         }
@@ -241,10 +233,10 @@
         }).join('\n\n');
     }
 
-    function buildHistoryTextForPrompt(chat, history) {
+    function buildHistoryTextForPrompt(chat, history, historyContext) {
         return history.map(item => {
             const name = item.role === 'user' ? (chat.myName || '用户') : (chat.realName || '角色');
-            return `${name}: ${getHistoryMessageContent(item)}`;
+            return `${name}: ${historyContext.messageText(item)}`;
         }).join('\n');
     }
 
@@ -276,8 +268,11 @@
         templates.forEach(template => ensureTemplateDataForChat(chat, template));
 
         const templateText = buildTemplateDefinitionForPrompt(chat, templates);
-        const historyText = buildHistoryTextForPrompt(chat, history);
-        const prompt = `你现在要帮一个聊天角色更新“结构化记忆表”。请根据给定的模板、字段规则和最近聊天记录，只提取明确发生过的信息，并且只输出发生变化的字段。
+        try {
+            const apiConfig = getSummaryApiConfig(chat);
+            const historyContext = createOutboundHistoryContext(apiConfig);
+            const historyText = buildHistoryTextForPrompt(chat, history, historyContext);
+            const prompt = `你现在要帮一个聊天角色更新“结构化记忆表”。请根据给定的模板、字段规则和最近聊天记录，只提取明确发生过的信息，并且只输出发生变化的字段。
 
 严格要求：
 1. 只更新没有锁定且允许 AI 编辑的字段。
@@ -315,11 +310,11 @@ ${templateText}
 最近聊天记录如下：
 ${historyText}`;
 
-        try {
             const chatType = db.groups?.includes(chat) ? 'group' : 'private';
-            const rawContent = await requestSummaryContent(prompt, 0.2, chat, {
+            const historyRequest = historyContext.finish(prompt);
+            const rawContent = await requestSummaryContent(historyRequest.content, 0.2, chat, {
                 chat, chatType, scope: 'memoryTable', roundId: options.requestRoundId
-            });
+            }, historyRequest.images, apiConfig);
             if (options.isCurrent && !options.isCurrent()) return { status: 'stale', changedFields: [] };
             const changedFields = applyMemoryUpdatesFromXml(chat, rawContent, { source: options.source || 'api' });
             if (!options.isAutoUpdate && !options.skipCursorSync) {

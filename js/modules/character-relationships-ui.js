@@ -13,7 +13,9 @@
         [[22, 19], [78, 19], [79, 78], [21, 78]], [[21, 19], [79, 19], [85, 63], [50, 83], [15, 63]],
         [[22, 16], [78, 16], [85, 52], [76, 83], [24, 83], [15, 52]]];
     const modalStack = [];
-    let ownerId, session, selected, editing, confirmation, generation, generateRequest;
+    const generationJobs = new Map();
+    const maxGenerationCount = 8;
+    let ownerId, session, selected, editing, confirmation;
     let view = 'map', filter = '全部', returning = false;
     const owner = () => model.state(ownerId);
     const character = id => db.characters?.find(person => person.id === id);
@@ -74,7 +76,6 @@
         session = generateUUID();
         view = 'map';
         filter = '全部';
-        generation = null;
         el('status').hidden = true;
         history.pushState({ ...history.state, ovoRelationship: session, depth: 0 }, '');
         switchScreen(root.id);
@@ -95,7 +96,6 @@
 
     function requestBack() {
         if (returning || !session) return;
-        if (modalStack.at(-1)?.dialog === el('generate')) generateRequest?.abort();
         returning = true;
         history.back();
     }
@@ -108,7 +108,6 @@
         let closed;
         while (modalStack.length > depth) {
             const item = modalStack.pop();
-            if (item.dialog === el('generate')) generateRequest?.abort();
             item.dialog.close();
             closed = item;
         }
@@ -185,6 +184,7 @@
         el('owner-name').textContent = name;
         el('owner-avatar').innerHTML = ownerAvatar();
         el('count').textContent = `${active.length} 位人脉 · ${new Set(active.map(person => person.kind)).size} 类关系`;
+        updateGenerationButton();
         el('settings-button').querySelector('.rel-indicator').classList.toggle('is-active', Boolean(data.talk || data.auto || data.ownGroups || data.groupInvites));
         buttonFor(root, 'map').setAttribute('aria-pressed', String(view === 'map'));
         buttonFor(root, 'list').setAttribute('aria-pressed', String(view === 'list'));
@@ -238,25 +238,95 @@
             ${errorLine}<div class="rel-actions"><button type="button" class="rel-btn rel-primary" data-rel-action="close">完成</button></div>`;
     }
 
-    function generationForm() {
+    function updateGenerationButton() {
+        const job = generationJobs.get(ownerId);
+        const button = buttonFor(root, 'generate');
+        if (job?.controller) button.textContent = '生成中 · 查看进度';
+        else if (job?.people) button.textContent = '查看生成结果';
+        else if (job?.error) button.textContent = '重试生成人脉';
+        else button.textContent = '一键生成人脉';
+    }
+
+    function generationDialogVisible(id) {
+        return ownerId === id && !returning && modalStack.at(-1)?.dialog === el('generate');
+    }
+
+    function generationForm({ mode = 'add', count = 3, preference = '', error } = {}) {
         el('generate-title').textContent = '一键生成人脉';
-        const { mode, count, preference } = generation;
-        el('generate-body').innerHTML = `<form class="rel-options" data-rel-form="generate">
+        const body = el('generate-body');
+        body.innerHTML = `<form class="rel-options" data-rel-form="generate" novalidate>
             <p class="rel-copy">根据角色的设定和已有关系拟出候选人物。</p>
             <label class="rel-option"><input name="mode" type="radio" value="full" ${mode === 'full' ? 'checked' : ''}>生成一套关系网</label>
             <label class="rel-option"><input name="mode" type="radio" value="add" ${mode === 'add' ? 'checked' : ''}>补充现有人脉</label>
-            <label class="rel-field">生成人数<select name="count" data-native-select="true">${[1, 2, 3, 4, 5, 6, 7, 8].map(n => `<option value="${n}" ${count === n ? 'selected' : ''}>${n} 位</option>`).join('')}</select></label>
+            <div class="rel-field">
+                <label for="rel-generation-count">生成人数 <span class="rel-copy">（1 到 ${maxGenerationCount} 位）</span></label>
+                <div class="rel-count-controls">
+                    <input id="rel-generation-count" name="count" type="number" inputmode="numeric" min="1" max="${maxGenerationCount}" step="1" value="${count}" required>
+                    <button type="button" class="rel-btn" data-rel-action="random-count">随机</button>
+                </div>
+            </div>
             <label class="rel-field">补充要求<textarea name="preference" rows="2" maxlength="500" placeholder="选填，例如补充两位同事">${esc(preference)}</textarea></label>
-            <p class="rel-copy" role="status" data-rel-progress hidden>正在生成人脉…</p>${errorLine}
+            ${errorLine}
             <div class="rel-actions"><button type="button" class="rel-btn" data-rel-action="close">取消</button><button type="submit" class="rel-btn rel-primary">生成预览</button></div></form>`;
+        if (error) showError(body, error);
     }
 
-    function candidateResults(people) {
+    function candidateResults({ people, saving, saveError }) {
         el('generate-title').textContent = '查看生成结果';
-        el('generate-body').innerHTML = `<form class="rel-options" data-rel-form="candidates"><p class="rel-copy">勾选要保存的人物，也可以先改设定。已有人脉会保留。</p>
+        const body = el('generate-body');
+        body.innerHTML = `<form class="rel-options" data-rel-form="candidates"><p class="rel-copy">勾选要保存的人物，也可以先改设定。已有人脉会保留。</p>
             ${people.map((person, index) => `<div class="rel-candidate" data-rel-candidate="${index}"><label class="rel-option"><input type="checkbox" data-rel-choose checked>${avatar(person)}<span class="rel-option-body"><strong>${esc(model.displayName(person))} · ${esc(person.label)}</strong><span class="rel-secondary">${esc(person.story)}</span></span></label><details><summary>编辑候选</summary><div class="rel-options">${relationFields(person, true)}</div></details></div>`).join('') || '<p class="rel-empty">这次没有生成可用的新人脉，可以调整要求后重试。</p>'}
-            ${errorLine}<div class="rel-actions"><button type="button" class="rel-btn" data-rel-action="generation-back">返回</button><button type="submit" class="rel-btn rel-primary" ${people.length ? '' : 'disabled'}>保存所选</button></div></form>`;
-        (el('generate-body').querySelector('input') || buttonFor(el('generate'), 'generation-back')).focus();
+            ${errorLine}<div class="rel-actions"><button type="button" class="rel-btn" data-rel-action="generation-back" ${saving ? 'disabled' : ''}>返回</button><button type="submit" class="rel-btn rel-primary" ${people.length && !saving ? '' : 'disabled'}>保存所选</button></div></form>`;
+        if (saveError) showError(body, saveError);
+    }
+
+    function showGeneration(job) {
+        if (job?.controller) {
+            el('generate-title').textContent = '正在生成人脉';
+            el('generate-body').innerHTML = `<p class="rel-copy" role="status">可以先去别的页面。生成完成后会提示，回到这里就能查看结果。</p>
+                <div class="rel-actions"><button type="button" class="rel-btn" data-rel-action="stop-generation">停止生成</button><button type="button" class="rel-btn rel-primary" data-rel-action="close">先去别处</button></div>`;
+        } else if (job?.people) {
+            candidateResults(job);
+        } else {
+            generationForm(job);
+        }
+    }
+
+    async function generatePeople(id, form) {
+        const count = form.elements.count.valueAsNumber;
+        if (!Number.isInteger(count) || count < 1 || count > maxGenerationCount) {
+            showError(form, { message: `请输入 1 到 ${maxGenerationCount} 之间的整数。` });
+            form.elements.count.focus();
+            return;
+        }
+
+        const controller = new AbortController();
+        const job = { mode: form.elements.mode.value, count, preference: form.elements.preference.value.trim(), controller };
+        generationJobs.set(id, job);
+        updateGenerationButton();
+        showGeneration(job);
+        buttonFor(el('generate-body'), 'close').focus({ preventScroll: true });
+
+        let people, failure;
+        try {
+            people = await model.generate(id, { mode: job.mode, count, preference: job.preference, signal: controller.signal });
+        } catch (error) {
+            failure = error || new Error('人脉生成失败，请重试。');
+        }
+        if (controller.signal.aborted || generationJobs.get(id) !== job) return;
+
+        job.controller = null;
+        job.people = people;
+        job.error = failure;
+        if (ownerId === id) updateGenerationButton();
+        if (generationDialogVisible(id)) {
+            showGeneration(job);
+            buttonFor(el('generate'), 'close').focus({ preventScroll: true });
+        } else {
+            const name = model.nameOf(character(id));
+            const subject = name ? `「${name}」的人脉` : '人脉';
+            window.showToast?.(job.error ? `${subject}生成失败，回到角色关系可重试。` : `${subject}已生成，回到角色关系查看结果。`);
+        }
     }
 
     function confirmAction(type, trigger, eventId) {
@@ -315,33 +385,39 @@
                 break;
             }
             case 'generate': {
-                const data = new FormData(form);
-                generation = { mode: data.get('mode'), count: Number(data.get('count')), preference: data.get('preference').trim() };
-                const request = new AbortController();
-                generateRequest = request;
-                const progress = form.querySelector('[data-rel-progress]');
-                progress.hidden = false;
-                try {
-                    const people = await model.generate(requestOwner, { ...generation, signal: request.signal });
-                    if (!request.signal.aborted && ownerId === requestOwner && el('generate').open) {
-                        generation.people = people;
-                        candidateResults(people);
-                    }
-                } finally {
-                    if (generateRequest === request) generateRequest = null;
-                    progress.hidden = true;
-                }
+                await generatePeople(requestOwner, form);
                 return;
             }
             case 'candidates': {
+                const job = generationJobs.get(requestOwner);
+                if (!job?.people || job.saving) return;
                 const checked = [...form.querySelectorAll('[data-rel-choose]:checked')];
                 if (!checked.length) throw new Error('请勾选要保存的人物。');
                 const people = checked.map(input => {
                     const card = input.closest('[data-rel-candidate]');
-                    return { ...generation.people[Number(card.dataset.relCandidate)], ...formFields(card) };
+                    return { ...job.people[Number(card.dataset.relCandidate)], ...formFields(card) };
                 });
-                await model.saveCandidates(requestOwner, people);
-                break;
+                job.saving = true;
+                job.saveError = null;
+                buttonFor(form, 'generation-back').disabled = true;
+                try {
+                    await model.saveCandidates(requestOwner, people);
+                } catch (error) {
+                    job.saveError = error;
+                    if (generationDialogVisible(requestOwner)) {
+                        const activeForm = el('generate-body').querySelector('form');
+                        buttonFor(activeForm, 'generation-back').disabled = false;
+                        activeForm.querySelector('button[type="submit"]').disabled = false;
+                        showError(activeForm, error);
+                    }
+                    return;
+                } finally {
+                    job.saving = false;
+                }
+                generationJobs.delete(requestOwner);
+                if (ownerId === requestOwner) updateGenerationButton();
+                if (generationDialogVisible(requestOwner)) requestBack();
+                return;
             }
             case 'confirm': {
                 const { type, id } = confirmation;
@@ -400,11 +476,26 @@
         case 'settings': renderSettings(); showDialog('settings', button); break;
         case 'add': case 'edit': showEdit(action === 'edit' ? selectedPerson() : null, button); break;
         case 'generate':
-            generation = { mode: 'add', count: 3, preference: '' };
-            generationForm();
+            showGeneration(generationJobs.get(ownerId));
             showDialog('generate', button);
             break;
-        case 'generation-back': generationForm(); el('generate-body').querySelector('input:checked').focus(); break;
+        case 'random-count':
+            button.form.elements.count.value = 1 + Math.floor(Math.random() * maxGenerationCount);
+            button.form.querySelector('[data-rel-error]').hidden = true;
+            break;
+        case 'stop-generation': {
+            const job = generationJobs.get(ownerId);
+            job.controller.abort();
+            job.controller = null;
+            updateGenerationButton();
+            generationForm(job);
+            el('generate-body').querySelector('button[type="submit"]').focus({ preventScroll: true });
+            break;
+        }
+        case 'generation-back':
+            generationForm(generationJobs.get(ownerId));
+            el('generate-body').querySelector('input:checked').focus({ preventScroll: true });
+            break;
         case 'history': el('history-body').innerHTML = activityRows(owner().log, true); showDialog('history', button); break;
         case 'end': confirmAction('end', button); break;
         case 'restore':

@@ -1156,15 +1156,20 @@
     }
 
     function togetherMessages(session) {
-        return session.messages.map(message => `<p class="sp-conversation ${message.role === 'user' ? 'music-user-message' : ''}">${e(message.content)}</p>`).join('');
+        return session.messages.map(message => {
+            const style = message.role === 'system' ? 'sp-muted' : 'sp-conversation' + (message.role === 'user' ? ' music-user-message' : '');
+            return `<p class="${style}">${e(message.content)}</p>`;
+        }).join('');
     }
+
+    const togetherPlaybackStatus = () => statusText() || (player.state.status === 'playing' ? '正在播放' : '待播放');
 
     function togetherTrack() {
         const t = player.current();
         if (!t) return '<p class="sp-muted">选择一首歌，开始收听</p>';
         const error = player.state.error;
         const retry = error ? `<div class="music-together-retry"><span role="status">${e(error)}</span><button type="button" data-music-action="play">重试播放</button></div>` : '';
-        return `<div class="sp-person">${trackImage(t)}<span><strong>${e(t.name)}</strong><small>${e(t.artist)}</small></span></div>${retry}`;
+        return `<div class="sp-person">${trackImage(t)}<span><strong>${e(t.name)}</strong><small>${e(t.artist)} · ${e(togetherPlaybackStatus())}</small></span></div>${retry}`;
     }
 
     function stopWatchingTogether() {
@@ -1229,6 +1234,88 @@
         submit.textContent = session.busy ? '回复中…' : '发送';
     }
 
+    const togetherControls = new Set(['pause', 'resume', 'previous', 'next', 'change']);
+    const togetherQueue = key => tracks([...new Set(L.data().queue)]).filter(track => track.key !== key && track.platform !== 'spotify');
+
+    function readTogetherReply(result) {
+        const lines = String(result || '').replace(/<think(?:ing)?>[\s\S]*?(?:<\/think(?:ing)?>|$)/gi, '').split(/\r?\n/);
+        const commands = [];
+        let fence = '';
+        const content = lines.map(line => {
+            const marker = line.match(/^\s*(`{3,}|~{3,})(.*)$/);
+            if (marker) {
+                if (!fence) fence = marker[1];
+                else if (marker[1].startsWith(fence) && !marker[2].trim()) fence = '';
+            }
+            const command = line.trim().match(/^<music-control>(.*?)<\/music-control>$/i);
+            if (command && !fence) commands.push(command[1]);
+            return line.replace(/<music-control\b[^>]*(?:>[\s\S]*?(?:<\/music-control>|$)|$)|<\/music-control\s*>?/gi, '');
+        }).join('\n').trim();
+        let control;
+        if (commands.length === 1 && commands[0].length < 1600) {
+            try {
+                const data = JSON.parse(commands[0]);
+                if (togetherControls.has(data?.action)) control = data;
+            } catch (_) { /* Invalid commands do not operate the player. */ }
+        }
+        return { content, control };
+    }
+
+    async function chooseTogetherTrack(control, current, signal) {
+        const song = typeof control.song === 'string' ? C.text(control.song.trim(), 250) : '';
+        const artist = typeof control.artist === 'string' ? C.text(control.artist.trim(), 400) : '';
+        if (!song) {
+            const queue = togetherQueue(current?.key);
+            if (!queue.length) throw new Error('待播列表里没有其他歌曲，可以点名换歌。');
+            return queue[Math.floor(Math.random() * queue.length)];
+        }
+        const nameKey = C.artistNameKey(song);
+        if (!artist) {
+            const matches = L.data().tracks.filter(track => track.platform !== 'spotify' && C.artistNameKey(track.name) === nameKey);
+            if (matches.length && new Set(matches.map(track => C.artistNameKey(track.artist))).size === 1) return matches[0];
+            throw new Error(`搜歌需要确认《${song}》的歌手。`);
+        }
+        return findSharedTrack(song, artist, { sources: db.musicSettings.sources, signal });
+    }
+
+    async function runTogetherControl(control, track, revision, signal, name) {
+        const current = () => !signal.aborted && player.revision === revision && player.current()?.key === track?.key;
+        if (!current() || !$('#music-together-form')) return;
+        const action = control.action;
+        if (action === 'pause') {
+            if (!track) return;
+            const wasPlaying = ['playing', 'buffering', 'loading'].includes(player.state.status);
+            player.pause();
+            if (wasPlaying) return name ? `${name}暂停了播放。` : '播放已暂停。';
+            return;
+        }
+        if (action === 'resume') {
+            if (!track || ['playing', 'buffering', 'loading'].includes(player.state.status)) return;
+            const played = await player.resume();
+            if (played === player.revision && !signal.aborted) return name ? `${name}继续播放了《${track.name}》。` : `《${track.name}》已继续播放。`;
+            return;
+        }
+
+        let played;
+        if (action === 'change') {
+            let selected;
+            try { selected = await chooseTogetherTrack(control, track, signal); }
+            catch (error) { if (current()) return error.message; return; }
+            if (!current() || !$('#music-together-form')) return;
+            if (selected.key === track?.key) return `正在播放《${selected.name}》。`;
+            if (!L.find(selected.key)) L.remember([selected]);
+            played = await playSelectedTrack(selected.key);
+        } else {
+            if (!track) return;
+            if (action === 'next' && !L.data().queue.some(key => key !== track.key && L.find(key))) return '待播列表里没有下一首歌。';
+            played = await (action === 'next' ? player.next(true) : player.previous());
+        }
+        const selected = player.current();
+        if (played === player.revision && !signal.aborted && selected && selected.key !== track?.key) {
+            return name ? `${name}换到了《${selected.name}》。` : `已换到《${selected.name}》。`;
+        }
+    }
+
     // Music conversations use the existing role configuration and stay in their own session.
     async function replyTogether() {
         if (player.current()?.platform === 'spotify') return;
@@ -1240,19 +1327,38 @@
         session.draft = input.value = '';
         session.busy = true;
         session.controller = new AbortController();
+        const { signal } = session.controller;
         const t = player.current();
-        const prompt = `你是${c.realName || c.name}，正在与用户一起听音乐。角色设定：${C.text(c.persona, 7000)}
-用户设定：${C.text(c.myPersona, 2000)}
-当前歌曲：${t ? t.name + '，歌手：' + t.artist : '尚未播放'}。${t && player.state.lyricText ? '提供的歌词片段：' + C.text(player.state.lyricText, 2000) : ''}`;
+        const revision = player.revision;
+        const name = C.text(c.realName).trim() || C.text(c.name).trim();
+        const listener = C.text(c.myName).trim();
+        const queue = togetherQueue(t?.key).slice(0, 20).map(track => `${track.name}（${track.artist}）`).join('、');
+        const prompt = [
+            name ? `${name}${listener ? `和${listener}` : ''}正在一起听音乐。以${name}的身份回复。` : '一起听音乐正在进行。沿聊天中的身份回复。',
+            `一起听的身份设定：${C.text(c.persona, 7000)}`,
+            `${listener || '聊天身份'}的设定：${C.text(c.myPersona, 2000)}`,
+            `当前歌曲：${t ? `${t.name}，歌手：${t.artist}，${togetherPlaybackStatus()}` : '尚未播放'}。`,
+            t && player.state.lyricText ? `提供的歌词片段：${C.text(player.state.lyricText, 2000)}` : '',
+            `待播列表中的其他歌曲：${queue || '暂无'}。`,
+            '聊天适合控制播放时，可以在回复里另起一行，最多发一条 <music-control>{"action":"pause"}</music-control>。pause 表示暂停，resume 表示继续播放，previous 和 next 分别表示上一首和下一首。',
+            '「换首别的」用 change，「下一首」才用 next。换到指定歌曲用 <music-control>{"action":"change","song":"歌名","artist":"歌手"}</music-control>，按原文填写。没指定歌曲时，可以从待播列表挑一首，或用 <music-control>{"action":"change"}</music-control> 让播放器挑一首不同的歌。',
+            '命令写在普通对话之外，不放进引号、代码块或思考内容。动作完成后由播放器给出结果，对话里不要提前说操作已完成。',
+        ].filter(Boolean).join('\n');
         refreshTogether(session, true);
         input.focus({ preventScroll: true });
         try {
             const body = { model: config.model, messages: [{ role: 'system', content: prompt }, ...session.messages.slice(-12)], temperature: 0.7 };
-            const result = await fetchAiResponse(config, body, getApiConfigHeaders(config), getApiConfigEndpoint(config), false, { signal: session.controller.signal });
-            if (ui.together !== session || session.controller.signal.aborted) return;
-            const content = String(result || '').replace(/<think(?:ing)?>[\s\S]*?<\/think(?:ing)?>/gi, '').trim();
-            if (!content) throw new Error('角色没有返回对话内容');
-            session.messages.push({ role: 'assistant', content: content.slice(0, 10000) }); session.messages = session.messages.slice(-30);
+            const result = await fetchAiResponse(config, body, getApiConfigHeaders(config), getApiConfigEndpoint(config), false, { signal });
+            if (ui.together !== session || signal.aborted) return;
+            const { content, control } = readTogetherReply(result);
+            if (!content && !control) throw new Error('角色没有返回对话内容');
+            if (content) session.messages.push({ role: 'assistant', content: content.slice(0, 10000) });
+            if (control) {
+                refreshTogether(session, true);
+                const event = await runTogetherControl(control, t, revision, signal, name);
+                if (event && !signal.aborted) session.messages.push({ role: 'system', content: event });
+            }
+            session.messages = session.messages.slice(-30);
         } finally { session.busy = false; refreshTogether(session); }
     }
     function option(iconName, title, action, attrs = '') { return `<button type="button" class="sp-option" data-music-action="${action}" ${attrs}>${icon(iconName)}<span>${e(title)}</span></button>`; }
@@ -1920,23 +2026,29 @@
         floatingDismissed = false;
         return player.play(key, { queue });
     }
-    async function resolveSharedTrack({ key, song, artist }) {
-        if (!C.playbackEnabled || !initialized) throw new Error('音乐功能暂时无法打开');
-        const saved = key && L.find(key);
-        if (saved) return saved;
+    async function findSharedTrack(song, artist, { sources = P.searchSources(), signal } = {}) {
         const nameKey = C.artistNameKey(song), artistKey = C.artistNameKey(artist);
         if (!nameKey || !artistKey) throw new Error('缺少歌名或歌手，无法查找歌曲');
         const matches = track => track.platform !== 'spotify' && C.artistNameKey(track.name) === nameKey &&
             [track.artist, ...(track.artists || []).map(item => item.name)].some(name => C.artistNameKey(name) === artistKey);
         const local = L.data().tracks.find(matches);
         if (local) return local;
-        const sources = P.searchSources().filter(source => source !== 'spotify');
-        const results = await Promise.allSettled(sources.map(source => P.run('search', song + ' ' + artist, source)));
+        const results = await Promise.allSettled(sources.filter(source => source !== 'spotify')
+            .map(source => P.run('search', song + ' ' + artist, source, { signal })));
+        signal?.throwIfAborted();
         for (const result of results) {
             const candidate = result.status === 'fulfilled' && result.value.tracks?.find(matches);
-            if (candidate) return L.remember([candidate])[0];
+            if (candidate) return candidate;
         }
         throw new Error('曲库里暂未找到这位歌手的同名歌曲，可稍后重试');
+    }
+
+    async function resolveSharedTrack({ key, song, artist }) {
+        if (!C.playbackEnabled || !initialized) throw new Error('音乐功能暂时无法打开');
+        const saved = key && L.find(key);
+        if (saved) return saved;
+        const found = await findSharedTrack(song, artist);
+        return L.find(found.key) || L.remember([found])[0];
     }
 
     function openSharedTrack(track, characterId, messageId, join) {

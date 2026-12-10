@@ -640,6 +640,16 @@ if (cotNativeEffortRow?.parentNode) {
     parent.childNodes.splice(parent.childNodes.indexOf(cotNativeEffortRow), 0, retiredCotRunModeRow);
 }
 
+// Restore the retired manual save button only for comparison with the release baseline.
+const cotSaveButtonId = 'cot-save-policy-btn';
+const cotPolicyStatus = findNodeById(protectedDocument, 'cot-policy-status');
+if (cotPolicyStatus?.parentNode && !findNodeById(protectedDocument, cotSaveButtonId)) {
+    const [button] = parseFragment(`<button type="button" id="${cotSaveButtonId}" class="btn btn-primary btn-small">保存当前场景设置</button>`).childNodes;
+    const parent = cotPolicyStatus.parentNode;
+    button.parentNode = parent;
+    parent.childNodes.splice(parent.childNodes.indexOf(cotPolicyStatus), 0, button);
+}
+
 // 开启节点弹窗允许新增字数输入和键盘访问属性，其余结构仍与原基线比较。
 const nodeConfig = findNodeById(protectedDocument, 'node-config-form');
 const nodeWordCount = nodeConfig?.childNodes.find(node =>
@@ -902,11 +912,18 @@ const decemberReleaseIdCounts = new Map([
     ['58157b3466d04c42debfb6478e1e9dde0399c8e483fd191e4a9b4844a1ba828b', 2873],
     ['dfad15da46fe8b652b97ff3c06d14eafde393d4c8f524fbacb860ee26011e247', 2875],
 ]);
-if (![protectedDomSignature, preexistingWorkspaceDomSignature, settingsRedesignDomSignature, worldBookRedesignDomSignature, wallpaperRedesignDomSignature, worldBookShelfLayoutDomSignature, groupedWorldBookDomSignature, cotDefaultOptionsDomSignature, cotAutomaticPrefillDomSignature, cotPresetGroupsDomSignature, cotSettingsDomSignature, worldBookEntryReaderDomSignature, worldBookAuthorDomSignature, worldBookCategorySearchDomSignature, nightThemeDomSignature, momentsRetirementDomSignature, locationSharingDomSignature, locationProviderSettingsDomSignature, locationDirectSettingsDomSignature, chatSettingsWithoutProfileHeadingsDomSignature, mainApiAutosaveDomSignature, locationSourcePickerDomSignature, chatStyleSearchDomSignature, chatSettingsDisclosureDomSignature].includes(actualDomSignature) && !decemberReleaseIdCounts.has(actualDomSignature)) {
+// This supplement changes the Token dialog. TUT also retains its wallpaper controls.
+const supplementalReleaseIdCounts = new Map([
+    ['394c980a496f3f8c646a85c0597ac6b524d5607495a6d075aa9d10f1c415f896', 2882],
+    ['8aed21baf3d528313b5c874ecaf72ea9f2cece664653054e66bc0cb0165a451f', 2884],
+]);
+const supplementalIdCount = supplementalReleaseIdCounts.get(actualDomSignature);
+if (![protectedDomSignature, preexistingWorkspaceDomSignature, settingsRedesignDomSignature, worldBookRedesignDomSignature, wallpaperRedesignDomSignature, worldBookShelfLayoutDomSignature, groupedWorldBookDomSignature, cotDefaultOptionsDomSignature, cotAutomaticPrefillDomSignature, cotPresetGroupsDomSignature, cotSettingsDomSignature, worldBookEntryReaderDomSignature, worldBookAuthorDomSignature, worldBookCategorySearchDomSignature, nightThemeDomSignature, momentsRetirementDomSignature, locationSharingDomSignature, locationProviderSettingsDomSignature, locationDirectSettingsDomSignature, chatSettingsWithoutProfileHeadingsDomSignature, mainApiAutosaveDomSignature, locationSourcePickerDomSignature, chatStyleSearchDomSignature, chatSettingsDisclosureDomSignature].includes(actualDomSignature) && !decemberReleaseIdCounts.has(actualDomSignature) && supplementalIdCount === undefined) {
     fail(`Assembled non-script DOM differs from the protected release structure: ${actualDomSignature}`);
 }
 const textualIds = [...logicalHtml.replace(momentsMarkup, '').replace(relationshipMarkup, '').replace(coupleSpaceMarkup, '').matchAll(/\bid\s*=\s*["']([^"']+)["']/gi)]
     .map(match => match[1]).filter(id => id !== relationshipEntryId);
+if (textualIds.includes(cotSaveButtonId)) fail('Unexpected manual save button for CoT scene settings');
 if (textualIds.filter(id => id === chatForwardId).length !== 1) fail('Expected one chat forward switch');
 for (const id of retiredMagicRoomIds) if (textualIds.includes(id)) fail(`Unexpected retired Magic Room control: ${id}`);
 for (const id of textualIds) {
@@ -991,8 +1008,11 @@ const chatSettingsDisclosureIds = [
 ];
 const idsBeforeMessageReactions = textualIds.filter(id => id !== messageReactionSettingId && !momentsChatSettingIds.includes(id));
 if (textualIds.length - idsBeforeMessageReactions.length !== 1 + momentsChatSettingIds.length) fail('Expected private chat reaction and moments switches');
-if (idsBeforeMessageReactions.length - 1 - readingIds.length - tavernBridgeIds.length - mainApiTestIds.length - beautyRoomIds.length - avatarFrameIds.length - chatNarrationIds.length - chatViewIds.length !== 2636 + novelAiAdditionIds.length + statusStorageAdditionIds.length + storageChartAdditionIds.length + onlineStatusControlIds.length - retiredMomentsIds + ttsAdditionIds.length + 35 + faceLockAdditionIds.length + interactiveAdditionIds.length + magicRoomAdditionIds.length - retiredMagicRoomIds.size + musicAdditionIds.length + characterProfileAdditionIds.length + 1 + peekContextIds.length + 1 + forumClassicPromptIds.length + forumCustomPromptIds.length - retiredForumIntensityIds.length + pollAdditionIds.length + statusToolbarIds.length + cotPromptAdditionIds.length + settingsRedesignIds.length - retiredSettingsIds.length + worldBookRedesignIdDelta + imageProviderOrderIdDelta + wallpaperRedesignIdDelta + cotPresetManagerAdditionIds.length + locationAdditionIds.length + chatFileIds.length + journalAutoFavoriteIds.length + roleStickerCollectionIds.length + expandedTextEditorIds.length + chatSettingsDisclosureIds.length
-    && textualIds.length !== decemberReleaseIdCounts.get(actualDomSignature)) fail(`Unexpected assembled ID count after authorized additions: ${textualIds.length}`);
+// Include the retired CoT save button when comparing with historical ID counts.
+const historicalIdsBeforeMessageReactions = idsBeforeMessageReactions.length + 1;
+if (historicalIdsBeforeMessageReactions - 1 - readingIds.length - tavernBridgeIds.length - mainApiTestIds.length - beautyRoomIds.length - avatarFrameIds.length - chatNarrationIds.length - chatViewIds.length !== 2636 + novelAiAdditionIds.length + statusStorageAdditionIds.length + storageChartAdditionIds.length + onlineStatusControlIds.length - retiredMomentsIds + ttsAdditionIds.length + 35 + faceLockAdditionIds.length + interactiveAdditionIds.length + magicRoomAdditionIds.length - retiredMagicRoomIds.size + musicAdditionIds.length + characterProfileAdditionIds.length + 1 + peekContextIds.length + 1 + forumClassicPromptIds.length + forumCustomPromptIds.length - retiredForumIntensityIds.length + pollAdditionIds.length + statusToolbarIds.length + cotPromptAdditionIds.length + settingsRedesignIds.length - retiredSettingsIds.length + worldBookRedesignIdDelta + imageProviderOrderIdDelta + wallpaperRedesignIdDelta + cotPresetManagerAdditionIds.length + locationAdditionIds.length + chatFileIds.length + journalAutoFavoriteIds.length + roleStickerCollectionIds.length + expandedTextEditorIds.length + chatSettingsDisclosureIds.length
+    && textualIds.length + 1 !== decemberReleaseIdCounts.get(actualDomSignature)
+    && textualIds.length !== supplementalIdCount) fail(`Unexpected assembled ID count after authorized additions: ${textualIds.length}`);
 if (duplicateIds.length) fail(`Duplicate assembled IDs: ${duplicateIds.join(', ')}`);
 
 const requiredIds = [

@@ -320,4 +320,247 @@ await groupScenario('parallel');
     assert.equal(ctx.getApiConfigForFeature('chat', legacy, character, selectedOnly)._roleBinding.fallbackConfigs.length, 0);
 }
 
-console.log('Role API routing, provider fallback, independent group ordering, identity and retry tests passed.');
+{
+    const ctx = runtime();
+    for (const file of ['context-and-image', 'prompt-helpers', 'prompt-studio', 'private-prompt', 'request-and-stream', 'token-stats']) {
+        load(ctx, `js/modules/chat-ai/${file}.js`);
+    }
+    ctx.AudioManager = { unlock() {} };
+    ctx.filterHistoryForAI = (_, history) => history;
+    ctx.handleAiReplyContent = async () => true;
+    const chat = {
+        id: 'favorite-images', realName: '小林', myName: '安安', maxMemory: 20,
+        history: [{ id: 'u1', role: 'user', content: '你好', timestamp: Date.now() }],
+        charAwareUserFavorites: true
+    };
+    const oldImage = 'data:image/png;base64,' + 'A'.repeat(1_620_000);
+    const smallImage = 'DATA:IMAGE/JPEG;name=photo;base64,cGhvdG8=';
+    const favorites = [
+        { favoriteBy: 'user', chatType: 'private', chatId: 'another-chat', content: oldImage, note: '另一场会话的收藏' },
+        { favoriteBy: 'user', chatType: 'private', chatId: chat.id, content: `照片前 ${smallImage} 照片后\nNext line`, note: `寄语前 ${smallImage} 寄语后` },
+        { favoriteBy: 'user', chatType: 'private', chatId: chat.id, content: '普通文字收藏', note: '普通寄语' },
+        { favoriteBy: 'character', chatType: 'private', chatId: chat.id, content: '角色自己的收藏' }
+    ];
+    Object.assign(ctx.db, { worldBooks: [], myStickers: [], favorites });
+    ctx.db.characters.push(chat);
+    const originalFavorites = clean(favorites);
+    const sent = [];
+    ctx.fetch = async (_, options) => {
+        sent.push(options.body);
+        return new Response(JSON.stringify({ choices: [{ message: { content: '你好' } }] }));
+    };
+    const modes = [
+        ['default', '核心规则', {}],
+        ['legacy template', '旧版自定义模板', { customPromptEnabled: true, promptEditMode: 'source', customPromptTemplate: '旧版自定义模板 {{角色名}}' }],
+        ['prompt items', '分项提示词模板', {
+            customPromptEnabled: true, promptEditMode: 'items', customPromptItems: [
+                { id: 'favorite-test', name: '收藏测试', content: '分项提示词模板\n{{用户收藏内容}}' }
+            ]
+        }]
+    ];
+    for (const [mode, marker, room] of modes) {
+        ctx.db.magicRoom = room;
+        for (const scope of ['all', 'current']) {
+            chat.awareFavoriteScope = scope;
+            const label = `${mode}, ${scope}`;
+            const preview = ctx.getChatTokenBreakdown(chat.id);
+            const beforeSend = sent.length;
+            assert.equal(await ctx.getAiReply(chat.id, 'private', false, false, false, false, { manual: true }), true, label);
+            assert.equal(sent.length, beforeSend + 1, label);
+            const body = sent.at(-1);
+            assert.ok(!/data:image\//i.test(body), `${label}: raw image data must stay out of the request`);
+            const system = JSON.parse(body).messages.find(message => message.role === 'system').content;
+            assert.ok(system.includes(marker), label);
+            assert.ok(system.includes('照片前 [图片] 照片后\nNext line'), label);
+            assert.ok(system.includes('寄语前 [图片] 寄语后'), label);
+            assert.ok(system.includes('普通文字收藏 （用户寄语：普通寄语）'), label);
+            assert.ok(!system.includes('角色自己的收藏'), label);
+            assert.equal(system.includes('[图片] （用户寄语：另一场会话的收藏）'), scope === 'all', label);
+            assert.equal(preview.encodedMediaText, 0, label);
+            const requestEstimate = chat._tokenRequests.at(-1).estimatedInput;
+            assert.ok(preview.total < 10_000 && requestEstimate < 10_000, `${label}: preview=${preview.total}, request=${requestEstimate}`);
+            if (scope === 'all') console.log(`Favorite-image ${mode}: preview ${preview.total}, sent request estimate ${requestEstimate}.`);
+        }
+    }
+    assert.deepEqual(favorites, originalFavorites);
+}
+
+{
+    const ctx = runtime();
+    ctx.console = { ...console, log() {} };
+    ctx.document.querySelectorAll = () => [];
+    for (const file of [
+        'js/modules/worldbook/import-export.js', 'js/modules/interactive-messages.js',
+        'js/core/bilingual-content.js',
+        'js/group-chat/settings-and-prompt.js', 'js/modules/journal/automatic-journal.js',
+        'js/modules/journal/render-and-generate.js', 'js/modules/memory_table.js',
+        ...['context-and-image', 'prompt-helpers', 'prompt-studio', 'private-prompt', 'request-and-stream', 'token-stats', 'call-reply']
+            .map(name => `js/modules/chat-ai/${name}.js`)
+    ]) load(ctx, file);
+    ctx.AudioManager = { unlock() {} };
+    ctx.handleAiReplyContent = async () => true;
+    ctx.DOMParser = class { parseFromString() { return { querySelector: () => null, querySelectorAll: () => [] }; } };
+
+    const oversized = 'data:image/png;base64,' + 'A'.repeat(1_620_000);
+    const originalImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a10kAAAAASUVORK5CYII=';
+    const describedImage = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+    const cameraFrame = 'data:image/jpeg;base64,/9j/fixture=';
+    const message = (id, content, fields = {}) => ({ id, content, role: 'user', timestamp: Date.now(), ...fields });
+    const statusText = '只在页面显示的工具状态卡';
+    const words = '应当继续发送的聊天文字';
+    const description = '窗边有一株绿植';
+    const cardText = `<div>网页卡片正常文字<img src="${oversized}"></div>`;
+    const history = [
+        message('old-picture', oversized),
+        message('old-card', cardText, { parts: [{ type: 'html', text: cardText }] }),
+        message('only-in-ui', statusText, { role: 'assistant', type: 'mcp_activity', excludeFromContext: true }),
+        message('hidden', '只在页面显示的普通状态', { excludeFromContext: true }),
+        message('photo', '原图', { parts: [{ type: 'image', data: originalImage }] }),
+        message('described-photo', '识图', { parts: [{ type: 'image', data: describedImage, description }] }),
+        message('words', words)
+    ];
+    const chat = { id: 'outbound-private', realName: '小林', myName: '安安', history, maxMemory: 30 };
+    const group = { id: 'outbound-group', name: '群聊', members: [{ id: 'member', originalCharId: chat.id, realName: '小林', groupNickname: '小林' }],
+        me: { nickname: '安安' }, history, maxMemory: 30 };
+    Object.assign(ctx.db, { worldBooks: [], myStickers: [], favorites: [], cotSettings: {}, magicRoom: {} });
+    ctx.db.characters.push(chat);
+    ctx.db.groups.push(group);
+    const baseline = ctx.ChatTokenStats.analyze({ messages: [{ role: 'user', content: oversized }] });
+    assert.ok(baseline.total >= 648_000);
+    const sent = [];
+    ctx.fetch = async (_, options) => {
+        const body = JSON.parse(options.body);
+        sent.push(body);
+        const content = '<journal><title>测试</title><content>测试结果</content></journal>';
+        return new Response(JSON.stringify(body.contents ? { candidates: [{ content: { parts: [{ text: content }] } }] }
+            : body.system ? { content: [{ type: 'text', text: content }] }
+                : { choices: [{ message: { content } }] }));
+    };
+    const sendChat = (target = chat, type = 'private') => ctx.getAiReply(target.id, type, false, false, false, false, { manual: true });
+    const check = async (label, send, { media = 1, camera = false, keepCard = true } = {}) => {
+        const count = sent.length;
+        const result = await send();
+        assert.ok(result !== false, label);
+        assert.equal(sent.length, count + 1, label);
+        const body = sent.at(-1);
+        const serialized = JSON.stringify(body);
+        const stats = ctx.ChatTokenStats.analyze(body);
+        const text = stats.docs.map(doc => doc.text).join('\n');
+        assert.ok(!serialized.includes('A'.repeat(64)), label);
+        assert.ok(!serialized.includes(statusText) && !serialized.includes('只在页面显示的普通状态'), label);
+        assert.ok(!serialized.includes(describedImage.split(',')[1]), label);
+        assert.ok(!serialized.includes('__ovoOutbound') && !text.includes('\u0001'), label);
+        assert.equal(stats.encodedMediaText, 0, label);
+        assert.equal(stats.mediaCount, media + Number(camera), label);
+        assert.equal(serialized.includes(originalImage.split(',')[1]), media > 0, label);
+        assert.equal(serialized.includes(cameraFrame.split(',')[1]), camera, label);
+        assert.ok(text.includes(description) && text.includes(words), label);
+        if (keepCard) assert.ok(text.includes('网页卡片正常文字'), label);
+        assert.ok(stats.total < 10_000, `${label}: ${stats.total}`);
+        console.log(`${label}: ${stats.total} estimated text tokens, ${stats.mediaCount} image parts`);
+    };
+
+    await check('Private chat', () => sendChat());
+    const photo = history[4];
+    history[4] = message('legacy-valid-photo', originalImage);
+    await check('Private chat, displayable legacy photo', () => sendChat());
+    history[4] = photo;
+    await check('Group chat', () => sendChat(group, 'group'));
+    for (const imageMode of ['reject', 'description', 'url']) {
+        ctx.db.apiSettings.imageMode = imageMode;
+        await check(`Private chat, ${imageMode}`, () => sendChat(), { media: 0 });
+    }
+    delete ctx.db.apiSettings.imageMode;
+    const typedSettings = ctx.db.apiSettings;
+    for (const provider of ['gemini', 'anthropic']) {
+        ctx.db.apiSettings = { ...typedSettings, provider: provider === 'gemini' ? 'gemini' : 'newapi', apiProtocol: provider };
+        await check(`Private chat, ${provider}`, () => sendChat());
+    }
+    ctx.db.apiSettings = typedSettings;
+    ctx.db.apiSettings.capabilities = ['text'];
+    await check('Private chat, text-only model', () => sendChat(), { media: 0 });
+    delete ctx.db.apiSettings.capabilities;
+    const primary = ctx.db.apiNodes[0];
+    const backup = ctx.db.apiNodes[1];
+    primary.capabilities = ['text', 'vision'];
+    backup.capabilities = ['text'];
+    chat.apiBinding = bind(primary.id, ['chat'], { failureMode: 'backup', backupNodeIds: [backup.id] });
+    const mockFetch = ctx.fetch;
+    ctx.fetch = async (url, options) => {
+        if (url.startsWith('https://a.')) {
+            assert.ok(options.body.includes(originalImage));
+            return new Response('temporary failure', { status: 503 });
+        }
+        return mockFetch(url, options);
+    };
+    await check('Private chat, vision model to text-only fallback',
+        () => ctx.getAiReply(chat.id, 'private'), { media: 0 });
+    delete chat.apiBinding;
+    ctx.fetch = mockFetch;
+
+    chat.history = [message('ask', '继续')];
+    chat.syncGroupMemory = true;
+    ctx.db.apiSettings.latestTurnProtectionEnabled = true;
+    await check('Group history in private chat', () => sendChat());
+    delete ctx.db.apiSettings.latestTurnProtectionEnabled;
+    ctx.db.magicRoom = { customPromptEnabled: true, promptEditMode: 'source', customPromptTemplate: '{{共同回忆}}' };
+    await check('Group history in legacy template', () => sendChat());
+    ctx.db.magicRoom = { customPromptEnabled: true, promptEditMode: 'items', customPromptItems: [{ id: 'memory', content: '{{共同回忆}}' }] };
+    await check('Group history in prompt items', () => sendChat());
+    ctx.db.magicRoom.customPromptItems = [{ id: 'text', content: '只使用文字规则' }];
+    await sendChat();
+    assert.equal(ctx.ChatTokenStats.analyze(sent.at(-1)).mediaCount, 0, 'unused template variables cannot send photos');
+    ctx.db.magicRoom = {};
+    chat.nodes = [{ id: 'offline', type: 'offline', name: '剧情', readMemory: true }];
+    chat.activeNodeId = 'offline';
+    await check('Group history in offline prompt', () => sendChat());
+    delete chat.syncGroupMemory;
+    chat.history = [...history, message('boundary', '进入线下', { isNodeBoundary: true, nodeAction: 'start', nodeId: 'offline' }), message('ask', '继续')];
+    await check('Past online history in offline chat', () => sendChat());
+    delete chat.activeNodeId;
+    delete chat.nodes;
+    chat.history = history;
+    group.history = [message('ask', '继续')];
+    group.syncPrivateMemory = true;
+    await check('Private history in group chat', () => sendChat(group, 'group'));
+
+    const callMessages = [{ role: 'user', type: 'voice', content: '通话文字' }];
+    await check('Voice-call history', () => ctx.getCallReply(chat, 'voice', callMessages, () => {}));
+    ctx.VideoCallModule = { state: { realCameraActive: true, lastCapturedFrame: cameraFrame } };
+    await check('Video-call history and live frame', () => ctx.getCallReply(chat, 'video', callMessages, () => {}), { camera: true });
+    delete ctx.VideoCallModule;
+    await check('Call summary', () => ctx.generateCallSummary(chat, history), { keepCard: true });
+
+    chat.journalStyleSettings = { mode: 'summary' };
+    const journalOptions = { deferCommit: true, isAutoJournal: true };
+    await check('Private journal summary', () => ctx.generateJournal(1, history.length, false, true, null,
+        { ...journalOptions, targetChatId: chat.id, targetChatType: 'private' }));
+    chat.journalStyleSettings.mode = 'default';
+    await check('Private journal in diary style', () => ctx.generateJournal(1, history.length, false, true, null,
+        { ...journalOptions, targetChatId: chat.id, targetChatType: 'private' }));
+    group.history = history;
+    await check('Group journal summary', () => ctx.generateJournal(1, history.length, false, true, null,
+        { ...journalOptions, targetChatId: group.id, targetChatType: 'group' }));
+
+    ctx.db.memoryTableTemplates = [{ id: 'audit', name: '测试模板', tables: [] }];
+    chat.memoryTables = { boundTemplateIds: ['audit'], autoUpdateEnabled: true, autoUpdateInterval: 10 };
+    chat.history = [...history, ...[1, 2, 3].map(id => message(`more-${id}`, '补充文字'))];
+    await check('Memory table auto-update', () => ctx.checkAndTriggerAutoTableUpdate(chat));
+    assert.equal(chat.memoryTables.autoUpdateState, 'idle');
+
+    chat.history = [message('ask', '继续'), ...history.filter(item => item.id === 'photo' || item.id === 'described-photo' || item.id === 'only-in-ui')];
+    ctx.db.characters.push({ id: 'other', history: chat.history });
+    chat.history = [message('ask', '继续')];
+    chat.charAwareUserFavorites = true;
+    chat.awareFavoriteScope = 'all';
+    ctx.db.favorites = [
+        { favoriteBy: 'user', chatId: 'other', chatType: 'private', content: oversized },
+        ...['photo', 'described-photo', 'only-in-ui'].map(id => ({ favoriteBy: 'user', chatId: 'other', chatType: 'private', messageId: id,
+            content: id === 'only-in-ui' ? statusText : words }))
+    ];
+    await check('Favorites with identified photos', () => sendChat(), { keepCard: false });
+    assert.equal(history[0].content, oversized);
+    assert.equal(history[2].content, statusText);
+}
+
+console.log('Role API and outbound history request tests passed.');

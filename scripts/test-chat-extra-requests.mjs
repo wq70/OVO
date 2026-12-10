@@ -50,7 +50,7 @@ function setup(shared = {}) {
         }
     });
     context.window = context;
-    for (const name of ['js/modules/reminder.js', 'js/modules/journal/automatic-journal.js', 'js/modules/memory_table.js']) {
+    for (const name of ['js/core/ui-and-content-utils.js', 'js/modules/reminder.js', 'js/modules/journal/automatic-journal.js', 'js/modules/memory_table.js']) {
         vm.runInContext(moduleSource(name), context, { filename: name });
     }
     context.autoJournalRetryTimers = {};

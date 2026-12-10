@@ -1,5 +1,5 @@
 const DEFAULT_HOME_SIGNATURE = '编辑个性签名...';
-const DEFAULT_INS_WIDGET = { avatar1: 'https://i.postimg.cc/Y96LPskq/o-o-2.jpg', bubble1: 'love u.', avatar2: 'https://i.postimg.cc/GtbTnxhP/o-o-1.jpg', bubble2: 'miss u.' };
+const DEFAULT_INS_WIDGET = { avatar1: DEFAULT_INS_AVATAR1, bubble1: 'love u.', avatar2: DEFAULT_INS_AVATAR2, bubble2: 'miss u.' };
 
 function _getWidgetWallpaperPresets() {
     return db.widgetWallpaperPresets || [];
@@ -317,7 +317,7 @@ function applyIconPreset(name) {
     saveData();
     const iconIds = Object.keys(defaultIcons || {});
     iconIds.forEach(id => {
-        const url = (db.customIcons && db.customIcons[id]) || (defaultIcons[id] && defaultIcons[id].url) || '';
+        const url = resolveHomeImage(db.customIcons?.[id]) || defaultIcons[id]?.url || '';
         const input = document.querySelector(`input[data-icon-id="${id}"][type="url"]`);
         const preview = document.getElementById(`icon-preview-${id}`);
         if (input) input.value = url || '';

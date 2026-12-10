@@ -32,10 +32,11 @@
                             <span class="pc-stat-value" id="pc-stat-msg-count">0</span>
                             <span class="pc-stat-label">消息</span>
                         </div>
-                        <div class="pc-stat-item pc-stat-token-wrap" id="pc-stat-token-click" title="点击查看 Token 分布">
+                        <button type="button" class="pc-stat-item pc-stat-token-wrap" id="pc-stat-token-click"
+                            aria-haspopup="dialog" aria-controls="token-distribution-modal">
                             <span class="pc-stat-value" id="pc-stat-memory">0</span>
                             <span class="pc-stat-label">Token</span>
-                        </div>
+                        </button>
                         <div class="pc-stat-item">
                             <span class="pc-stat-value" id="pc-stat-last-chat">-</span>
                             <span class="pc-stat-label">最近</span>
@@ -92,47 +93,86 @@
         </div>
 
         <!-- Token 分布弹窗（点击角色资料卡 Token 打开） -->
-        <div id="token-distribution-modal" class="modal-overlay" data-token-layout="prepared-context-20261001">
-            <div class="modal-window token-distribution-window">
-                <h3 class="token-distribution-title">本次对话 Token</h3>
-                <div class="token-chart-summary">
-                    <div id="token-chart-container"></div>
+        <dialog id="token-distribution-modal" class="modal-overlay token-dialog token-distribution-window"
+            aria-labelledby="token-distribution-title" data-token-layout="prepared-context-20261001">
+            <header class="token-dialog-header">
+                <h2 id="token-distribution-title">本次对话用量</h2>
+                <button type="button" class="token-dialog-close" id="token-distribution-close-btn"
+                    aria-label="关闭对话用量" autofocus>×</button>
+            </header>
+            <div class="token-dialog-body">
+                <div class="token-summary">
                     <div class="token-total-row">
                         <span class="token-total-label">预计输入</span>
-                        <strong id="token-distribution-total" class="token-total-value">0</strong>
-                        <span class="token-total-unit">Token</span>
+                        <div>
+                            <strong id="token-distribution-total" class="token-total-value">0</strong>
+                            <span class="token-total-unit">Token</span>
+                        </div>
+                    </div>
+                    <div class="token-overview-meta">
+                        <span>带入 <strong id="token-message-count">0</strong> 条消息</span>
+                        <span aria-hidden="true">·</span>
+                        <span><strong id="token-image-count">0</strong> 张图片</span>
                     </div>
                 </div>
-                <div class="token-overview-meta">
-                    <span>带入消息 <strong id="token-message-count">0</strong> 条</span>
-                    <span>图片消息 <strong id="token-image-count">0</strong> 张</span>
+                <p id="token-overview-note" class="token-method" role="status"></p>
+                <div class="token-detail-item token-detail-labels" aria-hidden="true">
+                    <strong>用量来源</strong><span>数量</span><span>占比</span>
                 </div>
-                <div id="token-actual-usage" class="token-actual-usage" hidden></div>
-                <div id="token-method" class="token-method" role="status"></div>
-                <div id="token-change" class="token-method"></div>
-                <div class="token-section-label">内容来源</div>
                 <div class="token-details-list" id="token-details-list"></div>
-                <div class="token-detail-desc" id="token-detail-desc"></div>
-                <div class="token-actions" id="token-actions">
-                    <button type="button" class="btn btn-neutral" data-token-action="detect">检测纠错</button>
-                    <button type="button" class="btn btn-neutral" data-token-action="official">官方精算</button>
-                    <button type="button" class="btn btn-neutral" data-token-action="copy">复制诊断</button>
-                    <button type="button" class="btn btn-neutral" data-token-action="all">检测全部</button>
+                <button type="button" class="token-detail-link token-more" id="token-diagnostics-link"
+                    aria-haspopup="dialog" aria-controls="token-diagnostics-dialog">请求详情与诊断<span class="token-arrow" aria-hidden="true"></span></button>
+            </div>
+            <footer class="token-dialog-footer">
+                <button type="button" class="btn btn-primary token-storage-link" id="token-storage-link">
+                    查看本地占用<span class="token-arrow" aria-hidden="true"></span>
+                </button>
+            </footer>
+
+            <dialog id="token-source-dialog" class="token-dialog token-subdialog" aria-labelledby="token-source-title">
+                <header class="token-dialog-header">
+                    <h2 id="token-source-title">用量来源明细</h2>
+                    <button type="button" class="token-dialog-close" aria-label="关闭用量来源明细" autofocus>×</button>
+                </header>
+                <div class="token-dialog-body">
+                    <div class="token-source-total"><strong id="token-source-count"></strong><span id="token-source-share"></span></div>
+                    <p id="token-detail-desc" class="token-method"></p>
+                    <div class="token-rule-sections" id="token-rule-sections"></div>
                 </div>
-                <div id="token-status" class="token-method" role="status" aria-live="polite"></div>
-                <details class="token-more"><summary>请求明细与自检</summary>
+            </dialog>
+            <dialog id="token-diagnostics-dialog" class="token-dialog token-subdialog" aria-labelledby="token-diagnostics-title">
+                <header class="token-dialog-header">
+                    <h2 id="token-diagnostics-title">请求详情与诊断</h2>
+                    <button type="button" class="token-dialog-close" aria-label="关闭请求详情与诊断" autofocus>×</button>
+                </header>
+                <div class="token-dialog-body">
+                    <p id="token-actual-usage" class="token-method" hidden></p>
+                    <p id="token-method" class="token-method" role="status"></p>
+                    <p id="token-change" class="token-method"></p>
+                    <div class="token-actions" id="token-actions">
+                        <button type="button" class="btn btn-neutral" data-token-action="detect">检测纠错</button>
+                        <button type="button" class="btn btn-neutral" data-token-action="official">官方精算</button>
+                        <button type="button" class="btn btn-neutral" data-token-action="copy">复制诊断</button>
+                        <button type="button" class="btn btn-neutral" data-token-action="all">检测全部</button>
+                    </div>
+                    <h3 class="token-diagnostic-heading">请求记录</h3>
                     <div id="token-request-ledger" class="token-method"></div>
+                    <h3 class="token-diagnostic-heading">自检与模拟</h3>
                     <div class="token-actions">
                         <button type="button" class="btn btn-neutral" data-token-action="selftest">统计自检</button>
                         <button type="button" class="btn btn-neutral" data-token-action="undo">撤销纠正</button>
                     </div>
-                    <label class="token-simulation">模拟历史条数 <input id="token-sim-limit" type="number" min="1" max="10000" inputmode="numeric" aria-label="模拟历史条数"><button type="button" class="btn btn-neutral" data-token-action="simulate">模拟</button></label>
-                    <div id="token-sim-result" class="token-method"></div>
-                </details>
-                <button type="button" class="btn btn-neutral token-storage-link" id="token-storage-link">查看本地占用</button>
-                <button type="button" class="btn btn-neutral token-distribution-close" id="token-distribution-close-btn">关闭</button>
-            </div>
-        </div>
+                    <div class="token-simulation">
+                        <label for="token-sim-limit">模拟历史条数</label>
+                        <input id="token-sim-limit" type="number" min="1" max="10000" inputmode="numeric">
+                        <button type="button" class="btn btn-neutral" data-token-action="simulate">模拟</button>
+                    </div>
+                    <div id="token-sim-result" class="token-method" role="status"></div>
+                    <div id="token-diagnostic-copy-host"></div>
+                </div>
+                <div id="token-status" class="token-method token-dialog-status" role="status"></div>
+            </dialog>
+        </dialog>
 
         <!-- Capture Result Modal -->
         <div id="capture-result-modal" class="modal-overlay">

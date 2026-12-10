@@ -33,6 +33,11 @@
     font-size: 16px;
 }
 
+#cot-item-filter {
+    justify-self: end;
+    font-size: 14px;
+}
+
 .cot-list-tools p {
     grid-column: 1 / -1;
     margin: 0;
@@ -107,11 +112,26 @@
 
 @media (max-width: 480px) {
     .cot-list-tools {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-columns: minmax(0, 1fr) auto;
     }
 
-    .cot-list-tools input {
-        grid-column: 1 / -1;
+    #cot-item-layout {
+        grid-column: 2;
+    }
+}
+
+@media (max-width: 350px) {
+    .cot-list-tools {
+        column-gap: 6px;
+    }
+
+    #cot-item-search,
+    #cot-item-filter {
+        padding-inline: 4px;
+    }
+
+    #cot-item-search::placeholder {
+        font-size: 14px;
     }
 }
 

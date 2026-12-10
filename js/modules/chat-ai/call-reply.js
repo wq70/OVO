@@ -148,10 +148,11 @@ async function getCallReply(chat, callType, callContext, onStreamUpdate, options
     }
     if (url.endsWith('/')) url = url.slice(0, -1);
 
+    const callMessages = (callContext || []).filter(isOutboundHistoryMessage);
     if (chat.memoryMode === 'vector' && typeof prepareVectorMemoryContext === 'function') {
         try {
-            const callQuery = (callContext || []).slice(-6)
-                .map(message => `${message.role === 'user' ? (chat.myName || '用户') : (chat.realName || '角色')}: ${message.content || ''}`)
+            const callQuery = callMessages.slice(-6)
+                .map(message => `${message.role === 'user' ? (chat.myName || '用户') : (chat.realName || '角色')}: ${stripOutboundImageData(message.content)}`)
                 .join('\n');
             await prepareVectorMemoryContext(chat, { queryText: callQuery || undefined });
         } catch (error) {
@@ -159,6 +160,7 @@ async function getCallReply(chat, callType, callContext, onStreamUpdate, options
         }
     }
 
+    const historyContext = createOutboundHistoryContext(apiConfig);
     // 1. 构建 System Prompt
     const now = new Date();
     const roleTime = chat.enableDynamicTimezone && chat.charTimezone ? getLocalTimeInTimezone(chat.charTimezone) : '';
@@ -250,18 +252,10 @@ async function getCallReply(chat, callType, callContext, onStreamUpdate, options
         recentHistory = filterHistoryForAI(chat, recentHistory);
     }
     // 再次过滤掉不应进入上下文的消息
-    recentHistory = recentHistory.filter(m => !m.isContextDisabled);
+    recentHistory = recentHistory.filter(m => isOutboundHistoryMessage(m) && !m.isContextDisabled);
 
     if (recentHistory.length > 0) {
-        const historyText = recentHistory.map(m => {
-            // 简单清理内容中的特殊标签，避免干扰
-            let content = m.content;
-            // 如果是多模态消息(parts)，提取文本
-            if (m.parts && m.parts.length > 0) {
-                content = m.parts.map(p => p.text || '[图片]').join('');
-            }
-            return content;
-        }).join('\n');
+        const historyText = recentHistory.map(historyContext.messageText).join('\n');
 
         systemPrompt += `<recent_chat_context>\n`;
         systemPrompt += `这是通话前的文字聊天记录（仅供参考背景，请勿重复回复，基于此背景进行自然的实时通话）：\n`;
@@ -307,17 +301,19 @@ async function getCallReply(chat, callType, callContext, onStreamUpdate, options
 
     // 2. 构建消息历史
     // 将 callContext 转换为 API 格式
-    const messages = [{role: 'system', content: systemPrompt}];
+    const recentContext = historyContext.finish(systemPrompt);
+    const messages = [{ role: 'system', content: recentContext.content }];
+    if (recentContext.images.length) messages.push({ role: 'user', content: recentContext.images });
     
     // 获取真实摄像头截图（如果有）
     const capturedFrame = (typeof VideoCallModule !== 'undefined' && VideoCallModule.state.lastCapturedFrame) ? VideoCallModule.state.lastCapturedFrame : null;
 
-    callContext.forEach((msg, idx) => {
+    callMessages.forEach((msg, idx) => {
         const role = msg.role === 'ai' ? 'assistant' : 'user';
-        let content = msg.content;
+        let content = stripOutboundImageData(msg.content);
         
         // 去掉可能存在的首尾括号，避免双重括号
-        let cleanContent = msg.content.replace(/^\[\s*|\s*\]$/g, '');
+        const cleanContent = content.replace(/^\[\s*|\s*\]$/g, '');
 
         if (msg.role === 'user') {
             if (msg.type === 'visual') {
@@ -334,7 +330,7 @@ async function getCallReply(chat, callType, callContext, onStreamUpdate, options
         }
 
         // 在最后一条用户消息上附加摄像头截图
-        const isLastUserMsg = msg.role === 'user' && idx === callContext.length - 1;
+        const isLastUserMsg = msg.role === 'user' && idx === callMessages.length - 1;
         if (isLastUserMsg && capturedFrame && realCameraActive) {
             messages.push({
                 role,
@@ -403,6 +399,7 @@ async function getCallReply(chat, callType, callContext, onStreamUpdate, options
         model: model,
         messages: outgoingMessages,
         stream: streamEnabled,
+        ...(typeof prepareAiProviderRequest === 'function' && { __ovoOutboundHistoryImages: true }),
         temperature: 0.7 // 通话稍微低一点，保持稳定
     };
     if (activeCotRuntime?.nativeThinking) requestBody.__ovoThinking = activeCotRuntime.nativeThinking;
@@ -417,7 +414,7 @@ async function getCallReply(chat, callType, callContext, onStreamUpdate, options
     const fallbackBody = provider === 'gemini' ? {
         contents: configuredMessages.filter(message => message.role !== 'system').map(message => ({
             role: message.role === 'assistant' ? 'model' : 'user',
-            parts: Array.isArray(message.content) ? message.content.map(part => part.type === 'text' ? { text: part.text } : part).filter(Boolean) : [{ text: message.content }]
+            parts: Array.isArray(message.content) ? message.content.map(part => normalizeMultimodalPart(part, 'gemini')) : [{ text: message.content }]
         })),
         system_instruction: { parts: [{ text: configuredMessages.filter(message => message.role === 'system').map(message => message.content).join('\n\n') }] },
         generationConfig: { temperature: requestBody.temperature }
@@ -614,8 +611,9 @@ async function generateCallSummary(chat, callContext) {
         prompt += `</memoir>\n\n`;
     }
 
+    const historyContext = createOutboundHistoryContext(apiConfig);
     prompt += `通话记录：\n`;
-    prompt += `${callContext.map(m => `${m.role === 'ai' ? chat.realName : chat.myName} (${m.type}): ${m.content}`).join('\n')}\n\n`;
+    prompt += `${callContext.filter(isOutboundHistoryMessage).map(m => `${m.role === 'ai' ? chat.realName : chat.myName} (${m.type}): ${historyContext.messageText(m, { preserveContent: true })}`).join('\n')}\n\n`;
 
     prompt += `要求：\n`;
     prompt += `1. 第三人称叙述。\n`;
@@ -623,11 +621,13 @@ async function generateCallSummary(chat, callContext) {
     prompt += `3. **无升华**：不要进行价值升华、感悟或总结性评价，仅记录发生了什么。\n`;
     prompt += `4. 不要包含“通话记录如下”等废话，直接输出总结内容。\n`;
 
-    const messages = [{role: 'user', content: prompt}];
+    const { content, images } = historyContext.finish(prompt);
+    const messages = [{ role: 'user', content: images.length ? [{ type: 'text', text: content }, ...images] : content }];
     
     const requestBody = {
         model: model,
         messages: messages,
+        ...(images.length && { __ovoOutboundHistoryImages: true }),
         stream: false
     };
     const endpoint = (provider === 'gemini') ? `${url}/v1beta/models/${model}:generateContent?key=${getRandomValue(key)}` : `${url}/v1/chat/completions`;

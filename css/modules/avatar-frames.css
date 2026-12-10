@@ -116,6 +116,8 @@
 .ovo-avatar-frame-demo > .ovo-avatar-frame {
     width: 76px;
     height: 76px;
+    /* Keep the original image proportions from expanding the preview grid. */
+    grid-template: 100% / 100%;
     border-radius: 50%;
 }
 

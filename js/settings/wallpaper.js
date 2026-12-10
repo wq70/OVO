@@ -60,7 +60,8 @@ const paintWallpaperBackground = (() => {
 })();
 
 function setWallpaperBackground(element, url, key) {
-    paintWallpaperBackground(element, url, key ? getWallpaperAppearance(key, url) : null);
+    const imageUrl = key === 'wallpaper' ? resolveHomeImage(url) : url;
+    paintWallpaperBackground(element, imageUrl, key ? getWallpaperAppearance(key, url) : null);
 }
 
 async function saveWallpaperSelection(key, draft) {
@@ -172,12 +173,13 @@ function setupWallpaperApp() {
 
     function readDraft(scene) {
         const { key, fallback } = scenes[scene];
-        const src = db[key] || fallback;
+        const savedSrc = db[key] || fallback;
+        const src = key === 'wallpaper' ? resolveHomeImage(savedSrc) : savedSrc;
         const savedAppearance = db.wallpaperAppearance?.[key];
         const previous = drafts[scene];
         if (previous?.savedUrl === src && previous.savedAppearance === savedAppearance) return;
         const draft = {
-            ...initialAppearance, ...getWallpaperAppearance(key, src),
+            ...initialAppearance, ...getWallpaperAppearance(key, savedSrc),
             src, savedUrl: src, savedAppearance, ready: false, busy: Boolean(src), dirty: false,
         };
         drafts[scene] = draft;

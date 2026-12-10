@@ -1167,7 +1167,7 @@ async function importBackupData(data) {
         if (!restoredData.pomodoroActiveSession) restoredData.pomodoroActiveSession = null;
         if (!restoredData.pomodoroTasks) restoredData.pomodoroTasks = [];
         if (!restoredData.pomodoroSettings) restoredData.pomodoroSettings = { boundCharId: null, userPersona: '', focusBackground: '', taskCardBackground: '', encouragementMinutes: 25, pokeLimit: 5, globalWorldBookIds: [] };
-        if (!restoredData.insWidgetSettings) restoredData.insWidgetSettings = { avatar1: 'https://i.postimg.cc/Y96LPskq/o-o-2.jpg', bubble1: 'love u.', avatar2: 'https://i.postimg.cc/GtbTnxhP/o-o-1.jpg', bubble2: 'miss u.' };
+        if (!restoredData.insWidgetSettings) restoredData.insWidgetSettings = { ...DEFAULT_INS_WIDGET };
         if (!restoredData.homeWidgetSettings) restoredData.homeWidgetSettings = JSON.parse(JSON.stringify(defaultWidgetSettings));
         if (!Array.isArray(restoredData.themePresets)) restoredData.themePresets = [];
         if (!restoredData.themeSettings || typeof restoredData.themeSettings !== 'object') restoredData.themeSettings = { global: {}, wallpapers: {}, bottomNav: {}, chatScreen: {} };

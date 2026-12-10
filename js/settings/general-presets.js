@@ -169,9 +169,6 @@ function setupPresetFeatures() {
     });
 }
 
-const DEFAULT_WALLPAPER_URL = 'https://i.postimg.cc/W4Z9R9x4/ins-1.jpg';
-
-
 function populateGlobalCssPresetSelect() {
     const select = document.getElementById('global-css-preset-select');
     if (!select) return;

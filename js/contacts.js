@@ -79,16 +79,13 @@ function setupContactsScreen() {
         });
     }
 
-    // Token 分布弹窗关闭
+    // 从对话用量进入存储分析页。
     const tokenDistCloseBtn = document.getElementById('token-distribution-close-btn');
     const tokenDistModal = document.getElementById('token-distribution-modal');
-    if (tokenDistCloseBtn) tokenDistCloseBtn.addEventListener('click', () => { if (tokenDistModal) tokenDistModal.classList.remove('visible'); });
-    document.getElementById('token-storage-link')?.addEventListener('click', () => switchScreen('storage-analysis-screen'));
-    if (tokenDistModal) {
-        tokenDistModal.addEventListener('click', (e) => {
-            if (e.target === tokenDistModal) tokenDistModal.classList.remove('visible');
-        });
-    }
+    tokenDistCloseBtn?.addEventListener('click', () => tokenDistModal._tokenDialogs?.close());
+    document.getElementById('token-storage-link')?.addEventListener('click', () => {
+        tokenDistModal._tokenDialogs?.close(() => switchScreen('storage-analysis-screen'));
+    });
 
     // --- My Profile Screen Listeners ---
     // 资料卡背景图更换功能
@@ -409,101 +406,242 @@ function openProfileCard(charId) {
     }
 }
 
-// 打开 Token 分布弹窗（饼图 + 可点击详情 + 汇总）
+// 对话用量和明细共用浏览器的模态层，历史返回时只关闭当前一层。
+function setupTokenDistributionDialogs(modal) {
+    const entry = document.getElementById('pc-stat-token-click');
+    const sourceDialog = document.getElementById('token-source-dialog');
+    const diagnosticsDialog = document.getElementById('token-diagnostics-dialog');
+    let session = null;
+    let detail = null;
+    let pendingClose = null;
+
+    function rememberDepth(depth) {
+        try {
+            history.pushState({ ...history.state, ovoTokenDistribution: { session, depth } }, '');
+        } catch (_) {
+            // The native dialog can still close when browser history is unavailable.
+        }
+    }
+
+    function closeTo(depth) {
+        const closedDetail = detail;
+        if (detail && depth < 2) {
+            detail.dialog.close();
+            detail = null;
+        }
+        if (depth === 0) {
+            modal.classList.remove('visible');
+            if (modal.open) modal.close();
+            session = null;
+            if (document.getElementById('profile-card-modal')?.classList.contains('visible')) {
+                entry?.focus({ preventScroll: true });
+            }
+        } else if (closedDetail && !detail) {
+            const source = closedDetail.sourceKey;
+            const trigger = source ? [...modal.querySelectorAll('[data-token-source]')]
+                .find(row => row.dataset.tokenSource === source) : closedDetail.trigger;
+            (trigger || modal.querySelector('.token-dialog-close')).focus({ preventScroll: true });
+        }
+    }
+
+    function requestClose(depth, afterClose) {
+        if (pendingClose) return;
+        const current = history.state?.ovoTokenDistribution;
+        if (session && current?.session === session && current.depth > depth) {
+            pendingClose = { afterClose };
+            history.go(depth - current.depth);
+            return;
+        }
+        closeTo(depth);
+        afterClose?.();
+    }
+
+    window.addEventListener('popstate', event => {
+        if (!session) return;
+        const current = event.state?.ovoTokenDistribution;
+        const depth = current?.session === session ? current.depth : 0;
+        const callback = pendingClose?.afterClose;
+        pendingClose = null;
+        closeTo(depth);
+        callback?.();
+    });
+
+    for (const dialog of [modal, sourceDialog, diagnosticsDialog]) {
+        const depth = dialog === modal ? 0 : 1;
+        const onBackdrop = event => {
+            if (event.target !== dialog) return false;
+            const rect = dialog.getBoundingClientRect();
+            return event.clientX < rect.left || event.clientX >= rect.right ||
+                event.clientY < rect.top || event.clientY >= rect.bottom;
+        };
+        let pressedBackdrop = false;
+        dialog.addEventListener('pointerdown', event => { pressedBackdrop = onBackdrop(event); });
+        dialog.addEventListener('click', event => {
+            if (pressedBackdrop && onBackdrop(event)) requestClose(depth);
+            pressedBackdrop = false;
+        });
+        dialog.addEventListener('cancel', event => {
+            event.preventDefault();
+            requestClose(depth);
+        });
+        if (dialog !== modal) {
+            dialog.querySelector('.token-dialog-close').addEventListener('click', () => requestClose(depth));
+        }
+    }
+
+    const diagnosticsTrigger = document.getElementById('token-diagnostics-link');
+    diagnosticsTrigger.addEventListener('click', () => openDetail(diagnosticsDialog, diagnosticsTrigger));
+
+    function openDetail(dialog, trigger) {
+        if (detail || pendingClose || !modal.classList.contains('visible')) return;
+        if (typeof dialog.showModal !== 'function') return;
+        dialog.showModal();
+        detail = { dialog, trigger, sourceKey: trigger.dataset.tokenSource };
+        if (session) rememberDepth(2);
+    }
+
+    // The shared screen switch removes the visible class from every overlay.
+    new MutationObserver(() => {
+        if (modal.open && !modal.classList.contains('visible')) requestClose(0);
+    }).observe(modal, { attributes: true, attributeFilter: ['class'] });
+
+    return {
+        show() {
+            if (pendingClose || modal.classList.contains('visible')) return;
+            modal.classList.add('visible');
+            if (typeof modal.showModal === 'function') {
+                modal.showModal();
+                session = String(performance.now());
+                rememberDepth(1);
+            }
+        },
+        openSource(trigger) { openDetail(sourceDialog, trigger); },
+        closeDetail() { if (detail) requestClose(1); },
+        close(afterClose) { requestClose(0, afterClose); }
+    };
+}
+
 function renderTokenDistributionModal(charId, data) {
     const modal = document.getElementById('token-distribution-modal');
-    const chartContainer = document.getElementById('token-chart-container');
-    const totalEl = document.getElementById('token-distribution-total');
-    const messageCountEl = document.getElementById('token-message-count');
-    const imageCountEl = document.getElementById('token-image-count');
-    const listEl = document.getElementById('token-details-list');
-    const descEl = document.getElementById('token-detail-desc');
-    if (!modal || !chartContainer || !totalEl || !listEl) return;
+    const list = document.getElementById('token-details-list');
+    if (!modal || !list) return;
+    modal._tokenDialogs ||= setupTokenDistributionDialogs(modal);
 
-    if (messageCountEl) messageCountEl.textContent = data?.messageCount || 0;
-    if (imageCountEl) imageCountEl.textContent = data?.mediaCount || 0;
-    const actualUsageEl = document.getElementById('token-actual-usage');
-    if (actualUsageEl) {
-        actualUsageEl.hidden = !data?.actualUsage;
-        if (data?.actualUsage) actualUsageEl.textContent = `上次实际输入 ${data.actualUsage.input ?? '未返回'} · 输出 ${data.actualUsage.output ?? '未返回'} Token（${new Date(data.actualUsage.at).toLocaleTimeString()}${data.actualUsage.model ? ' · ' + data.actualUsage.model : ''}）`;
+    const sourceDialog = document.getElementById('token-source-dialog');
+    const owner = modal.dataset.chatType + ':' + charId;
+    if (modal.dataset.tokenSourceOwner !== owner) {
+        modal._tokenDialogs.closeDetail();
+        delete sourceDialog.dataset.source;
+        modal.dataset.tokenSourceOwner = owner;
     }
 
-    if (!data || data.total === 0) {
-        totalEl.textContent = '0';
-        listEl.innerHTML = '<div style="text-align:center;color:var(--ovo-night-muted, #999);padding:16px;">暂无 Token 数据</div>';
-        if (descEl) descEl.textContent = '';
-        if (typeof echarts !== 'undefined' && window.__tokenDistChart) {
-            window.__tokenDistChart.dispose();
-            window.__tokenDistChart = null;
-        }
-        modal.classList.add('visible');
-        return;
-    }
+    const number = value => (value ?? 0).toLocaleString('zh-CN');
+    const total = data?.total || 0;
+    document.getElementById('token-distribution-total').textContent = number(total);
+    document.getElementById('token-message-count').textContent = number(data?.messageCount);
+    document.getElementById('token-image-count').textContent = number(data?.mediaCount);
+    const actualUsage = document.getElementById('token-actual-usage');
+    const usage = data?.actualUsage;
+    actualUsage.hidden = !usage;
+    actualUsage.textContent = usage ?
+        '上次实际输入 ' + (usage.input == null ? '未返回' : number(usage.input)) +
+        ' · 输出 ' + (usage.output == null ? '未返回' : number(usage.output)) +
+        ' Token（' + new Date(usage.at).toLocaleTimeString() + (usage.model ? ' · ' + usage.model : '') + '）' : '';
 
-    totalEl.textContent = data.total;
-    const colorPalette = [
-        '#ff80ab', '#90caf9', '#a5d6a7', '#fff59d', '#b39ddb', '#ffcc80',
-        '#80deea', '#f48fb1', '#c5e1a5', '#ffe082', '#ce93d8', '#a1887f'
-    ];
-    const sortedDetails = [...data.details].sort((a, b) => b.value - a.value);
-    const chartData = sortedDetails.map((d, i) => ({ name: d.name, value: d.value, itemStyle: { color: colorPalette[i % colorPalette.length] } }));
+    const mainBody = list.closest('.token-dialog-body');
+    const previousScroll = modal.classList.contains('visible') ? mainBody.scrollTop : 0;
+    const focusedKey = document.activeElement?.dataset.tokenSource;
+    let nextFocus = null;
+    const details = total ? [...data.details].sort((a, b) => b.value - a.value) : [];
+    const rows = document.createDocumentFragment();
 
-    if (typeof echarts !== 'undefined') {
-        if (window.__tokenDistChart) window.__tokenDistChart.dispose();
-        window.__tokenDistChart = null;
-        modal.classList.add('visible');
-        setTimeout(function () {
-            if (modal._tokenData && modal._tokenData.fingerprint !== data.fingerprint) return;
-            if (!chartContainer || !modal.classList.contains('visible')) return;
-            window.__tokenDistChart = echarts.init(chartContainer);
-            window.__tokenDistChart.setOption({
-                color: colorPalette,
-                tooltip: { trigger: 'item', formatter: '{b}: {c} Token ({d}%)' },
-                legend: { show: false },
-                series: [{
-                    name: 'Token 分布',
-                    type: 'pie',
-                    center: ['50%', '50%'],
-                    radius: ['40%', '68%'],
-                    avoidLabelOverlap: false,
-                    label: { show: false },
-                    emphasis: { label: { show: false } },
-                    labelLine: { show: false },
-                    data: chartData
-                }]
+    for (const item of details) {
+        const percentage = ((item.value / total) * 100).toFixed(1) + '%';
+        const canOpen = Boolean(item.desc || item.sections?.length);
+        const row = document.createElement(canOpen ? 'button' : 'div');
+        row.className = 'token-detail-item';
+        if (item.key === 'systemRules') row.classList.add('token-detail-primary');
+        row.innerHTML = '<span class="token-detail-name"></span><span class="token-detail-value"></span><span class="token-detail-percent"></span>';
+        row.children[0].textContent = item.name;
+        row.children[1].textContent = number(item.value);
+        const unit = document.createElement('span');
+        unit.className = 'token-value-unit';
+        unit.textContent = ' Token';
+        row.children[1].append(unit);
+        row.children[2].textContent = percentage;
+        if (canOpen) {
+            row.type = 'button';
+            row.dataset.tokenSource = item.key;
+            row.setAttribute('aria-haspopup', 'dialog');
+            row.setAttribute('aria-controls', sourceDialog.id);
+            const arrow = document.createElement('span');
+            arrow.className = 'token-arrow';
+            arrow.setAttribute('aria-hidden', 'true');
+            row.append(arrow);
+            row.addEventListener('click', () => {
+                renderTokenSourceDetails(sourceDialog, item, percentage);
+                modal._tokenDialogs.openSource(row);
             });
-            window.__tokenDistChart.resize();
-        }, 50);
-    } else {
-        modal.classList.add('visible');
+            if (item.key === focusedKey) nextFocus = row;
+        }
+        if (sourceDialog.open && sourceDialog.dataset.source === item.key) {
+            renderTokenSourceDetails(sourceDialog, item, percentage);
+        }
+        rows.append(row);
     }
 
-    listEl.innerHTML = '';
-    const total = data.total;
-    sortedDetails.forEach((item, index) => {
-        const color = colorPalette[index % colorPalette.length];
-        const pct = total > 0 ? ((item.value / total) * 100).toFixed(1) : 0;
-        const div = document.createElement('div');
-        div.className = 'token-detail-item';
-        div.innerHTML = `
-            <span class="token-detail-color" style="background:${color}"></span>
-            <div class="token-detail-info">
-                <span class="token-detail-name">${item.name}</span>
-                <span class="token-detail-value">${item.value} Token</span>
-            </div>
-            <span class="token-detail-percent">${pct}%</span>
-            <div class="token-detail-bar"><div class="token-detail-bar-fill" style="width:${pct}%;background:${color}"></div></div>
-        `;
-        div.dataset.desc = item.desc || '';
-        div.addEventListener('click', function () {
-            listEl.querySelectorAll('.token-detail-item').forEach(el => el.classList.remove('active'));
-            this.classList.add('active');
-            if (descEl) descEl.textContent = this.dataset.desc || '';
-        });
-        listEl.appendChild(div);
-    });
-    if (descEl) descEl.textContent = '';
-    modal.classList.add('visible');
+    if (!details.length) {
+        const empty = document.createElement('p');
+        empty.className = 'token-empty';
+        empty.textContent = '暂无 Token 数据';
+        rows.append(empty);
+    }
+    if (sourceDialog.open && !details.some(item => item.key === sourceDialog.dataset.source)) {
+        modal._tokenDialogs.closeDetail();
+    }
+    list.replaceChildren(rows);
+    mainBody.scrollTop = previousScroll;
+    nextFocus?.focus({ preventScroll: true });
+    modal._tokenDialogs.show();
+}
+
+function renderTokenSourceDetails(dialog, item, percentage) {
+    const body = dialog.querySelector('.token-dialog-body');
+    const list = document.getElementById('token-rule-sections');
+    const sameSource = dialog.dataset.source === item.key;
+    const scroll = sameSource ? body.scrollTop : 0;
+    const opened = new Set(sameSource ? [...list.querySelectorAll('details[open]')].map(row => row.dataset.sectionId) : []);
+    const activeSection = sameSource ? document.activeElement?.closest('.token-rule-section') : null;
+    const focusedSection = activeSection?.dataset.sectionId;
+    dialog.dataset.source = item.key;
+    document.getElementById('token-source-title').textContent = item.name + '明细';
+    document.getElementById('token-source-count').textContent = item.value.toLocaleString('zh-CN') + ' Token';
+    document.getElementById('token-source-share').textContent = '占预计输入 ' + percentage;
+    document.getElementById('token-detail-desc').textContent = item.desc || '';
+
+    const rows = document.createDocumentFragment();
+    let nextFocus = null;
+    for (const section of item.sections || []) {
+        const row = document.createElement('details');
+        row.className = 'token-rule-section';
+        row.dataset.sectionId = section.id;
+        row.innerHTML = '<summary><span></span><span class="token-rule-count"></span><span class="token-arrow" aria-hidden="true"></span><span class="token-rule-preview"></span></summary><pre></pre>';
+        const heading = row.firstElementChild;
+        heading.children[0].textContent = section.title || '未识别来源';
+        heading.children[1].textContent = section.tokens.toLocaleString('zh-CN') + ' Token';
+        heading.children[3].textContent = section.text.slice(0, 240).trim() + (section.text.length > 240 ? '…' : '');
+        const original = row.lastElementChild;
+        original.tabIndex = 0;
+        const fill = () => { if (row.open && !original.firstChild) original.textContent = section.text; };
+        row.open = opened.has(section.id);
+        fill();
+        row.addEventListener('toggle', fill);
+        if (focusedSection === section.id) nextFocus = document.activeElement.localName === 'pre' ? original : heading;
+        rows.append(row);
+    }
+    list.replaceChildren(rows);
+    body.scrollTop = scroll;
+    if (focusedSection) (nextFocus || dialog.querySelector('.token-dialog-close')).focus({ preventScroll: true });
 }
 
 // --- NEW My Profile Logic (Cover Flow) ---
