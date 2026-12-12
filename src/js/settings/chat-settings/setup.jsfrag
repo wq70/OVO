@@ -367,9 +367,37 @@ function setupChatSettings() {
         }
     }, 15000);
     
+    const settingsScreen = document.getElementById('chat-settings-screen');
+    const settingsBackButton = settingsScreen?.querySelector('.app-header .back-btn');
+    const settingsForm = document.getElementById('chat-settings-form');
+    let savedFields = null;
+
+    // 比较页面实际加载的值，避免把默认值、切换栏目和搜索当成修改。
+    // 图片只保留原字符串引用，避免把大图和聊天记录序列化。
+    function readSettingsFields() {
+        const fields = [currentChatId];
+        for (const input of settingsForm.querySelectorAll('input:not([type="file"]), textarea, select')) {
+            fields.push(input.id, input.value, input.checked);
+        }
+        for (const image of settingsScreen.querySelectorAll('#setting-char-avatar-preview, #setting-my-avatar-preview, #setting-face-lock-preview, #setting-user-face-lock-preview')) {
+            fields.push(image.id, image.getAttribute('src'));
+        }
+        for (const item of settingsForm.querySelectorAll('.sticker-group-tag.selected, .theater-multiselect-option.selected, .bubble-theme-binding-row, [data-removed="true"]')) {
+            fields.push(item.dataset.group, item.dataset.id, item.dataset.presetName, item.dataset.stickerId);
+        }
+        return fields;
+    }
+
+    function settingsUnchanged() {
+        if (!savedFields || settingsForm.querySelector('#setting-face-lock-change:disabled, #setting-user-face-lock-change:disabled')) return false;
+        const fields = readSettingsFields();
+        return fields.length === savedFields.length && fields.every((value, i) => value === savedFields[i]);
+    }
+
     document.getElementById('chat-settings-btn')?.addEventListener('click', () => {
         if (currentChatType === 'private') {
             loadSettingsToSidebar();
+            savedFields = readSettingsFields();
             switchScreen('chat-settings-screen');
         } else if (currentChatType === 'group') {
             loadGroupSettingsToSidebar();
@@ -397,16 +425,20 @@ function setupChatSettings() {
     translationDialog?.addEventListener('keydown', event => {
         if (event.key === 'Enter' && event.target.matches('input[type="text"]') && !event.isComposing) event.preventDefault();
     });
-    const settingsScreen = document.getElementById('chat-settings-screen');
-    const settingsBackButton = settingsScreen?.querySelector('.app-header .back-btn');
-    const settingsForm = document.getElementById('chat-settings-form');
     let returnAfterSave = false;
     let savingSettings = false;
+    const backTarget = () => window.OVOCoupleSpace?.backTarget(settingsBackButton) || settingsBackButton?.getAttribute('data-target');
+    if (settingsBackButton) settingsBackButton.textContent = '返回';
 
     settingsBackButton?.addEventListener('click', event => {
         event.preventDefault();
         event.stopPropagation();
         if (savingSettings) return;
+        if (settingsUnchanged()) {
+            savedFields = null;
+            switchScreen(backTarget());
+            return;
+        }
 
         returnAfterSave = true;
         try {
@@ -422,20 +454,32 @@ function setupChatSettings() {
 
         const shouldReturn = returnAfterSave;
         const chatId = currentChatId;
-        const returnScreen = window.OVOCoupleSpace?.backTarget(settingsBackButton) || settingsBackButton?.getAttribute('data-target');
+        const returnScreen = backTarget();
+        const submittedFields = readSettingsFields();
+        // 保存失败时内存里的部分设置可能已改变，下次返回必须重试。
+        savedFields = null;
         savingSettings = true;
-        if (shouldReturn) settingsBackButton.disabled = true;
+        settingsBackButton.disabled = true;
+        settingsBackButton.setAttribute('aria-busy', 'true');
+        settingsBackButton.textContent = '保存中…';
         try {
             const saved = await saveSettingsFromSidebar();
-            if (saved && shouldReturn && returnScreen && currentChatId === chatId && settingsScreen.classList.contains('active')) {
+            if (!saved || currentChatId !== chatId || !settingsScreen.classList.contains('active')) return;
+            savedFields = submittedFields;
+            if (shouldReturn && returnScreen && settingsUnchanged()) {
+                savedFields = null;
                 switchScreen(returnScreen);
+            } else if (shouldReturn) {
+                showToast('还有新改动，请再次点返回保存');
             }
         } catch (error) {
             console.error('保存聊天设置失败', error);
             showToast('聊天设置未能保存，请重试');
         } finally {
             savingSettings = false;
-            if (shouldReturn) settingsBackButton.disabled = false;
+            settingsBackButton.disabled = false;
+            settingsBackButton.removeAttribute('aria-busy');
+            settingsBackButton.textContent = '返回';
         }
     });
 

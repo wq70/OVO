@@ -945,125 +945,182 @@
     </div>
 
 
-    <dialog id="ovo-beauty-room" class="settings-dialog" aria-labelledby="ovo-beauty-heading">
-        <header class="settings-dialog-header obr-header">
-            <button type="button" class="obr-text-button" data-obr-action="close" autofocus><span aria-hidden="true">‹</span> 返回</button>
-            <h2 id="ovo-beauty-heading">美化室</h2>
-            <button type="button" class="obr-text-button" data-obr-action="undo" disabled>撤销</button>
-        </header>
-        <div class="settings-dialog-body obr-body">
-            <figure class="obr-preview kkt-group">
-                <div class="obr-preview-heading">
-                    <h3>聊天预览</h3>
-                    <div class="obr-segments" role="group" aria-label="预览光线">
-                        <button type="button" data-obr-mode="light" aria-pressed="true">浅色</button>
-                        <button type="button" data-obr-mode="dark" aria-pressed="false">深色</button>
-                    </div>
-                </div>
-                <p class="obr-source" data-obr-source></p>
-                <iframe class="obr-scene" title="聊天样式预览" sandbox="allow-same-origin"></iframe>
-                <figcaption>
-                    <label class="obr-select-row"><span>消息示例</span><span class="obr-select-value"><select aria-label="消息示例" data-obr-preview>
-                        <option value="normal">日常聊天</option><option value="long">长消息</option>
-                        <option value="burst">连续消息</option><option value="image">图片消息</option>
-                    </select><span class="kkt-arrow" aria-hidden="true">›</span></span></label>
-                </figcaption>
-            </figure>
-            <div class="obr-editing">
-                <details class="obr-section kkt-group" open data-obr-panel="colors">
-                    <summary>调色与参数</summary>
-                    <div class="obr-color-grid" data-obr-colors></div>
-                    <div class="obr-sliders" data-obr-shape></div>
-                    <label class="obr-select-row"><span>配色滤镜</span><span class="obr-select-value"><select aria-label="配色滤镜" data-obr-filter-mode>
-                        <option value="none">原色</option><option value="warm">暖色</option><option value="cool">冷色</option>
-                        <option value="soft">柔和</option><option value="gray">黑白</option><option value="custom">自定义</option>
-                    </select><span class="kkt-arrow" aria-hidden="true">›</span></span></label>
-                    <div class="obr-filter-controls" data-obr-filter-controls hidden>
-                        <div class="obr-color-grid" data-obr-filter-tint hidden></div>
-                        <div class="obr-sliders" data-obr-filter-sliders></div>
-                    </div>
-                    <div class="obr-row obr-tools">
-                        <button type="button" class="btn btn-small btn-secondary" data-obr-action="palette">从当前素材取色</button>
-                        <button type="button" class="btn btn-small btn-secondary" data-obr-action="palette-file">选图取色</button>
-                        <button type="button" class="obr-text-button" data-obr-action="reset-colors">重置配色</button>
-                        <button type="button" class="obr-text-button" data-obr-action="reset-shape">重置形状</button>
-                    </div>
-                    <div class="obr-row obr-tools obr-readability"><span data-obr-contrast></span><button type="button" class="obr-text-button" data-obr-action="contrast" hidden>提高文字对比度</button></div>
-                </details>
-                <details class="obr-section kkt-group" open data-obr-panel="layers">
-                    <summary>壁纸与装饰</summary>
-                    <button type="button" class="obr-link kkt-item" data-obr-action="wallpaper"><span class="kkt-item-label">上传壁纸</span><span class="kkt-arrow" aria-hidden="true">›</span></button>
-                    <button type="button" class="obr-link kkt-item" data-obr-action="decoration"><span class="kkt-item-label">上传装饰</span><span class="kkt-arrow" aria-hidden="true">›</span></button>
-                    <div data-obr-wallpaper-editor hidden>
-                        <div class="obr-row obr-tools">
-                            <button type="button" class="btn btn-small btn-secondary" data-obr-action="move-wallpaper" aria-pressed="false">拖动壁纸</button>
-                        </div>
-                        <div class="obr-sliders" data-obr-wallpaper-controls></div>
-                    </div>
-                    <div class="obr-row obr-tools">
-                        <button type="button" class="obr-text-button" data-obr-action="reset-wallpaper">还原壁纸</button>
-                    </div>
-                    <div class="obr-row obr-tools" data-obr-picked hidden>
-                        <span class="obr-muted">聊天图片</span><button type="button" class="btn btn-small btn-secondary" data-obr-action="use-picked-wallpaper">当壁纸</button>
-                        <button type="button" class="btn btn-small btn-secondary" data-obr-action="use-picked-layer">当装饰</button><button type="button" class="btn btn-small btn-secondary" data-obr-action="use-picked-palette">取配色</button>
-                    </div>
-                    <p class="obr-empty" data-obr-layer-hint hidden>按住预览中的装饰可移动。</p>
-                    <div class="obr-layer-list" aria-label="选择装饰" data-obr-layers></div>
-                    <div data-obr-layer-editor hidden>
-                        <div class="obr-sliders" data-obr-layer-controls></div>
-                        <label class="obr-select-row"><span>叠放</span><span class="obr-select-value"><select aria-label="叠放" data-obr-layer-field="plane"><option value="back">消息后面</option><option value="front">消息前面</option></select><span class="kkt-arrow" aria-hidden="true">›</span></span></label>
-                        <label class="obr-select-row"><span>轻点效果</span><span class="obr-select-value"><select aria-label="轻点效果" data-obr-layer-field="effect"><option value="none">静止</option><option value="glint">轻微闪光</option><option value="sweep">玻璃反光</option></select><span class="kkt-arrow" aria-hidden="true">›</span></span></label>
-                        <div class="obr-row obr-tools">
-                            <button type="button" class="obr-text-button" data-obr-action="layer-back">下移一层</button><button type="button" class="obr-text-button" data-obr-action="layer-front">上移一层</button>
-                            <button type="button" class="obr-text-button" data-obr-action="layer-copy">复制到另一光线</button><button type="button" class="obr-text-button obr-danger" data-obr-action="layer-delete">移除装饰</button>
-                        </div>
-                    </div>
-                </details>
-                <details class="obr-section kkt-group" open data-obr-panel="mix">
-                    <summary>预设与混搭</summary>
-                    <label class="obr-select-row" data-obr-mix-options hidden><span>取用部件</span><span class="obr-select-value"><select aria-label="取用部件" data-obr-mix-part>
-                            <option value="all">整套方案</option><option value="wallpaper">当前光线的壁纸</option>
-                            <option value="bubbles">当前光线的气泡</option><option value="header">当前光线的标题栏</option>
-                            <option value="composer">当前光线的输入框</option><option value="layers">当前光线的装饰</option>
-                    </select><span class="kkt-arrow" aria-hidden="true">›</span></span></label>
-                    <div data-obr-presets></div>
-                    <p class="obr-empty" data-obr-presets-empty>还没有保存的方案</p>
-                    <button type="button" class="obr-link kkt-item" data-obr-action="import"><span class="kkt-item-label">导入方案</span><span class="kkt-arrow" aria-hidden="true">›</span></button>
-                </details>
-                <details class="obr-section kkt-group" data-obr-panel="advanced">
-                    <summary>高级设置</summary>
-                    <button type="button" class="obr-link kkt-item" data-obr-action="reset"><span class="kkt-item-label">重置整套草稿</span><span class="kkt-arrow" aria-hidden="true">›</span></button>
-                    <button type="button" class="obr-link kkt-item" data-obr-action="original"><span class="kkt-item-label">清除美化调整</span><span class="kkt-arrow" aria-hidden="true">›</span></button>
-                    <button type="button" class="obr-link kkt-item" data-obr-action="legacy"><span class="kkt-item-label">查看此聊天 CSS 和文档导入</span><span class="kkt-arrow" aria-hidden="true">›</span></button>
-                </details>
-            </div>
-        </div>
-        <p class="obr-status" role="status" aria-live="polite"></p>
-        <footer class="settings-dialog-footer obr-footer">
-            <button type="button" class="btn btn-neutral" data-obr-action="save">另存方案</button><button type="button" class="btn btn-neutral" data-obr-action="export">导出</button>
-            <button type="button" class="btn btn-primary" data-obr-action="apply" disabled>应用到当前聊天</button>
-        </footer>
-        <input type="file" data-obr-image-file accept="image/png,image/jpeg,image/webp,image/gif,image/avif" hidden>
-        <input type="file" data-obr-import-file accept=".json,.ovo-theme,application/json" hidden>
-
-        <dialog class="settings-dialog" data-obr-color-dialog>
-            <form class="settings-dialog-frame" novalidate>
-                <header class="settings-dialog-header"><h2></h2></header>
-                <div class="settings-dialog-body obr-color-body">
-                    <div class="obr-color-board" data-obr-color-board tabindex="0" role="group" aria-label="色板，左右键调整颜色浓淡，上下键调整明暗" autofocus>
-                        <span class="obr-color-marker" aria-hidden="true"></span>
-                    </div>
-                    <label class="obr-color-hue"><span>色相</span><input type="range" min="0" max="359" step="1" data-obr-color-hue></label>
-                    <label class="obr-color-value"><span>颜色值</span><span class="obr-color-sample" aria-hidden="true"></span><input type="text" data-obr-color-value autocapitalize="off" autocomplete="off" spellcheck="false"></label>
-                    <p class="obr-color-error" role="status" hidden>请输入正确的颜色值，例如 #6490b9。</p>
-                </div>
-                <footer class="settings-dialog-footer obr-footer">
-                    <button type="button" class="btn btn-neutral" data-obr-color-reset>重置</button>
-                    <button type="button" class="btn btn-neutral" data-obr-color-cancel>取消</button>
-                    <button type="submit" class="btn btn-primary">确定</button>
-                </footer>
+    <dialog id="ovo-beauty-room" class="settings-dialog" aria-label="美化室">
+        <dialog data-obr-confirm class="settings-dialog" aria-label="确认美化操作">
+            <form method="dialog">
+                <h3></h3><p></p>
+                <footer class="settings-dialog-footer"><button class="btn btn-neutral" value="cancel" autofocus>取消</button><button class="btn btn-primary" value="ok">确定</button></footer>
             </form>
         </dialog>
+        <div class="obr-workspace">
+            <section class="obr-chat-pane" aria-label="当前聊天预览" data-obr-chat-pane></section>
+            <div class="obr-floating-space" data-obr-floating-space>
+                <button type="button" class="obr-orb" data-obr-action="open-tools" aria-label="展开美化工具，可拖动或用方向键移动" aria-controls="ovo-beauty-tools" aria-expanded="false" autofocus>美化</button>
+                <section class="obr-editor" id="ovo-beauty-tools" aria-labelledby="ovo-beauty-heading" data-obr-floating-panel hidden>
+                    <header class="settings-dialog-header obr-header" data-obr-move-header>
+                        <h2 id="ovo-beauty-heading"><button type="button" data-obr-move-title aria-label="移动美化面板，可用方向键">美化室</button></h2>
+                        <div class="obr-header-actions">
+                            <div class="obr-segments" role="group" aria-label="编辑光线">
+                                <button type="button" data-obr-mode="light" aria-pressed="true">浅色</button>
+                                <button type="button" data-obr-mode="dark" aria-pressed="false">深色</button>
+                            </div>
+                        </div>
+                    </header>
+                    <div class="obr-editor-content">
+                        <div class="settings-dialog-body obr-editing">
+                            <div class="obr-start" data-obr-tool-panel="welcome" hidden>
+                                <button type="button" data-obr-action="continue-work">继续编辑当前美化</button>
+                                <button type="button" data-obr-action="new-work">＋ 从零制作</button>
+                                <button type="button" data-obr-action="from-preset">基于方案制作</button>
+                                <button type="button" data-obr-action="from-code">导入代码制作</button>
+                                <button type="button" data-obr-action="works">我的美化作品</button>
+                                <button type="button" data-obr-action="close-welcome">退出美化室</button>
+                            </div>
+                            <nav class="obr-tool-tabs" data-obr-tool-tabs aria-label="编辑工具">
+                                <button type="button" data-obr-tool="inspect" aria-expanded="false">点选编辑</button>
+                                <button type="button" data-obr-tool="move" aria-expanded="false">位置调整</button>
+                                <button type="button" data-obr-tool="scenes" aria-expanded="false">场景预览</button>
+                                <button type="button" data-obr-tool="screen" aria-expanded="false">屏幕适配</button>
+                                <button type="button" data-obr-tool="global" aria-expanded="false">全局样式</button>
+                                <button type="button" data-obr-tool="cards" aria-expanded="false">卡片美化</button>
+                                <button type="button" data-obr-tool="brush" aria-expanded="false">样式复制刷</button>
+                                <button type="button" data-obr-tool="start" aria-expanded="false">制作起点</button>
+                                <button type="button" data-obr-tool="colors" aria-expanded="false">配色与气泡</button>
+                                <button type="button" data-obr-tool="text" aria-expanded="false">文字与字体</button>
+                                <button type="button" data-obr-tool="layers" aria-expanded="false">壁纸与装饰</button>
+                                <button type="button" data-obr-tool="filters" aria-expanded="false">取色与滤镜</button>
+                                <button type="button" data-obr-tool="code" aria-expanded="false">代码编辑</button>
+                                <button type="button" data-obr-tool="mix" aria-expanded="false">我的作品</button>
+                            </nav>
+                            <div class="obr-current" hidden><button type="button" class="obr-text-button" data-obr-action="home">‹ 所有工具</button><strong></strong><button type="button" class="obr-text-button" data-obr-action="compare">按住对比</button></div>
+                            <section class="obr-section obr-studio" data-obr-tool-panel="scenes" hidden></section>
+                            <section class="obr-section obr-studio" data-obr-tool-panel="screen" hidden></section>
+                            <section class="obr-section obr-studio" data-obr-tool-panel="global" hidden></section>
+                            <section class="obr-section obr-studio" data-obr-tool-panel="cards" hidden></section>
+                            <section class="obr-section obr-studio" data-obr-tool-panel="brush" hidden></section>
+                            <section class="obr-section" data-obr-tool-panel="detail" hidden>
+                                <div data-obr-scope></div>
+                                <label class="obr-select-row">编辑部件<select data-part aria-label="编辑部件"></select></label>
+                                <p class="obr-hint" data-part-tip></p>
+                                <div data-part-fields></div>
+                            </section>
+                            <div class="obr-row obr-tools" data-obr-tool-panel="text" hidden><button type="button" class="obr-text-button" data-obr-action="reset-text">重置文字与字体</button></div>
+                            <section class="obr-section kkt-group" data-obr-tool-panel="colors" hidden>
+                                <div class="obr-color-grid" data-obr-colors></div>
+                                <div class="obr-sliders" data-obr-shape></div>
+                                <div class="obr-row obr-tools"><button type="button" class="obr-text-button" data-obr-action="reset-visual">重置本分类</button></div>
+                                <div class="obr-row obr-tools"><button type="button" class="obr-text-button" data-obr-action="reset-colors">重置配色</button><button type="button" class="obr-text-button" data-obr-action="reset-shape">重置形状</button><button type="button" class="obr-text-button" data-obr-action="inspect">精调部件 ›</button></div>
+                                <div class="obr-row obr-tools obr-readability"><span data-obr-contrast></span><button type="button" class="obr-text-button" data-obr-action="contrast">提高文字对比度</button></div>
+                            </section>
+                            <section class="obr-section" data-obr-tool-panel="filters" hidden>
+                                <div class="obr-row obr-tools"><button type="button" class="btn" data-obr-action="palette">从当前素材取色</button><button type="button" class="btn" data-obr-action="palette-file">选图取色</button></div>
+                                <div data-filter-strip aria-label="配色滤镜"></div>
+                                <div class="obr-filter-controls" data-obr-filter-controls hidden>
+                                    <div class="obr-color-grid" data-obr-filter-tint hidden></div>
+                                    <div class="obr-sliders" data-obr-filter-sliders></div>
+                                </div>
+                                <div class="obr-row obr-tools obr-trial-footer"><button type="button" class="obr-text-button" data-obr-action="filter-reset">重置滤镜</button><button type="button" class="obr-text-button" data-obr-action="trial-cancel">取消</button><button type="button" class="btn" data-obr-action="trial-ok">确定</button></div>
+                            </section>
+                            <section class="obr-section obr-sample" data-obr-tool-panel="sample" hidden>
+                                <div class="obr-picture"><canvas data-pixels aria-label="点按或拖动取色"></canvas><canvas data-zoom width="77" height="77" hidden></canvas></div>
+                                <div data-samples></div>
+                                <div class="obr-row"><strong data-sample-value></strong><button type="button" class="obr-text-button" data-obr-action="copy">复制</button><button type="button" class="obr-text-button" data-obr-action="star">收藏</button><button type="button" class="obr-text-button" data-obr-action="auto">生成整套配色</button></div>
+                                <div data-destinations></div>
+                                <div class="obr-row obr-trial-footer"><button type="button" class="obr-text-button" data-obr-action="trial-cancel">取消</button><button type="button" class="obr-text-button" data-obr-action="sample-preview">预览</button><button type="button" class="btn" data-obr-action="trial-ok">确定</button></div>
+                            </section>
+                            <section class="obr-section obr-code" data-obr-tool-panel="code" hidden>
+                                <details class="obr-output"><summary>完整美化代码</summary><textarea aria-label="完整美化代码" readonly data-all-css spellcheck="false"></textarea><div class="obr-row"><button type="button" class="obr-text-button" data-obr-action="copy-css">复制完整代码</button><button type="button" class="obr-text-button" data-obr-action="export-css">导出代码文档</button></div><p class="obr-hint">包含启用的原始代码、浅色和深色样式。多层装饰、跟随位置和轻点效果请用完整方案分享。</p></details>
+                                <label><input type="checkbox" data-css-enabled> 启用此聊天的原始代码（浅色和深色共用）</label>
+                                <textarea data-css-base spellcheck="false" aria-label="原始样式代码" placeholder="粘贴整套 CSS 样式代码"></textarea>
+                                <label>当前光线的部件微调<select data-code-part aria-label="代码部件"></select></label>
+                                <textarea data-css-part spellcheck="false" aria-label="部件样式" placeholder="例如 color: #ff8899;"></textarea>
+                                <p class="obr-hint" data-code-tip>部件微调优先于原始代码。这里只填样式属性，复杂规则请保留在上框。</p>
+                                <div class="obr-row"><button type="button" class="obr-text-button" data-obr-action="reset-code">重置原始代码</button><button type="button" class="obr-text-button" data-obr-action="reset-part">重置部件</button><button type="button" class="obr-text-button" data-obr-action="inspect">可视化编辑</button></div>
+                            </section>
+                            <section class="obr-section kkt-group" data-obr-tool-panel="layers" hidden>
+                                <button type="button" class="obr-text-button" data-obr-action="reset-layers">重置壁纸与装饰</button>
+                                <button type="button" class="obr-link kkt-item" data-obr-action="wallpaper"><span class="kkt-item-label">上传壁纸</span><span class="kkt-arrow" aria-hidden="true">›</span></button>
+                                <button type="button" class="obr-link kkt-item" data-obr-action="decoration"><span class="kkt-item-label">上传装饰</span><span class="kkt-arrow" aria-hidden="true">›</span></button>
+                                <div data-obr-wallpaper-editor hidden>
+                                    <div class="obr-row obr-tools">
+                                        <button type="button" class="btn btn-small btn-secondary" data-obr-action="move-wallpaper" aria-pressed="false">拖动壁纸</button>
+                                    </div>
+                                    <div class="obr-sliders" data-obr-wallpaper-controls></div>
+                                </div>
+                                <div class="obr-row obr-tools">
+                                    <button type="button" class="obr-text-button" data-obr-action="reset-wallpaper">还原壁纸</button>
+                                </div>
+                                <div class="obr-row obr-tools" data-obr-picked hidden>
+                                    <span class="obr-muted">聊天图片</span><button type="button" class="btn btn-small btn-secondary" data-obr-action="use-picked-wallpaper">当壁纸</button>
+                                    <button type="button" class="btn btn-small btn-secondary" data-obr-action="use-picked-layer">当装饰</button><button type="button" class="btn btn-small btn-secondary" data-obr-action="use-picked-palette">取配色</button>
+                                </div>
+                                <div class="obr-layer-list" aria-label="选择装饰" data-obr-layers></div>
+                                <div data-obr-layer-editor hidden>
+                                    <div class="obr-sliders" data-obr-layer-controls></div>
+                                    <label class="obr-select-row"><span>跟随部件</span><select data-obr-layer-field="anchor" aria-label="跟随部件"></select></label>
+                                    <label class="obr-select-row"><span>叠放</span><span class="obr-select-value"><select aria-label="叠放" data-obr-layer-field="plane"><option value="back">消息后面</option><option value="front">消息前面</option></select><span class="kkt-arrow" aria-hidden="true">›</span></span></label>
+                                    <label class="obr-select-row"><span>轻点效果</span><span class="obr-select-value"><select aria-label="轻点效果" data-obr-layer-field="effect"><option value="none">静止</option><option value="glint">轻微闪光</option><option value="sweep">玻璃反光</option></select><span class="kkt-arrow" aria-hidden="true">›</span></span></label>
+                                    <div class="obr-row obr-tools">
+                                        <button type="button" class="btn btn-small btn-secondary" data-obr-action="move-layer" aria-pressed="false">拖动装饰</button>
+                                        <button type="button" class="obr-text-button" data-obr-action="layer-back">下移一层</button><button type="button" class="obr-text-button" data-obr-action="layer-front">上移一层</button>
+                                        <button type="button" class="obr-text-button" data-obr-action="layer-copy">复制到另一光线</button><button type="button" class="obr-text-button obr-danger" data-obr-action="layer-delete">移除装饰</button>
+                                    </div>
+                                </div>
+                            </section>
+                            <section class="obr-section kkt-group" data-obr-tool-panel="mix" hidden>
+                                <div class="obr-row obr-tools"><button type="button" class="btn" data-obr-action="save">另存方案</button><button type="button" class="btn" data-obr-action="export">导出</button></div>
+                                <label class="obr-hint"><input type="checkbox" data-export-local> 导出时包含本机位置修正</label>
+                                <label class="obr-hint"><input type="checkbox" data-export-css> 同时导出此聊天的原始样式代码</label>
+                                <label class="obr-select-row" data-obr-mix-options hidden><span>取用部件</span><span class="obr-select-value"><select aria-label="取用部件" data-obr-mix-part>
+                                        <option value="all">整套方案</option><option value="wallpaper">当前光线的壁纸</option>
+                                        <option value="bubbles">当前光线的气泡</option><option value="header">当前光线的标题栏</option>
+                                        <option value="composer">当前光线的输入框</option><option value="layers">当前光线的装饰</option>
+                                </select><span class="kkt-arrow" aria-hidden="true">›</span></span></label>
+                                <div data-obr-presets></div>
+                                <p class="obr-empty" data-obr-presets-empty>还没有保存的方案</p>
+                                <button type="button" class="obr-link kkt-item" data-obr-action="import"><span class="kkt-item-label">导入方案</span><span class="kkt-arrow" aria-hidden="true">›</span></button>
+                            </section>
+                            <details class="obr-section kkt-group" data-obr-tool-panel="mix" hidden>
+                                <summary>高级设置</summary>
+                                <p class="obr-source" data-obr-source></p>
+                                <button type="button" class="obr-link kkt-item" data-obr-action="original"><span class="kkt-item-label">清除全部美化</span><span class="kkt-arrow" aria-hidden="true">›</span></button>
+                                <button type="button" class="obr-link kkt-item" data-obr-action="legacy"><span class="kkt-item-label">查看此聊天 CSS 和文档导入</span><span class="kkt-arrow" aria-hidden="true">›</span></button>
+                            </details>
+                    </div>
+                        <form class="obr-color-editor" data-obr-color-editor aria-labelledby="ovo-beauty-color-title" novalidate hidden>
+                            <h3 id="ovo-beauty-color-title"></h3>
+                            <div class="obr-color-body">
+                                <div class="obr-color-board" data-obr-color-board tabindex="0" role="group" aria-label="色板，左右键调整颜色浓淡，上下键调整明暗">
+                                    <span class="obr-color-marker" aria-hidden="true"></span>
+                                </div>
+                                <div class="obr-color-inputs">
+                                    <label class="obr-color-hue"><span>色相</span><input type="range" min="0" max="359" step="1" data-obr-color-hue></label>
+                                    <label class="obr-color-value"><span>颜色值</span><span class="obr-color-sample" aria-hidden="true"></span><input type="text" data-obr-color-value autocapitalize="off" autocomplete="off" spellcheck="false"></label>
+                                </div>
+                                <div class="obr-row" data-chips></div>
+                                <div class="obr-row"><button type="button" class="obr-text-button" data-obr-action="favorite">收藏颜色</button><button type="button" class="obr-text-button" data-obr-action="eye">屏幕取色</button></div>
+                                <p class="obr-color-error" role="status" hidden>请输入正确的颜色值，例如 #6490b9。</p>
+                            </div>
+                            <footer class="settings-dialog-footer obr-footer">
+                                <button type="button" class="btn btn-neutral" data-obr-color-reset>重置</button>
+                                <button type="button" class="btn btn-neutral" data-obr-color-cancel>取消</button>
+                                <button type="submit" class="btn btn-primary">确定</button>
+                            </footer>
+                        </form>
+                        <p class="obr-status" role="status" aria-live="polite"></p>
+                        <div class="obr-history">
+                            <button type="button" class="obr-text-button" data-obr-action="undo">撤销</button><button type="button" class="obr-text-button" data-obr-action="redo">重做</button><button type="button" class="obr-text-button" data-obr-action="reset">清空更改</button><button type="button" class="obr-text-button" data-obr-action="close">退出</button>
+                        </div>
+                        <footer class="settings-dialog-footer obr-footer obr-apply-footer">
+                            <button type="button" class="btn btn-neutral" data-obr-action="toggle-tools">收起为悬浮球</button><button type="button" class="btn btn-primary" data-obr-action="save-work">保存作品</button><button type="button" class="btn btn-primary" data-obr-action="apply">应用到当前聊天</button>
+                        </footer>
+                    </div>
+                    <button type="button" class="obr-resize-tools" data-obr-resize-panel aria-label="拖动调整面板大小，也可用方向键"></button>
+                </section>
+            </div>
+        </div>
+        <input type="file" data-obr-image-file accept="image/png,image/jpeg,image/webp,image/gif,image/avif" hidden>
+        <input type="file" data-obr-import-file accept=".json,.ovo-theme,application/json" hidden>
     </dialog>
 
     <dialog id="ovo-beauty-name" class="settings-dialog" aria-labelledby="ovo-beauty-name-title">

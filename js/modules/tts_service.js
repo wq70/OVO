@@ -667,10 +667,12 @@ const TTSService = {
         const configGeneration = this.configGeneration;
         try {
             const audioUrl = await this.synthesize(text, voiceId, language, options);
-            if (generation !== this.playbackGeneration || configGeneration !== this.configGeneration) {
+            if (generation !== this.playbackGeneration || configGeneration !== this.configGeneration || options.shouldPlay?.() === false) {
                 if (![...this.audioCache.values()].includes(audioUrl)) URL.revokeObjectURL(audioUrl);
                 return false;
             }
+            // 通话模块只读取这次已合成的本地音频，不重复请求，也不阻塞播放。
+            if (options.onAudioReady) options.onAudioReady(audioUrl);
             await this.play(audioUrl, options.playKey);
             return generation === this.playbackGeneration;
         } catch (err) {
@@ -683,6 +685,8 @@ const TTSService = {
     // 排队播放下一条（内部使用）
     _processQueue: function() {
         if (this.isPlaying || this.playQueue.length === 0) return;
+        while (this.playQueue[0]?.options?.shouldPlay?.() === false) this.playQueue.shift();
+        if (!this.playQueue.length) return;
         const item = this.playQueue.shift();
         const generation = this.queueGeneration;
         this.isPlaying = true;

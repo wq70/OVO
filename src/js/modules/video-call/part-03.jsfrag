@@ -45,12 +45,13 @@
         document.getElementById('vc-status-main').style.color = "var(--ovo-night-text, rgba(255,255,255,0.9))";
 
         if (this.state.currentCallContext.length > 0) {
+            const callChat = this.state.currentChat;
             const startTimeDate = new Date(this.state.startTime);
             const dateStr = `${startTimeDate.getFullYear()}/${startTimeDate.getMonth()+1}/${startTimeDate.getDate()} ${startTimeDate.getHours().toString().padStart(2,'0')}:${startTimeDate.getMinutes().toString().padStart(2,'0')}`;
             const durationStr = this.formatDuration(this.state.seconds);
 
             const callRecord = {
-                id: Date.now().toString() + Math.random().toString(36).substr(2, 5),
+                id: this.callAudio.id,
                 startTime: this.state.startTime,
                 duration: this.state.seconds,
                 type: this.state.callType,
@@ -62,6 +63,7 @@
                 this.state.currentChat.callHistory = [];
             }
             this.state.currentChat.callHistory.push(callRecord);
+            const audioSaved = this.finishCallAudio(this.callAudio, this.state.currentChat);
             
             const summaryMsg = {
                 id: `msg_${Date.now()}_${Math.random()}`,
@@ -72,7 +74,7 @@
             };
             this.state.currentChat.history.push(summaryMsg);
 
-            await saveData();
+            await Promise.all([saveData(), audioSaved]);
             showToast('通话结束，正在生成总结...');
             
             if (typeof renderMessages === 'function' && currentChatId === this.state.currentChat.id) {
@@ -80,7 +82,7 @@
             }
 
             if (typeof generateCallSummary === 'function') {
-                generateCallSummary(this.state.currentChat, this.state.currentCallContext).then(async (summary) => {
+                generateCallSummary(callChat, callRecord.context).then(async (summary) => {
                     if (summary) {
                         callRecord.summary = summary;
                         summaryMsg.content = `[视频通话记录：${dateStr}；${durationStr}；${summary}]`;
@@ -99,7 +101,204 @@
         }
     },
 
+    // 声音按本次通话和原始消息序号关联，不能按台词匹配（同一句可能出现多次）。
+    pendingCallAudio: new Map(),
+
+    captureCallAudio(session, chat, line, url) {
+        if (session.clips.has(line)) return;
+        // 合成服务返回临时地址。在地址被释放前读取，保留第一次播放的音色。
+        const clip = { ready: fetch(url).then(response => {
+            if (!response.ok) throw new Error('无法读取通话语音');
+            return response.blob();
+        }).catch(() => null) };
+        session.clips.set(line, clip);
+        if (chat.saveCallOnInterrupt) this.saveCallClip(session, chat.id, line, clip);
+    },
+
+    async saveCallClip(session, chatId, line, clip) {
+        if (clip.write) return clip.write;
+        clip.write = (async () => {
+            const blob = await clip.ready;
+            if (session.clips.get(line) !== clip) return;
+            if (!blob?.size) throw new Error('通话声音为空');
+            await dexieDB.callAudio.put({ chatId, recordId: session.id, line, blob });
+            clip.ready = null;
+        })().catch(error => {
+            console.warn('[VideoCall] 原声保存失败', error);
+            if (!session.warned) showToast('部分原声未能保存，请检查本机存储空间');
+            session.warned = true;
+        });
+        return clip.write;
+    },
+
+    finishCallAudio(session, chat) {
+        // 未开启中断保护时只在正常挂断后落盘。回放和删除都等待本次写入完成。
+        const writes = Array.from(session.clips, ([line, clip]) => this.saveCallClip(session, chat.id, line, clip));
+        const pending = Promise.all(writes).finally(() => {
+            session.clips.clear();
+            this.pendingCallAudio.delete(session.id);
+        });
+        this.pendingCallAudio.set(session.id, pending);
+        return pending;
+    },
+
     // --- 历史记录相关 (重构版 - iOS 风格 + 长按删除) ---
+
+    renderCallLog(parent, chat, record) {
+        const log = document.createElement('div');
+        log.className = 'vc-detail-log';
+        const controls = document.createElement('div');
+        controls.className = 'vc-replay-controls';
+        controls.innerHTML = '<button type="button" class="vc-replay-all">连续播放</button><span role="status"></span>';
+        const all = controls.querySelector('button');
+        const status = controls.querySelector('span');
+        const lines = [];
+        const view = { chat, record, lines, all, status };
+        (record.context || []).forEach((msg, index) => {
+            const row = document.createElement('span');
+            row.className = 'vc-log-line';
+            const role = document.createElement('span');
+            role.className = 'vc-log-role ' + msg.role;
+            role.textContent = msg.role === 'ai' ? 'TA' : 'YOU';
+            const text = document.createElement('span');
+            text.className = msg.type === 'visual' ? 'vc-log-visual' : 'vc-log-text';
+            text.textContent = msg.content;
+            row.append(role, text);
+            if (msg.role === 'ai' && msg.type === 'voice' && msg.content?.trim()) {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'vc-replay-line';
+                button.innerHTML = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zM16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14"/></svg>';
+                button.setAttribute('aria-label', '播放第' + (lines.length + 1) + '句');
+                button.setAttribute('aria-pressed', 'false');
+                const line = { index, button, text: msg.content };
+                lines.push(line);
+                button.onclick = () => this.playHistoryAudio(view, line);
+                row.classList.add('vc-log-spoken');
+                row.append(button);
+            }
+            log.append(row);
+        });
+        if (!log.childElementCount) log.textContent = '无详细记录';
+        if (lines.length) {
+            all.onclick = () => this.playHistoryAudio(view);
+            parent.append(controls);
+            this.describeCallAudio(view);
+        }
+        parent.append(log);
+    },
+
+    async describeCallAudio(view) {
+        const { chat, record, lines, all, status } = view;
+        all.disabled = true;
+        for (const line of lines) line.button.disabled = true;
+        try {
+            await this.pendingCallAudio.get(record.id);
+            const keys = await dexieDB.callAudio.where('[chatId+recordId]').equals([chat.id, record.id]).primaryKeys();
+            const saved = new Set(keys.map(key => key[2]));
+            for (const line of lines) {
+                line.local = saved.has(line.index);
+                line.button.title = line.local ? '播放原声' : '用当前音色朗读，可能消耗额度';
+                line.button.classList.toggle('vc-replay-synthetic', !line.local);
+            }
+            const missing = lines.filter(line => !line.local).length;
+            view.hint = missing ? (missing === lines.length ? '无原声' : '虚线图标为缺失原声的台词') + '，播放时用当前音色朗读，可能消耗额度' : '本机原声';
+            all.disabled = false;
+            for (const line of lines) line.button.disabled = false;
+            status.textContent = view.hint;
+        } catch {
+            status.textContent = '读取本机语音失败，请重新打开记录';
+        }
+    },
+
+    setReplayLine(view, line) {
+        view.playing?.button.setAttribute('aria-pressed', 'false');
+        line?.button.setAttribute('aria-pressed', 'true');
+        view.playing = line;
+    },
+
+    stopHistoryAudio(record) {
+        const active = this.historyAudio;
+        if (!active || (record && active.view.record !== record)) return;
+        this.historyAudio = null;
+        const { view } = active;
+        view.all.textContent = '连续播放';
+        view.status.textContent = view.hint;
+        this.setReplayLine(view, null);
+        if (MinimaxTTSService.currentPlayKey === active.key ||
+            (active.synthesizing && active.generation === MinimaxTTSService.playbackGeneration)) {
+            MinimaxTTSService.stop();
+        }
+    },
+
+    async playHistoryAudio(view, single) {
+        const { chat, record, lines, all, status } = view;
+        const previous = this.historyAudio;
+        this.stopHistoryAudio();
+        if (previous?.view === view && (single ? previous.line === single : !previous.single)) return;
+        if (typeof MinimaxTTSService === 'undefined' || this.state.isCallActive) {
+            status.textContent = this.state.isCallActive ? '请先结束当前通话' : '播放服务未加载';
+            return;
+        }
+
+        const service = MinimaxTTSService;
+        const active = { view, single, key: 'replay:' + record.id, generation: service.playbackGeneration };
+        this.historyAudio = active;
+        const current = () => this.historyAudio === active && active.generation === service.playbackGeneration;
+        if (!single) all.textContent = '停止播放';
+        let notice = '';
+        let failedSynthesis = false;
+        try {
+            for (const line of single ? [single] : lines) {
+                if (!current()) break;
+                active.line = line;
+                this.setReplayLine(view, line);
+                status.textContent = line.local ? '正在播放原声' : '正在用当前音色朗读';
+                let url;
+                if (line.local) {
+                    const clip = await dexieDB.callAudio.get([chat.id, record.id, line.index]);
+                    if (!current()) break;
+                    if (!clip?.blob?.size) {
+                        notice = '原声已不存在，请重新打开记录';
+                        continue;
+                    }
+                    url = URL.createObjectURL(clip.blob);
+                } else {
+                    // 断网或额度不足时仍可继续播放本机原声。
+                    if (failedSynthesis) continue;
+                    if (!chat.ttsConfig?.chatTtsEnabled || !service.isConfigured()) {
+                        notice = '缺少原声的台词需要先开启并配置角色语音';
+                        continue;
+                    }
+                    const voice = typeof VoiceSelector !== 'undefined' && VoiceSelector.getVoiceConfig(chat.id);
+                    if (!voice?.voiceId) {
+                        notice = '请先为角色设置语音音色';
+                        continue;
+                    }
+                    active.synthesizing = true;
+                    try {
+                        url = await service.synthesize(line.text, voice.voiceId, voice.language, { speed: voice.speed });
+                    } catch (error) {
+                        if (error.name === 'AbortError') break;
+                        failedSynthesis = true;
+                        notice = '朗读失败，请检查语音设置或网络';
+                        continue;
+                    } finally {
+                        active.synthesizing = false;
+                    }
+                    if (!current()) break;
+                }
+                await service.play(url, active.key);
+            }
+        } catch (error) {
+            if (error.name !== 'AbortError') notice = '语音播放失败，请重试';
+        } finally {
+            if (this.historyAudio === active) {
+                this.stopHistoryAudio();
+                if (notice) status.textContent = notice;
+            }
+        }
+    },
 
     showHistoryModal: function() {
         if (!currentChatId) return;
@@ -112,6 +311,7 @@
         }
 
         if (!chat) return;
+        if (this.state.isCallActive) return showToast('请先结束当前通话');
         this.state.currentChat = chat;
 
         const modal = document.getElementById('vc-history-modal');
@@ -154,6 +354,13 @@
                 // 头部 (点击区域)
                 const header = document.createElement('div');
                 header.className = 'vc-history-header';
+                header.tabIndex = 0;
+                header.setAttribute('role', 'button');
+                header.setAttribute('aria-expanded', 'false');
+                header.onkeydown = e => {
+                    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); header.click(); }
+                    if (e.key === 'Delete') this.showDeleteConfirm(record.id, container);
+                };
                 header.innerHTML = `
                     <div class="vc-history-icon">${typeIcon}</div>
                     <div class="vc-history-info">
@@ -169,6 +376,7 @@
                 // 详情区域 (默认折叠)
                 const detail = document.createElement('div');
                 detail.className = 'vc-history-detail';
+                detail.inert = true;
                 
                 // 预先生成详情内容
                 const detailContent = document.createElement('div');
@@ -265,31 +473,15 @@
                     }
                 }, 0);
 
-                // 2. 对话记录 (合并显示)
-                let logHtml = '<div class="vc-detail-log">';
-                if (record.context && record.context.length > 0) {
-                    record.context.forEach(msg => {
-                        const roleName = msg.role === 'ai' ? 'TA' : 'YOU';
-                        const roleClass = msg.role;
-                        
-                        if (msg.type === 'visual') {
-                            logHtml += `<span class="vc-log-line"><span class="vc-log-role ${roleClass}">${roleName}</span><span class="vc-log-visual">${msg.content}</span></span>`;
-                        } else {
-                            logHtml += `<span class="vc-log-line"><span class="vc-log-role ${roleClass}">${roleName}</span><span class="vc-log-text">${msg.content}</span></span>`;
-                        }
-                    });
-                } else {
-                    logHtml += '<span style="color:var(--ovo-night-muted, #999); font-style:italic;">无详细记录</span>';
-                }
-                logHtml += '</div>';
-                
-                detailContent.innerHTML += logHtml;
                 detail.appendChild(detailContent);
 
                 // 绑定点击事件 (展开/收起)
                 header.addEventListener('click', () => {
                     const isExpanded = container.classList.contains('expanded');
+                    header.setAttribute('aria-expanded', String(!isExpanded));
+                    detail.inert = isExpanded;
                     if (isExpanded) {
+                        this.stopHistoryAudio(record);
                         // 收起
                         detail.style.height = detail.scrollHeight + 'px'; // 先设为具体高度
                         detail.offsetHeight; // 强制重绘
@@ -298,6 +490,7 @@
                         detail.style.overflow = 'hidden';
                     } else {
                         // 展开
+                        if (!detailContent.querySelector('.vc-detail-log')) this.renderCallLog(detailContent, chat, record);
                         container.classList.add('expanded');
                         detail.style.height = detailContent.scrollHeight + 'px';
                         
@@ -320,25 +513,28 @@
                     }
                 });
 
-                // 长按删除逻辑
+                // 长按松手时浏览器还会补一次点击，避免它落在新弹出的遮罩或删除按钮上。
                 let pressTimer;
-                const startPress = (e) => {
-                    // 如果已展开，不触发长按（或者也可以触发，看需求，这里暂定不触发以免混淆）
-                    // if (container.classList.contains('expanded')) return;
-                    
+                let longPressed = false;
+                const cancelPress = () => clearTimeout(pressTimer);
+                header.addEventListener('touchstart', e => {
+                    cancelPress();
+                    longPressed = false;
+                    if (e.touches.length !== 1) return;
                     pressTimer = setTimeout(() => {
-                        if (typeof navigator.vibrate === 'function') navigator.vibrate(50);
+                        if (!modal.classList.contains('visible') || modal.inert || !header.isConnected) return;
+                        longPressed = true;
+                        navigator.vibrate?.(50);
                         this.showDeleteConfirm(record.id, container);
                     }, 600);
-                };
-                
-                const cancelPress = () => {
-                    if (pressTimer) clearTimeout(pressTimer);
-                };
-
-                header.addEventListener('touchstart', startPress, { passive: true });
-                header.addEventListener('touchend', cancelPress);
-                header.addEventListener('touchmove', cancelPress); // 滚动时取消长按
+                }, { passive: true });
+                header.addEventListener('touchend', e => {
+                    cancelPress();
+                    if (longPressed && e.cancelable) e.preventDefault();
+                    longPressed = false;
+                }, { passive: false });
+                header.addEventListener('touchmove', cancelPress, { passive: true });
+                header.addEventListener('touchcancel', cancelPress);
 
                 contentWrapper.appendChild(header);
                 contentWrapper.appendChild(detail);
@@ -348,12 +544,12 @@
             });
         }
 
-        modal.style.display = 'flex';
-        modal.offsetHeight;
-        modal.classList.add('visible');
+        this.openHistoryLayer(modal);
     },
 
     showDeleteConfirm: function(recordId, domElement) {
+        this.stopHistoryAudio();
+        domElement.querySelector('.vc-history-header').focus({ preventScroll: true });
         // 复用 vc-type-modal 结构，但临时修改内容
         const modal = document.getElementById('vc-type-modal');
         const sheet = modal.querySelector('.vc-type-sheet');
@@ -364,7 +560,7 @@
         sheet.innerHTML = `
             <div class="vc-type-group">
                 <div class="vc-type-label" style="padding: 16px; text-align: center; font-size: 13px; color: var(--ovo-night-muted, #8e8e93); border-bottom: 1px solid var(--ovo-night-line, rgba(0,0,0,0.1));">
-                    确定要删除这条通话记录吗？
+                    确定要删除这条通话记录和本机原声吗？
                 </div>
                 <button class="vc-type-btn" id="vc-confirm-delete-btn" style="color: var(--ovo-night-danger, #ff3b30); font-weight: 600;">删除记录</button>
             </div>
@@ -372,42 +568,38 @@
         `;
         
         const deleteBtn = document.getElementById('vc-confirm-delete-btn');
-        const cancelBtn = document.getElementById('vc-cancel-delete-btn');
-        
-        // 绑定事件
-        const handleDelete = () => {
+        const close = this.openHistoryLayer(modal, true);
+        deleteBtn.onclick = () => {
+            close();
             this.deleteCallRecord(recordId, domElement);
-            this.hideCallTypeModal(); // 关闭确认弹窗
         };
-        
-        const handleCancel = () => {
-            this.hideCallTypeModal();
-        };
-        
-        deleteBtn.onclick = handleDelete;
-        cancelBtn.onclick = handleCancel;
-
-        modal.style.display = 'flex';
-        modal.offsetHeight; 
-        modal.classList.add('visible');
     },
 
     deleteCallRecord: async function(recordId, domElement) {
-        if (!this.state.currentChat) return;
-
-        // 1. 从数据中移除
-        const index = this.state.currentChat.callHistory.findIndex(r => r.id === recordId);
+        const chat = this.state.currentChat;
+        if (!chat) return;
+        const index = chat.callHistory.findIndex(r => r.id === recordId);
         if (index !== -1) {
-            this.state.currentChat.callHistory.splice(index, 1);
-            
-            // 2. 尝试删除对应的聊天消息
-            const msgIndex = this.state.currentChat.history.findIndex(m => m.callRecordId === recordId);
-            if (msgIndex !== -1) {
-                this.state.currentChat.history.splice(msgIndex, 1);
+            const [record] = chat.callHistory.splice(index, 1);
+            const msgIndex = chat.history.findIndex(m => m.callRecordId === recordId);
+            const removed = msgIndex < 0 ? [] : chat.history.splice(msgIndex, 1);
+            this.stopHistoryAudio(record);
+            domElement.inert = true;
+            document.getElementById('vc-history-close-btn').focus({ preventScroll: true });
+            if (await saveData() === false) {
+                chat.callHistory.splice(index, 0, record);
+                if (removed.length) chat.history.splice(msgIndex, 0, ...removed);
+                domElement.inert = false;
+                showToast('删除失败，请重试');
+                return;
+            }
+            try {
+                await this.pendingCallAudio.get(recordId);
+                await dexieDB.callAudio.where('[chatId+recordId]').equals([chat.id, recordId]).delete();
+            } catch {
+                showToast('记录已删除，本机原声清理失败');
             }
 
-            await saveData();
-            
             // 3. 移除 DOM
             domElement.style.height = domElement.offsetHeight + 'px';
             domElement.style.transition = 'height 0.3s ease, opacity 0.3s ease';
@@ -479,7 +671,7 @@
 
     // === TTS 功能 ===
     // fromAutoPlay:  true = 通话中自动播放，使用排队接口且不弹 toast
-    handleTTSClick: async function(content, fromAutoPlay) {
+    handleTTSClick: async function(content, fromAutoPlay, session, line, message) {
         try {
             if (typeof MinimaxTTSService === 'undefined') {
                 console.error('[VideoCall] MinimaxTTSService 未加载');
@@ -523,6 +715,12 @@
             const language = voiceConfig.language;
             const speed = voiceConfig.speed;
             const opts = speed != null ? { speed: speed } : {};
+            if (session) {
+                const chat = this.state.currentChat;
+                opts.playKey = 'call:' + session.id;
+                opts.shouldPlay = () => this.state.isCallActive && this.callAudio === session && session.context[line] === message;
+                opts.onAudioReady = url => this.captureCallAudio(session, chat, line, url);
+            }
 
             // 通话中：排队播放，播完一句再播下一句，不打断、不重复消耗
             if (fromAutoPlay && this.state.isCallActive) {

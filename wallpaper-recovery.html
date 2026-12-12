@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+    <meta name="robots" content="noindex">
+    <title>UWU 主屏幕壁纸救援</title>
+    <style>
+        :root {
+            color-scheme: light dark;
+            font-family: system-ui, sans-serif;
+            line-height: 1.6;
+        }
+
+        body {
+            margin: 0;
+            color: #29253b;
+            background: #f5f2fb;
+        }
+
+        main {
+            box-sizing: border-box;
+            max-width: 31rem;
+            margin: clamp(1.5rem, 10vh, 5rem) auto 0;
+            padding: 0 1rem 2rem;
+        }
+
+        section {
+            padding: clamp(1.25rem, 6vw, 2rem);
+            background: #fff;
+            border: 1px solid #ded7ec;
+            border-radius: 1.25rem;
+        }
+
+        h1 {
+            margin: 0 0 .75rem;
+            font-size: clamp(1.3rem, 5vw, 1.65rem);
+            line-height: 1.4;
+        }
+
+        p { margin: 0 0 .75rem; }
+
+        button {
+            box-sizing: border-box;
+            width: 100%;
+            min-height: 48px;
+            margin-top: .5rem;
+            padding: .55rem 1rem;
+            border: 0;
+            border-radius: .75rem;
+            color: #fff;
+            background: #594182;
+            font: inherit;
+            font-weight: 650;
+            cursor: pointer;
+        }
+
+        button:disabled { opacity: .72; cursor: default; }
+
+        button:focus-visible, a:focus-visible {
+            outline: 2px solid #9565ce;
+            outline-offset: 3px;
+        }
+
+        #status { margin: .75rem 0 0; }
+
+        #home-link:not([hidden]) {
+            display: inline-flex;
+            align-items: center;
+            min-height: 44px;
+            color: #594182;
+        }
+
+        @media (prefers-color-scheme: dark) {
+            body { color: #f2ecfa; background: #191623; }
+            section { background: #231e30; border-color: #4c415d; }
+            button { color: #241a32; background: #d9bcfa; }
+            #home-link:not([hidden]) { color: #d9bcfa; }
+        }
+    </style>
+</head>
+<body>
+    <main>
+        <section aria-labelledby="title">
+            <h1 id="title">UWU 主屏幕壁纸救援</h1>
+            <p>把主屏幕壁纸换回默认图片。聊天记录和其他设置会保留。</p>
+            <p>请用出问题时的设备和浏览器打开本页。</p>
+            <button id="reset-wallpaper" type="button" disabled>重置主屏幕壁纸</button>
+            <p id="status" role="status"></p>
+            <a id="home-link" href="./" hidden>返回 UWU 首页</a>
+            <noscript><p>请打开浏览器的 JavaScript 设置，再重新打开本页。</p></noscript>
+        </section>
+    </main>
+    <script>
+        (() => {
+            const databaseName = '章鱼喷墨机DB_ee';
+            const settingsStore = 'globalSettings';
+            const wallpaperKey = 'wallpaper';
+            const resetButton = document.getElementById('reset-wallpaper');
+            const status = document.getElementById('status');
+            const homeLink = document.getElementById('home-link');
+
+            // The public rescue link can have an extra leading slash to bypass an old worker.
+            const homeUrl = new URL('.', location.href);
+            homeUrl.pathname = homeUrl.pathname.replace(/^\/+/, '/');
+            homeLink.href = homeUrl.href;
+
+            function openExistingDatabase() {
+                return new Promise((resolve, reject) => {
+                    const request = indexedDB.open(databaseName);
+                    let missing = false;
+                    request.onupgradeneeded = () => {
+                        missing = true;
+                        request.transaction.abort();
+                    };
+                    request.onerror = () => {
+                        if (missing) resolve(null);
+                        else reject(request.error);
+                    };
+                    request.onsuccess = () => resolve(request.result);
+                });
+            }
+
+            function deleteSavedWallpaper(database) {
+                return new Promise((resolve, reject) => {
+                    const transaction = database.transaction(settingsStore, 'readwrite');
+                    const store = transaction.objectStore(settingsStore);
+                    // Read only the key. Loading a large image value could exhaust memory again.
+                    const lookup = store.getKey(wallpaperKey);
+                    let found = false;
+                    lookup.onsuccess = () => {
+                        found = lookup.result !== undefined;
+                        if (found) store.delete(wallpaperKey);
+                    };
+                    transaction.oncomplete = () => resolve(found);
+                    transaction.onabort = () => reject(transaction.error);
+                });
+            }
+
+            resetButton.disabled = false;
+            resetButton.addEventListener('click', async () => {
+                resetButton.disabled = true;
+                status.textContent = '正在检查本机的壁纸设置…';
+                let database;
+                try {
+                    database = await openExistingDatabase();
+                    if (!database?.objectStoreNames.contains(settingsStore)) {
+                        status.textContent = '这里找不到 UWU 的数据。请用出问题时的浏览器打开本页。';
+                        resetButton.disabled = false;
+                        return;
+                    }
+
+                    const changed = await deleteSavedWallpaper(database);
+                    if (changed) {
+                        status.textContent = '主屏幕壁纸已重置。';
+                        homeLink.hidden = false;
+                        homeLink.focus();
+                    } else {
+                        status.textContent = '这里没有自定义的主屏幕壁纸。请确认打开的是原来出问题的浏览器。';
+                        resetButton.disabled = false;
+                    }
+                } catch (error) {
+                    console.error('Unable to reset the UWU home wallpaper.', error);
+                    status.textContent = '壁纸重置失败。可以重新打开本页再试一次。';
+                    resetButton.disabled = false;
+                } finally {
+                    database?.close();
+                }
+            });
+        })();
+    </script>
+</body>
+</html>

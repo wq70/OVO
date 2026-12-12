@@ -364,9 +364,9 @@ const MomentsPublishing = (() => {
         return list;
     }
 
-    function stickerPrompt(stickers) {
+    function stickerPrompt(stickers, includeDescription) {
         const entries = Array.from(stickers, ([id, sticker]) =>
-            JSON.stringify({ 编号: id, 名称: sticker.name, 描述: sticker.description || undefined }));
+            JSON.stringify({ 编号: id, 名称: sticker.name, 描述: includeDescription && sticker.description || undefined }));
         return ['【可用表情包】', ...(entries.length ? entries : ['当前列表为空。'])].join('\n');
     }
 
@@ -392,7 +392,7 @@ const MomentsPublishing = (() => {
             '格式如下。name 填带后缀的文件名，content 填完整的文件内容。',
             '文件：{"name":"便签.txt","content":"明天记得带伞。"}'
         );
-        return [...lines, '', stickerPrompt(availableStickers(character))].join('\n');
+        return [...lines, '', stickerPrompt(availableStickers(character), character.stickerDescriptionEnabled)].join('\n');
     }
 
     function readPostReply(text) {
@@ -931,7 +931,7 @@ const MomentsPublishing = (() => {
             name + '的设定：' + fillNames(character.persona),
             publisher + '的设定：' + fillNames(publisherPersona),
             '',
-            stickerPrompt(stickers)
+            stickerPrompt(stickers, character.stickerDescriptionEnabled)
         ];
         if (character.momentsReplyEnabled === true) {
             lines.push(

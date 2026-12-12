@@ -4098,6 +4098,29 @@ body.night-mode-active :is(#chat-settings-screen, #world-book-screen, #world-boo
 body.night-mode-active .settings-list-search { background: #282f35; border-color: #3d4a52; color: #e9f1f7; }
 .settings-search-hidden { display: none !important; }
 .settings-search-bar { margin-bottom: 10px; }
+/* 扩到左侧边缘，保留原来的标题栏高度和箭头中心。 */
+#chat-settings-screen > .app-header > .back-btn {
+    flex: 0 0 80px;
+    height: 60px;
+    margin: -10px 0 -10px -20px;
+    padding: 0;
+    font-size: 0;
+    touch-action: manipulation;
+}
+#chat-settings-screen > .app-header > .back-btn::before {
+    content: "";
+    width: 13px;
+    height: 13px;
+    border: solid currentColor;
+    border-width: 0 0 2.5px 2.5px;
+    transform: translateX(3px) rotate(45deg);
+}
+#chat-settings-screen > .app-header > .back-btn:active { opacity: 0.55; }
+#chat-settings-screen > .app-header > .back-btn[aria-busy="true"] {
+    font-size: 14px;
+    cursor: progress;
+}
+#chat-settings-screen > .app-header > .back-btn[aria-busy="true"]::before { display: none; }
 .chat-settings-search-icon {
     display: grid;
     place-items: center;

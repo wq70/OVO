@@ -715,7 +715,7 @@ const expandedTextEditorIds = [
     'expanded-text-editor-cancel', 'expanded-text-editor-apply'
 ];
 const beautyRoomRoots = ['open-beauty-room', 'open-group-beauty-room', 'ovo-beauty-room', 'ovo-beauty-name'];
-const beautyRoomIds = [...beautyRoomRoots, 'ovo-beauty-heading', 'ovo-beauty-name-title'];
+const beautyRoomIds = [...beautyRoomRoots, 'ovo-beauty-heading', 'ovo-beauty-tools', 'ovo-beauty-color-title', 'ovo-beauty-name-title'];
 const beautyRoomLink = documentHead?.childNodes.find(node => node.tagName === 'link'
     && node.attrs.some(attr => attr.name === 'href' && attr.value === 'css/modules/beauty-room.css'));
 for (const node of [...beautyRoomRoots.map(id => findNodeById(protectedDocument, id)), beautyRoomLink]) {
@@ -912,10 +912,10 @@ const decemberReleaseIdCounts = new Map([
     ['58157b3466d04c42debfb6478e1e9dde0399c8e483fd191e4a9b4844a1ba828b', 2873],
     ['dfad15da46fe8b652b97ff3c06d14eafde393d4c8f524fbacb860ee26011e247', 2875],
 ]);
-// This supplement changes the Token dialog. TUT also retains its wallpaper controls.
+// This supplement includes the Token dialog and two Beauty Room controls. TUT also retains its wallpaper controls.
 const supplementalReleaseIdCounts = new Map([
-    ['394c980a496f3f8c646a85c0597ac6b524d5607495a6d075aa9d10f1c415f896', 2882],
-    ['8aed21baf3d528313b5c874ecaf72ea9f2cece664653054e66bc0cb0165a451f', 2884],
+    ['394c980a496f3f8c646a85c0597ac6b524d5607495a6d075aa9d10f1c415f896', 2884],
+    ['8aed21baf3d528313b5c874ecaf72ea9f2cece664653054e66bc0cb0165a451f', 2886],
 ]);
 const supplementalIdCount = supplementalReleaseIdCounts.get(actualDomSignature);
 if (![protectedDomSignature, preexistingWorkspaceDomSignature, settingsRedesignDomSignature, worldBookRedesignDomSignature, wallpaperRedesignDomSignature, worldBookShelfLayoutDomSignature, groupedWorldBookDomSignature, cotDefaultOptionsDomSignature, cotAutomaticPrefillDomSignature, cotPresetGroupsDomSignature, cotSettingsDomSignature, worldBookEntryReaderDomSignature, worldBookAuthorDomSignature, worldBookCategorySearchDomSignature, nightThemeDomSignature, momentsRetirementDomSignature, locationSharingDomSignature, locationProviderSettingsDomSignature, locationDirectSettingsDomSignature, chatSettingsWithoutProfileHeadingsDomSignature, mainApiAutosaveDomSignature, locationSourcePickerDomSignature, chatStyleSearchDomSignature, chatSettingsDisclosureDomSignature].includes(actualDomSignature) && !decemberReleaseIdCounts.has(actualDomSignature) && supplementalIdCount === undefined) {

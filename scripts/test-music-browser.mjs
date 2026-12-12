@@ -61,6 +61,7 @@ window.fetchAiResponse=async(config,body,headers,endpoint,stream,options)=>{aiRe
 </script>
 <script src="/js/ui.js"></script><script src="/js/core/centered-select.js"></script><script src="/js/core/ui-and-content-utils.js"></script><script src="/js/core/bilingual-content.js"></script><script src="/js/generated/notification-policy.js"></script><script src="/js/modules/chat-render/message-bubble.js"></script><script src="/js/modules/chat-ai/response-and-control.js"></script><script src="/js/modules/custom-widgets.js"></script><script src="/js/modules/free-home.js"></script>
 <script src="/js/modules/chat-render/message-list.js"></script>
+<script src="/js/modules/chat-ai/private-prompt.js"></script>
 <script src="/js/modules/chat-ai/request-and-stream.js"></script>
 <script src="/js/modules/music/core.js"></script>
 <script>if(location.search==='?paused') window.OVOMusicCore={...OVOMusicCore,playbackEnabled:false};</script>
@@ -321,10 +322,13 @@ async function testFloatingLyrics() {
     await dialog.waitFor();
     assert.ok(await floating.isHidden());
     assert.ok(await player.evaluate(el => el.inert));
+    const secondLineOptions = dialog.getByRole('group', { name: '第二行显示' });
+    assert.ok(await secondLineOptions.isHidden());
     await dialog.getByLabel('字体').selectOption('serif');
     await dialog.getByLabel('文字颜色').fill('#8ae2b1');
     await dialog.getByLabel('透明背景').check();
     await dialog.getByLabel('双行歌词').check();
+    assert.ok(await secondLineOptions.getByRole('radio', { name: '下一句歌词' }).isChecked());
     await dialog.getByLabel('跟唱变色').check();
     const showClose = dialog.getByRole('switch', { name: '显示关闭按钮' });
     assert.ok(await showClose.isChecked());
@@ -385,8 +389,11 @@ async function testFloatingLyrics() {
     await page.mouse.up();
     assert.equal((await floating.boundingBox()).x, 210);
     await page.setViewportSize({ width: 320, height: 640 });
+    await page.waitForFunction(() => {
+        const { left, right } = document.querySelector('#music-floating-lyrics').getBoundingClientRect();
+        return left >= 0 && right <= 320;
+    });
     const narrow = await floating.boundingBox();
-    assert.ok(narrow.x >= 0 && narrow.x + narrow.width <= 320);
     await page.locator('#music-test-open-modal').tap();
     assert.ok(await floating.isHidden());
     await page.locator('#music-test-close-modal').tap();
@@ -474,10 +481,14 @@ async function testFloatingLyrics() {
     await closeLyrics.tap();
     assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
     assert.ok(await floating.isHidden());
+    await style.tap();
+    await secondLineOptions.getByRole('radio', { name: '当前句翻译' }).tap();
+    await page.waitForFunction(() => JSON.parse(sessionStorage.getItem('musicSettings')).lyrics.secondLine === 'translation');
     await page.reload();
     await loadSongs();
     await playSong('歌词测试');
     await style.tap();
+    assert.ok(await secondLineOptions.getByRole('radio', { name: '当前句翻译' }).isChecked());
     await swatch.tap();
     assert.equal(await colorInput.inputValue(), '#FFD45B');
     assert.deepEqual(errors, []);
@@ -654,8 +665,9 @@ try {
             }
             if (url.pathname.endsWith('/song/lyric') && query === '385781') {
                 await route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: {
-                    lrc: { lyric: '[00:00.00]Original (Live)\n[00:00.10]Second original\n[00:00.20]Third original' },
-                    tlyric: { lyric: '[00:00.10]第二句译词\n[00:00.20]第三句译词' },
+                    lrc: { lyric: '[00:00.00]Original (Live)\n[00:01.00]Second original\n[00:01.20]Third original' },
+                    tlyric: { lyric: '[00:01.07]第二句译词\n[00:01.20]第三句译词' },
+                    yrc: { lyric: '[0,820](0,820,0)Original (Live)\n[820,380](820,150,0)Second (970,230,0)original\n[1200,500](1200,500,0)Third original' },
                 } }); return;
             }
             if (url.pathname.endsWith('/search') && url.searchParams.get('type') === '1006') {
@@ -954,6 +966,47 @@ try {
     assert.deepEqual(await lyricRows.locator('small').allTextContents(), ['第二句译词', '第三句译词']);
     assert.equal(await lyricRows.first().textContent(), 'Original (Live)');
     assert.equal(await lyricRows.nth(1).locator('small').textContent(), '第二句译词');
+    const lyricStyle = page.getByRole('button', { name: '歌词样式', exact: true });
+    const lyricStyleDialog = page.getByRole('dialog', { name: '歌词样式' });
+    const floatingToggle = page.getByRole('button', { name: '悬浮歌词', exact: true });
+    const floatingLyrics = page.getByRole('complementary', { name: '悬浮歌词' });
+    const floatingOriginal = floatingLyrics.locator('.music-lyric-current');
+    const floatingSecond = floatingLyrics.locator('.music-lyric-next');
+    const secondLinePreview = lyricStyleDialog.locator('.music-lyric-next');
+    const seekLyrics = time => page.evaluate(value => MusicPlayer.seek(value), time);
+    await page.locator('#music-player').getByRole('button', { name: '暂停', exact: true }).tap();
+    await floatingToggle.tap();
+    await lyricStyle.tap();
+    const twoLines = lyricStyleDialog.getByRole('switch', { name: '双行歌词' });
+    const nextLineMode = lyricStyleDialog.getByRole('radio', { name: '下一句歌词' });
+    const translationMode = lyricStyleDialog.getByRole('radio', { name: '当前句翻译' });
+    await twoLines.check();
+    assert.ok(await nextLineMode.isChecked());
+    await nextLineMode.press('ArrowDown');
+    assert.ok(await translationMode.isChecked());
+    assert.equal(await secondLinePreview.textContent(), '当前句翻译');
+    await twoLines.uncheck();
+    assert.ok(await translationMode.isHidden());
+    assert.ok(await secondLinePreview.isHidden());
+    await twoLines.check();
+    assert.ok(await translationMode.isChecked());
+    await page.keyboard.press('Escape');
+    await lyricStyleDialog.waitFor({ state: 'hidden' });
+    assert.ok(await lyricStyle.evaluate(button => document.activeElement === button));
+    await seekLyrics(0.4);
+    await floatingOriginal.filter({ hasText: 'Original (Live)' }).waitFor();
+    assert.ok(await floatingSecond.isHidden());
+    await seekLyrics(1.02);
+    await floatingSecond.getByText('第二句译词', { exact: true }).waitFor();
+    await seekLyrics(1.22);
+    await floatingSecond.getByText('第三句译词', { exact: true }).waitFor();
+    await lyricStyle.tap();
+    await lyricStyleDialog.getByRole('switch', { name: '跟唱变色' }).check();
+    await lyricStyleDialog.getByRole('button', { name: '关闭', exact: true }).tap();
+    await seekLyrics(0.86);
+    await floatingSecond.getByText('第二句译词', { exact: true }).waitFor();
+    assert.equal(await floatingOriginal.textContent(), 'Second original');
+    assert.equal(await floatingOriginal.locator('.music-lyric-word').count(), 2);
     await lyricsToggle.tap();
     await page.locator('#music-player [data-music-action="close-player"]').tap();
     await netease.getByRole('button', { name: /^突然好想你 \(Live\)/ }).tap();
@@ -993,6 +1046,12 @@ try {
         translation: '第二句译词（合唱）',
     });
     assert.equal(await lyricRows.nth(2).textContent(), 'Third line (Live)');
+    await seekLyrics(3);
+    await floatingSecond.getByText('第二句译词（合唱）', { exact: true }).waitFor();
+    await seekLyrics(5);
+    await floatingOriginal.filter({ hasText: 'Third line (Live)' }).waitFor();
+    assert.ok(await floatingSecond.isHidden());
+    await floatingToggle.tap();
     const songMenu = page.locator('#music-player [data-music-action="song-menu"]');
     await songMenu.tap();
     const lyricsMenu = page.getByRole('dialog', { name: '测试歌曲' });
@@ -1047,6 +1106,7 @@ try {
     assert.ok(musicPrompt.text.includes(`当前歌曲：${musicPrompt.song}，歌手：${musicPrompt.artist}，正在播放。`));
     if (musicPrompt.lyric) assert.ok(musicPrompt.text.includes('提供的歌词片段：' + musicPrompt.lyric.slice(0, 2000)));
     assert.ok(musicPrompt.text.includes('Another Song（测试歌手）') && musicPrompt.text.includes('Third Song（测试歌手）'));
+    assert.ok(musicPrompt.text.includes('3-8 条短消息'));
 
     const trackInTogether = togetherSheet.locator('.music-together-track');
     const togetherLog = togetherSheet.getByRole('log');
@@ -1061,6 +1121,49 @@ try {
     }
     const currentMusic = () => page.evaluate(() => [MusicPlayer.current()?.name, MusicPlayer.state.status, MusicPlayer.audio.paused]);
     await page.setViewportSize({ width: 320, height: 640 });
+    const setChatOptions = options => page.evaluate(options => Object.assign(db.characters[0], options), options);
+    await setChatOptions({ bilingualModeEnabled: true, bilingualLanguage: '日语', replyCountEnabled: true, replyCountMin: 2, replyCountMax: 4 });
+    const firstLine = '[测试角色的消息：いい曲だね。\nもう一度聴こう。「好听啊。\n再听一遍吧。」]';
+    const bilingualReply = `${firstLine}\n[测试角色的回复：落ち着くね。（听着让人放松。）]\n[测试角色的消息：这首歌很舒服。]`;
+    const beforeMessages = await togetherLog.locator('.sp-conversation').count();
+    await musicReply('用日语聊两句', bilingualReply);
+    assert.equal(await togetherLog.locator('.sp-conversation').count(), beforeMessages + 4);
+    const translatedBubble = togetherLog.getByRole('button', { name: /いい曲だね/ });
+    const translation = togetherLog.getByText('好听啊。 再听一遍吧。', { exact: true });
+    assert.equal(await translatedBubble.textContent(), 'いい曲だね。\nもう一度聴こう。');
+    assert.ok(await translation.isHidden());
+    await translatedBubble.tap();
+    assert.equal(await translatedBubble.getAttribute('aria-expanded'), 'true');
+    assert.ok(await translation.isVisible());
+    await translatedBubble.press('Space');
+    assert.ok(await translation.isHidden());
+    await translatedBubble.tap();
+    assert.ok(await togetherLog.getByText('这首歌很舒服。', { exact: true }).isVisible());
+    assert.match(await page.evaluate(() => aiRequests.at(-1).messages[0].content), /2-4 条短消息[\s\S]*日语/);
+    assert.equal(await page.evaluate(content => {
+        const chat = db.characters[0];
+        const bubble = renderMessageBubble({ id: 'bilingual-check', role: 'assistant', content, timestamp: Date.now() }, false, null, chat);
+        return bubble.querySelector('.translation-text')?.textContent;
+    }, firstLine), '好听啊。\n再听一遍吧。');
+
+    await setChatOptions({ autoExpandTranslation: true });
+    await musicReply('继续听', '[测试角色的消息：まだ聴きたい。「还想再听。」]\n[测试角色的消息：いいね。「好啊。」]');
+    assert.ok(await togetherLog.getByText('还想再听。', { exact: true }).isVisible());
+    assert.ok(await translation.isVisible(), 'An open translation stays open across replies');
+    assert.deepEqual(await page.evaluate(text => aiRequests.at(-1).messages.filter(message => message.content === text), bilingualReply),
+        [{ role: 'assistant', content: bilingualReply }]);
+    for (const style of ['inner', 'inner-no-line']) {
+        await setChatOptions({ bilingualBubbleStyle: style });
+        await musicReply('聊聊这句', '[测试角色的消息：いい曲だね。「真好听。」]');
+        const inline = togetherLog.locator('.music-together-translation-inner').last();
+        assert.equal(await inline.textContent(), '真好听。');
+        assert.equal(await inline.evaluate(element => getComputedStyle(element).borderTopStyle), style === 'inner' ? 'solid' : 'none');
+    }
+    await setChatOptions({ bilingualModeEnabled: false, replyCountEnabled: false });
+    await musicReply('还是说中文吧', '这次保留原文。\n包含一处 [现场版]。');
+    assert.equal(await togetherLog.locator('.sp-conversation').last().textContent(), '这次保留原文。\n包含一处 [现场版]。');
+    assert.equal(await togetherLog.locator('.music-together-translation-inner').count(), 0);
+
     await musicReply('先暂停一下', '好，休息一下。\n' + commandLine('pause'));
     assert.deepEqual(await currentMusic(), ['测试歌曲', 'paused', true]);
     await trackInTogether.getByText('测试歌手 · 已暂停').waitFor();
@@ -1134,6 +1237,43 @@ try {
     await page.waitForFunction(() => !window.endedMusicSession.busy);
     assert.deepEqual(await currentMusic(), ['测试歌曲', 'playing', false]);
     await page.evaluate(() => { delete window.musicReplyFixture; });
+
+    const playbackRequest = url => url.searchParams.get('id') === '124' &&
+        (url.searchParams.get('type') === 'url' || url.searchParams.get('types') === 'url');
+    const failedPlaybackHosts = [];
+    const failPlayback = async route => {
+        const { hostname } = new URL(route.request().url());
+        failedPlaybackHosts.push(hostname);
+        if (hostname === 'api.qijieya.cn') await route.fulfill({ contentType: 'text/html', body: '<!doctype html>Missing audio' });
+        else await route.abort();
+    };
+    await page.route(playbackRequest, failPlayback);
+    await playerAction('next').tap();
+    await page.waitForFunction(() => MusicPlayer.current()?.key === 'netease:124' && MusicPlayer.state.error.includes('祈杰 Meting：'));
+    const normalFailure = await page.evaluate(() => MusicPlayer.state.error);
+    const normalPlaybackHosts = failedPlaybackHosts.slice();
+    assert.ok(normalPlaybackHosts.length > 1, 'The player tries another service after the first one fails');
+    await playerAction('together').tap();
+    await page.locator('[data-invite="c1"]').tap();
+    const retryTogether = trackInTogether.getByRole('button', { name: '重试播放' });
+    assert.equal(await trackInTogether.getByRole('status').textContent(), normalFailure);
+    const failedRevision = await page.evaluate(() => MusicPlayer.revision);
+    await retryTogether.tap();
+    await page.waitForFunction(revision => MusicPlayer.revision > revision && MusicPlayer.state.error.includes('祈杰 Meting：'), failedRevision);
+    assert.deepEqual(failedPlaybackHosts.slice(normalPlaybackHosts.length), normalPlaybackHosts);
+    assert.equal(await trackInTogether.getByRole('status').textContent(), normalFailure);
+    await page.unroute(playbackRequest, failPlayback);
+    await retryTogether.tap();
+    await page.waitForFunction(() => MusicPlayer.state.status === 'playing' && MusicPlayer.audio.currentTime > 0);
+    assert.deepEqual(await currentMusic(), ['Another Song', 'playing', false]);
+    await page.locator('#music-modal > .sp-scrim').tap({ position: { x: 8, y: 8 } });
+    await togetherSheet.waitFor({ state: 'hidden' });
+    assert.ok(await playerAction('together').evaluate(button => button === document.activeElement));
+    await playerAction('together').tap();
+    await page.locator('[data-music-action="end-together"]').tap();
+    await playerAction('previous').tap();
+    await page.waitForFunction(() => MusicPlayer.current()?.key === 'netease:123' && MusicPlayer.state.status === 'playing');
+
     await page.locator('#music-player [data-music-action="close-player"]').click();
     await page.locator('[data-music-page="library"]').click();
     await page.locator('[data-music-action="create"]').click();

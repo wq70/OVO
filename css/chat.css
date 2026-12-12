@@ -748,18 +748,43 @@
     position: relative;
 }
 
+.message-bubble-row:has(> .ovo-message-reaction-anchor:not(.ovo-interactive)) {
+    padding-block-start: 10px;
+}
+
 .ovo-message-reactions {
+    --reaction-inset: -6px;
     position: absolute;
     z-index: 1;
-    inset-block-start: -12px;
-    inset-inline-end: -8px;
+    inset-block-start: -19px;
+    inset-inline-end: var(--reaction-inset);
     display: flex;
     gap: 4px;
     pointer-events: none;
+    filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.08));
+}
+
+.ovo-message-reactions.is-paired {
+    /* Keep the pair clear of the avatar on very short messages. */
+    --reaction-inset: min(-6px, calc(100% - 54px));
 }
 
 .message-wrapper.sent .ovo-message-reactions {
-    inset-inline: -8px auto;
+    inset-inline: var(--reaction-inset) auto;
+}
+
+.ovo-message-reaction-plate {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+    height: 38px;
+    fill: rgba(255, 255, 255, 0.9);
+    stroke: #ffffff;
+    stroke-width: 1px;
+}
+
+.message-wrapper.sent .ovo-message-reaction-plate {
+    transform: scaleX(-1);
 }
 
 .message-wrapper .message-bubble.ovo-interactive > .ovo-message-reactions {
@@ -768,29 +793,41 @@
 }
 
 .ovo-message-reaction {
+    position: relative;
+    z-index: 1;
+    box-sizing: border-box;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 4px;
-    min-height: 21px;
+    flex: none;
+    inline-size: 28px;
+    block-size: 28px;
     margin: 0;
-    padding: 2px 7px;
-    border: 1px solid var(--ovo-night-line, #e4ece8);
-    border-radius: 999px;
-    color: var(--ovo-night-text, #2c3d36);
-    background: var(--ovo-night-surface, #fff);
-    box-shadow: 0 2px 7px var(--ovo-night-shadow, #263c3026);
-    font: 12px/1 var(--font-family, sans-serif);
-    white-space: nowrap;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    font: 17px/1 var(--font-family, sans-serif);
 }
 
 .ovo-message-reaction-count {
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
+    position: absolute;
+    inset-block-start: -3px;
+    inset-inline-end: -3px;
+    display: grid;
+    place-items: center;
+    min-inline-size: 14px;
+    block-size: 14px;
+    border: 1.5px solid #fff;
+    border-radius: 50%;
+    background: #f7f7f7;
+    box-shadow: 0 1px 3px rgb(0 0 0 / 9%);
+    color: #242424;
+    font: 700 10px/1 var(--font-family, sans-serif);
 }
 
 button.ovo-message-reaction {
-    position: relative;
+    appearance: none;
     pointer-events: auto;
     cursor: pointer;
 }
@@ -807,12 +844,12 @@ button.ovo-message-reaction:focus-visible {
 }
 
 .ovo-reaction-dialog {
-    --reaction-panel: var(--ovo-night-surface, #f9fbf9);
-    --reaction-ink: var(--ovo-night-text, #253933);
-    --reaction-border: var(--ovo-night-line, #dce6e0);
-    --reaction-selected: var(--ovo-night-selected, #dceee5);
-    --reaction-hover: var(--ovo-night-hover, #eaf1ed);
-    --reaction-focus: var(--ovo-night-focus, #4e7d6b);
+    --reaction-panel: var(--ovo-night-surface, #fff);
+    --reaction-ink: var(--ovo-night-text, #333);
+    --reaction-border: var(--ovo-night-line, #e5e5e5);
+    --reaction-selected: var(--ovo-night-selected, #e5e5e5);
+    --reaction-hover: var(--ovo-night-hover, #f2f2f2);
+    --reaction-focus: var(--ovo-night-focus, #666);
     position: fixed;
     inset: 0;
     box-sizing: border-box;
@@ -854,10 +891,13 @@ button.ovo-message-reaction:focus-visible {
     box-sizing: border-box;
     border: 1px solid var(--reaction-border);
     background: var(--reaction-panel);
-    background: color-mix(in srgb, var(--reaction-panel) 88%, transparent);
     -webkit-backdrop-filter: blur(25px) saturate(140%);
     backdrop-filter: blur(25px) saturate(140%);
-    box-shadow: 0 8px 28px var(--ovo-night-shadow, #162a2433);
+    box-shadow: 0 8px 28px var(--ovo-night-shadow, #00000033);
+}
+
+:is(html[data-ovo-theme="dark"], body.night-mode-active) :is(.ovo-reaction-toolbar, .ovo-reaction-actions, .ovo-reaction-library) {
+    background: color-mix(in srgb, var(--reaction-panel) 88%, transparent);
 }
 
 .ovo-reaction-toolbar {
@@ -874,11 +914,30 @@ button.ovo-message-reaction:focus-visible {
     overflow-y: auto;
     overscroll-behavior: contain;
     border-radius: 15px;
-    box-shadow: 0 12px 36px var(--ovo-night-shadow, #162a2440);
+    box-shadow: 0 12px 36px var(--ovo-night-shadow, #00000040);
 }
 
 .ovo-reaction-actions {
     width: min(230px, calc(100% - 20px));
+}
+
+.ovo-reaction-actions.is-classic {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 12px;
+    width: min(280px, calc(100% - 20px));
+}
+
+.ovo-reaction-actions.is-classic.few-items {
+    max-width: 220px;
+}
+
+.ovo-reaction-actions.is-classic .context-menu-item {
+    min-height: 40px;
+    font-family: inherit;
+    font-size: calc(13px * var(--app-font-scale, 1));
+    touch-action: manipulation;
 }
 
 .ovo-reaction-action-group + .ovo-reaction-action-group {
@@ -908,7 +967,7 @@ button.ovo-message-reaction:focus-visible {
     gap: 2px;
 }
 
-.ovo-reaction-dialog button {
+.ovo-reaction-dialog button:where(:not(.context-menu-item)) {
     padding: 0;
     border: 0;
     color: inherit;
@@ -977,7 +1036,7 @@ button.ovo-message-reaction:focus-visible {
 }
 
 @media (hover: hover) {
-    .ovo-reaction-dialog button:hover:not([aria-pressed="true"], [aria-expanded="true"]) {
+    .ovo-reaction-dialog button:hover:not(.context-menu-item, [aria-pressed="true"], [aria-expanded="true"]) {
         background: var(--reaction-hover);
     }
 }
@@ -4293,7 +4352,7 @@ body.night-mode-active .status-edit-error { color: #ff9ba9; }
 }
 .music-chat-cover, .music-chat-avatar { position: relative; display: grid; place-items: center; overflow: hidden; background: #416659; color: #fff; }
 .music-chat-cover { flex: 0 0 38px; height: 38px; border-radius: 6px; font-size: 17px; }
-.music-chat-avatar { flex: 0 0 32px; height: 32px; border-radius: var(--chat-avatar-radius, 50%); font-size: 13px; }
+.music-chat-avatar { flex: 0 0 32px; width: 32px; height: 32px; border-radius: var(--chat-avatar-radius, 50%); font-size: 13px; }
 .music-chat-cover img, .music-chat-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .music-chat-track-labels { min-width: 0; }
 .music-chat-track-labels strong, .music-chat-track-labels small { display: block; line-height: 1.35; }

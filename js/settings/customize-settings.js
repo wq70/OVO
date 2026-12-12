@@ -498,6 +498,15 @@ function setupCustomizeApp() {
     });
 
     customizeForm.addEventListener('change', async (e) => {
+        if (e.target.name === 'message-menu-style') {
+            try {
+                localStorage.setItem(messageMenuStyleKey, e.target.value);
+            } catch {
+                customizeForm.elements.namedItem('message-menu-style').value = getMessageMenuStyle();
+                showToast('浏览器无法保存设置，已恢复原来的菜单样式');
+            }
+            return;
+        }
         if (e.target.id === 'widget-wallpaper-import-file') {
             const file = e.target.files && e.target.files[0];
             e.target.value = '';
@@ -1035,9 +1044,26 @@ function renderCustomizeForm() {
     // 5. 标签页 4：系统与美化代码 (顶栏、夜间模式、CSS代码实验室)
     const nightSettings = db.nightModeSettings || {};
     const statusBarSettings = db.homeStatusBarSettings || {};
+    const classicMenu = getMessageMenuStyle() === 'classic';
     const paneSystemHTML = `
     <div class="cust-tab-pane" id="cust-pane-system">
         ${window.ChatKeyboardLayout?.settingsHtml() || ''}
+        <section class="cust-card" role="radiogroup" aria-labelledby="message-menu-title">
+            <div class="cust-card-header">
+                <div>
+                    <h3 class="cust-card-title" id="message-menu-title">消息长按菜单样式</h3>
+                    <p class="cust-card-subtitle">所有私聊通用，两种样式都保留表情栏。选择后在当前浏览器自动保存。</p>
+                </div>
+            </div>
+            <label class="cust-field-item-row" style="min-height:40px; cursor:pointer">
+                <span class="cust-field-label">新版 · 竖排列表</span>
+                <input type="radio" name="message-menu-style" value="modern" ${classicMenu ? '' : 'checked'}>
+            </label>
+            <label class="cust-field-item-row" style="min-height:40px; cursor:pointer">
+                <span class="cust-field-label">经典版 · 旧版横排按钮</span>
+                <input type="radio" name="message-menu-style" value="classic" ${classicMenu ? 'checked' : ''}>
+            </label>
+        </section>
         <!-- 顶栏状态栏 -->
         <div class="cust-card">
             <div class="cust-card-header">

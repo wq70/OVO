@@ -12,11 +12,14 @@
 
     startCall: async function(type, isIncoming = false, chatObject = null) {
         this.hideCallTypeModal();
+        this.cancelCallImage();
         this.state.replyRequestId += 1;
         if (this.state.replyAbortController) {
             this.state.replyAbortController.abort();
             this.state.replyAbortController = null;
         }
+        document.getElementById('vc-call-avatar')?.classList.remove('processing');
+        this.state.lastCapturedFrame = null;
         this.state.callType = type;
         this.state.isCallActive = true;
         document.dispatchEvent(new CustomEvent('ovo-call-audio', { detail: { active: true } }));
@@ -24,6 +27,12 @@
         this.state.seconds = 0;
         this.state.currentCallContext = [];
         this.state.startTime = Date.now();
+        this.stopHistoryAudio();
+        this.callAudio = {
+            id: Date.now().toString() + Math.random().toString(36).slice(2),
+            context: this.state.currentCallContext,
+            clips: new Map()
+        };
         this.state.isAiSpeaking = false;
         this.state.isGenerating = false;
         this.state.initialAiResponse = null;
@@ -103,86 +112,99 @@
         loadingScene.style.display = 'flex';
         loadingScene.style.opacity = 1;
 
-        const aiPromise = this.fetchInitialAiResponse(chat, type, isIncoming);
+        const controller = new AbortController();
+        this.state.replyAbortController = controller;
+        const callName = type === 'video' ? '视频通话' : '语音通话';
+        const caller = isIncoming ? chat.realName : chat.myName;
+        const opening = [{ role: 'user', content: caller ? `（${caller}发起的${callName}已接通。）` : `（${callName}已接通。）` }];
+        const aiPromise = this.requestCallText(opening, controller).catch(() => {
+            if (!controller.signal.aborted) showToast('开场回复失败，请点头像重试');
+            return null;
+        });
         await this.runConnectionSequence(aiPromise, isIncoming);
+        if (this.state.replyAbortController === controller) this.state.replyAbortController = null;
     },
 
-    fetchInitialAiResponse: async function(chat, type, isIncoming) {
-        if (typeof getCallReply !== 'function') return null;
-        
-        let content = '';
-        if (isIncoming) {
-            content = type === 'video' ? '(我接通了你的视频通话请求。)' : '(我接通了你的语音通话请求。)';
-        } else {
-            content = type === 'video' ? '(我向你发起了视频通话，通话已接通。)' : '(我向你发起了语音通话，通话已接通。)';
-        }
-
-        const tempContext = [{
-            role: 'user',
-            content: content
-        }];
-        
+    requestCallText: async function(context, controller) {
+        const { currentChat, callType, replyRequestId } = this.state;
+        let timer;
+        let text = '';
         try {
-            const response = await getCallReply(chat, type, tempContext, () => {});
-            return response;
-        } catch (e) {
-            console.error("获取AI开场白失败:", e);
-            return null;
+            const timeout = new Promise(resolve => {
+                timer = setTimeout(() => {
+                    if (this.state.replyRequestId === replyRequestId) showToast('通话回复超时，请点头像重试');
+                    controller.abort();
+                    resolve(null);
+                }, 300000);
+            });
+            const result = await Promise.race([
+                getCallReply(currentChat, callType, context, chunk => { text += chunk; }, { signal: controller.signal }),
+                timeout
+            ]);
+            if (controller.signal.aborted || this.state.replyRequestId !== replyRequestId) return null;
+            if (!text && typeof result === 'string') text = result;
+            if (!text.trim()) {
+                // 连接和设置错误已由请求层提示，空字符串单独提示。
+                if (typeof result === 'string') showToast('没有收到有效回复，请点头像重试');
+                return null;
+            }
+            return text;
+        } finally {
+            clearTimeout(timer);
         }
     },
 
     runConnectionSequence: async function(aiPromise, isIncoming) {
+        const requestId = this.state.replyRequestId;
+        const current = () => this.state.isCallActive && requestId === this.state.replyRequestId;
         const mainText = document.getElementById('vc-status-main');
         const subText = document.getElementById('vc-status-sub');
         
+        const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
         if (!isIncoming) {
-            if (!this.state.isCallActive) return;
             mainText.textContent = "正在连线中...";
             subText.textContent = "HANDSHAKE_INIT";
             mainText.style.opacity = 1;
-            await new Promise(r => setTimeout(r, 1500));
-
-            if (!this.state.isCallActive) return;
+            await pause(1500);
+            if (!current()) return;
             mainText.style.opacity = 0;
-            await new Promise(r => setTimeout(r, 200));
+            await pause(200);
+            if (!current()) return;
             mainText.textContent = "对方已收到邀请";
             subText.textContent = "WAITING_RESPONSE";
             mainText.style.opacity = 1;
-            await new Promise(r => setTimeout(r, 1500));
+            await pause(1500);
         } else {
             mainText.textContent = "正在接通...";
             subText.textContent = "CONNECTING...";
         }
 
-        if (!this.state.isCallActive) return;
+        if (!current()) return;
         mainText.style.opacity = 0;
-        await new Promise(r => setTimeout(r, 200));
+        await pause(200);
+        if (!current()) return;
         mainText.textContent = "信号接通中...";
         subText.textContent = "SYNCING_PACKETS";
         mainText.style.opacity = 1;
 
-        try {
-            const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error("Timeout")), 300000));
-            const aiResponse = await Promise.race([aiPromise, timeoutPromise]);
-            this.state.initialAiResponse = aiResponse;
-        } catch (e) {
-            console.warn("AI开场白等待超时或失败，将使用默认开场白", e);
-        }
-
-        if (!this.state.isCallActive) return;
+        const aiResponse = await aiPromise;
+        if (!current()) return;
+        this.state.initialAiResponse = aiResponse;
         mainText.style.opacity = 0;
-        await new Promise(r => setTimeout(r, 200));
+        await pause(200);
+        if (!current()) return;
         mainText.textContent = "连接成功";
         subText.textContent = "LINK_ESTABLISHED";
         mainText.style.color = "var(--ovo-night-success, #34c759)";
         mainText.style.opacity = 1;
         
-        setTimeout(() => this.transitionToCallScene(), 800);
+        setTimeout(() => { if (current()) this.transitionToCallScene(); }, 800);
     },
 
     transitionToCallScene: function() {
         if (!this.state.isCallActive) return;
 
+        const session = this.callAudio;
         this.state.hasEnteredCallScene = true;
 
         const loadingScene = document.getElementById('vc-scene-loading');
@@ -216,6 +238,7 @@
             // 已处于悬浮窗：不展开全屏，只隐藏 loading、启动计时并更新悬浮窗为「已接通」
             loadingScene.style.opacity = 0;
             setTimeout(() => {
+                if (session !== this.callAudio) return;
                 loadingScene.classList.add('vc-hidden');
                 loadingScene.style.display = 'none';
             }, 300);
@@ -232,8 +255,10 @@
         callScene.style.opacity = 1;
 
         requestAnimationFrame(() => {
+            if (session !== this.callAudio || !this.state.isCallActive) return;
             loadingScene.style.opacity = 0;
             setTimeout(() => {
+                if (session !== this.callAudio || !this.state.isCallActive) return;
                 loadingScene.classList.add('vc-hidden');
                 loadingScene.style.display = 'none';
                 this.startTimer();
@@ -271,111 +296,133 @@
     },
 
     sendInitialMessage: async function() {
-        const chat = this.state.currentChat;
-        const name = currentChatType === 'private' ? chat.remarkName : chat.name;
-        
-        if (this.state.initialAiResponse) {
-            await this.parseAndAddAiResponse(this.state.initialAiResponse);
-        } else {
-            if (this.state.callType === 'video') {
-                setTimeout(() => {
-                    this.addMessage('ai', 'visual', `[ 镜头微微晃动，${name} 似乎正在调整角度 ]`);
-                }, 500);
-                setTimeout(() => {
-                    this.addMessage('ai', 'voice', `“……信号这下稳定了吗？让我看看你。”`);
-                }, 1500);
-            } else {
-                setTimeout(() => {
-                    this.addMessage('ai', 'voice', `“喂？听得到吗？”`);
-                }, 1000);
-            }
+        const { initialAiResponse, replyRequestId } = this.state;
+        let text = initialAiResponse;
+        if (!text || !this.parseCallMessages(text).messages.length) {
+            if (text) showToast('开场没有可显示的内容，请点头像重试');
+            text = this.state.callType === 'video'
+                ? '[画面：镜头微微晃动，画面逐渐清晰。][声音：“……信号这下稳定了吗？让我看看你。”]'
+                : '[环境音：听筒里传来轻微的电流声。][声音：“喂？听得到吗？”]';
+        }
+        this.state.isAiSpeaking = true;
+        try {
+            await this.parseAndAddAiResponse(text);
+        } finally {
+            if (this.state.replyRequestId === replyRequestId) this.state.isAiSpeaking = false;
         }
     },
 
-    parseAndAddAiResponse: async function(fullText) {
-        if (typeof fullText !== 'string' || !fullText.trim()) {
-            return { renderedCount: 0, usedFallback: false, imageInstructionCount: 0 };
-        }
-
-        // === 先提取画面生图指令 ===
-        const naiGenRegex = /[\[［].*?画面生图[：:]\s*\{\{([\s\S]+?)\}\}\s*[\]］]/g;
-        let naiMatch;
-        const naiTags = [];
-        while ((naiMatch = naiGenRegex.exec(fullText)) !== null) {
-            naiTags.push(naiMatch[1].trim());
-        }
-        // 从 fullText 中移除画面生图指令，避免被当作普通消息渲染
-        const cleanedText = fullText.replace(/[\[［].*?画面生图[：:]\s*\{\{[\s\S]+?\}\}\s*[\]］]/g, '');
-
-        // 解析所有文字消息（先暂存，不立即显示）
-        const parsedMessages = [];
-        const regex = /[\[［]([^\]］]*?)[：:]([\s\S]+?)[\]］]/g;
-        let match;
-        while ((match = regex.exec(cleanedText)) !== null) {
-            const tag = match[1];
-            let content = match[2].trim();
-            let type = 'voice';
-            if (tag.includes('画面') || tag.includes('环境') || tag.includes('动作')) {
-                type = 'visual';
-            }
-            parsedMessages.push({ type, content });
-        }
-
-        // 模型有时会返回正常文本但没有严格套用通话标签。此时降级为声音消息，避免静默空白。
+    parseCallMessages: function(fullText) {
+        const messages = [];
+        const images = [];
         let usedFallback = false;
-        if (parsedMessages.length === 0) {
-            let fallbackText = cleanedText
-                .replace(/<thinking>[\s\S]*?<\/thinking>/gi, '')
-                .replace(/<analysis>[\s\S]*?<\/analysis>/gi, '')
-                .replace(/^\s*<(?:thinking|analysis)>[\s\S]*$/i, '')
-                .replace(/\[(?:incipere|finire)\]/gi, '')
-                .replace(/^```(?:\w+)?\s*|\s*```$/g, '')
-                .trim();
-            if (fallbackText) {
-                parsedMessages.push({ type: 'voice', content: fallbackText });
-                usedFallback = true;
-                console.warn('[VideoCall] Reply format fallback used');
+        const body = String(fullText || '')
+            .replace(/<(thinking|think|analysis)>[\s\S]*?<\/\1>/gi, '')
+            .replace(/<(?:thinking|think|analysis)>[\s\S]*$/i, '')
+            .replace(/\[(?:incipere|finire)\]/gi, '')
+            .replace(/^\s*```\w*[\t ]*|```\s*$/gm, '');
+
+        const add = (type, value) => {
+            const content = value.trim();
+            if (!content) return;
+            // 保留双语配对和完整引语。长段口语按句末停顿拆分。
+            const split = type === 'voice' && !/[「」“”()（）]/.test(content);
+            const parts = split ? content.split(/(?<=[。！？!?])(?=[^。！？!?])/u) : [content];
+            for (const part of parts) {
+                if (part.trim()) messages.push({ type, content: part.trim() });
             }
-        }
-
-        const imageProviders = naiTags.length && this.state.callType === 'video' ? getVideoCallImageProviders(this.state.currentChat) : [];
-
-        let renderedCount = 0;
-        const displayMessages = async (initialDelay, interval) => {
-            if (parsedMessages.length === 0) return;
-            await new Promise(resolve => setTimeout(resolve, initialDelay));
-            for (let index = 0; index < parsedMessages.length; index++) {
-                if (!this.state.isCallActive) break;
-                const msg = parsedMessages[index];
-                this.addMessage('ai', msg.type, msg.content);
-                renderedCount += 1;
-                if (index < parsedMessages.length - 1) {
-                    await new Promise(resolve => setTimeout(resolve, interval));
+        };
+        const addLines = (text, defaultType) => {
+            for (let line of text.split(/\r?\n/)) {
+                line = line.trim();
+                if (!line) continue;
+                if (!defaultType) usedFallback = true;
+                const label = line.match(/^(?:[^：:\s]{1,40}的)?(环境音|旁白|动作|画面(?:\/环境音)?|声音|语音|台词|对白)\s*[：:]\s*(.*)$/);
+                let type = defaultType || 'voice';
+                if (label) {
+                    type = /环境|旁白|动作|画面/.test(label[1]) ? 'visual' : 'voice';
+                    line = label[2];
                 }
+                if (type === 'voice') {
+                    // 只把句首括号当作旁白，避免拆开“原文（翻译）”。
+                    line = line.replace(/^[（(]([^（）()]+)[）)]\s*/, (_, scene) => {
+                        add('visual', scene);
+                        return '';
+                    });
+                }
+                add(type, line);
             }
         };
 
-        if (imageProviders.length) {
-            // === 同步模式：等图片和文字都准备好再一起展示 ===
-            await this.generateVcImage(naiTags[0], imageProviders);
-
-            // 图片就绪（或失败）后，一次性展示所有文字消息
-            await displayMessages(300, 1500);
-        } else {
-            // === 原始模式：无需生图，照旧延时展示 ===
-            await displayMessages(500, 2000);
+        // 逐段读取，保留标签之间的普通台词。一个标签不能跨过相邻的方括号。
+        const tags = /[\[［【]([^\[\]［］【】\n：:]*?)[：:]([^\[\]［］【】]*)[\]］】]/g;
+        let offset = 0;
+        for (const match of body.matchAll(tags)) {
+            addLines(body.slice(offset, match.index));
+            offset = match.index + match[0].length;
+            const [, label, value] = match;
+            if (label.includes('画面生图')) {
+                const prompt = value.trim().match(/^\{\{([\s\S]+?)\}\}$/)?.[1].trim();
+                if (prompt) images.push(prompt);
+            } else {
+                addLines(value, /画面|环境|动作|旁白|音效/.test(label) ? 'visual' : 'voice');
+            }
         }
-
-
-        return { renderedCount, usedFallback, imageInstructionCount: naiTags.length };
+        addLines(body.slice(offset));
+        return { messages, images, usedFallback };
     },
 
-    generateVcImage: async function(tags, providers) {
+    parseAndAddAiResponse: async function(fullText, beforeDisplay) {
+        const { messages, images, usedFallback } = this.parseCallMessages(fullText);
+        const requestId = this.state.replyRequestId;
+        const current = () => this.state.isCallActive && requestId === this.state.replyRequestId;
+        let renderedCount = 0;
+        if (messages.length && current()) {
+            beforeDisplay?.();
+            // 生图独立完成，慢图和失败都不能占住头像或阻塞文字。
+            if (images.length && this.state.callType === 'video') {
+                this.startCallImage(images[0]).catch(error => console.warn('[VideoCall] 画面生成失败', error.name));
+            }
+            for (const msg of messages) {
+                await new Promise(resolve => setTimeout(resolve, renderedCount ? 1500 : 300));
+                if (!current()) break;
+                this.addMessage('ai', msg.type, msg.content);
+                renderedCount++;
+            }
+        }
+        return { renderedCount, usedFallback, imageInstructionCount: images.length };
+    },
+
+    cancelCallImage: function() {
+        this.imageController?.abort();
+        this.imageController = null;
+        const loading = document.getElementById('vc-nai-bg-loading');
+        if (loading) loading.style.display = 'none';
+    },
+
+    startCallImage: async function(tags) {
+        const providers = getVideoCallImageProviders(this.state.currentChat);
+        if (!providers.length) return;
+        this.cancelCallImage();
+        const controller = new AbortController();
+        this.imageController = controller;
+        const timer = setTimeout(() => {
+            if (this.imageController === controller) this.cancelCallImage();
+        }, 300000);
+        try {
+            await this.generateVcImage(tags, providers, controller.signal);
+        } finally {
+            clearTimeout(timer);
+            if (this.imageController === controller) this.imageController = null;
+        }
+    },
+
+    generateVcImage: async function(tags, providers, signal) {
         const callCharacter = this.state.currentChat;
         const parsed = window.OvoFaceLock?.parsePrompt(tags);
         const attempts = window.OvoFaceLock?.captureAttempts(callCharacter, 'self', providers)
             ?? providers.map(provider => ({ provider, settings: {} }));
-        const signal = this.state.replyAbortController?.signal;
+
         const bgEl = document.getElementById('vc-nai-bg');
         const imgEl = document.getElementById('vc-nai-bg-img');
         const loadingEl = document.getElementById('vc-nai-bg-loading');
@@ -386,28 +433,18 @@
         if (loadingEl) loadingEl.style.display = 'flex';
 
         try {
-            console.log('[VC-ImageGen] 生成视频通话画面, tags:', tags);
             const result = await generateImageDispatch(parsed?.prompt || tags, signal, attempts);
-            if (this.state.currentChat !== callCharacter || !this.state.isCallActive) return null;
-            if (result && result.imageUrl) {
-                // 等待图片加载完成后再显示（返回 Promise）
-                await new Promise((resolve) => {
-                    imgEl.style.opacity = '0';
-                    imgEl.src = result.imageUrl;
-                    imgEl.onload = () => {
-                        imgEl.style.opacity = '1';
-                        // 显示保存按钮
-                        const saveBtn = document.getElementById('vc-nai-save-btn');
-                        if (saveBtn) saveBtn.style.display = 'flex';
-                        resolve();
-                    };
-                    imgEl.onerror = () => {
-                        console.error('[VC-ImageGen] 图片加载失败');
-                        resolve(); // 即使失败也继续
-                    };
-                    // 兜底超时
-                    setTimeout(resolve, 5000);
-                });
+            if (signal.aborted || this.state.currentChat !== callCharacter || !this.state.isCallActive) return null;
+            if (result?.imageUrl) {
+                const session = this.callAudio;
+                imgEl.onload = () => {
+                    if (signal.aborted || session !== this.callAudio || !this.state.isCallActive) return;
+                    imgEl.style.opacity = '1';
+                    const saveBtn = document.getElementById('vc-nai-save-btn');
+                    if (saveBtn) saveBtn.style.display = 'flex';
+                };
+                imgEl.style.opacity = '0';
+                imgEl.src = result.imageUrl;
                 return result.imageUrl;
             }
         } catch (err) {
@@ -415,7 +452,7 @@
             console.error('[VC-ImageGen] 生图失败:', err);
             if (attempts.some(attempt => attempt.settings._faceLock)) showToast(err.message || '锁脸生图失败');
         } finally {
-            if (loadingEl) loadingEl.style.display = 'none';
+            if (!signal.aborted && loadingEl) loadingEl.style.display = 'none';
         }
         return null;
     },
@@ -427,13 +464,16 @@
         
         // 存储索引以便后续操作
         const index = this.state.currentCallContext.length;
+        const message = { role: who, type, content, timestamp: Date.now() };
+        const session = this.callAudio;
         msgDiv.dataset.index = index;
 
         if (type === 'visual') {
             msgDiv.innerHTML = `
                 <div class="vc-deco-line"></div>
-                <div class="vc-text-visual ${who}">${content}</div>
+                <div class="vc-text-visual ${who}"></div>
             `;
+            msgDiv.querySelector('.vc-text-visual').textContent = content;
         } else {
             // --- 双语解析逻辑 ---
             let displayContent = content;
@@ -454,44 +494,39 @@
                 }
             }
 
+            msgDiv.innerHTML = `<div class="vc-text-voice ${who}"></div>`;
+            const voice = msgDiv.querySelector('.vc-text-voice');
             if (translation) {
-                msgDiv.innerHTML = `
-                    <div class="vc-text-voice ${who}">
-                        <span class="vc-voice-origin">${displayContent}</span>
-                        <div class="vc-voice-trans">${translation}</div>
-                    </div>
-                `;
+                voice.innerHTML = '<span class="vc-voice-origin"></span><div class="vc-voice-trans"></div>';
+                voice.querySelector('.vc-voice-origin').textContent = displayContent;
+                voice.querySelector('.vc-voice-trans').textContent = translation;
             } else {
-                msgDiv.innerHTML = `
-                    <div class="vc-text-voice ${who}">${content}</div>
-                `;
+                voice.textContent = content;
             }
-            
+
             // === TTS 点击播放功能 ===
-            if (who === 'ai' && type !== 'visual') {
-                const voiceElement = msgDiv.querySelector('.vc-text-voice');
-                if (voiceElement) {
-                    voiceElement.style.cursor = 'pointer';
-                    voiceElement.dataset.ttsContent = content; // 存储原始内容
-                    
-                    // 添加点击事件
-                    voiceElement.addEventListener('click', async (e) => {
-                        e.stopPropagation();
-                        await this.handleTTSClick(content);
-                    });
-                    
-                    // === 自动播放 TTS（排队播放，播完一句再播下一句）===
-                    if (this.state.isCallActive) {
-                        setTimeout(() => {
-                            this.handleTTSClick(content, true).catch(err => {
-                                console.error('[VideoCall] 自动播放 TTS 失败:', err);
-                            });
-                        }, 100);
-                    }
+            if (who === 'ai') {
+                voice.style.cursor = 'pointer';
+                voice.dataset.ttsContent = content; // 存储原始内容
+
+                // 添加点击事件
+                voice.addEventListener('click', async (e) => {
+                    e.stopPropagation();
+                    await this.handleTTSClick(content, false, session, index, message);
+                });
+
+                // === 自动播放 TTS（排队播放，播完一句再播下一句）===
+                if (this.state.isCallActive) {
+                    setTimeout(() => {
+                        if (!this.state.isCallActive || this.callAudio !== session || session.context[index] !== message) return;
+                        this.handleTTSClick(content, true, session, index, message).catch(err => {
+                            console.error('[VideoCall] 自动播放 TTS 失败:', err);
+                        });
+                    }, 100);
                 }
             }
         }
-        
+
         // 绑定长按事件
         let pressTimer;
         const startPress = (e) => {
@@ -521,12 +556,7 @@
         container.appendChild(msgDiv);
         container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
 
-        this.state.currentCallContext.push({
-            role: who,
-            type: type,
-            content: content,
-            timestamp: Date.now()
-        });
+        this.state.currentCallContext.push(message);
     },
 
     showContextMenu: function(x, y, messageIndex) {
@@ -574,51 +604,33 @@
     },
 
     handleRegenerate: function() {
-        if (this.state.isGenerating) {
-            showToast("正在生成中，请稍候...");
-            return;
+        const context = this.state.currentCallContext;
+        let start = context.length;
+        while (start && context[start - 1].role === 'ai') start--;
+        return this.triggerAiReply(start);
+    },
+
+    removeLastReply: function(startIndexToDelete) {
+        this.cancelCallImage();
+        const removed = this.state.currentCallContext.splice(startIndexToDelete);
+        const session = this.callAudio;
+        if (session) {
+            const keys = removed.map((_, offset) => [this.state.currentChat.id, session.id, startIndexToDelete + offset]);
+            for (const [, , line] of keys) session.clips.delete(line);
+            Promise.resolve().then(() => dexieDB.callAudio.bulkDelete(keys))
+                .catch(() => showToast('旧语音清理失败，请检查本机存储'));
         }
 
-        // 1. 找到最后一条 User 消息的索引
-        let lastUserIndex = -1;
-        for (let i = this.state.currentCallContext.length - 1; i >= 0; i--) {
-            if (this.state.currentCallContext[i].role === 'user') {
-                lastUserIndex = i;
-                break;
-            }
-        }
-
-        // 如果没有 User 消息（例如刚开始），或者最后一条就是 User 消息（还没 AI 回复），
-        // 这种情况下“重回”可能意味着重新触发 AI 对开场白的回复，或者对最后一条 User 消息的回复。
-        // 逻辑：删除 lastUserIndex 之后的所有 AI 消息。
-        
-        // 如果 lastUserIndex 是 -1 (全是 AI 消息，比如开场白)，则删除所有 AI 消息并重新获取开场白？
-        // 或者保留开场白？通常“重回”是针对交互。
-        // 假设至少有一条 User 消息或者我们想重生成开场白。
-        
-        let startIndexToDelete = lastUserIndex + 1;
-        
-        // 如果最后一条就是 User 消息，说明没有 AI 回复可撤回，直接触发生成即可
-        if (startIndexToDelete >= this.state.currentCallContext.length) {
-            this.triggerAiReply();
-            return;
-        }
-
-        // 2. 删除数据
-        this.state.currentCallContext.splice(startIndexToDelete);
-
-        // 3. 删除 DOM
+        // 同步移除上一轮的消息行。
         const container = document.getElementById('vc-chat-container');
         const msgs = container.querySelectorAll('.vc-msg-row');
         for (let i = startIndexToDelete; i < msgs.length; i++) {
             if (msgs[i]) msgs[i].remove();
         }
-
-        // 4. 重新触发生成
-        this.triggerAiReply();
     },
 
-    triggerAiReply: async function() {
+    triggerAiReply: async function(replaceFrom = this.state.currentCallContext.length) {
+        if (!this.state.isCallActive) return;
         // 1. 检查是否正在生成 (优先提示)
         if (this.state.isGenerating) {
             showToast("信号正在传输中...");
@@ -642,7 +654,7 @@
         this.state.isGenerating = true;
         this.state.isAiSpeaking = true; // 同时也标记为 speaking 以防其他操作干扰
         const requestId = ++this.state.replyRequestId;
-        const abortController = typeof AbortController === 'function' ? new AbortController() : null;
+        const abortController = new AbortController();
         this.state.replyAbortController = abortController;
         
         const avatar = document.getElementById('vc-call-avatar');
@@ -657,31 +669,30 @@
         if (avatar) avatar.classList.add('processing');
 
         try {
-            if (typeof getCallReply === 'function') {
-                let fullText = "";
-                const responseText = await getCallReply(this.state.currentChat, this.state.callType, this.state.currentCallContext, (chunk) => {
-                    fullText += chunk;
-                }, { signal: abortController && abortController.signal });
+            if (typeof getCallReply !== 'function') {
+                showToast('通话回复模块未加载');
+                return;
+            }
+            const context = this.state.currentCallContext;
+            const oldLength = context.length;
+            const fullText = await this.requestCallText(context.slice(0, replaceFrom), abortController);
+            if (!fullText || !this.state.isCallActive || requestId !== this.state.replyRequestId) return;
 
-                if (!fullText && typeof responseText === 'string') fullText = responseText;
-                if (!this.state.isCallActive || requestId !== this.state.replyRequestId) return;
-                
-                if (fullText.trim()) {
-                    // await 确保图片生成完成后再解除 processing 状态
-                    const parseResult = await this.parseAndAddAiResponse(fullText);
-                    if (parseResult.renderedCount === 0 && this.state.isCallActive) {
-                        showToast("没有收到可显示的回复，请重试");
-                    }
-                } else if (responseText === '') {
-                    showToast("没有收到有效回复，请重试");
-                }
-            } else {
-                showToast("通话回复模块未加载");
+            // 重回成功才替换。等待时若又发送了消息，保留新消息和原来的回复。
+            if (replaceFrom < oldLength && context.length !== oldLength) {
+                showToast('已有新消息，请点头像继续');
+                return;
+            }
+            const result = await this.parseAndAddAiResponse(fullText, () => {
+                if (replaceFrom < oldLength) this.removeLastReply(replaceFrom);
+            });
+            if (!result.renderedCount && this.state.isCallActive && requestId === this.state.replyRequestId) {
+                showToast(result.imageInstructionCount ? '只收到了画面指令，请点头像重试' : '没有收到可显示的回复，请点头像重试');
             }
         } catch (e) {
-            if (e && e.name !== 'AbortError') {
-                console.error("AI Reply Error:", e);
-                showToast("信号连接失败");
+            if (!abortController.signal.aborted && requestId === this.state.replyRequestId) {
+                console.error('通话回复处理失败', e);
+                showToast('通话回复处理失败，请点头像重试');
             }
         } finally {
             if (requestId === this.state.replyRequestId) {
@@ -730,6 +741,10 @@
 
     endCall: async function(isLoading = false) {
         this._clearInterruptData();
+        this.cancelCallImage();
+        if (typeof MinimaxTTSService !== 'undefined' && MinimaxTTSService.currentPlayKey === 'call:' + this.callAudio?.id) {
+            MinimaxTTSService.stop();
+        }
         this.state.replyRequestId += 1;
         if (this.state.replyAbortController) {
             this.state.replyAbortController.abort();

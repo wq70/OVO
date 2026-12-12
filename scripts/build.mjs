@@ -96,7 +96,8 @@ function collectRuntimeAssets(directory, relativePrefix = '') {
             continue;
         }
         if (relative === 'sw.js' || relative === 'sw-assets.js') continue;
-        if (relative === 'index.html' || relative === 'manifest.json' || /\.(?:js|mjs|css)$/i.test(relative)
+        if (relative === 'index.html' || relative === 'wallpaper-recovery.html' || relative === 'manifest.json'
+            || /\.(?:js|mjs|css)$/i.test(relative)
             || (relative.startsWith('js/vendor/reading/') && /\.(?:wasm|bcmap|pfb|ttf|icc|metadata|html)$/i.test(relative))) assets.push(relative);
     }
     return assets.sort();

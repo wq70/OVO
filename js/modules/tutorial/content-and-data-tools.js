@@ -1275,7 +1275,9 @@ function clearTutorialCategorySelection(selection, preview) {
         const archivePatches = new Map();
         let plan;
         let needsReview = false;
-        await dexieDB.transaction('rw', [...tables].map(table => dexieDB[table]), async () => {
+        const cleanupTables = [...tables].map(table => dexieDB[table]);
+        if (chatsSelected && dexieDB.callAudio) cleanupTables.push(dexieDB.callAudio);
+        await dexieDB.transaction('rw', cleanupTables, async () => {
             const settingKeys = [...keys];
             const savedSettings = await dexieDB.globalSettings.bulkGet(settingKeys);
             const data = Object.fromEntries(settingKeys.map((key, index) => [key, savedSettings[index]?.value]));
@@ -1305,6 +1307,9 @@ function clearTutorialCategorySelection(selection, preview) {
                 if (section.category === 'worldBooks') continue;
                 for (const { row, actions } of section.items) {
                     if (section.category === 'chat') {
+                        if (dexieDB.callAudio && (actions.has('delete') || actions.has('callHistory'))) {
+                            await dexieDB.callAudio.where('chatId').equals(row.id).delete();
+                        }
                         if (actions.has('delete')) {
                             remove(row.table, [row.id]);
                         } else {
@@ -1487,7 +1492,9 @@ async function clearTutorialCleanupChats(targets, { selected = [], photosOnly = 
     let wallet;
     let walletChanged = false;
     let bytesRemoved = 0;
-    await dexieDB.transaction('rw', [...tableNames].map(name => dexieDB[name]), async () => {
+    const cleanupTables = [...tableNames].map(name => dexieDB[name]);
+    if (selected.includes('callHistory') && dexieDB.callAudio) cleanupTables.push(dexieDB.callAudio);
+    await dexieDB.transaction('rw', cleanupTables, async () => {
         if (includeWallet) {
             const current = (await dexieDB.globalSettings.get('piggyBank'))?.value || db.piggyBank;
             if (current) wallet = { ...current };
@@ -1508,6 +1515,7 @@ async function clearTutorialCleanupChats(targets, { selected = [], photosOnly = 
             const { fields, labels } = tutorialCleanupConversationEdits(table, chat, selected, wallet);
             if (wallet && Object.keys(wallet).some(key => wallet[key] !== previousWallet[key])) walletChanged = true;
             if (!labels.length) continue;
+            if (fields.callHistory && dexieDB.callAudio) await dexieDB.callAudio.where('chatId').equals(id).delete();
             if (Object.keys(fields).length) {
                 await dexieDB[table].update(id, fields);
                 savedEdits.push({ table, id, fields });
@@ -1596,7 +1604,9 @@ async function clearTutorialCleanupCandidates(candidates) {
     }
     const apply = async () => {
         const removed = new Map();
-        await dexieDB.transaction('rw', [...tableNames].map(name => dexieDB[name]), async () => {
+        const cleanupTables = [...tableNames].map(name => dexieDB[name]);
+        if (dexieDB.callAudio && (selected.has('characters') || selected.has('groups'))) cleanupTables.push(dexieDB.callAudio);
+        await dexieDB.transaction('rw', cleanupTables, async () => {
             const bookReferences = [];
             if (deletingWorldBooks) {
                 const settings = await dexieDB.globalSettings.bulkGet(TUTORIAL_WORLD_BOOK_REFERENCE_SETTINGS);
@@ -1617,6 +1627,9 @@ async function clearTutorialCleanupCandidates(candidates) {
                     if (record && localRecord && isTutorialCleanupCandidate(name, record, bookReferences)
                         && isTutorialCleanupCandidate(name, localRecord, bookReferences)) ids.push(id);
                 });
+                if (dexieDB.callAudio && (name === 'characters' || name === 'groups')) {
+                    await dexieDB.callAudio.where('chatId').anyOf(ids).delete();
+                }
                 await dexieDB[name].bulkDelete(ids);
                 removed.set(name, new Set(ids));
             }

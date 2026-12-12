@@ -144,6 +144,24 @@ assert.equal(capturedRequest.body.contents.at(-1).role, 'user');
 assert.equal(capturedRequest.body.generationConfig.thinkingConfig.thinkingLevel, 'LOW');
 assert.doesNotMatch(JSON.stringify(capturedRequest.body), /__ovoReplyPrefill|thinkingBudget|\[finire\]/);
 
+// 使用项目真实的服务响应读取函数，避免只测试简化分支。
+assert.equal(extractCallResponseText({ choices: [{ message: { content: [{ text: '一' }, { text: '二' }] } }] }, 'newapi'), '一二');
+assert.equal(extractCallResponseText({ candidates: [{ content: { parts: [{ thought: true, text: '隐藏' }] } }] }, 'gemini'), '');
+const namedChat = { ...testChat, realName: '安宁', myName: '小林' };
+const turns = [
+    { role: 'ai', type: 'visual', content: '杯盖轻响。' },
+    { role: 'ai', type: 'voice', content: '听得到吗？' },
+    { role: 'user', type: 'voice', content: '听得到' }
+];
+replyContext.db.cotSettings.callEnabled = false;
+await getCallReply(namedChat, 'voice', turns, () => {});
+assert.deepEqual(capturedRequest.body.contents.map(turn => turn.role), ['user', 'model', 'user']);
+assert.equal(capturedRequest.body.contents[1].parts[0].text, '[安宁的环境音：杯盖轻响。]\n[安宁的声音：听得到吗？]');
+assert.match(JSON.stringify(capturedRequest.body), /旁白独占一行/);
+await getCallReply(namedChat, 'video', turns, () => {});
+assert.equal(capturedRequest.body.contents[1].parts[0].text, '[安宁的画面/环境音：杯盖轻响。]\n[安宁的声音：听得到吗？]');
+assert.equal(capturedRequest.body.contents[2].parts[0].text, '[小林的声音：听得到]');
+
 const videoSource = [
     '../src/js/modules/video-call/part-01.jsfrag',
     '../src/js/modules/video-call/part-02.jsfrag',
@@ -151,11 +169,12 @@ const videoSource = [
 ].map(path => fs.readFileSync(new URL(path, import.meta.url), 'utf8')).join('\n');
 const videoContext = vm.createContext({
     console,
-    db: {},
+    db: { hasSeenVideoCallAvatarHint: true },
+    AbortController,
     window: {},
     document: {},
     showToast() {},
-    setTimeout(callback) { callback(); return 1; },
+    setTimeout(callback, delay) { if (delay < 300000) callback(); return 1; },
     clearTimeout() {},
     globalThis: null
 });
@@ -165,6 +184,7 @@ vm.runInContext(`${videoSource}\nglobalThis.__videoCallTest = VideoCallModule;`,
 const module = videoContext.__videoCallTest;
 module.state.currentChat = {};
 module.state.isCallActive = true;
+const addMessage = module.addMessage;
 module.addMessage = (who, type, content) => module.state.currentCallContext.push({ role: who, type, content });
 
 module.state.currentCallContext = [];
@@ -184,7 +204,7 @@ result = await module.parseAndAddAiResponse('<thinking>仅有内部思考</think
 assert.equal(result.renderedCount, 0);
 assert.equal(module.state.currentCallContext.length, 0);
 
-const avatar = { style: {}, classList: { add() {}, remove() {} } };
+const avatar = { querySelectorAll: () => [], style: {}, classList: { add() {}, remove() {} } };
 const toastMessages = [];
 videoContext.document.getElementById = () => avatar;
 videoContext.showToast = message => toastMessages.push(message);
@@ -207,7 +227,7 @@ module.state.currentCallContext = [];
 module.state.isCallActive = true;
 await module.triggerAiReply();
 assert.equal(module.state.currentCallContext.length, 0);
-assert.equal(toastMessages.at(-1), '没有收到有效回复，请重试');
+assert.equal(toastMessages.at(-1), '没有收到有效回复，请点头像重试');
 
 let resolveOldReply;
 videoContext.getCallReply = () => new Promise(resolve => { resolveOldReply = resolve; });
@@ -226,4 +246,97 @@ assert.equal(module.state.isAiSpeaking, true);
 module.state.isGenerating = false;
 module.state.isAiSpeaking = false;
 
-console.log('Call reply tests passed: SSE, tail buffering, Gemini, content arrays, display fallback, avatar feedback, and stale-request isolation.');
+const parsed = text => Array.from(module.parseCallMessages(text).messages, item => [item.type, item.content]);
+assert.deepEqual(parsed('（雨声）\n听得到吗？\n外面下雨了。'), [['visual', '雨声'], ['voice', '听得到吗？'], ['voice', '外面下雨了。']]);
+assert.deepEqual(parsed('【旁白：轻笑声】在呢。你说。［安宁的声音：Yes!「是的！」］'), [
+    ['visual', '轻笑声'], ['voice', '在呢。'], ['voice', '你说。'], ['voice', 'Yes!「是的！」']
+]);
+assert.deepEqual(parsed('<thinking>[声音：内部内容]</thinking>[声音：  ]<analysis>保密</analysis>'), []);
+assert.deepEqual(parsed('[声音：原文（翻译）]'), [['voice', '原文（翻译）']]);
+module.state.currentChat = namedChat;
+module.state.currentCallContext = [];
+module.state.callType = 'video';
+module.state.initialAiResponse = '[安宁的声音：开场]';
+await module.sendInitialMessage();
+await module.sendUserAction('第一轮');
+videoContext.getVideoCallImageProviders = () => ['mock'];
+let imageSignal;
+module.generateVcImage = async (prompt, providers, signal) => {
+    imageSignal = signal;
+    await new Promise(resolve => signal.addEventListener('abort', resolve, { once: true }));
+};
+videoContext.getCallReply = async () => '[安宁的声音：第一句][安宁的画面生图：{{smile}}]第二句';
+await module.triggerAiReply();
+assert.equal(imageSignal.aborted, false);
+assert.equal(module.state.isGenerating, false);
+assert.deepEqual(module.state.currentCallContext.map(m => m.content), ['开场', '第一轮', '第一句', '第二句']);
+videoContext.getCallReply = async () => '[画面生图：{{sky}}]';
+await module.handleRegenerate();
+assert.match(toastMessages.at(-1), /只收到了画面指令/);
+assert.equal(module.state.currentCallContext.at(-1).content, '第二句');
+let retryContext;
+videoContext.getCallReply = async (_, type, recent) => {
+    retryContext = recent;
+    return '[画面：灯亮了。][声音：新的答复]';
+};
+await module.handleRegenerate();
+assert.equal(imageSignal.aborted, true);
+assert.equal(retryContext.at(-1).content, '第一轮');
+assert.deepEqual(module.state.currentCallContext.map(m => m.content), ['开场', '第一轮', '灯亮了。', '新的答复']);
+await module.sendUserAction('第二轮');
+module.generateVcImage = async () => { throw new Error('模拟生图失败'); };
+videoContext.getCallReply = async () => '[画面生图：{{smile}}][声音：继续通话]';
+await module.triggerAiReply();
+assert.equal(module.state.currentCallContext.at(-1).content, '继续通话');
+assert.equal(module.state.isGenerating, false);
+videoContext.getCallReply = async () => '   ';
+await module.triggerAiReply();
+assert.match(toastMessages.at(-1), /没有收到有效回复/);
+let fireTimeout;
+videoContext.setTimeout = (fn, delay) => { if (delay === 300000) fireTimeout = fn; else fn(); };
+videoContext.getCallReply = () => new Promise(() => {});
+const hanging = module.triggerAiReply();
+fireTimeout();
+await hanging;
+assert.match(toastMessages.at(-1), /超时/);
+assert.equal(module.state.isGenerating, false);
+videoContext.getCallReply = async () => '[声音：恢复]';
+await module.triggerAiReply();
+assert.equal(module.state.currentCallContext.at(-1).content, '恢复');
+
+// 挂断并重拨时，分段定时器不能把上一通的第二句带到新通话。
+let nextLine;
+videoContext.setTimeout = (fn, delay) => { if (delay === 1500) nextLine = fn; else fn(); };
+const pendingLines = module.parseAndAddAiResponse('[声音：第一句][声音：旧通话的第二句]');
+await Promise.resolve();
+module.state.replyRequestId++;
+module.state.currentCallContext = [];
+nextLine();
+await pendingLines;
+assert.equal(module.state.currentCallContext.length, 0);
+
+// 模拟手机触摸事件，检查滑动取消长按，以及长按位置能传到重回菜单。
+let press, openedAt;
+const handlers = {};
+const line = {
+    dataset: {},
+    addEventListener(name, fn) { handlers[name] = fn; },
+    querySelector() { return {}; }
+};
+videoContext.navigator = {};
+videoContext.document.createElement = () => line;
+videoContext.document.getElementById = () => ({ appendChild() {}, scrollTo() {} });
+videoContext.setTimeout = fn => { press = fn; return 7; };
+videoContext.clearTimeout = id => { if (id === 7) press = null; };
+module.showContextMenu = (...args) => { openedAt = args; };
+addMessage.call(module, 'user', 'voice', '测试触摸');
+const touch = { touches: [{ clientX: 41, clientY: 165 }] };
+handlers.touchstart(touch);
+handlers.touchmove();
+assert.equal(press, null);
+handlers.touchstart(touch);
+press();
+handlers.touchend();
+assert.deepEqual(openedAt, [41, 165, 0]);
+
+console.log('Call tests passed: streaming, history, multi-turn video, image stalls, regeneration, narration, translation, touch, timeout and recovery');

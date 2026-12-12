@@ -645,7 +645,66 @@
     font-family: var(--vc-font-sans);
     color: var(--vc-modal-text);
 }
-.vc-log-line { margin-bottom: 6px; display: block; }
+.vc-log-line { margin-bottom: 6px; display: block; overflow-wrap: anywhere; }
+#vc-history-list { overscroll-behavior: contain; }
+#vc-history-list .vc-history-item-container { flex-shrink: 0; }
+#vc-history-list .vc-history-header { user-select: none; -webkit-touch-callout: none; }
+.vc-replay-controls {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 4px 0 12px;
+    color: var(--vc-modal-text);
+    font-size: 12px;
+    line-height: 1.5;
+}
+.vc-replay-controls [role="status"] { opacity: .78; }
+.vc-replay-all, .vc-replay-line {
+    color: var(--vc-accent-color);
+    background: var(--vc-modal-bg);
+    border: 1px solid var(--vc-modal-border);
+    font: inherit;
+    flex: none;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+.vc-replay-all {
+    padding: 0 14px;
+    min-height: 40px;
+    border-radius: 20px;
+    font-size: 14px;
+    font-weight: 500;
+}
+.vc-log-spoken {
+    display: flex;
+    align-items: baseline;
+    min-height: 40px;
+}
+.vc-log-spoken .vc-log-text { flex: 1; min-width: 0; }
+.vc-replay-line {
+    align-self: center;
+    margin-left: 8px;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+}
+.vc-replay-synthetic { border: 1px dashed currentColor; }
+.vc-replay-line[aria-pressed="true"] {
+    background: var(--vc-accent-color);
+    color: white;
+    border-color: transparent;
+}
+.vc-replay-line[aria-pressed="true"] svg { display: none; }
+.vc-replay-line[aria-pressed="true"]::after {
+    content: "";
+    width: 12px;
+    height: 12px;
+    border-radius: 2px;
+    background: currentColor;
+}
 .vc-log-role { font-weight: 600; margin-right: 4px; font-size: 13px; color: var(--vc-modal-text-sub); }
 .vc-log-text { color: var(--vc-modal-text); }
 .vc-log-visual { color: var(--vc-modal-text-sub); font-style: italic; }

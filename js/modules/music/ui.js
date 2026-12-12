@@ -14,8 +14,12 @@
     const lyricFontFormats = ['.ttf', '.otf', '.woff', '.woff2'];
     const lyricStyleFields = {
         'music-lyric-font': 'font', 'music-lyric-color': 'color', 'music-lyric-transparent': 'transparent',
-        'music-lyric-two-lines': 'twoLines', 'music-lyric-karaoke': 'karaoke', 'music-lyric-show-close': 'showClose'
+        'music-lyric-two-lines': 'twoLines', 'music-lyric-second-line': 'secondLine',
+        'music-lyric-karaoke': 'karaoke', 'music-lyric-show-close': 'showClose'
     };
+    const lyricSecondLineOptions = { next: '下一句歌词', translation: '当前句翻译' };
+    const lyricSize = { min: 12, max: 32, default: 17 };
+    const validLyricSize = value => Number.isInteger(value) && value >= lyricSize.min && value <= lyricSize.max;
     const paths = {
         home: '<path d="m3 10 9-7 9 7v11h-6v-7H9v7H3z"/>', search: '<circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/>', library: '<path d="M4 3v18M9 3v18m5-17 6 16M14 4l3-1 6 16-3 1z"/>', back: '<path d="m15 5-7 7 7 7"/>', down: '<path d="m5 9 7 7 7-7"/>', close: '<path d="m6 6 12 12M6 18 18 6"/>', more: '<circle cx="4" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="20" cy="12" r="1"/>', play: '<path d="m8 4 13 8-13 8z" fill="currentColor" stroke="none"/>', pause: '<path d="M7 4h4v16H7zm7 0h4v16h-4z" fill="currentColor" stroke="none"/>', next: '<path d="m4 5 11 7-11 7zM19 5v14"/>', previous: '<path d="m20 5-11 7 11 7zM5 5v14"/>', heart: '<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z"/>', check: '<circle cx="12" cy="12" r="9"/><path d="m7 12 3 3 7-7"/>', plus: '<circle cx="12" cy="12" r="9"/><path d="M12 7v10M7 12h10"/>', add: '<path d="M12 4v16M4 12h16"/>', settings: '<path d="M4 7h16M4 17h16"/><circle cx="8" cy="7" r="3" fill="var(--music-bg)"/><circle cx="16" cy="17" r="3" fill="var(--music-bg)"/>', history: '<path d="M3 5v5h5M3 10a9 9 0 1 1 1 7M12 7v5l3 2"/>', queue: '<path d="M3 5h18M3 11h11M3 17h8m8-7v10m-3-3 3 3 3-3"/>', shuffle: '<path d="m3 5 14 14h4m-4-4 4 4-4 3M3 19l5-5m5-5 4-4h4m-4-3 4 3-4 4"/>', repeat: '<path d="m17 2 4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4m14-1v2a3 3 0 0 1-3 3H3"/>', together: '<path d="M3 14v-3a9 9 0 0 1 18 0v3M3 12h4v8H3zm14 0h4v8h-4z"/>', share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m9 11 6-4M9 13l6 4"/>', folder: '<path d="M3 6h7l2 3h9v12H3z"/>', download: '<path d="M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4"/>', upload: '<path d="M12 16V4m-5 5 5-5 5 5M4 17v4h16v-4"/>', link: '<path d="m10 13 4-4m-6 6-2 2a4 4 0 0 1-6-6l5-5a4 4 0 0 1 6 0m2 2 2-2a4 4 0 0 1 6 6l-5 5a4 4 0 0 1-6 0"/>', sun: '<circle cx="12" cy="12" r="4"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/>', moon: '<path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/>', music: '<path d="M9 18V5l12-2v13M9 5l12-2"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>', volume: '<path d="M3 9h4l5-5v16l-5-5H3zm13-2a7 7 0 0 1 0 10m3-13a11 11 0 0 1 0 16"/>', timer: '<circle cx="12" cy="14" r="8"/><path d="M9 2h6m-3 0v4m0 3v5l3 2"/>', chat: '<path d="M21 11a9 9 0 0 1-9 9H4l-2 2 1-8a9 9 0 1 1 18-3Z"/>', edit: '<path d="m14 4 6 6M3 21l5-1L22 6l-5-5L3 15z"/>', up: '<path d="m5 15 7-7 7 7"/>', trash: '<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/>', expand: '<path d="M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"/>'
     };
@@ -29,7 +33,8 @@
     let floatingDismissed = false, floatingPosition;
     let floatingHandle, floatingControls, floatingCloseWatcher;
     let floatingSongMarkup = '', floatingStyleSaving = false;
-    let floatingLyrics, floatingLyricLine, floatingLyricNext, floatingLyricFrame = 0, floatingLyricContent;
+    let floatingLyrics, floatingLyricLine, floatingLyricSecondLine, floatingLyricSizeHandle, floatingLyricFrame = 0, floatingLyricContent;
+    let floatingLyricTranslations;
     let importedLyricFont, importingLyricFont = false;
     let karaokeColorPicker;
     const defaultKaraokeColor = '#ffd45b';
@@ -289,19 +294,27 @@
         window.visualViewport?.addEventListener('scroll', placeFloatingPlayer);
     }
     function lyricPreferences() {
-        const { enabled, font, color, position, transparent, twoLines, karaoke, karaokeColor, showClose } = db.musicSettings.lyrics || {};
+        const { enabled, font, size, color, position, transparent, twoLines, secondLine, karaoke, karaokeColor, showClose } = db.musicSettings.lyrics || {};
         const validColor = value => typeof value === 'string' && /^#[\da-f]{6}$/i.test(value);
         return {
             enabled: enabled === true,
             font: Object.hasOwn(lyricFonts, font) || (font === 'custom' && db.musicSettings.lyricFont) ? font : 'default',
+            size: validLyricSize(size) ? size : lyricSize.default,
             color: validColor(color) ? color : '',
             position: Number.isFinite(position?.x) && Number.isFinite(position?.y) ? position : null,
             transparent: transparent === true,
             twoLines: twoLines === true,
+            secondLine: Object.hasOwn(lyricSecondLineOptions, secondLine) ? secondLine : 'next',
             karaoke: karaoke === true,
             karaokeColor: validColor(karaokeColor) ? karaokeColor : defaultKaraokeColor,
             showClose: showClose !== false
         };
+    }
+    function applyLyricSize(size) {
+        const value = `${size}px`;
+        floatingLyrics.style.setProperty('--music-floating-lyric-size', value);
+        $('.music-lyric-preview')?.style.setProperty('--music-floating-lyric-size', value);
+        floatingLyricSizeHandle.setAttribute('aria-valuenow', String(size));
     }
     function applyLyricAppearance(preferences) {
         const family = preferences.font === 'custom' && importedLyricFont
@@ -312,13 +325,17 @@
             element.style.setProperty('--music-lyrics-color', preferences.color);
             element.style.setProperty('--music-lyric-sung-color', preferences.karaokeColor);
         }
+        applyLyricSize(preferences.size);
         floatingLyrics.classList.toggle('music-lyrics-transparent', preferences.transparent);
         floatingLyrics.querySelector('[data-music-action="hide-lyrics"]').hidden = !preferences.showClose;
         const preview = $('.music-lyric-preview');
         if (preview) {
             preview.classList.toggle('music-lyrics-transparent', preferences.transparent);
             preview.classList.toggle('music-lyrics-karaoke', preferences.karaoke);
-            preview.querySelector('.music-lyric-next').hidden = !preferences.twoLines;
+            const secondLine = preview.querySelector('.music-lyric-next');
+            secondLine.hidden = !preferences.twoLines;
+            secondLine.textContent = lyricSecondLineOptions[preferences.secondLine];
+            $('#music-lyric-second-line-options').hidden = !preferences.twoLines;
             $('#music-karaoke-color-row').hidden = !preferences.karaoke;
         }
         const toggle = $('[data-music-action="floating-lyrics"]');
@@ -330,6 +347,9 @@
         progress();
         placeFloating(floatingLyrics, preferences.position);
         return L.save(['musicSettings']);
+    }
+    function saveLyricSize(size) {
+        if (size !== lyricPreferences().size) void saveLyricPreferences({ size }).catch(handleError);
     }
     async function loadLyricFont(font) {
         if (typeof font?.name !== 'string' || !font.name || typeof font.source !== 'string'
@@ -426,18 +446,70 @@
             else dismiss();
         });
     }
+    function enableFloatingLyricResize(handle) {
+        const clamp = size => Math.max(lyricSize.min, Math.min(lyricSize.max, size));
+        let resize;
+        handle.addEventListener('pointerdown', event => {
+            if (resize || !event.isPrimary || event.button !== 0) return;
+            const { size, position } = lyricPreferences();
+            resize = { id: event.pointerId, x: event.clientX, y: event.clientY, startSize: size, size, position };
+            handle.setPointerCapture(event.pointerId);
+        });
+        handle.addEventListener('pointermove', event => {
+            if (event.pointerId !== resize?.id || floatingLyrics.hidden) return;
+            const distance = event.clientX - resize.x + resize.y - event.clientY;
+            const size = clamp(resize.startSize + Math.round(distance / 3));
+            if (size === resize.size) return;
+            resize.size = size;
+            applyLyricSize(size);
+            placeFloating(floatingLyrics, resize.position);
+        });
+        function finishResize(event) {
+            if (event.pointerId !== resize?.id) return;
+            const { size, position } = resize;
+            resize = null;
+            if (event.type === 'pointerup') saveLyricSize(size);
+            else {
+                applyLyricSize(lyricPreferences().size);
+                placeFloating(floatingLyrics, position);
+            }
+        }
+        for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+            handle.addEventListener(event, finishResize);
+        }
+        handle.addEventListener('keydown', event => {
+            const { size } = lyricPreferences();
+            const sizes = {
+                ArrowUp: size + 1, ArrowRight: size + 1, ArrowDown: size - 1, ArrowLeft: size - 1,
+                Home: lyricSize.min, End: lyricSize.max
+            };
+            if (!Object.hasOwn(sizes, event.key)) return;
+            event.preventDefault();
+            saveLyricSize(clamp(sizes[event.key]));
+        });
+    }
     function initFloatingLyrics() {
         floatingLyrics = document.createElement('aside');
         floatingLyrics.id = 'music-floating-lyrics';
         floatingLyrics.className = 'music-floating-lyrics';
         floatingLyrics.hidden = true;
         floatingLyrics.setAttribute('aria-label', '悬浮歌词');
-        floatingLyrics.innerHTML = `<div class="music-floating-lyric-lines"><p class="music-lyric-current" dir="auto"></p><p class="music-lyric-next" dir="auto" hidden></p></div>${ib('close', 'hide-lyrics', '关闭悬浮歌词')}`;
+        floatingLyrics.innerHTML = `<div class="music-floating-lyric-lines"><p class="music-lyric-current" dir="auto"></p><p class="music-lyric-next" dir="auto" hidden></p></div>
+            <div class="music-floating-lyric-controls">${ib('close', 'hide-lyrics', '关闭悬浮歌词')}
+                <div class="music-floating-lyric-resize" tabindex="0" role="slider" aria-label="悬浮歌词字号"
+                    aria-valuemin="${lyricSize.min}" aria-valuemax="${lyricSize.max}" title="向上或向右拖动放大字号">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                        <path d="m12 20 8-8m-3 8 3-3"/>
+                    </svg>
+                </div>
+            </div>`;
         const dragHandle = floatingLyrics.querySelector('.music-floating-lyric-lines');
+        floatingLyricSizeHandle = floatingLyrics.querySelector('.music-floating-lyric-resize');
         floatingLyricLine = dragHandle.querySelector('.music-lyric-current');
-        floatingLyricNext = dragHandle.querySelector('.music-lyric-next');
+        floatingLyricSecondLine = dragHandle.querySelector('.music-lyric-next');
         document.body.append(floatingLyrics);
         floatingLyrics.addEventListener('click', click);
+        enableFloatingLyricResize(floatingLyricSizeHandle);
         let drag;
         dragHandle.addEventListener('pointerdown', event => {
             if (drag || !event.isPrimary || event.button !== 0) return;
@@ -479,6 +551,40 @@
         }
         return low - 1;
     }
+    function closestLyricLine(lines, time, text) {
+        let distance = 0.3;
+        let match;
+        for (let index = lyricIndexAt(lines, time + distance); index >= 0; index--) {
+            const line = lines[index];
+            if (line.time <= time - distance) break;
+            const difference = Math.abs(line.time - time);
+            if (line.text && difference < distance && (text === undefined || line.text.trim() === text)) {
+                match = line;
+                distance = difference;
+            }
+        }
+        return match;
+    }
+    function floatingTranslation(line, lines) {
+        const { lyric, translation } = player.state;
+        if (floatingLyricTranslations?.lyric !== lyric || floatingLyricTranslations.translation !== translation) {
+            const byLine = new Map();
+            for (const row of translation) {
+                if (!row.text) continue;
+                const original = closestLyricLine(lyric, row.time);
+                if (!original) continue;
+                const matched = byLine.get(original);
+                if (!matched || Math.abs(row.time - original.time) < Math.abs(matched.time - original.time)) byLine.set(original, row);
+            }
+            floatingLyricTranslations = { lyric, translation, byLine };
+        }
+        let original = line;
+        if (lines !== lyric) {
+            const exact = lyric[lyricIndexAt(lyric, line.time)];
+            original = closestLyricLine(lyric, line.time, line.text.trim()) ?? (exact?.time === line.time ? exact : undefined);
+        }
+        return original?.translation || floatingLyricTranslations.byLine.get(original)?.text || '';
+    }
     function karaokeRuns(line, end) {
         if (line.words && line.words.map(word => word.text).join('') === line.text) {
             return line.words.map((word, index) => ({ ...word, end: word.end ?? line.words[index + 1]?.time ?? end }));
@@ -492,7 +598,7 @@
             return segment;
         });
     }
-    function renderFloatingLyric(line, next, end, preferences) {
+    function renderFloatingLyric(line, secondText, end, preferences) {
         const current = floatingLyricContent;
         if (current?.line !== line || current.end !== end || current.karaoke !== preferences.karaoke) {
             const runs = preferences.karaoke ? karaokeRuns(line, end) : [];
@@ -506,10 +612,9 @@
             floatingLyricLine.replaceChildren(runs.length ? words : line.text);
             floatingLyricContent = { line, end, karaoke: preferences.karaoke, runs };
         }
-        const nextText = preferences.twoLines ? next?.text || '' : '';
-        const resize = floatingLyrics.hidden || floatingLyricContent !== current || floatingLyricNext.textContent !== nextText;
-        if (floatingLyricNext.textContent !== nextText) floatingLyricNext.textContent = nextText;
-        floatingLyricNext.hidden = !nextText;
+        const resize = floatingLyrics.hidden || floatingLyricContent !== current || floatingLyricSecondLine.textContent !== secondText;
+        if (floatingLyricSecondLine.textContent !== secondText) floatingLyricSecondLine.textContent = secondText;
+        floatingLyricSecondLine.hidden = !secondText;
         floatingLyrics.hidden = false;
         if (resize && !floatingLyrics.classList.contains('music-floating-dragging')) placeFloating(floatingLyrics, preferences.position);
     }
@@ -527,7 +632,11 @@
             const estimatedEnd = line.time + Math.min(8, Math.max(2, line.text.length / 7));
             const audioEnd = audio.duration + lyricOffset;
             const end = next?.time ?? (audioEnd > line.time ? Math.min(estimatedEnd, audioEnd) : estimatedEnd);
-            renderFloatingLyric(line, next, end, preferences);
+            let secondText = '';
+            if (preferences.twoLines) {
+                secondText = preferences.secondLine === 'translation' ? floatingTranslation(line, lines) : next?.text || '';
+            }
+            renderFloatingLyric(line, secondText, end, preferences);
             for (const word of floatingLyricContent.runs) {
                 const fraction = word.end > word.time
                     ? Math.max(0, Math.min(1, (time - word.time) / (word.end - word.time))) : Number(time >= word.time);
@@ -633,7 +742,7 @@
     }
     function openLyricStyle(trigger) {
         const preferences = lyricPreferences();
-        const { color, transparent, twoLines, karaoke, showClose } = preferences;
+        const { size, color, transparent, twoLines, secondLine, karaoke, showClose } = preferences;
         const themeColor = db.musicSettings.theme === 'dark' ? '#e6edf1' : '#171717';
         const switchRow = (id, label, checked, controls = '') => `<label class="music-lyric-row music-lyric-switch">
             <span>${label}</span><input type="checkbox" role="switch" id="${id}"${checked ? ' checked' : ''}${controls ? ` aria-controls="${controls}"` : ''}>
@@ -643,6 +752,17 @@
                 <div class="music-lyric-row"><label for="music-lyric-font">字体</label><select id="music-lyric-font" class="sp-field"></select></div>
                 <input type="file" id="music-lyric-font-file" accept="${lyricFontFormats.join(',')}" hidden>
                 <p id="music-lyric-font-error" class="music-error" role="alert" hidden></p>
+                <div class="music-lyric-row music-lyric-size">
+                    <div class="music-lyric-size-heading">
+                        <label for="music-lyric-size-range">悬浮歌词字号</label>
+                        <button type="button" id="music-lyric-size-reset">恢复默认字号</button>
+                    </div>
+                    <div class="music-lyric-size-fields">
+                        <input type="range" id="music-lyric-size-range" min="${lyricSize.min}" max="${lyricSize.max}" step="1" value="${size}">
+                        <input type="text" id="music-lyric-size-number" inputmode="numeric" value="${size}" aria-label="输入悬浮歌词字号" aria-describedby="music-lyric-size-error">
+                    </div>
+                    <p id="music-lyric-size-error" class="music-lyric-size-error" aria-live="polite"></p>
+                </div>
                 <div class="music-lyric-row"><label for="music-lyric-color">文字颜色</label><div class="music-lyric-color-controls">
                     <input type="color" id="music-lyric-color" value="${color || themeColor}">
                     <button type="button" class="music-lyric-theme-color" data-music-action="reset-lyric-color" data-color="${themeColor}">跟随主题</button>
@@ -650,7 +770,12 @@
             </div>
             <div class="music-lyric-group">
                 ${switchRow('music-lyric-transparent', '透明背景', transparent)}
-                ${switchRow('music-lyric-two-lines', '双行歌词', twoLines)}
+                ${switchRow('music-lyric-two-lines', '双行歌词', twoLines, 'music-lyric-second-line-options')}
+                <div id="music-lyric-second-line-options" role="group" aria-label="第二行显示"${twoLines ? '' : ' hidden'}>
+                    ${Object.entries(lyricSecondLineOptions).map(([value, label]) => `<label class="music-lyric-row">
+                        <span>${label}</span><input class="sp-radio" type="radio" name="music-lyric-second-line" value="${value}"${secondLine === value ? ' checked' : ''}>
+                    </label>`).join('')}
+                </div>
                 ${switchRow('music-lyric-show-close', '显示关闭按钮', showClose)}
                 ${switchRow('music-lyric-karaoke', '跟唱变色', karaoke, 'music-karaoke-color-row')}
                 <div class="music-lyric-row" id="music-karaoke-color-row"${karaoke ? '' : ' hidden'}>
@@ -660,12 +785,41 @@
             </div>
             <div class="music-lyric-preview">
                 <p><span class="music-lyric-word" style="--music-lyric-fill:50%">歌词预览</span></p>
-                <p class="music-lyric-next"${twoLines ? '' : ' hidden'}>下一句歌词</p>
+                <p class="music-lyric-next"${twoLines ? '' : ' hidden'}>${lyricSecondLineOptions[secondLine]}</p>
             </div>
         </div>`, trigger);
         updateLyricFontOptions();
         applyLyricAppearance(preferences);
         watchLyricFontPicker();
+        const range = $('#music-lyric-size-range');
+        const number = $('#music-lyric-size-number');
+        const error = $('#music-lyric-size-error');
+        function syncSizeFields(value) {
+            range.value = number.value = String(value);
+            number.removeAttribute('aria-invalid');
+            error.textContent = '';
+            applyLyricSize(value);
+        }
+        range.addEventListener('input', () => syncSizeFields(range.valueAsNumber));
+        range.addEventListener('change', () => saveLyricSize(range.valueAsNumber));
+        number.addEventListener('input', () => {
+            const text = number.value.trim();
+            const value = Number(text);
+            const valid = /^\d+$/.test(text) && validLyricSize(value);
+            if (!valid) {
+                number.setAttribute('aria-invalid', 'true');
+                error.textContent = `请输入 ${lyricSize.min} 到 ${lyricSize.max} 之间的整数`;
+                return;
+            }
+            number.removeAttribute('aria-invalid');
+            error.textContent = '';
+            range.value = String(value);
+            saveLyricSize(value);
+        });
+        $('#music-lyric-size-reset').addEventListener('click', () => {
+            syncSizeFields(lyricSize.default);
+            saveLyricSize(lyricSize.default);
+        });
     }
     function colorToHsv(hex) {
         const [red, green, blue] = hex.slice(1).match(/../g).map(pair => parseInt(pair, 16) / 255);
@@ -1151,15 +1305,52 @@
     function character() { return db.characters?.find(c => c.id === ui.together?.id); }
     function startTogether(id, trigger) {
         ui.together?.controller?.abort();
-        ui.together = { id, startedAt: Date.now(), messages: [], draft: '', busy: false };
+        ui.together = { id, startedAt: Date.now(), messages: [], lastBubbleId: 0, draft: '', busy: false };
         mini(); renderPlayer(); together(trigger);
     }
 
+    function togetherReplyTexts(content) {
+        const parts = getMixedContent(content);
+        const hasMessage = parts.some(part => part.type === 'text' && readChatMessageText(part.content) !== null && content.includes(part.content));
+        if (!hasMessage) return [content];
+        return parts.map(part => (part.type === 'text' ? readChatMessageText(part.content) : null) ?? part.content).filter(Boolean);
+    }
+
+    function togetherReplyBubble(part, chat) {
+        const bilingual = chat.bilingualModeEnabled && readChatBilingualText(part.text);
+        if (!bilingual) return `<p class="sp-conversation">${e(part.text)}</p>`;
+
+        const { original, translation } = bilingual;
+        const style = chat.bilingualBubbleStyle;
+        if (style === 'inner' || style === 'inner-no-line') {
+            return `<div class="sp-conversation"><span>${e(original)}</span><span class="music-together-translation-inner${style === 'inner' ? ' has-divider' : ''}">${e(translation)}</span></div>`;
+        }
+
+        const expanded = part.expanded ?? (chat.autoExpandTranslation === true);
+        return `<div class="music-together-translated">
+            <button type="button" class="sp-conversation music-together-translation-toggle" data-music-action="together-translation" aria-label="${e(original)} · 中文译文" aria-controls="${part.id}" aria-expanded="${expanded}">${e(original)}</button>
+            <p id="${part.id}" class="music-together-translation-text"${expanded ? '' : ' hidden'}>${e(translation)}</p>
+        </div>`;
+    }
+
     function togetherMessages(session) {
+        const chat = character();
         return session.messages.map(message => {
+            if (message.parts && chat) return message.parts.map(part => togetherReplyBubble(part, chat)).join('');
             const style = message.role === 'system' ? 'sp-muted' : 'sp-conversation' + (message.role === 'user' ? ' music-user-message' : '');
             return `<p class="${style}">${e(message.content)}</p>`;
         }).join('');
+    }
+
+    function toggleTogetherTranslation(button) {
+        const id = button.getAttribute('aria-controls');
+        const part = ui.together?.messages.flatMap(message => message.parts || []).find(item => item.id === id);
+        const translation = document.getElementById(id);
+        if (!part || !translation) return;
+
+        part.expanded = translation.hidden;
+        translation.hidden = !part.expanded;
+        button.setAttribute('aria-expanded', String(part.expanded));
     }
 
     const togetherPlaybackStatus = () => statusText() || (player.state.status === 'playing' ? '正在播放' : '待播放');
@@ -1226,9 +1417,13 @@
     function refreshTogether(session, scrollToLast = false) {
         if (ui.together !== session || !$('#music-together-form')) return;
         const log = $('.music-conversations');
-        const nearBottom = log.scrollHeight - log.clientHeight - log.scrollTop < 24;
+        const scrollTop = log.scrollTop;
+        const nearBottom = log.scrollHeight - log.clientHeight - scrollTop < 24;
+        const active = document.activeElement;
+        const focusedTranslation = log.contains(active) && active.getAttribute('aria-controls');
         log.innerHTML = togetherMessages(session);
-        if (scrollToLast || nearBottom) log.scrollTop = log.scrollHeight;
+        if (focusedTranslation) log.querySelector(`[aria-controls="${focusedTranslation}"]`)?.focus({ preventScroll: true });
+        log.scrollTop = scrollToLast || nearBottom ? log.scrollHeight : scrollTop;
         const submit = $('#music-together-form button');
         submit.disabled = session.busy;
         submit.textContent = session.busy ? '回复中…' : '发送';
@@ -1331,6 +1526,8 @@
         const t = player.current();
         const revision = player.revision;
         const name = C.text(c.realName).trim() || C.text(c.name).trim();
+        const messageLabel = name ? `${name}的消息` : '消息';
+        const [minReply, maxReply] = getChatReplyCountRange(c);
         const listener = C.text(c.myName).trim();
         const queue = togetherQueue(t?.key).slice(0, 20).map(track => `${track.name}（${track.artist}）`).join('、');
         const prompt = [
@@ -1340,6 +1537,8 @@
             `当前歌曲：${t ? `${t.name}，歌手：${t.artist}，${togetherPlaybackStatus()}` : '尚未播放'}。`,
             t && player.state.lyricText ? `提供的歌词片段：${C.text(player.state.lyricText, 2000)}` : '',
             `待播列表中的其他歌曲：${queue || '暂无'}。`,
+            `每次对话自然地发 ${minReply}-${maxReply} 条短消息，条数可以变化。每条单独写成 [${messageLabel}：{消息内容}]。`,
+            c.bilingualModeEnabled ? `双语聊天模式下，外语优先使用${c.bilingualLanguage || '符合人设的外语'}。每条外语消息写成 [${messageLabel}：{外语原文}「中文翻译」]，译文和原文放在同一条。中文消息沿用普通格式。` : '',
             '聊天适合控制播放时，可以在回复里另起一行，最多发一条 <music-control>{"action":"pause"}</music-control>。pause 表示暂停，resume 表示继续播放，previous 和 next 分别表示上一首和下一首。',
             '「换首别的」用 change，「下一首」才用 next。换到指定歌曲用 <music-control>{"action":"change","song":"歌名","artist":"歌手"}</music-control>，按原文填写。没指定歌曲时，可以从待播列表挑一首，或用 <music-control>{"action":"change"}</music-control> 让播放器挑一首不同的歌。',
             '命令写在普通对话之外，不放进引号、代码块或思考内容。动作完成后由播放器给出结果，对话里不要提前说操作已完成。',
@@ -1347,12 +1546,17 @@
         refreshTogether(session, true);
         input.focus({ preventScroll: true });
         try {
-            const body = { model: config.model, messages: [{ role: 'system', content: prompt }, ...session.messages.slice(-12)], temperature: 0.7 };
+            const history = session.messages.slice(-12).map(({ role, content }) => ({ role, content }));
+            const body = { model: config.model, messages: [{ role: 'system', content: prompt }, ...history], temperature: 0.7 };
             const result = await fetchAiResponse(config, body, getApiConfigHeaders(config), getApiConfigEndpoint(config), false, { signal });
             if (ui.together !== session || signal.aborted) return;
             const { content, control } = readTogetherReply(result);
             if (!content && !control) throw new Error('角色没有返回对话内容');
-            if (content) session.messages.push({ role: 'assistant', content: content.slice(0, 10000) });
+            if (content) {
+                const reply = content.slice(0, 10000);
+                const parts = togetherReplyTexts(reply).map(text => ({ text, id: `music-together-translation-${++session.lastBubbleId}` }));
+                session.messages.push({ role: 'assistant', content: reply, parts });
+            }
             if (control) {
                 refreshTogether(session, true);
                 const event = await runTogetherControl(control, t, revision, signal, name);
@@ -1910,6 +2114,7 @@
             $('#music-spotify-relay-consent').focus();
         },
         'providers-reset': button => resetProviders(button.form),
+        'together-translation': toggleTogetherTranslation,
         'end-together': () => { ui.together?.controller?.abort(); ui.together = null; close(); mini(); renderPlayer(); toast('已结束一起听'); },
         'share-chat': async el => {
             const t = L.find(el.dataset.key) || player.current(); if (!t) throw new Error('请先选择一首歌曲');
@@ -2148,9 +2353,10 @@
                     return;
                 }
             }
-            if (Object.hasOwn(lyricStyleFields, el.id)) {
+            const lyricField = el.id || el.name;
+            if (Object.hasOwn(lyricStyleFields, lyricField)) {
                 const value = el.type === 'checkbox' ? el.checked : el.value;
-                void saveLyricPreferences({ [lyricStyleFields[el.id]]: value }).catch(handleError);
+                void saveLyricPreferences({ [lyricStyleFields[lyricField]]: value }).catch(handleError);
                 return;
             }
             if (el.name === 'provider' && el.form?.id === 'music-provider-form') {

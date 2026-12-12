@@ -1,7 +1,7 @@
 // Service Worker - 应用壳离线恢复与系统推送通知
 try {
     // A new import URL also reaches users whose older page still uses the default HTTP cache policy.
-    importScripts('./sw-assets.js?ovo-manifest=file-update-1');
+    importScripts('./sw-assets.js?ovo-manifest=20261213-1');
 } catch (error) {
     console.warn('Service worker asset manifest unavailable:', error);
 }
@@ -207,8 +207,9 @@ self.addEventListener('fetch', (event) => {
             && url.href.startsWith(OVO_SCOPE) && (request.cache === 'reload' || request.cache === 'no-cache');
         const shell = reload ? await refreshOnReload() : await readShell();
         const cache = await caches.open(shell.name);
-        const readerSupportPage = relative === 'js/vendor/reading/office/engine.html';
-        const asset = request.mode === 'navigate' && !readerSupportPage ? 'index.html' : relative;
+        const standalonePage = relative === 'wallpaper-recovery.html'
+            || relative === 'js/vendor/reading/office/engine.html';
+        const asset = request.mode === 'navigate' && !standalonePage ? 'index.html' : relative;
         if (!shell.manifest.assets.includes(asset)) return fetch(request);
         const key = new URL(asset, OVO_SCOPE).href;
         const cached = await cache.match(key);

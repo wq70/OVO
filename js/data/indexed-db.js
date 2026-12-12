@@ -199,6 +199,10 @@ function initDatabase() {
         selfHostedBackupState: '&id'
     });
     dexieDB.version(12).stores({ chatFileAssets: '&id', importChatFileAssets: '&id' });
+    // 通话声音仅存本机，不放进每次保存和发送的聊天正文。
+    dexieDB.version(13).stores({
+        callAudio: '[chatId+recordId+line], [chatId+recordId], chatId'
+    });
 }
 
 // 数据保存与加载。旧调用入口保持不变；并发触发时合并为同一个有序写入队列，

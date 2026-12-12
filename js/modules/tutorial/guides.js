@@ -577,6 +577,23 @@ function indexTutorialUpdates() {
     });
 }
 
+function linkWallpaperRecovery(container) {
+    const url = 'https://wq70.github.io//xinOVO/wallpaper-recovery.html';
+    const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+        const node = walker.currentNode;
+        if (!node.data.trimEnd().endsWith(url)) continue;
+        const link = document.createElement('a');
+        link.href = url;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = '打开壁纸恢复页';
+        link.style.cssText = 'display:inline-block;color:inherit;text-decoration:underline;padding:8px 0';
+        node.replaceWith(node.data.slice(0, node.data.lastIndexOf(url)), link);
+        break;
+    }
+}
+
 function createTutorialUpdateDialog(trigger) {
     const releases = indexTutorialUpdates();
     const featureNames = [...tutorialUpdateFeatures.map(([name]) => name), tutorialUpdateOther];
@@ -631,6 +648,7 @@ function createTutorialUpdateDialog(trigger) {
         text.split(/\*\*(.+?)\*\*/gu).forEach((part, index) => {
             element.append(index % 2 ? makeElement('strong', part) : part);
         });
+        if (text.endsWith('wallpaper-recovery.html')) linkWallpaperRecovery(element);
     }
 
     function renderEntries(entries, includeRelease) {
@@ -723,7 +741,7 @@ function createTutorialUpdateDialog(trigger) {
             event.preventDefault();
             closeDialog();
         } else if (event.key === 'Tab') {
-            const focusable = dialog.querySelectorAll('button, input, select:not([hidden]), [tabindex="0"]');
+            const focusable = dialog.querySelectorAll('button, input, select:not([hidden]), [tabindex="0"], a[href]');
             const first = focusable[0];
             const last = focusable[focusable.length - 1];
             if (document.activeElement === (event.shiftKey ? first : last)) {
@@ -774,6 +792,7 @@ function showUpdateModal() {
         <p style="font-size: 12px; color: var(--ovo-night-muted, #888); text-align: center; margin-top: 15px; border-top: 1px solid var(--ovo-night-line, #eee); padding-top: 10px;">过往更新说明可在“教程”应用内查看。</p>
     `;
 
+    linkWallpaperRecovery(contentEl);
     modal.classList.add('visible');
 
     // 强制阅读倒计时

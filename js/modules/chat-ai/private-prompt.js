@@ -1,3 +1,7 @@
+function getChatReplyCountRange(character) {
+    return character.replyCountEnabled ? [character.replyCountMin || 3, character.replyCountMax || 8] : [3, 8];
+}
+
 function generatePrivateSystemPrompt(character, opts) {
     let base = generatePrivateSystemPromptBase(character, opts);
     if (character.narrationSettings?.enabled && !opts?.tavernStory && isChatNarrationEnabled(character)) {
@@ -206,12 +210,11 @@ function generatePrivateSystemPromptBase(character, opts) {
             template += `\n✨双语模式特别指令✨：当你的角色的母语为中文以外的语言时（优先使用${character.bilingualLanguage || '符合人设的外语'}），你的消息回复**必须**严格遵循双语模式下的普通消息格式：[${character.realName}的消息：{外语原文}「中文翻译」],例如: [${character.realName}的消息：Of course, I'd love to.「当然，我很乐意。」],中文翻译文本视为系统自翻译，不视为角色的原话;当你的角色想要说中文时，需要根据你的角色设定自行判断对于中文的熟悉程度来造句，并使用普通消息的标准格式: [${character.realName}的消息：{中文消息内容}] 。**语音消息**在双语模式下也须使用相同格式：[${character.realName}的语音：{外语原文}「中文翻译」]，例如：[${character.realName}的语音：Of course, I'd love to.「当然，我很乐意。」]。这条规则的优先级非常高，请务必遵守。\n`;
         }
         
+        const [minReply, maxReply] = getChatReplyCountRange(character);
         if (character.replyCountEnabled) {
-            const minReply = character.replyCountMin || 3;
-            const maxReply = character.replyCountMax || 8;
             template += `\n<Chatting Guidelines>\n17. **对话节奏**: 你需要模拟真人的聊天习惯，你可以一次性生成多条短消息。每次回复消息条数**必须**严格限定在**${minReply}-${maxReply}条以内**，**关键规则**：请保持回复消息数量的**随机性和多样性**。**除非**你的设定偏向活跃或情绪波动大或是特殊情况下，否则**不要**触碰 ${maxReply} 条的上限。\n`;
         } else {
-            template += `\n<Chatting Guidelines>\n17. **对话节奏**: 你需要模拟真人的聊天习惯，你可以一次性生成多条短消息。每次回复3-8条消息之内，**关键规则**：请保持回复消息数量的**随机性和多样性**。\n`;
+            template += `\n<Chatting Guidelines>\n17. **对话节奏**: 你需要模拟真人的聊天习惯，你可以一次性生成多条短消息。每次回复${minReply}-${maxReply}条消息之内，**关键规则**：请保持回复消息数量的**随机性和多样性**。\n`;
         }
         template += `18. **特殊消息格式的使用原则**：(1)请把语音、撤回、转账、商城互动、${includeOnlineStatus ? '更新状态、' : ''}引用、定位等特殊格式视为增强互动的“调味剂”，遵循**自然、主动、多样化触发逻辑。同种格式不要重复频繁发送，不同格式不要用户不提就一直不发**。\n(2)注意在本回合消息列里，特殊消息插入位置的随机性，每轮必须和上一回合插入位置不同。\n`;
         template += `19. 🌟**防复读对话**🌟：在本轮回复中，你**必须**区别于过往聊天记录而去变换句式和词汇，**绝对不要**重复或模仿历史记录中的文本结构，保持自然、随机和多样性。\n`;
@@ -876,14 +879,13 @@ function generatePrivateSystemPromptBase(character, opts) {
     if (character.bilingualModeEnabled) {
         prompt += `✨双语模式特别指令✨：当你的角色的母语为中文以外的语言时（优先使用${character.bilingualLanguage || '符合人设的外语'}），你的消息回复**必须**严格遵循双语模式下的普通消息格式：[${character.realName}的消息：{外语原文}「中文翻译」],例如: [${character.realName}的消息：Of course, I'd love to.「当然，我很乐意。」],中文翻译文本视为系统自翻译，不视为角色的原话;当你的角色想要说中文时，需要根据你的角色设定自行判断对于中文的熟悉程度来造句，并使用普通消息的标准格式: [${character.realName}的消息：{中文消息内容}] 。**语音消息**在双语模式下也须使用相同格式：[${character.realName}的语音：{外语原文}「中文翻译」]，例如：[${character.realName}的语音：Of course, I'd love to.「当然，我很乐意。」]。这条规则的优先级非常高，请务必遵守。\n`;
     }
-    const minReply = character.replyCountMin || 3;
-    const maxReply = character.replyCountMax || 8;
+    const [minReply, maxReply] = getChatReplyCountRange(character);
     if (character.replyCountEnabled) {
         prompt += `<Chatting Guidelines>\n`
         prompt += `17. **对话节奏**: 你需要模拟真人的聊天习惯，你可以一次性生成多条短消息。每次回复消息条数**必须**严格限定在**${minReply}-${maxReply}条以内**，**关键规则**：请保持回复消息数量的**随机性和多样性**。**除非**你的设定偏向活跃或情绪波动大或是特殊情况下，否则**不要**触碰 ${maxReply} 条的上限。\n`;
     } else {
         prompt += `<Chatting Guidelines>\n`
-        prompt += `17. **对话节奏**: 你需要模拟真人的聊天习惯，你可以一次性生成多条短消息。每次回复3-8条消息之内，**关键规则**：请保持回复消息数量的**随机性和多样性**。\n`;
+        prompt += `17. **对话节奏**: 你需要模拟真人的聊天习惯，你可以一次性生成多条短消息。每次回复${minReply}-${maxReply}条消息之内，**关键规则**：请保持回复消息数量的**随机性和多样性**。\n`;
     }
     
     prompt += `18. **特殊消息格式的使用原则**：(1)请把语音、撤回、转账、商城互动、${includeOnlineStatus ? '更新状态、' : ''}引用、定位等特殊格式视为增强互动的“调味剂”，遵循**自然、主动、多样化触发逻辑。同种格式不要重复频繁发送，不同格式不要用户不提就一直不发**。\n(2)注意在本回合消息列里，特殊消息插入位置的随机性，每轮必须和上一回合插入位置不同。\n`;

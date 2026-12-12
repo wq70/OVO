@@ -358,13 +358,26 @@ function updateCustomBubbleStyle(chatId, css, enabled) {
     const existingStyles = document.querySelectorAll(`.${STYLE_TAG_CLASS}, style[id^="custom-bubble-style-for-"]`);
     existingStyles.forEach(el => el.remove());
 
-    if (!enabled || !css) return;
-
     // 获取 chat 对象以支持模板变量
     let chat = null;
     if (typeof db !== 'undefined') {
         chat = db.characters.find(c => c.id === chatId) || db.groups.find(g => g.id === chatId);
     }
+
+    // Existing text bubbles can still carry the built-in inline palette when switching CSS in the editor.
+    const room = document.getElementById('chat-room-screen');
+    if (chat && room?.hasAttribute('data-obr-previewing')) {
+        const theme = typeof colorThemes === 'undefined' ? null : colorThemes[chat.theme];
+        for (const bubble of room.querySelectorAll('.message-bubble:not(.html-bubble):has(.bubble-content)')) {
+            if (enabled && css) {
+                if (bubble.style.backgroundColor.startsWith('var(--ovo-night-')) bubble.style.removeProperty('background-color');
+                if (bubble.style.color.startsWith('var(--ovo-night-')) bubble.style.removeProperty('color');
+            } else if (typeof applyBuiltInBubbleColors === 'function' && !bubble.style.backgroundColor) {
+                applyBuiltInBubbleColors(bubble, theme, bubble.classList.contains('sent') ? 'sent' : 'received');
+            }
+        }
+    }
+    if (!enabled || !css) return;
 
     // 处理模板变量 ({{char_avatar}}, {{user_avatar}} 等)
     const processedCss = (typeof processTemplate === 'function' && chat) ? processTemplate(css, chat, { css: true }) : css;

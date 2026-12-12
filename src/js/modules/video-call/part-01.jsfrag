@@ -273,17 +273,6 @@ const VideoCallModule = {
             });
         }
 
-        // 绑定历史记录弹窗关闭按钮
-        const historyCloseBtn = document.getElementById('vc-history-close-btn');
-        if (historyCloseBtn) {
-            historyCloseBtn.addEventListener('click', () => {
-                document.getElementById('vc-history-modal').classList.remove('visible');
-                setTimeout(() => {
-                    document.getElementById('vc-history-modal').style.display = 'none';
-                }, 300);
-            });
-        }
-
         // 绑定保存NovelAI图片按钮
         const naiSaveBtn = document.getElementById('vc-nai-save-btn');
         if (naiSaveBtn) {
@@ -340,6 +329,7 @@ const VideoCallModule = {
         const data = {
             chatId: this.state.currentChat.id,
             callType: this.state.callType,
+            recordId: this.callAudio?.id,
             startTime: this.state.startTime,
             seconds: this.state.seconds,
             context: this.state.currentCallContext,
@@ -398,7 +388,7 @@ const VideoCallModule = {
         const durationStr = this.formatDuration(data.seconds);
 
         const callRecord = {
-            id: Date.now().toString() + Math.random().toString(36).substr(2, 5),
+            id: data.recordId || Date.now().toString() + Math.random().toString(36).substr(2, 5),
             startTime: data.startTime,
             duration: data.seconds,
             type: data.callType,
@@ -599,6 +589,68 @@ const VideoCallModule = {
         document.addEventListener('touchend', onEnd);
     },
 
+    openHistoryLayer(modal, isDelete = false) {
+        const parent = document.getElementById('vc-history-modal');
+        const trigger = isDelete ? document.activeElement : document.getElementById('video-call-btn');
+        const marker = isDelete ? 'delete' : 'list';
+        const controller = new AbortController();
+        const options = { signal: controller.signal };
+        const close = (fromBack = false) => {
+            if (controller.signal.aborted) return;
+            controller.abort();
+            if (isDelete) {
+                parent.inert = false;
+                this.hideCallTypeModal();
+            } else {
+                this.stopHistoryAudio();
+                modal.classList.remove('visible');
+                modal.style.display = 'none';
+            }
+            if (!fromBack && history.state?.ovoCallLayer === marker) history.back();
+            trigger?.focus({ preventScroll: true });
+            if (!isDelete && document.activeElement !== trigger) document.getElementById('toggle-expansion-btn')?.focus({ preventScroll: true });
+        };
+        if (isDelete) {
+            parent.inert = true;
+            document.getElementById('vc-cancel-delete-btn').onclick = () => close();
+        } else {
+            document.getElementById('vc-history-close-btn').onclick = () => close();
+        }
+        modal.setAttribute('role', 'dialog');
+        modal.setAttribute('aria-modal', 'true');
+        modal.setAttribute('aria-label', isDelete ? '删除通话记录' : '通话记录');
+        modal.style.display = 'flex';
+        modal.offsetHeight;
+        modal.classList.add('visible');
+        const first = document.getElementById(isDelete ? 'vc-cancel-delete-btn' : 'vc-history-close-btn');
+        first.focus({ preventScroll: true });
+        modal.addEventListener('click', e => {
+            if (e.target === modal) close();
+        }, options);
+        document.addEventListener('keydown', e => {
+            if (modal.inert) return;
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                close();
+            } else if (e.key === 'Tab') {
+                const focusable = [...modal.querySelectorAll('button:enabled,[tabindex="0"]')].filter(el => !el.closest('[inert]'));
+                const index = focusable.indexOf(document.activeElement);
+                if (index < 0 || (e.shiftKey ? index === 0 : index === focusable.length - 1)) {
+                    e.preventDefault();
+                    focusable[e.shiftKey ? focusable.length - 1 : 0]?.focus();
+                }
+            }
+        }, { ...options, capture: true });
+        try {
+            history.pushState({ ...history.state, ovoCallLayer: marker }, '');
+            window.addEventListener('popstate', () => {
+                if (!modal.inert && history.state?.ovoCallLayer !== marker) close(true);
+            }, options);
+        } catch { /* 部分内嵌浏览器只支持按钮返回 */ }
+        return close;
+    },
+
     showCallTypeModal: function() {
         if (!currentChatId) {
             showToast('请先进入一个聊天室');
@@ -636,9 +688,16 @@ const VideoCallModule = {
     hideCallTypeModal: function() {
         const modal = document.getElementById('vc-type-modal');
         modal.classList.remove('visible');
-        setTimeout(() => {
+        if (modal.hasAttribute('aria-label')) {
             modal.style.display = 'none';
-        }, 300);
+            modal.removeAttribute('aria-label');
+            modal.removeAttribute('role');
+            modal.removeAttribute('aria-modal');
+        } else {
+            setTimeout(() => {
+                if (!modal.classList.contains('visible')) modal.style.display = 'none';
+            }, 300);
+        }
     },
 
     // 接收来电

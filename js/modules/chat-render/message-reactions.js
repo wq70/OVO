@@ -9,6 +9,7 @@ window.OvoMessageReactions = (() => {
     const moreIcon = 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM8 12h8m-4-4v8';
     const actionGroups = [
         [
+            [['复制'], 'M10 8h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2ZM15 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2'],
             [['引用'], 'M9 17l-5-5 5-5m-5 5h11a5 5 0 0 1 5 5v2'],
             [['编辑'], 'M12 20h9m-4.5-16.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z'],
             [['转发'], 'm15 17 5-5-5-5m5 5H9a5 5 0 0 0-5 5v2'],
@@ -112,16 +113,40 @@ window.OvoMessageReactions = (() => {
         return node;
     }
 
-    function icon(pathData) {
+    function icon(pathData, className = 'ovo-reaction-icon', viewBox = '0 0 24 24') {
         const namespace = 'http://www.w3.org/2000/svg';
         const svg = document.createElementNS(namespace, 'svg');
-        svg.setAttribute('class', 'ovo-reaction-icon');
-        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('class', className);
+        svg.setAttribute('viewBox', viewBox);
         svg.setAttribute('aria-hidden', 'true');
         const path = document.createElementNS(namespace, 'path');
         path.setAttribute('d', pathData);
         svg.append(path);
         return svg;
+    }
+
+    const reactionOutline = 'M 17.6 26.9 A 13.4 13.4 0 1 1 24.5 22.3 C 23.9 23.2 24.2 24.2 25 25.1 '
+        + 'C 26.3 26.6 26.1 28.9 24.6 30.1 C 23 31.4 20.7 31.1 19.6 29.6 C 18.9 28.7 19 26.5 17.6 26.9 Z';
+    const secondReactionOutline = 'M -4.6 14 A 13.4 13.4 0 1 1 -31.4 14 A 13.4 13.4 0 1 1 -4.6 14 Z';
+
+    function updateReactionPlate(badges, paired) {
+        const viewBox = paired ? '-32 0 60 38' : '0 0 28 38';
+        const outline = paired ? `${reactionOutline} ${secondReactionOutline}` : reactionOutline;
+        badges.classList.toggle('is-paired', paired);
+        let plate = badges.querySelector(':scope > .ovo-message-reaction-plate');
+        if (plate) {
+            if (plate.getAttribute('viewBox') === viewBox) return;
+            plate.setAttribute('viewBox', viewBox);
+            plate.querySelector('path').setAttribute('d', outline);
+            return;
+        }
+        plate = icon(outline, 'ovo-message-reaction-plate', viewBox);
+        const dot = document.createElementNS(plate.namespaceURI, 'circle');
+        dot.setAttribute('cx', '26');
+        dot.setAttribute('cy', '34.5');
+        dot.setAttribute('r', '1.8');
+        plate.append(dot);
+        badges.prepend(plate);
     }
 
     function bubbleFor(wrapper) {
@@ -147,6 +172,7 @@ window.OvoMessageReactions = (() => {
             bubble.append(badges);
         }
         bubble.classList.add('ovo-message-reaction-anchor');
+        updateReactionPlate(badges, !sharedEmoji && emojis.has(ownEmoji) && emojis.has(roleEmoji));
 
         for (const [kind, emoji] of [['own', ownEmoji], ['role', sharedEmoji ? undefined : roleEmoji]]) {
             let badge = badges.querySelector(`.is-${kind}`);
@@ -171,15 +197,18 @@ window.OvoMessageReactions = (() => {
                 }
             }
             const name = (chat.realName || chat.name || '').trim();
-            const count = isOwn && sharedEmoji ? 2 : 1;
+            const showCount = isOwn && sharedEmoji;
             const description = (isOwn
                 ? (interactive ? `撤销表态：${label}` : `已表态：${label}`)
-                : (name ? `${name}的表态：${label}` : `消息收到表态：${label}`)) + (count === 2 ? '，共 2 个表态' : '');
+                : (name ? `${name}的表态：${label}` : `消息收到表态：${label}`)) + (showCount ? '，共 2 个表态' : '');
             const glyph = element('span', 'ovo-message-reaction-glyph', emoji);
-            const number = element('span', 'ovo-message-reaction-count', String(count));
             glyph.setAttribute('aria-hidden', 'true');
-            number.setAttribute('aria-hidden', 'true');
-            badge.replaceChildren(glyph, number);
+            badge.replaceChildren(glyph);
+            if (showCount) {
+                const number = element('span', 'ovo-message-reaction-count', '2');
+                number.setAttribute('aria-hidden', 'true');
+                badge.append(number);
+            }
             badge.setAttribute('aria-label', description);
             badge.title = description;
         }
@@ -237,8 +266,25 @@ window.OvoMessageReactions = (() => {
         });
     }
 
+    function groupedActions(items) {
+        const remaining = new Set(items);
+        const menu = actionGroups.map(group => {
+            const entries = [];
+            for (const [labels, pathData] of group) {
+                for (const item of remaining) {
+                    if (!labels.includes(item.label)) continue;
+                    entries.push({ item, pathData });
+                    remaining.delete(item);
+                }
+            }
+            return entries;
+        });
+        menu.splice(-1, 0, Array.from(remaining, item => ({ item })));
+        return menu;
+    }
+
     function openMenu(wrapper, chat, message, items, trigger) {
-        const bubble = bubbleFor(wrapper);
+        const bubble = trigger?.matches('.message-bubble') ? trigger : bubbleFor(wrapper);
         if (!eligible(message) || !bubble || !bubble.isConnected) return false;
         if (activeMenu || returningFromMenu) return true;
         removeContextMenu();
@@ -283,30 +329,26 @@ window.OvoMessageReactions = (() => {
 
         toolbar.append(...emojiList.slice(0, 6).map(emojiButton), more);
         extra.append(...emojiList.slice(6).map(emojiButton));
-        const remaining = new Set(items);
-        const menu = actionGroups.map(group => {
-            const entries = [];
-            for (const [labels, pathData] of group) {
-                for (const item of remaining) {
-                    if (!labels.includes(item.label)) continue;
-                    entries.push({ item, pathData });
-                    remaining.delete(item);
-                }
-            }
-            return entries;
-        });
-        menu.splice(-1, 0, Array.from(remaining, item => ({ item })));
+        // 经典版按原始菜单顺序排布，共用表情栏、定位、关闭和焦点恢复逻辑。
+        const classic = getMessageMenuStyle() === 'classic';
+        if (classic) {
+            actions.classList.add('is-classic');
+            actions.classList.toggle('few-items', items.length <= 5);
+        }
+        const menu = classic ? [items.map(item => ({ item }))] : groupedActions(items);
         for (const entries of menu) {
             if (!entries.length) continue;
-            const group = element('div', 'ovo-reaction-action-group');
+            const group = classic ? document.createDocumentFragment() : element('div', 'ovo-reaction-action-group');
             for (const { item, pathData } of entries) {
-                const label = item.label === '重新生图' ? '重新生成图片' : item.label;
-                const button = element('button', 'ovo-reaction-action', label);
+                const label = !classic && item.label === '重新生图' ? '重新生成图片' : item.label;
+                const button = element('button', classic ? 'context-menu-item' : 'ovo-reaction-action', label);
                 if (pathData) button.append(icon(pathData));
                 if (item.danger || item.label === '删除') button.classList.add('danger');
                 button.addEventListener('click', () => {
-                    afterClose = item.action;
+                    // 写入剪贴板必须在点击时发起，不能等浏览器返回上一条历史记录。
+                    if (!item.requiresUserActivation) afterClose = item.action;
                     dialog.close();
+                    if (item.requiresUserActivation) item.action();
                 });
                 group.append(button);
             }
@@ -320,15 +362,17 @@ window.OvoMessageReactions = (() => {
                 return;
             }
             const rect = bubble.getBoundingClientRect();
-            const badge = bubble.querySelector(':scope > .ovo-message-reactions')?.getBoundingClientRect() || rect;
+            const badges = bubble.querySelector(':scope > .ovo-message-reactions');
+            const badge = badges?.getBoundingClientRect() || rect;
+            const count = badges?.querySelector('.ovo-message-reaction-count')?.getBoundingClientRect() || badge;
             const width = dialog.clientWidth;
             const height = dialog.clientHeight;
             const gap = 10;
             const clamp = (value, min, max) => Math.max(min, Math.min(value, max));
-            const top = clamp(Math.min(rect.top, badge.top) - 2, 0, height);
+            const top = clamp(Math.min(rect.top, badge.top, count.top) - 2, 0, height);
             const bottom = clamp(rect.bottom + 2, top, height);
             const left = clamp(Math.min(rect.left, badge.left) - 2, 0, width);
-            const right = clamp(Math.max(rect.right, badge.right) + 2, left, width);
+            const right = clamp(Math.max(rect.right, badge.right, count.right) + 2, left, width);
             const radius = Math.min(12, (right - left) / 2, (bottom - top) / 2);
             const outside = `M0 0 H${width} V${height} H0 Z`;
             const cutout = `M${left + radius} ${top} H${right - radius} Q${right} ${top} ${right} ${top + radius}

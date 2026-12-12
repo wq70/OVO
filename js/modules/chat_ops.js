@@ -3,6 +3,56 @@
 let currentMultiSelectMode = 'delete'; // 'delete' or 'capture'
 let messageReadAloudRequest = null;
 
+// 只记录当前浏览器的显示偏好，不写入会话或消息。
+const messageMenuStyleKey = 'ovo.messageMenuStyle';
+function getMessageMenuStyle() {
+    try {
+        return localStorage.getItem(messageMenuStyleKey) === 'classic' ? 'classic' : 'modern';
+    } catch {
+        return 'modern';
+    }
+}
+
+function getMessageCopyBody(wrapper, x, y) {
+    // 场景回复可能有多个气泡，只取按下的那一段，跳过旁白。
+    if (wrapper.classList.contains('scene-reply')) {
+        const bubble = document.elementFromPoint(x, y)?.closest('.message-bubble');
+        if (bubble && wrapper.contains(bubble)) return bubble.querySelector(':scope > .bubble-content');
+        return wrapper.querySelector('.message-bubble:focus > .bubble-content');
+    }
+    // 引用、时间、表态和双语译文都在正文之外。
+    return wrapper.querySelector(
+        '.message-bubble:not(.html-bubble) > .bubble-content, .bilingual-bubble > span:first-of-type'
+    );
+}
+
+async function copyMessageText(text) {
+    try {
+        if (navigator.clipboard?.writeText) {
+            await navigator.clipboard.writeText(text);
+        } else {
+            // 旧浏览器只能复制选中的文字。
+            const input = document.createElement('textarea');
+            input.value = text;
+            input.readOnly = true;
+            input.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none';
+            const focused = document.activeElement;
+            document.body.append(input);
+            try {
+                input.select();
+                if (!document.execCommand('copy')) throw new Error('复制不可用');
+            } finally {
+                input.remove();
+                focused?.focus({ preventScroll: true });
+            }
+        }
+    } catch {
+        showToast('复制失败，请检查浏览器的剪贴板权限');
+        return;
+    }
+    showToast('已复制');
+}
+
 function createMessageReadAloudAction(chat, messageId, text) {
     const playKey = `read-aloud:${chat.id}:${messageId}`;
     const service = window.TTSService;
@@ -156,6 +206,7 @@ function handleMessageLongPress(messageWrapper, x, y) {
     const isWithdrawn = message.isWithdrawn; 
     const canRetryLocation = window.OvoChatLocation?.canRetry(message, chat.id, currentChatType);
     const locationTrigger = canRetryLocation && messageWrapper.querySelector('.ovo-location-lookup button, .ovo-location-card-button');
+    let menuTrigger = locationTrigger || null;
 
     if (!isWithdrawn) {
         const beautyImage = currentChatType === 'private' && !isInvisibleMessage
@@ -167,6 +218,15 @@ function handleMessageLongPress(messageWrapper, x, y) {
         }
         
         if (!isInvisibleMessage) {
+            if (!isImageRecognitionMsg && !message.isStatusUpdate && !message.isThinking && !message.hiddenFromDisplay) {
+                const body = getMessageCopyBody(messageWrapper, x, y);
+                const text = body?.innerText.trim();
+                if (text) {
+                    menuTrigger = body.parentElement;
+                    if (!menuTrigger.hasAttribute('tabindex')) menuTrigger.tabIndex = -1;
+                    menuItems.push({ label: '复制', requiresUserActivation: true, action: () => copyMessageText(text) });
+                }
+            }
             menuItems.push({label: '引用', action: () => startQuoteReply(messageId)});
         }
 
@@ -319,8 +379,8 @@ function handleMessageLongPress(messageWrapper, x, y) {
     if (menuItems.length > 0) {
         triggerHapticFeedback('medium');
         if (currentChatType !== 'private' || isInvisibleMessage
-            || !window.OvoMessageReactions?.openMenu(messageWrapper, chat, message, menuItems, locationTrigger)) {
-            createContextMenu(menuItems, x, y, locationTrigger);
+            || !window.OvoMessageReactions?.openMenu(messageWrapper, chat, message, menuItems, menuTrigger)) {
+            createContextMenu(menuItems, x, y, menuTrigger);
         }
     }
 }

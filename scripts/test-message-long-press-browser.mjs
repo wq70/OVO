@@ -14,7 +14,14 @@ const fixture = `<!doctype html><meta charset="utf-8"><meta name="viewport" cont
 <style>body{margin:0;font:16px sans-serif}#message-area{height:500px;overflow:auto;scroll-behavior:auto}.message-wrapper{padding:20px;background:#eee}.message-bubble{padding:12px}.modal-overlay{display:none}.modal-overlay.visible{display:flex}</style>
 <div id="message-area"><div class="message-wrapper" data-id="m"><div class="message-bubble-row"><div class="message-bubble"><span id="text">偷笑什么：长按测试消息</span></div></div><input id="card-input" value="卡片输入"><div contenteditable="true" id="card-editor"><span>可编辑内容</span></div></div>
 <div class="node-divider-wrapper" data-id="node">节点分隔线</div><div style="height:1200px">历史消息</div></div>${dialog}
+<div id="chat-room-screen">
+    <div id="chat-room-header-default"></div><div id="chat-room-header-select"></div>
+    <div class="chat-input-wrapper"><input id="message-input"></div>
+    <div id="reply-preview-bar"><span class="reply-preview-name"></span><span class="reply-preview-text"></span></div>
+    <div id="multi-select-bar"><span id="multi-select-title"></span><span id="select-count"></span><button id="delete-selected-btn"></button></div>
+</div>
 <script>
+window.selectedMessageIds=new Set();
 window.db={characters:[{id:'c',realName:'角色',history:[{id:'m',role:'user',content:'[我的消息：偷笑什么]',timestamp:1000},{id:'node',isNodeBoundary:true,content:'节点',timestamp:2000}]}],groups:[{id:'g',me:{nickname:'我'},history:[{id:'m',role:'user',content:'[我的消息：群聊消息]',timestamp:1000}]}]};
 window.currentChatId='c';window.currentChatType='private';window.isInMultiSelectMode=false;window.isDebugMode=false;window.editingMessageId=null;window.isRawEditMode=false;
 window.triggerHapticFeedback=()=>{};window.recalculateChatStatus=()=>{};window.renderMessages=()=>{};window.renderChatList=()=>{};window.showToast=()=>{};
@@ -38,12 +45,31 @@ window.touch=(type,selector='#text',points=[[80,60]])=>{
 window.context=(selector='#text',pointerType='touch',button=2)=>{const e=new PointerEvent('contextmenu',{bubbles:true,cancelable:true,pointerType,button,clientX:80,clientY:60});document.querySelector(selector).dispatchEvent(e);return e.defaultPrevented};
 window.selectText=()=>{const range=document.createRange();range.selectNodeContents(document.querySelector('#text'));getSelection().removeAllRanges();getSelection().addRange(range)};
 </script>`;
+const settingsFixture = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="/css/settings.css">
+<form id="customize-form"></form>
+<script src="/js/modules/chat_ops.js"></script><script src="/js/settings/customize-settings.js"></script>
+<script>
+window.db = {};
+window.DEFAULT_NIGHT_MODE_CSS = '';
+window.HOME_PLACEHOLDER_APPS = {};
+window.defaultIcons = new Proxy({}, { get: () => ({name:'应用', url:'data:,'}) });
+window.resolveHomeImage = () => '';
+for (const name of ['GlobalCss','Font','Sound','Widget','WidgetWallpaper','Icon','Name','Voice']) {
+    window['populate' + name + 'PresetSelect'] = () => {};
+}
+window.setupNightModeBindings = window.setupStatusBarBindings = () => {};
+setupCustomizeApp();
+renderCustomizeForm();
+</script>`;
 const server = http.createServer((req, res) => {
     const pathname = decodeURIComponent(req.url.split('?')[0]);
     if (pathname === '/') {
         res.setHeader('Content-Type', 'text/html;charset=utf-8');
-        const reactions = new URL(req.url, 'http://localhost').searchParams.has('reactions');
-        res.end(reactions ? fixture.replace('<!-- Reactions -->', '<script src="/js/modules/chat-render/message-reactions.js"></script>') : fixture);
+        const params = new URL(req.url, 'http://localhost').searchParams;
+        if (params.has('settings')) return res.end(settingsFixture);
+        const reactions = params.has('reactions');
+        res.end(reactions ? fixture.replace('<!-- Reactions -->', '<script src="/js/modules/chat-render/message-reactions.js"></script><script src="/js/modules/interactive-messages.js"></script>') : fixture);
         return;
     }
     const target = path.resolve(root, '.' + pathname);
@@ -80,8 +106,8 @@ try {
     assert.equal(await page.evaluate(() => touch('touchend', '#text', [])), true);
     await page.evaluate(() => document.querySelector('#text').click());
     assert.equal(await page.locator('.context-menu').count(), 1, 'release click must not dismiss the menu');
-    assert.ok((await page.locator('.context-menu').innerText()).includes('编辑'));
-    assert.ok((await page.locator('.context-menu').innerText()).includes('删除'));
+    await page.locator('.context-menu').getByText('编辑', { exact: true }).waitFor();
+    await page.locator('.context-menu').getByText('删除', { exact: true }).waitFor();
 
     // Actual edit action and persistence for private chat and group chat.
     for (const type of ['private', 'group']) {
@@ -172,7 +198,10 @@ try {
     const library = page.locator('.ovo-reaction-library');
     const more = toolbar.getByRole('button', { name: '更多表情' });
     const bubble = page.locator('.message-bubble');
+    const badges = page.locator('.ovo-message-reactions');
+    const plate = badges.locator('svg.ovo-message-reaction-plate');
     const badge = page.locator('.ovo-message-reaction');
+    const badgeCount = page.locator('.ovo-message-reaction-count');
     const openWithTouch = async () => {
         await page.evaluate(() => { touch('touchstart'); context(); touch('touchend', '#text', []); });
         await reactionDialog.waitFor();
@@ -182,18 +211,37 @@ try {
         await page.waitForFunction(() => document.activeElement.matches('.message-bubble'));
     };
 
-    assert.equal(await badge.textContent(), '🎉1');
-    assert.equal(await badge.evaluate(el => getComputedStyle(el).borderRadius), '999px');
-    if (engine === 'chromium') {
+    assert.equal(await badge.textContent(), '🎉');
+    assert.equal(await badgeCount.count(), 0);
+    const badgeBox = await badge.boundingBox();
+    const bubbleBox = await bubble.boundingBox();
+    const clearBackground = 'rgba(0, 0, 0, 0)';
+    assert.equal(badgeBox.width, badgeBox.height, 'the badge keeps its square touch target');
+    assert.equal(await badge.evaluate(el => getComputedStyle(el).backgroundColor), clearBackground);
+    assert.equal(await badge.evaluate(el => getComputedStyle(el).borderTopWidth), '0px');
+    assert.ok(badgeBox.y < bubbleBox.y && badgeBox.x < bubbleBox.x, 'sent badges sit at the upper left');
+    assert.equal(await plate.count(), 1);
+    assert.equal(await plate.locator('circle').count(), 1, 'only the small dot is a separate circle');
+    assert.equal(await plate.locator('path').count(), 1);
+    assert.equal((await plate.locator('path').getAttribute('d')).match(/\bM\b/g).length, 1,
+        'the main circle and the middle dot share a single continuous outline');
+    assert.deepEqual(await plate.locator('path').evaluate(el => {
+        const style = getComputedStyle(el);
+        return [style.fill, style.stroke, style.strokeWidth];
+    }), ['rgba(255, 255, 255, 0.9)', 'rgb(255, 255, 255)', '1px']);
+    assert.equal(await plate.evaluate(el => new DOMMatrix(getComputedStyle(el).transform).a), -1);
+    assert.match(await badges.evaluate(el => getComputedStyle(el).filter), /drop-shadow\(rgba\(0, 0, 0, 0\.08\) 0px 4px 10px\)/);
+    const longPressBubble = async () => {
+        if (engine !== 'chromium') return openWithTouch();
         const cdp = await context.newCDPSession(page);
         const box = await page.locator('#text').boundingBox();
         await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: box.x + 15, y: box.y + 8 }] });
         await reactionDialog.waitFor();
         await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await cdp.detach();
         assert.equal(await reactionDialog.isVisible(), true);
-    } else {
-        await openWithTouch();
-    }
+    };
+    await longPressBubble();
     assert.equal(await toolbar.getByRole('button').count(), 7);
     assert.deepEqual(await actions.getByRole('button').allTextContents(), [
         '引用', '编辑', '转发', '生成图片', '收藏', '多选收藏', '插入节点', '进入调试', '撤回', '删除'
@@ -232,21 +280,48 @@ try {
     await openWithTouch();
     await toolbar.getByRole('button', { name: '庆祝' }).tap();
     await closeAndRestoreFocus();
-    await page.waitForFunction(() => document.querySelector('.ovo-message-reaction-count')?.textContent === '2');
+    await badgeCount.waitFor();
+    assert.equal(await badgeCount.textContent(), '2');
+    assert.deepEqual(await badgeCount.evaluate(el => {
+        const style = getComputedStyle(el);
+        return [style.backgroundColor, style.borderTopColor];
+    }), ['rgb(247, 247, 247)', 'rgb(255, 255, 255)']);
     assert.equal(await badge.count(), 1);
+    assert.equal(await plate.getAttribute('viewBox'), '0 0 28 38');
+    assert.equal(await badge.getAttribute('aria-label'), '撤销表态：庆祝，共 2 个表态');
+    await openWithTouch();
+    assert.equal(await badgeCount.evaluate(el => {
+        const shade = document.querySelector('.ovo-reaction-shade');
+        const pathData = getComputedStyle(shade).clipPath.split('"')[1];
+        const rect = el.getBoundingClientRect();
+        const shadeRect = shade.getBoundingClientRect();
+        const canvas = document.createElement('canvas').getContext('2d');
+        return canvas.isPointInPath(new Path2D(pathData), rect.left - shadeRect.left + rect.width / 2,
+            rect.top - shadeRect.top + rect.height / 2, 'evenodd');
+    }), false, 'the open menu leaves the count inside the clear area of the shade');
+    await page.touchscreen.tap(2, 2);
+    await closeAndRestoreFocus();
     await page.getByRole('button', { name: /撤销表态：庆祝/ }).tap();
-    await page.waitForFunction(() => document.querySelector('.ovo-message-reaction-count')?.textContent === '1');
+    await badgeCount.waitFor({ state: 'detached' });
+    assert.equal(await badge.textContent(), '🎉');
     assert.equal(await page.evaluate(() => db.characters[0].history[0].reactionEmoji), '🎉');
     await openWithTouch();
     await more.tap();
     await library.getByRole('button', { name: '不赞同' }).tap();
     await closeAndRestoreFocus();
-    await page.waitForFunction(() => document.querySelector('.ovo-message-reaction.is-own')?.textContent === '👎1');
-    assert.deepEqual(await badge.allTextContents(), ['👎1', '🎉1']);
+    await badge.first().filter({ hasText: '👎' }).waitFor();
+    assert.deepEqual(await badge.allTextContents(), ['👎', '🎉']);
+    assert.equal(await badgeCount.count(), 0);
+    assert.equal(await plate.count(), 1, 'the two reactions share one plate');
+    assert.equal(await plate.getAttribute('viewBox'), '-32 0 60 38');
+    assert.equal(await plate.locator('circle').count(), 1);
+    const ownBox = await badge.first().boundingBox();
+    const roleBox = await badge.last().boundingBox();
+    assert.ok(ownBox.x + ownBox.width <= roleBox.x && roleBox.x + roleBox.width <= 320);
     await page.evaluate(() => document.documentElement.dataset.ovoTheme = 'dark');
     await openWithTouch();
     assert.equal(await actions.evaluate(el => getComputedStyle(el).color), 'rgb(230, 237, 241)');
-    assert.equal(await badge.first().evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(29, 37, 43)');
+    assert.equal(await plate.locator('path').evaluate(el => getComputedStyle(el).fill), 'rgba(255, 255, 255, 0.9)');
     await page.touchscreen.tap(2, 2);
     await closeAndRestoreFocus();
 
@@ -262,8 +337,110 @@ try {
     await reactionDialog.waitFor();
     await page.keyboard.press('Escape');
     await closeAndRestoreFocus();
+
+    await page.evaluate(() => {
+        const chat = db.characters[0];
+        const message = { id: 'interactive', role: 'assistant', timestamp: 1000, reactionEmoji: '❤️', interactive: { disabled: true } };
+        InteractiveMessages.apply(message, '<uwuxjc><button type="button">互动卡片</button></uwuxjc>', 'html');
+        chat.history.push(message);
+        const wrapper = InteractiveMessages.messageElement(message, chat, 'private', false);
+        messageArea.prepend(wrapper);
+        OvoMessageReactions.decorate(wrapper, chat, message);
+    });
+    const card = page.locator('[data-id="interactive"]');
+    const cardBubble = card.locator('.ovo-interactive');
+    const cardPlate = card.locator('.ovo-message-reaction-plate');
+    const cardBadge = card.getByRole('button', { name: '撤销表态：爱心' });
+    const cardBox = await cardBubble.boundingBox();
+    const cardBadgeBox = await cardBadge.boundingBox();
+    assert.ok(cardBadgeBox.y < cardBox.y && Math.abs(cardBadgeBox.x + cardBadgeBox.width - cardBox.x - cardBox.width) <= 8,
+        'received card badges stay visible at the upper right, outside the clipped card');
+    assert.equal(await cardPlate.evaluate(el => getComputedStyle(el).transform), 'none');
+    await cardBadge.tap();
+    await cardBadge.waitFor({ state: 'detached' });
+
+    const settingsUrl = reactionUrl.replace('?reactions', '?settings');
+    const systemTab = page.getByRole('button', { name: '系统美化' });
+    const classic = page.getByRole('radio', { name: /经典版/ });
+    const modern = page.getByRole('radio', { name: /新版/ });
+    await page.goto(settingsUrl);
+    await systemTab.tap();
+    assert.equal(await modern.isChecked(), true);
+    await page.getByText('经典版 · 旧版横排按钮').tap();
+    assert.equal(await classic.isChecked(), true);
+    await page.reload();
+    await systemTab.tap();
+    assert.equal(await classic.isChecked(), true, 'classic preference survives reload');
+    await page.goto(reactionUrl);
+    await longPressBubble();
+    assert.deepEqual(await actions.getByRole('button').allTextContents(), [
+        '编辑', '引用', '撤回', '收藏', '进入调试', '插入节点', '生成图片', '删除', '多选收藏', '转发'
+    ]);
+    const classicButtons = actions.locator('.context-menu-item');
+    const editBox = await classicButtons.first().boundingBox();
+    const quoteBox = await classicButtons.nth(1).boundingBox();
+    assert.ok(quoteBox.x > editBox.x && quoteBox.y === editBox.y, 'classic buttons share a row');
+    assert.ok(await actions.evaluate(el => el.scrollWidth === el.clientWidth && el.getBoundingClientRect().bottom <= innerHeight));
+    await page.setViewportSize({ width: 320, height: 340 });
+    await classicButtons.last().scrollIntoViewIfNeeded();
+    const classicScroll = await actions.evaluate(el => el.scrollTop);
+    assert.ok(classicScroll > 0);
+    await more.tap();
+    await library.waitFor();
+    await page.keyboard.press('Escape');
+    assert.equal(await more.evaluate(el => document.activeElement === el), true);
+    assert.equal(await actions.evaluate(el => el.scrollTop), classicScroll);
+    await page.touchscreen.tap(2, 2);
+    await closeAndRestoreFocus();
+    await page.setViewportSize({ width: 320, height: 430 });
+    await openWithTouch();
+    await more.tap();
+    await library.getByRole('button', { name: '不赞同' }).tap();
+    await closeAndRestoreFocus();
+    await badge.first().filter({ hasText: '👎' }).waitFor();
+    await openWithTouch();
+    await actions.getByRole('button', { name: '编辑', exact: true }).tap();
+    await page.locator('#message-edit-textarea').fill('经典版编辑成功');
+    await page.evaluate(() => saveMessageEdit());
+    assert.ok(await page.evaluate(() => db.characters[0].history[0].content.includes('经典版编辑成功')));
+
+    await desktop.goto(settingsUrl);
+    await desktop.getByRole('button', { name: '系统美化' }).click();
+    await desktop.getByRole('radio', { name: /经典版/ }).check();
+    await desktop.goto(reactionUrl);
+    await desktop.locator('#text').click({ button: 'right' });
+    await desktop.locator('.ovo-reaction-actions.is-classic').waitFor();
+    await desktop.getByRole('button', { name: '更多表情' }).click();
+    await desktop.evaluate(() => history.back());
+    await desktop.locator('.ovo-reaction-library').waitFor({ state: 'hidden' });
+    await desktop.waitForFunction(() => history.state?.ovoReactionMenu);
+    await desktop.keyboard.press('Escape');
+    await desktop.waitForFunction(() => document.activeElement.matches('.message-bubble'));
+
+    for (const style of ['classic', 'modern']) {
+        await page.goto(reactionUrl);
+        await openWithTouch();
+        assert.equal(await classicButtons.count() > 0, style === 'classic');
+        await actions.getByRole('button', { name: '引用' }).tap();
+        await page.locator('#reply-preview-bar.visible').waitFor({ state: 'attached' });
+        assert.equal(await page.locator('.reply-preview-text').textContent(), '偷笑什么');
+        await page.reload();
+        await openWithTouch();
+        await actions.getByRole('button', { name: '删除' }).tap();
+        await page.locator('.message-wrapper.multi-select-selected').waitFor();
+        assert.equal(await page.evaluate(() => currentMultiSelectMode === 'delete' && selectedMessageIds.has('m')), true);
+        if (style === 'classic') {
+            await page.reload();
+            await page.evaluate(() => { currentChatType = 'group'; currentChatId = 'g'; context(); });
+            await page.locator('.context-menu').waitFor();
+            assert.equal(await reactionDialog.count(), 0);
+            await page.goto(settingsUrl);
+            await systemTab.tap();
+            await modern.check();
+        }
+    }
     assert.deepEqual(errors, []);
-    console.log(`${engine}: long-press, editing, touch and desktop controls, reaction counts, dark theme and nested dialog dismissal passed.`);
+    console.log(`${engine}: menu preferences, classic and modern controls, editing, quote, delete selection, reactions, dark theme and nested dialog dismissal passed.`);
 } finally {
     if (browser) await browser.close();
     await new Promise(resolve => server.close(resolve));

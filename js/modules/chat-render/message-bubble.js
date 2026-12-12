@@ -1,3 +1,26 @@
+function readChatMessageText(content) {
+    return content.match(/^\[.*?(?:消息|回复)[：:]([\s\S]+)\]$/)?.[1].trim() ?? null;
+}
+
+function readChatBilingualText(text) {
+    const quotedEnd = text.lastIndexOf('」');
+    if (quotedEnd >= 0) {
+        const start = text.lastIndexOf('「', quotedEnd);
+        const original = text.slice(0, start).trim();
+        const translation = text.slice(start + 1, quotedEnd).trim();
+        if (start >= 0 && original && translation) return { original, translation };
+    }
+
+    const legacyEnd = Math.max(text.lastIndexOf(')'), text.lastIndexOf('）'));
+    if (legacyEnd >= 0) {
+        const start = Math.max(text.lastIndexOf('(', legacyEnd), text.lastIndexOf('（', legacyEnd));
+        const original = text.slice(0, start).trim();
+        const translation = text.slice(start + 1, legacyEnd).trim();
+        if (start >= 0 && original && translation) return { original, translation };
+    }
+    return null;
+}
+
 function extractVoiceMessageText(content) {
     const prefix = /\[(?:.+?)的语音[：:]/.exec(content);
     if (!prefix) return null;
@@ -334,50 +357,11 @@ function renderMessageBubble(message, isContinuous, transferResult, chat) {
     }
 
     const isBilingualMode = chat.bilingualModeEnabled && (currentChatType !== 'group' || !chat.bilingualMembers?.length || chat.bilingualMembers.includes(senderId));
-    let bilingualMatch = null;
-    // 增加 && !isThinking，防止思考内容被当成双语消息解析
-    if (isBilingualMode && role === 'assistant' && !isThinking) {
-        // 修改正则以兼容 "的消息：" 和 "回复：" (包括 "并回复")
-const contentMatch = content.match(/^\[.*?(?:消息|回复)[：:]([\s\S]+)\]$/);
-        if (contentMatch) {
-            const mainText = contentMatch[1].trim();
-            
-            // 优先尝试匹配「」
-            const lastCloseBracket = mainText.lastIndexOf('」');
-            if (lastCloseBracket > -1) {
-                const lastOpenBracket = mainText.lastIndexOf('「', lastCloseBracket);
-                if (lastOpenBracket > -1) {
-                    const chineseText = mainText.substring(lastOpenBracket + 1, lastCloseBracket).trim();
-                    const foreignText = mainText.substring(0, lastOpenBracket).trim();
-                    if (foreignText && chineseText) {
-                        bilingualMatch = [null, foreignText, chineseText];
-                    }
-                }
-            }
-
-            // 如果没有匹配到「」，则回退匹配 () 或 （）以兼容旧消息
-            if (!bilingualMatch) {
-                const lastCloseParen = Math.max(mainText.lastIndexOf(')'), mainText.lastIndexOf('）'));
-                if (lastCloseParen > -1) {
-                    const lastOpenParen = Math.max(
-                        mainText.lastIndexOf('(', lastCloseParen),
-                        mainText.lastIndexOf('（', lastCloseParen)
-                    );
-                    if (lastOpenParen > -1) {
-                        const chineseText = mainText.substring(lastOpenParen + 1, lastCloseParen).trim();
-                        const foreignText = mainText.substring(0, lastOpenParen).trim();
-                        if (foreignText && chineseText) {
-                            bilingualMatch = [null, foreignText, chineseText];
-                        }
-                    }
-                }
-            }
-        }
-    }
+    const messageText = isBilingualMode && role === 'assistant' && !isThinking ? readChatMessageText(content) : null;
+    const bilingualMatch = messageText && readChatBilingualText(messageText);
 
     if (bilingualMatch) {
-        const foreignText = bilingualMatch[1].trim();
-        const chineseText = bilingualMatch[2].trim();
+        const { original: foreignText, translation: chineseText } = bilingualMatch;
         const wrapper = document.createElement('div');
         wrapper.dataset.id = id;
         wrapper.className = 'message-wrapper received';
