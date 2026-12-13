@@ -68,17 +68,30 @@ function freeHomeData() {
         db.freeHomeLayout = freeHomeInitialLayout();
     }
     let migrated = false;
+    // 旧版拖入文件夹时可能在任意页面补出副本。先保留文件夹中的应用，再按页保留独立图标。
+    const seenApps = new Set(['xiaowu-app']); // 旧版已下架的入口也不再保留
+    const keepApp = appId => {
+        if (seenApps.has(appId)) return false;
+        seenApps.add(appId);
+        return true;
+    };
+    for (const page of db.freeHomeLayout.pages) {
+        for (const item of page.items) {
+            if (item.type !== 'folder' || !Array.isArray(item.apps)) continue;
+            const apps = item.apps.filter(keepApp);
+            if (apps.length !== item.apps.length) {
+                item.apps = apps;
+                migrated = true;
+            }
+        }
+    }
     for (const page of db.freeHomeLayout.pages) {
         const items = page.items.flatMap(item => {
-            if (item.type === 'app' && item.appId === 'xiaowu-app') return [];
-            if (item.type !== 'folder' || !Array.isArray(item.apps) || !item.apps.includes('xiaowu-app')) return [item];
-            const apps = item.apps.filter(id => id !== 'xiaowu-app');
-            if (!apps.length) return [];
-            if (apps.length === 1) {
-                const { name, apps: oldApps, ...rest } = item;
-                return [{ ...rest, type: 'app', appId: apps[0] }];
-            }
-            return [{ ...item, apps }];
+            if (item.type === 'app') return keepApp(item.appId) ? [item] : [];
+            if (item.type !== 'folder' || !Array.isArray(item.apps) || item.apps.length > 1) return [item];
+            if (!item.apps.length) return [];
+            const { name, apps, ...rest } = item;
+            return [{ ...rest, type: 'app', appId: apps[0] }];
         });
         if (items.length !== page.items.length || items.some((item, index) => item !== page.items[index])) {
             page.items = items;
@@ -1284,12 +1297,11 @@ function freeHomeCommitMove(id, targetId, targetPageIndex, intent = 'append', af
     const target = targetId ? freeHomeFind(targetId) : null;
     if (target?.item.id === source.item.id) return false;
     if (intent === 'folder' && target && source.item.type === 'app' && (target.item.type === 'app' || target.item.type === 'folder')) {
-        if (source.item.id === target.item.id) return false;
+        // 先写入目标再移除来源，移动中途不能重新读取布局，否则会自动补回刚移走的应用。
+        if (target.item.type === 'app') {
+            target.page.items[target.index] = { id: freeHomeId(), type: 'folder', name: '文件夹', apps: [target.item.appId, source.item.appId], row: target.item.row, col: target.item.col };
+        } else target.item.apps.push(source.item.appId);
         source.page.items.splice(source.index, 1);
-        const relocated = freeHomeFind(targetId);
-        if (relocated.item.type === 'app') {
-            relocated.page.items.splice(relocated.index, 1, { id: freeHomeId(), type: 'folder', name: '文件夹', apps: [relocated.item.appId, source.item.appId], row: relocated.item.row, col: relocated.item.col });
-        } else relocated.item.apps.push(source.item.appId);
         freeHomeSave(); return true;
     }
     if (intent === 'swap' && target && source.item.type !== 'widget' && target.item.type !== 'widget') {

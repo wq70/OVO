@@ -109,6 +109,46 @@ function setupGptImageSettings() {
     const modelSelectEl = document.getElementById('gpt-image-model-select');
     const fetchModelsBtn = document.getElementById('gpt-image-fetch-models-btn');
     const sizeEl = document.getElementById('gpt-image-size');
+    const formatEl = document.getElementById('gpt-image-format');
+    const framesEl = document.getElementById('gpt-image-frames');
+    const delayEl = document.getElementById('gpt-image-delay');
+    const gifOptions = document.getElementById('gpt-image-gif-options');
+    const sizeRow = document.getElementById('gpt-image-size-row');
+    const loopEl = document.getElementById('gpt-image-loop');
+
+    function readFormat() {
+        return {
+            outputFormat: formatEl?.value === 'gif' ? 'gif' : 'static',
+            frameCount: Number(framesEl?.value) || 9,
+            frameDurationMs: Number(delayEl?.value) || 200
+        };
+    }
+
+    function updateFormat() {
+        const { outputFormat, frameCount, frameDurationMs } = readFormat();
+        const animated = outputFormat === 'gif';
+        gifOptions.hidden = !animated;
+        sizeRow.style.display = animated ? 'none' : '';
+        loopEl.textContent = `每轮约 ${frameCount * frameDurationMs / 1000} 秒。`;
+    }
+
+    function loadFormat(settings) {
+        if (!formatEl) return;
+        formatEl.value = settings?.outputFormat === 'gif' ? 'gif' : 'static';
+        framesEl.value = String(settings?.frameCount);
+        delayEl.value = String(settings?.frameDurationMs);
+        if (!framesEl.value) framesEl.value = '9';
+        if (!delayEl.value) delayEl.value = '200';
+        updateFormat();
+    }
+
+    if (formatEl) {
+        if (!framesEl.options.length) {
+            for (let n = 2; n <= 16; n++) framesEl.add(new Option(`${n} 张`, String(n)));
+        }
+        for (const field of [formatEl, framesEl, delayEl]) field.addEventListener('change', updateFormat);
+        loadFormat(db.gptImageSettings);
+    }
     const sysPromptEl = document.getElementById('gpt-image-system-prompt');
     const negPromptEl = document.getElementById('gpt-image-negative-prompt');
     const saveBtn = document.getElementById('gpt-image-save-btn');
@@ -149,6 +189,7 @@ function setupGptImageSettings() {
             }
             db.gptImageSettings = {
                 ...db.gptImageSettings,
+                ...readFormat(),
                 url: urlEl ? urlEl.value.trim() : '',
                 key: keyEl ? keyEl.value.trim() : '',
                 model: modelEl ? modelEl.value.trim() : 'dall-e-3',
@@ -180,12 +221,14 @@ function setupGptImageSettings() {
             const url = urlEl ? urlEl.value.trim() : '';
             const key = keyEl ? keyEl.value.trim() : '';
             if (!url || !key) {
-                showToast('请先填写 GPT API 地址和 Key');
+                window.showImageFailure?.('请先填写 GPT 生图地址和密钥', { provider: 'GPT', preflight: true });
                 return;
             }
 
+            const label = testBtn.querySelector('.btn-text');
+            const originalLabel = label.textContent;
             testBtn.disabled = true;
-            testBtn.querySelector('.btn-text').textContent = '⏳ 生成中...';
+            label.textContent = '⏳ 生成中...';
 
             try {
                 // 如果 window.generateGptImage 还没有加载出来，做个安全检查
@@ -197,14 +240,24 @@ function setupGptImageSettings() {
                 if (db.gptImageSettings && Object.keys(db.gptImageSettings).length > 0 && !db.gptImageSettings.size) {
                     defaultSize = '1024x1024';
                 }
-                const result = await generateGptImage('1girl, beautiful, masterpiece', {
-                    url: url,
-                    key: key,
+                const format = readFormat();
+                const prompt = sysPromptEl?.value.trim() || (format.outputFormat === 'gif'
+                    ? '一只坐在窗边的猫慢慢眨眼，再睁开眼睛，镜头固定，动作自然循环'
+                    : '一只坐在窗边的猫，柔和自然光');
+                const size = sizeEl?.value || defaultSize;
+                const previous = document.getElementById('gpt-image-test-preview');
+                if (previous) previous.style.display = 'none';
+                const result = await generateImageDispatch(prompt, null, { provider: 'gpt', settings: {
+                    ...format,
+                    // 明确指定无角色，避免当前私聊的画风和尺寸覆盖测试表单。
+                    _hasCharacterContext: true,
+                    _character: null,
+                    url,
+                    key,
                     model: modelEl ? modelEl.value.trim() : 'dall-e-3',
-                    size: sizeEl ? sizeEl.value : defaultSize,
-                    systemPrompt: sysPromptEl ? sysPromptEl.value.trim() : '',
+                    size,
                     negativePrompt: negPromptEl ? negPromptEl.value.trim() : ''
-                });
+                } });
 
                 if (result && result.imageUrl) {
                     const preview = document.getElementById('gpt-image-test-preview');
@@ -219,14 +272,16 @@ function setupGptImageSettings() {
                         };
                         img.style.cursor = 'zoom-in';
                     }
-                    showToast('✅ GPT 测试生图成功！');
+                    const sizeNote = result.size && result.size !== size ? `（按模型要求使用 ${result.size}）` : '';
+                    showToast(format.outputFormat === 'gif' ? 'GIF 动图已生成，点击预览可放大' : '✅ GPT 测试生图成功！' + sizeNote);
                 }
             } catch (err) {
                 console.error('[GPT Image] 测试生图失败:', err);
-                showToast('❌ 生图失败: ' + (err.message || '未知错误'));
+                if (window.showImageFailure) window.showImageFailure(err, { source: '测试生图', provider: 'GPT' });
+                else showToast('生图失败 ' + safeImageError(err));
             } finally {
                 testBtn.disabled = false;
-                testBtn.querySelector('.btn-text').textContent = '🎨 测试 GPT 生图';
+                label.textContent = originalLabel;
             }
         });
     }
@@ -271,6 +326,7 @@ function setupGptImageSettings() {
                 }
             }
             if (sizeEl && p.data.size !== undefined) sizeEl.value = p.data.size;
+            loadFormat(p.data);
             if (sysPromptEl && p.data.systemPrompt !== undefined) sysPromptEl.value = p.data.systemPrompt;
             if (negPromptEl && p.data.negativePrompt !== undefined) negPromptEl.value = p.data.negativePrompt;
             
@@ -285,6 +341,7 @@ function setupGptImageSettings() {
                 defaultSize = '1024x1024';
             }
             const data = {
+                ...readFormat(),
                 url: urlEl ? urlEl.value.trim() : '',
                 key: keyEl ? keyEl.value.trim() : '',
                 model: modelEl ? modelEl.value.trim() : 'dall-e-3',
@@ -635,18 +692,14 @@ function setupNovelAiSettings() {
         testBtn?.addEventListener('click', async () => {
             const token = tokenEl ? tokenEl.value.trim() : '';
             if (!token && (authModeEl?.value || 'bearer') !== 'none') {
-                showToast('请先填写 NovelAI API Token');
+                window.showImageFailure?.('请先填写 NovelAI 密钥', { provider: 'NovelAI', preflight: true });
                 return;
             }
 
             testBtn.disabled = true;
             testBtn.querySelector('.btn-text').textContent = '⏳ 生成中...';
-            const testController = new AbortController();
-            const testTimeout = Number(db.imageGenTimeout) > 0 ? setTimeout(() => testController.abort(), Number(db.imageGenTimeout) * 1000) : null;
-
             try {
-                const compatible = readCompatibleOptions();
-                const result = await generateNovelAiImage('1girl, upper body, beautiful', readNovelAiPanel(), testController.signal);
+                const result = await generateImageDispatch('1girl, upper body, beautiful', null, { provider: 'novelai', settings: readNovelAiPanel() });
                 if (result && result.imageUrl) {
                     const preview = document.getElementById('novelai-test-preview');
                     const img = document.getElementById('novelai-test-image');
@@ -664,9 +717,8 @@ function setupNovelAiSettings() {
                 }
             } catch (err) {
                 console.error('[NovelAI] 测试生图失败:', err);
-                showToast('❌ 生图失败: ' + (err.message || '未知错误'));
+                window.showImageFailure?.(err, { source: '测试生图', provider: 'NovelAI' });
             } finally {
-                clearTimeout(testTimeout);
                 testBtn.disabled = false;
                 testBtn.querySelector('.btn-text').textContent = '🎨 测试生图';
             }
@@ -948,14 +1000,14 @@ function setupAdditionalImageProviders() {
         document.getElementById(def.test)?.addEventListener('click', async () => {
             const button = document.getElementById(def.test);
             const next = readForm(def);
-            if (!next.url || !next.key) return showToast('请先填写 API 地址和密钥');
+            if (!next.url || !next.key) return window.showImageFailure?.('请先填写生图地址和密钥', { preflight: true });
             const label = button?.querySelector('.btn-text');
             if (button) button.disabled = true;
             if (label) label.textContent = '⏳ 生成中...';
             try {
                 const generator = window[def.generate];
                 if (typeof generator !== 'function') throw new Error('生图服务未加载');
-                const result = await generator('一只坐在窗边的猫，柔和自然光，高质量', next);
+                const result = await generateImageDispatch('一只坐在窗边的猫，柔和自然光，高质量', null, { provider, settings: next });
                 const preview = document.getElementById(def.preview);
                 const image = document.getElementById(def.image);
                 if (preview && image && result?.imageUrl) {
@@ -967,7 +1019,7 @@ function setupAdditionalImageProviders() {
                 showToast('✅ 测试生图成功');
             } catch (error) {
                 console.error(`[${provider}] 测试失败:`, error);
-                showToast(`❌ ${error.message || '测试失败'}`);
+                window.showImageFailure?.(error, { source: '测试生图', provider: IMAGE_PROVIDERS[provider].label });
             } finally {
                 if (button) button.disabled = false;
                 if (label) label.textContent = provider === 'google' ? '🎨 测试 Google 生图' : '🎨 测试 Stability 生图';

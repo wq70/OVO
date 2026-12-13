@@ -1,19 +1,68 @@
 window.OvoAvatarFrames = (() => {
-    // Original item numbers in the downloaded collection. Item 101576 has one frame.
-    const ids = new Set([
-        100192, 101547, 101576, 102539, 102954, 103908, 103918, 104263, 104491, 104904,
-        105376, 105643, 107198, 107694, 109901, 110322, 110326, 114365, 122593, 126278,
-        126447, 128245, 129082, 129663, 129799, 132837, 139939, 141354, 141438, 141992,
-        142116, 142510, 143325, 143386, 144072, 145163, 145891, 147819, 147846, 150664,
-        151358, 151669, 152199, 152344, 152544, 152758, 153357, 154851, 155704, 156281,
-        156358, 158302, 158462, 159699, 160032, 160608, 161103, 162641, 164309, 164571,
-        164996, 166778, 167517, 167637, 167669, 168516, 168733, 169836, 170414, 172262,
-        180478, 181289, 181405, 181650, 181856, 182017, 182189, 182658, 183402, 184859,
-        186578, 186602, 188294, 190943, 193721, 193850, 194481, 194833, 195220, 195745,
-        197603, 198636, 198777, 198844, 199016, 199172, 199384, 199409, 199619, 199833,
-        200013, 200242, 201209, 202046, 203070, 203359, 203654, 204150, 204487, 204594,
-        204628, 204733,
+    // SHA-256 prefixes of the original WebPs identify built-ins even in renamed, unlabelled packs.
+    const builtins = new Map([
+        ['5d55233218e381e925ac', 100192], ['9b55de93235ee0bb3bd5', 101547], ['ca66a753f1141bbe7a99', 101576],
+        ['7be7ad739f7fa8c83247', 102539], ['a33fc515490f46c61f2c', 102954], ['7a216e28a2611b6beb7b', 103908],
+        ['c3938b6d2c3d882fd0e0', 103918], ['04af76a401bfd84fde40', 104263], ['7d87a98cf23ef7a7bafc', 104491],
+        ['caba6576d9683e37b5dc', 104904], ['c9d72c7249fefe3877f5', 105376], ['53da2b81c38dc36e7c93', 105643],
+        ['ce1e5a4ba6a33db4ecf3', 107198], ['12531777af5829d39176', 107694], ['0cefc8e9fe365364010a', 109901],
+        ['60cbda583e8b223c695b', 110322], ['cac6bff7c76150e72d93', 110326], ['eb1268c8ec640cabc038', 114365],
+        ['9acfe4d678b32dd8b524', 122593], ['157fcb291faa86e3f29e', 126278], ['6d71d3b1118863bf9df8', 126447],
+        ['e97ba040e837f5c1ec73', 128245], ['5ad392573a89a520ff54', 129082], ['ec2f41664f13a7c0a1f9', 129663],
+        ['76ff5a61d7dea4ac030d', 129799], ['27a09e6c36c18ade53c3', 132837], ['aef68c1b0a972008e3b7', 139939],
+        ['8544bce536737c952fe5', 141354], ['1af576dc3fe6c9e4f468', 141438], ['62ddb17c4f4c1fade1de', 141992],
+        ['6e79ea7b440667ac04e8', 142116], ['610577292ad36287c351', 142510], ['2c555b34f56fbd377fcf', 143325],
+        ['3102a3271a580f6b7288', 143386], ['9e5c12d68227d3cac3cd', 144072], ['18d61425a033e5f1237c', 145163],
+        ['70cdc848ab9db7217d17', 145891], ['351f8ec8657174e5f96d', 147819], ['ecf1892cc713f60faf83', 147846],
+        ['495bfe3cf4d8e552dddc', 150664], ['44dd37ee07587844d803', 151358], ['0a3637b9b50c0fb7353b', 151669],
+        ['61d43ca43429576b1ac6', 152199], ['aa68715f7fe352e01110', 152344], ['34856fd6851e07a912b4', 152544],
+        ['31f4b5df14c60869fcb1', 152758], ['2bb4d5c97e6c7955bf65', 153357], ['d1e7b3da3b396d3cd0ca', 154851],
+        ['e3997bd1c8e166ad0f9c', 155704], ['99493517bef0716b15e4', 156281], ['e002f6c02a34a88e894a', 156358],
+        ['ccad6e1f6e315c44d793', 158302], ['918acca5f794ca76e2a1', 158462], ['b1a8dafe62becaca1430', 159699],
+        ['d3190f242b93b8481f48', 160032], ['ebb7c5fd4d9c894912a1', 160608], ['e2db340ff63de046f2b1', 161103],
+        ['53ca31f9c986f07d3a3a', 162641], ['a20ff7f96aa9956aa6c6', 164309], ['475432d99976bf7ce8a3', 164571],
+        ['e98d2592c27a1522cc88', 164996], ['f7eecf1f1f369eb69be8', 166778], ['4339b4f254a619ec2c31', 167517],
+        ['5c14828d57b1964cbe32', 167637], ['04e1a2f997329d117186', 167669], ['4db4c75834f5b4087548', 168516],
+        ['03a8e3cf0721ec697f73', 168733], ['4b33bd81026b22c146ab', 169836], ['95a1d899601dff731eaa', 170414],
+        ['734b44e6488221e3e4b1', 172262], ['31324755a5b1b77c7a87', 180478], ['851a29c6a6dfe810645e', 181289],
+        ['d956e1abe7ca818f67fc', 181405], ['963b3619225e6529d71c', 181650], ['d4eed4005572ab00004c', 181856],
+        ['a7821754f790251fe8c1', 182017], ['0e0b2785bf16d5124c6f', 182189], ['76fe2dd09775a3ca6bd7', 182658],
+        ['650dbbd6e53454ac7847', 183402], ['58090862a7a5a5a7c551', 184859], ['169e022dfbf6c35e0b88', 186578],
+        ['e666a785e9763f076011', 186602], ['121e81b0ccef71f933b1', 188294], ['71b97686432670d7fb6c', 190943],
+        ['8346f4b792c996974436', 193721], ['c48a964fdec03a10d465', 193850], ['cc52364805cd5623ef03', 194481],
+        ['cc184ec7d5744a474e47', 194833], ['f161b9eec30dc733fe48', 195220], ['a6d366975ddb2f555e3e', 195745],
+        ['5b47296da92aab6cc28c', 197603], ['d299e7a9be7ff7e11c02', 198636], ['36dd2f22b1fcc41a382c', 198777],
+        ['32790dac915d950ca4e2', 198844], ['49d84559b59906369251', 199016], ['515d06659d2526b6851d', 199172],
+        ['2cb38941b1c1ecd9fe8d', 199384], ['c8014e43f1d782ce7c2c', 199409], ['606cbe1c210b6801e0df', 199619],
+        ['c60b962d6db86d354b2e', 199833], ['79135f006e4fba42c61c', 200013], ['a3b55abac9318c7fcd31', 200242],
+        ['ae85b5b0763e0eb61c32', 201209], ['d846b0d2c26f2fd96c43', 202046], ['c94476e830ce4fddce3f', 203070],
+        ['0fa6264dd647c06f8067', 203359], ['fa6a93bfcc631f66ae19', 203654], ['e5f17b878f0f928c99e6', 204150],
+        ['062a557badbe3d9d1ac6', 204487], ['9aa8d4d91c1568f6b5e3', 204594], ['465a4d6039fd28268a35', 204628],
+        ['1554e23897cc0407aff5', 204733],
+        ['a3566c272f686fee7c71', 114038], ['ad0b70885ecc0198470d', 116319], ['90ebebf2959f3f3d68c3', 117792],
+        ['6170b8fb2b9c43a3b4af', 120743], ['153a604de04bde84c303', 122140], ['041c5c4e290d17388ef1', 122173],
+        ['bdfff6aef5b84771ce30', 128030], ['a88d61c7d3b4522d8642', 130211], ['c3f658f607db9765f26f', 136379],
+        ['aa8aeb2fff3ca615cd2a', 138662], ['edf989acb447e498b64e', 141160], ['b8b68cc708942b312607', 144644],
+        ['e8ed2f93ec62e409756f', 144808], ['da6aced58a834eb98dfd', 144937], ['e3cc34c97a256e3ccf7f', 145934],
+        ['1cc2da583b0a586b6f1d', 146814], ['1dc41e96ce74e79724d4', 147018], ['1d4c73868aa2b715a521', 147780],
+        ['7b71ff68fc184ddb4f16', 147876], ['ca8eb7ac2ef3856d673c', 156859], ['bebe51609572b9f53587', 157196],
+        ['79a9cc2078ad664217a7', 157375], ['429ee9f67419f0feb454', 160826], ['ffcea39e4020823f2543', 161952],
+        ['14761bd190f0e3ebf602', 162105], ['691543d27f37d8f3a9e1', 162430], ['d9cb27cfe52680c9edca', 163595],
+        ['c14038c6b5debedc1833', 164725], ['b074e5d337b0013231c2', 164950], ['a9eb6af9c6b68b077520', 167819],
+        ['b353478b5fd015d303f1', 168238], ['be0623f548ab08076578', 168691], ['0f152421d82d37c7b7b9', 169847],
+        ['daec022e6250a93f213f', 169915], ['6744f0bf2c7a47976ff7', 170013], ['ac9655fc59c5eb57614b', 173260],
+        ['a1f3e54bc64d1a591a9a', 175384], ['39f9780a8e0fa3dce666', 175670], ['256b39d10d3f4fc1a751', 175892],
+        ['ca97dd894d6ca36002f3', 176569], ['ffad5a7ee7c7adabfe20', 178692], ['6050259d509b44bf9afe', 179031],
+        ['3104b46b6a4a3410f559', 179350], ['a2d5b7bdd8f5726f27ec', 180562], ['eb90a08f389ded4f65f3', 180813],
+        ['c72a0fe5065d72629ef5', 182380], ['5fad7cef30f45cd83c5a', 184786], ['5679f7995e2a5448eaae', 185514],
+        ['0fb63b905ef7f4c14de2', 185707], ['c235ec35ce654c5c526e', 187295], ['e3059fe8a19648ae78f1', 187324],
+        ['330ec575577e3b2ad31f', 191895], ['7cc8ac532c71ac3b8e64', 194773], ['74277e765c76fb56de3f', 195721],
+        ['c91dd4dee89bca3c4d15', 198011], ['fc7c0865bf1f5e11f6c7', 199250], ['60b14d72dbda2f712cd0', 199449],
+        ['303d6e89cf7f5a006b20', 200138], ['cc2686194bfba3739956', 202260], ['6ab3bbc08b38a97953ad', 203745],
+        ['a313c935b6f5d931c236', 204279], ['5e3ed215128b62f1c8e6', 204649], ['8c6fd22b431d1f215b12', 204653],
+        ['0478aa8f686b9e3f9f41', 204707], ['ba6f8da3cf96e9592866', 205235], ['5289699da57f943f2676', 206318],
     ]);
+    const ids = new Set(builtins.values());
     const sides = {
         char: { field: 'characterAvatarFrame', title: '角色头像框' },
         my: { field: 'myAvatarFrame', title: '我的头像框' },
@@ -28,8 +77,156 @@ window.OvoAvatarFrames = (() => {
     const maxSize = 150;
     let showPicker;
 
+    // Keep the original files out of chat records. Only IDs travel with a chat or persona.
+    let library = { groups: [], frames: new Map(), revision: 0 };
+    const urls = new Map();
+    let store, loaded = false, storageError = false;
+    const ready = (async () => {
+        try {
+            store = new Dexie('OvoAvatarFrames');
+            store.version(1).stores({ catalog: '', images: '' });
+            library = await store.catalog.get('main') || library;
+            await store.images.each((blob, cursor) => urls.set(cursor.primaryKey, URL.createObjectURL(blob)));
+        } catch (error) {
+            storageError = true;
+            console.warn('头像框本地存储读取失败', error);
+        } finally { loaded = true; }
+    })();
+
+    async function persist(next, added = new Map(), removed = []) {
+        if (storageError) throw new Error('无法访问本地存储，请检查浏览器设置');
+        await store.transaction('rw', store.catalog, store.images, async () => {
+            const current = await store.catalog.get('main');
+            if ((current?.revision || 0) !== next.revision) throw new Error('其他页面已修改头像框，请刷新后重试');
+            next.revision++;
+            if (added.size) await store.images.bulkPut([...added.values()], [...added.keys()]);
+            if (removed.length) await store.images.bulkDelete(removed);
+            await store.catalog.put(next, 'main');
+        });
+        library = next;
+        for (const [id, blob] of added) urls.set(id, URL.createObjectURL(blob));
+        for (const id of removed) {
+            URL.revokeObjectURL(urls.get(id));
+            urls.delete(id);
+        }
+    }
+
+    const custom = id => typeof id === 'string' && /^u[a-f0-9]{64}$/.test(id);
+    const nameOf = id => library.frames.get(id)?.name || '内置 ' + id;
+    // Older groups and imports may have saved the built-in fallback as a name.
+    const displayNameOf = id => {
+        const name = library.frames.get(id)?.name || '';
+        return !custom(id) && name === '内置 ' + id ? '' : name;
+    };
+    const groupsOf = id => library.frames.get(id)?.groups || [];
+    const clean = value => typeof value === 'string' ? value.trim().slice(0, 50) : '';
+    const sources = ['全部', '内置', '自定义'];
+    const maxImage = 16 * 1024 * 1024;
+    const maxPack = 256 * 1024 * 1024;
+    const manifest = 'ovo-frames.json';
+
+    async function inspect(blob) {
+        if (!blob.size || blob.size > maxImage) return;
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        const header = String.fromCharCode(...bytes.subarray(0, 32));
+        let ext;
+        if (header.startsWith('\x89PNG\r\n\x1a\n')) ext = 'png';
+        else if (/^GIF8[79]a/.test(header)) ext = 'gif';
+        else if (header.startsWith('RIFF') && header.slice(8, 12) === 'WEBP') ext = 'webp';
+        else if (header.startsWith('\xff\xd8\xff')) ext = 'jpg';
+        else if (/^ftypavi[fs]/.test(header.slice(4))) ext = 'avif';
+        else return;
+        if (!crypto.subtle) throw new Error('请在安全连接或本机网页中导入图片');
+        const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+        const hash = Array.from(digest, n => n.toString(16).padStart(2, '0')).join('');
+        const id = builtins.get(hash.slice(0, 20)) || 'u' + hash;
+        if (ids.has(id) || urls.has(id)) return { id };
+        const file = blob.slice(0, blob.size, 'image/' + (ext === 'jpg' ? 'jpeg' : ext));
+        const image = new Image();
+        image.src = URL.createObjectURL(file);
+        try {
+            await image.decode();
+            if (image.naturalWidth * image.naturalHeight > 16777216) return;
+            return { id, file, ext };
+        } catch { return; }
+        finally { URL.revokeObjectURL(image.src); }
+    }
+
+    async function importFiles(entries, metadata = []) {
+        const info = new Map(metadata.map(row => [row?.file, row]));
+        const next = structuredClone(library);
+        const added = new Map();
+        let skipped = 0, invalid = 0, restored = 0, first;
+        for (const entry of entries) {
+            const item = await inspect(await entry.read());
+            if (!item) { invalid++; continue; }
+            const { id, file, ext } = item;
+            first ??= id;
+            const row = info.get(entry.name);
+            // Never overwrite local edits on reimport, even if the local group list is empty.
+            if (next.frames.has(id) || (!file && !row)) { skipped++; continue; }
+            const name = clean(row?.name) || (file ? clean(entry.name.split('/').pop().replace(/\.[^.]+$/, '')) || '未命名' : nameOf(id));
+            const groups = Array.isArray(row?.groups) ? [...new Set(row.groups.map(clean).filter(g => g && !sources.includes(g)))] : [];
+            for (const group of groups) if (!next.groups.includes(group)) next.groups.push(group);
+            next.frames.set(id, { name, groups, ext: ext || 'webp' });
+            if (file) added.set(id, file);
+            else restored++;
+        }
+        if (!first) throw new Error('没有可用图片，请检查格式和大小（单张最多 16 MB）');
+        if (added.size || restored) await persist(next, added);
+        const message = ['新增 ' + added.size + ' 款', restored && '恢复内置设置 ' + restored + ' 款',
+            skipped && '跳过重复 ' + skipped + ' 款', invalid && '无效图片 ' + invalid + ' 张'].filter(Boolean).join('，');
+        return { first: added.keys().next().value || first, message };
+    }
+
+    async function importPack(file) {
+        if (file.size > maxPack) throw new Error('压缩包不能超过 256 MB');
+        const { BlobReader, BlobWriter, ZipReader, TextWriter } = await import('../vendor/reading/ebooks/zip.js');
+        const reader = new ZipReader(new BlobReader(file), { useWebWorkers: false, checkSignature: true });
+        try {
+            const entries = (await reader.getEntries()).filter(e => !e.directory && !e.filename.startsWith('__MACOSX/'));
+            if (entries.length > 1001 || entries.reduce((sum, e) => sum + e.uncompressedSize, 0) > maxPack) {
+                throw new Error('每包最多 1000 张，解压后不能超过 256 MB');
+            }
+            const index = entries.find(e => e.filename === manifest);
+            if (index?.uncompressedSize > 4 * 1024 * 1024) throw new Error('头像框清单过大');
+            const metadata = index ? JSON.parse(await index.getData(new TextWriter())).frames : [];
+            const images = entries.filter(e => /\.(png|apng|webp|gif|jpe?g|avif)$/i.test(e.filename));
+            return await importFiles(images.map(e => ({
+                name: e.filename, read: () => e.uncompressedSize > maxImage ? new Blob() : e.getData(new BlobWriter()),
+            })), metadata);
+        } finally { await reader.close(); }
+    }
+
+    async function exportFiles(selected, pack) {
+        if (pack && !window.JSZip) throw new Error('打包工具未加载，请联网刷新后重试');
+        const zip = pack && new JSZip();
+        const frames = [];
+        let total = 0;
+        for (const id of selected) {
+            const blob = custom(id) ? await store.images.get(id) : await OvoFileDownload.readMedia(frameSrc(id), 'image');
+            const name = nameOf(id);
+            const filename = name.replace(/[\\/:*?"<>|\x00-\x1f]/g, '_') + '.' + (library.frames.get(id)?.ext || 'webp');
+            if (!pack) return { blob, filename };
+            total += blob.size;
+            if (total > maxPack || frames.length >= 1000) throw new Error('选中内容过多，请分开导出');
+            const file = (frames.length + 1) + '-' + filename;
+            zip.file(file, blob);
+            frames.push({ file, name, groups: groupsOf(id) });
+        }
+        const index = JSON.stringify({ frames });
+        const size = new Blob([index]).size;
+        if (size > 4 * 1024 * 1024 || total + size > maxPack) throw new Error('选中内容过多，请分开导出');
+        zip.file(manifest, index);
+        const blob = await zip.generateAsync({ type: 'blob' });
+        if (blob.size > maxPack) throw new Error('压缩包超过 256 MB，请分开导出');
+        return { blob, filename: '头像框-' + frames.length + '款.zip' };
+    }
+
     function frameId(value) {
-        const id = Number(value?.id ?? value);
+        const key = value?.id ?? value;
+        if (custom(key)) return !loaded || urls.has(key) ? key : 0;
+        const id = Number(key);
         return ids.has(id) ? id : 0;
     }
 
@@ -44,7 +241,7 @@ window.OvoAvatarFrames = (() => {
         slot.toggleAttribute('data-frame-enlarged', size > defaultSize);
     }
 
-    const optionType = id => id === staticFrameId ? '静态' : '动态';
+    const optionType = id => custom(id) ? '自定义' : id === staticFrameId ? '静态' : '动态';
     const thumbnailSrc = id => `${assetRoot}${id}-thumb.webp`;
     const frameSrc = id => `${assetRoot}${id}.webp`;
 
@@ -63,7 +260,14 @@ window.OvoAvatarFrames = (() => {
         art.dataset.frameId = id;
         art.decoding = 'async';
         if (lazy) art.loading = 'lazy';
-        art.src = frameSrc(id);
+        if (custom(id)) {
+            art.classList.add('frame-custom');
+            if (loaded) art.src = urls.get(id);
+            else ready.then(() => {
+                if (urls.has(id)) art.src = urls.get(id);
+                else art.remove();
+            });
+        } else art.src = frameSrc(id);
         slot.append(art);
         return art;
     }
@@ -148,29 +352,381 @@ window.OvoAvatarFrames = (() => {
             const id = option.dataset.choice;
             if (active) playing.add(option);
             else playing.delete(option);
-            option.firstElementChild.src = active ? frameSrc(id) : thumbnailSrc(id);
+            if (custom(id)) {
+                if (active) option.firstElementChild.src = urls.get(id);
+                else option.firstElementChild.removeAttribute('src');
+            } else option.firstElementChild.src = active ? frameSrc(id) : thumbnailSrc(id);
         }
 
-        function populate() {
-            for (const id of ids) {
+        const tool = name => dialog.querySelector('[data-tool="' + name + '"]');
+        const tools = dialog.querySelector('.frame-tools');
+        const batch = dialog.querySelector('.frame-batch');
+        const batchActions = dialog.querySelector('.frame-batch-actions');
+        const search = dialog.querySelector('input[type=search]');
+        const filter = dialog.querySelector('select');
+        const note = dialog.querySelector('.frame-note');
+        const editor = dialog.querySelector('.frame-editor');
+        const body = editor.querySelector('.settings-dialog-body');
+        const warning = editor.querySelector('.frame-note');
+        const submit = editor.querySelector('[type=submit]');
+        const checked = new Set();
+        let mode = '', busy = false, applyEdit, origin;
+
+        function notice(text = '', target = note) {
+            target.textContent = text;
+            target.hidden = !text;
+        }
+
+        async function run(action, fallback) {
+            if (busy || saving) return;
+            busy = true;
+            const target = editor.open ? warning : note;
+            notice('处理中…', target);
+            const owner = session;
+            try {
+                const message = await action();
+                if (session === owner) notice(message);
+            } catch (error) {
+                console.warn(fallback, error);
+                if (session === owner) notice(error?.name === 'QuotaExceededError' ? '本机存储空间不足'
+                    : /[\u4e00-\u9fff]/.test(error?.message) ? error.message : fallback, editor.open ? warning : note);
+            } finally { busy = false; }
+        }
+
+        function updateFilters() {
+            const previous = filter.value;
+            filter.replaceChildren(...[...sources, ...library.groups].map(group => new Option(group, group)));
+            if ([...filter.options].some(option => option.value === previous)) filter.value = previous;
+        }
+
+        function updateBatch() {
+            const count = checked.size;
+            batch.querySelector('strong').textContent = (mode === 'manage' ? '管理' : '导出') + ' · 已选 ' + count;
+            const all = options.size && [...options.keys()].every(id => checked.has(id));
+            tool('all').textContent = all ? '取消当前' : '全选当前';
+            tool('all').disabled = !options.size;
+            tool('rename').disabled = tool('image').disabled = count !== 1;
+            tool('delete').disabled = !count || ![...checked].every(custom);
+            tool('assign').disabled = tool('pack').disabled = !count;
+            for (const [id, button] of options) {
+                button.setAttribute('aria-pressed', String(mode ? checked.has(id) : id === session.selected));
+            }
+        }
+
+        function renderGrid(keepScroll = false) {
+            const scroll = grid.scrollTop;
+            visiblePreviews.disconnect();
+            visiblePreviews.takeRecords();
+            playing.clear();
+            options.clear();
+            grid.replaceChildren();
+            const query = search.value.trim().toLowerCase();
+            const group = filter.value;
+            const uploads = [...library.frames.keys()].filter(id => urls.has(id)).reverse();
+            for (const id of [...uploads, ...ids]) {
+                if (group !== '全部' && group !== (custom(id) ? '自定义' : '内置') && !groupsOf(id).includes(group)) continue;
+                if (query && !nameOf(id).toLowerCase().includes(query)) continue;
+                const name = displayNameOf(id);
                 const button = document.createElement('button');
                 button.type = 'button';
+                button.tabIndex = -1;
                 button.dataset.choice = id;
-                button.setAttribute('aria-label', `${optionType(id)}头像框 ${id}`);
+                if (name) button.title = name;
+                button.toggleAttribute('data-equipped', session.equipped === id);
+                button.setAttribute('aria-label', [name, optionType(id) + '头像框'].filter(Boolean).join('，'));
                 const image = document.createElement('img');
                 image.alt = '';
                 image.loading = 'lazy';
                 image.decoding = 'async';
-                image.src = thumbnailSrc(id);
-                if (id !== staticFrameId) {
-                    image.addEventListener('error', () => {
-                        if (image.getAttribute('src') === frameSrc(id)) setPlaying(button, false);
-                    });
+                if (!custom(id)) {
+                    image.src = thumbnailSrc(id);
+                    image.addEventListener('error', () => setPlaying(button, false));
                 }
                 button.append(image);
+                if (name) {
+                    const label = document.createElement('span');
+                    label.textContent = name;
+                    button.append(label);
+                } else {
+                    image.style.marginBlock = 'auto';
+                }
                 options.set(id, button);
                 grid.append(button);
+                if (id !== staticFrameId) visiblePreviews.observe(button);
             }
+            if (!options.size) {
+                const empty = document.createElement('p');
+                empty.textContent = query ? '没有找到同名头像框' : '这里还没有头像框';
+                grid.append(empty);
+            } else moveFocus(options.get(session.selected) || options.values().next().value);
+            updateBatch();
+            grid.scrollTop = keepScroll ? scroll : 0;
+        }
+
+        function toggleBatch(next) {
+            const previous = mode;
+            mode = next;
+            checked.clear();
+            if (mode && options.has(session.selected)) checked.add(session.selected);
+            dialog.toggleAttribute('data-frame-batch', !!mode);
+            tools.hidden = wear.parentElement.hidden = !!mode;
+            batch.hidden = batchActions.hidden = !mode;
+            for (const button of batchActions.children) {
+                button.hidden = ['image', 'pack'].includes(button.dataset.tool) !== (mode === 'export');
+            }
+            updateBatch();
+            notice(mode === 'export' ? '单选可导出原图，压缩包会保留名字和分组' : mode ? '点选一款改名，可多选分组或删除自定义款' : '');
+            if (mode) {
+                history.pushState({ ...history.state, frameBatch: mode }, '');
+                tool('done').focus({ preventScroll: true });
+            } else {
+                if (history.state?.frameBatch) history.back();
+                tool(previous).focus({ preventScroll: true });
+            }
+        }
+
+        function edit(trigger, titleText, build, save, action = '保存') {
+            if (busy || saving || editor.open) return;
+            origin = trigger;
+            editor.setAttribute('aria-label', titleText);
+            editor.querySelector('h2').textContent = titleText;
+            submit.textContent = action;
+            body.replaceChildren();
+            notice('', warning);
+            build();
+            applyEdit = save;
+            editor.showModal();
+            history.pushState({ ...history.state, frameEditor: true }, '');
+            body.scrollTop = 0;
+        }
+
+        function field(value, label) {
+            const input = document.createElement('input');
+            input.type = 'text';
+            input.maxLength = 50;
+            input.value = value;
+            input.placeholder = label;
+            input.setAttribute('aria-label', label);
+            return input;
+        }
+
+        function editGroups(assign) {
+            const rows = [];
+            let fresh;
+            function addRow(group = '', value = group) {
+                const row = document.createElement('div');
+                row.className = 'frame-group-row';
+                const input = field(value, '分组名称');
+                input.readOnly = assign && !!group;
+                const check = document.createElement('input');
+                if (assign) {
+                    check.type = 'checkbox';
+                    const hits = [...checked].filter(id => groupsOf(id).includes(group)).length;
+                    check.checked = !group || hits === checked.size;
+                    check.indeterminate = hits > 0 && !check.checked;
+                    check.setAttribute('aria-label', '加入' + value);
+                    row.append(check);
+                }
+                row.append(input);
+                if (!assign) {
+                    const removeGroup = document.createElement('button');
+                    removeGroup.type = 'button';
+                    removeGroup.textContent = '删组';
+                    removeGroup.addEventListener('click', () => {
+                        row.remove();
+                        fresh.focus();
+                    });
+                    row.append(removeGroup);
+                }
+                rows.push({ group, check, input, row });
+                body.insertBefore(row, fresh?.parentElement || null);
+            }
+            edit(tool(assign ? 'assign' : 'groups'), assign ? '设置分组 · 已选 ' + checked.size : '管理分组', () => {
+                const help = document.createElement('p');
+                help.textContent = assign ? '可同时勾选多个分组。横线表示部分已加入，保持原样即可。'
+                    : '直接修改组名，保存后生效。删组会保留头像框和其他分组。';
+                body.append(help);
+                for (const group of library.groups) addRow(group);
+                const create = document.createElement('div');
+                create.className = 'frame-group-row';
+                fresh = field('', '新分组名称');
+                const add = document.createElement('button');
+                add.type = 'button';
+                add.textContent = '新建';
+                add.addEventListener('click', () => {
+                    if (!fresh.value.trim()) { fresh.focus(); return; }
+                    addRow('', fresh.value);
+                    fresh.value = '';
+                    fresh.focus();
+                    fresh.scrollIntoView({ block: 'nearest' });
+                });
+                create.append(fresh, add);
+                body.append(create);
+            }, async () => {
+                if (fresh.value.trim()) {
+                    addRow('', fresh.value);
+                    fresh.value = '';
+                }
+                const active = rows.filter(item => item.row.isConnected);
+                const groups = active.map(item => clean(item.input.value));
+                if (groups.some(group => !group || sources.includes(group)) || new Set(groups).size !== groups.length) {
+                    throw new Error('组名不能为空、重复或使用默认分类名');
+                }
+                const next = structuredClone(library);
+                next.groups = groups;
+                for (const id of new Set([...library.frames.keys(), ...(assign ? checked : [])])) {
+                    const memberships = groups.filter((_, index) => {
+                        const { group, check } = active[index];
+                        if (assign && checked.has(id) && !check.indeterminate) return check.checked;
+                        return groupsOf(id).includes(group);
+                    });
+                    next.frames.set(id, { ...next.frames.get(id), name: nameOf(id), groups: memberships });
+                }
+                const current = active.findIndex(item => item.group === filter.value);
+                await persist(next);
+                updateFilters();
+                if (current >= 0) filter.value = groups[current];
+                return '已保存分组';
+            });
+        }
+
+        tool('rename').onclick = () => {
+            const [id] = checked;
+            const input = field(displayNameOf(id), '头像框名字');
+            edit(tool('rename'), '修改头像框名字', () => body.append(input), async () => {
+                const name = clean(input.value);
+                if (!name) throw new Error('请填写名字');
+                const next = structuredClone(library);
+                next.frames.set(id, { ...next.frames.get(id), name, groups: groupsOf(id) });
+                await persist(next);
+                if (search.value && !name.toLowerCase().includes(search.value.trim().toLowerCase())) search.value = '';
+                return '已改名为「' + name + '」';
+            });
+            input.select();
+        };
+        tool('delete').onclick = () => {
+            const selected = [...checked];
+            if (selected.some(id => !custom(id))) return;
+            const inUse = [session.equipped, ...db.characters.flatMap(chat => [chat.myAvatarFrame, chat.characterAvatarFrame]),
+                ...Object.values(db.moments?.avatarFrames || {})].some(value => checked.has(frameId(value)));
+            if (inUse) { notice('选中的头像框还在佩戴，请先在对应私聊或动态里卸下'); return; }
+            edit(tool('delete'), '删除自定义头像框', () => {
+                body.textContent = '确定从本机删除选中的 ' + selected.length + ' 款头像框？所有分组都会移除这些图片，删除后无法恢复。';
+            }, async () => {
+                const next = structuredClone(library);
+                for (const id of selected) next.frames.delete(id);
+                await persist(next, new Map(), selected);
+                if (checked.has(session.selected)) choose(session.equipped);
+                checked.clear();
+                return '已删除 ' + selected.length + ' 款头像框';
+            }, '确认删除');
+        };
+
+        editor.querySelector('form').onsubmit = event => {
+            event.preventDefault();
+            run(async () => {
+                const message = await applyEdit();
+                editor.close();
+                renderGrid(true);
+                if (session.ready) describePreview();
+                return message;
+            }, '保存失败，请重试');
+        };
+        tool('cancel').onclick = () => { if (!busy) editor.close(); };
+        editor.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
+        editor.addEventListener('close', () => {
+            if (history.state?.frameEditor) history.back();
+            if (dialog.open) (origin.disabled ? tool('done') : origin).focus({ preventScroll: true });
+        });
+        let editorBackdrop = false;
+        editor.onpointerdown = event => { editorBackdrop = event.target === editor; };
+        editor.onclick = event => {
+            if (!busy && editorBackdrop && event.target === editor) editor.close();
+            editorBackdrop = false;
+        };
+        tool('groups').onclick = () => editGroups(false);
+        tool('assign').onclick = () => editGroups(true);
+        tool('manage').onclick = () => toggleBatch('manage');
+        tool('export').onclick = () => toggleBatch('export');
+        tool('done').onclick = () => toggleBatch('');
+        tool('all').onclick = () => {
+            const all = [...options.keys()].every(id => checked.has(id));
+            for (const id of options.keys()) all ? checked.delete(id) : checked.add(id);
+            updateBatch();
+        };
+        filter.onchange = search.oninput = () => {
+            if (!busy) notice();
+            renderGrid();
+        };
+        for (const pack of [false, true]) {
+            const input = tools.querySelector(pack ? 'input:not([multiple])' : 'input[multiple]');
+            tool(pack ? 'import' : 'upload').onclick = () => input.click();
+            input.onchange = () => {
+                const files = Array.from(input.files);
+                input.value = '';
+                if (!files.length) return;
+                run(async () => {
+                    const result = pack ? await importPack(files[0])
+                        : await importFiles(files.map(file => ({ name: file.name, read: () => file })));
+                    if (!dialog.open) return;
+                    updateFilters();
+                    search.value = '';
+                    filter.value = '全部';
+                    choose(result.first);
+                    renderGrid();
+                    reveal(result.first);
+                    return result.message;
+                }, pack ? '导入失败，请选择有效的头像框 ZIP 压缩包' : '上传失败，请检查图片或本机剩余空间');
+            };
+            tool(pack ? 'pack' : 'image').onclick = () => run(async () => {
+                const { blob, filename } = await exportFiles([...checked], pack);
+                if (!dialog.open) return;
+                // The shared standalone iOS save panel mounts under body, below this modal.
+                // Keep its download/share choices inside the current dialog instead.
+                if (navigator.standalone || (matchMedia('(display-mode: standalone)').matches &&
+                    (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)))) {
+                    const url = URL.createObjectURL(blob);
+                    const link = document.createElement('a');
+                    link.href = url;
+                    link.download = filename;
+                    link.textContent = '保存 ' + filename;
+                    link.target = '_blank';
+                    editDownload(link, blob, filename);
+                    editor.addEventListener('close', () => setTimeout(() => URL.revokeObjectURL(url), 60000), { once: true });
+                    return;
+                }
+                const sent = await OvoFileDownload.save(blob, filename);
+                return sent ? '已发起下载，请查看下载列表' : '未完成下载';
+            }, '导出失败，请检查图片是否可用');
+        }
+
+        function editDownload(link, blob, filename) {
+            body.replaceChildren(link);
+            editor.setAttribute('aria-label', '保存头像框');
+            editor.querySelector('h2').textContent = '保存头像框';
+            notice('', warning);
+            origin = tool(filename.endsWith('.zip') ? 'pack' : 'image');
+            submit.hidden = true;
+            tool('cancel').textContent = '完成';
+            const files = [new File([blob], filename, { type: blob.type })];
+            if (navigator.share && navigator.canShare?.({ files })) {
+                const share = document.createElement('button');
+                share.type = 'button';
+                share.textContent = '系统分享';
+                share.onclick = () => navigator.share({ files }).catch(() => notice('未完成分享', warning));
+                body.append(share);
+            }
+            editor.addEventListener('close', () => {
+                submit.hidden = false;
+                tool('cancel').textContent = '取消';
+            }, { once: true });
+            editor.showModal();
+            history.pushState({ ...history.state, frameEditor: true }, '');
+        }
+
+        function reveal(id) {
+            const option = options.get(id);
+            if (option) grid.scrollTop = Math.max(0, option.offsetTop - grid.clientHeight / 2 + option.offsetHeight / 2);
         }
 
         function refreshActions() {
@@ -194,7 +750,8 @@ window.OvoAvatarFrames = (() => {
         function describePreview() {
             const { selected, equipped, size, equippedSize } = session;
             const worn = selected === equipped && size === equippedSize;
-            status.textContent = `${worn ? '已戴上' : '试戴中'} · ${optionType(selected)}头像框`;
+            const type = custom(selected) ? '' : optionType(selected) + '头像框';
+            status.textContent = [worn ? '已戴上' : '试戴中', type, displayNameOf(selected)].filter(Boolean).join(' · ');
         }
 
         function choose(id) {
@@ -224,9 +781,9 @@ window.OvoAvatarFrames = (() => {
             if (focus) option.focus();
         }
 
-        function open({ trigger, heading, avatar, initials = '', radius = '', adjustable = false, equipped: frame, save }) {
-            if (session || saving || returning) return;
-            if (!options.size) populate();
+        async function open({ trigger, heading, avatar, initials = '', radius = '', adjustable = false, equipped: frame, save }) {
+            await ready;
+            if (session || saving || returning || busy) return;
             const equipped = frameId(frame);
             const equippedSize = adjustable && equipped ? frameSize(frame) : defaultSize;
             session = { equipped, equippedSize, adjustable, save, trigger, marker: ++historyMarker };
@@ -239,19 +796,15 @@ window.OvoAvatarFrames = (() => {
             if (avatar) photo.src = avatar;
             else photo.removeAttribute('src');
             preview.style.borderRadius = radius;
-            for (const [id, option] of options) {
-                option.tabIndex = -1;
-                option.toggleAttribute('data-equipped', equipped === id);
-            }
-            const firstOption = options.get(equipped) || options.values().next().value;
-            moveFocus(firstOption);
+            search.value = '';
+            updateFilters();
+            filter.value = '全部';
+            notice(storageError ? '无法访问本地头像框，仍可试戴内置款' : '');
+            renderGrid();
             choose(equipped);
             pressedBackdrop = false;
             dialog.showModal();
-            grid.scrollTop = Math.max(0, firstOption.offsetTop - grid.clientHeight / 2 + firstOption.offsetHeight / 2);
-            for (const [id, option] of options) {
-                if (id !== staticFrameId) visiblePreviews.observe(option);
-            }
+            reveal(equipped);
             history.pushState({ ...history.state, [historyKey]: session.marker }, '');
         }
 
@@ -305,14 +858,31 @@ window.OvoAvatarFrames = (() => {
             changeSize(defaultSize);
             sizeInput.focus({ preventScroll: true });
         });
-        dialog.querySelector('.ovo-avatar-frame-close').addEventListener('click', () => dialog.close());
+        function dismiss() {
+            if (busy || saving || editor.open) return;
+            if (mode) toggleBatch('');
+            else dialog.close();
+        }
+        dialog.addEventListener('cancel', event => { event.preventDefault(); dismiss(); });
+        dialog.addEventListener('click', event => {
+            if (busy || saving) { event.preventDefault(); event.stopImmediatePropagation(); }
+        }, true);
+        dialog.querySelector('.ovo-avatar-frame-close').addEventListener('click', dismiss);
         wear.addEventListener('click', () => commit(session.selected));
         remove.addEventListener('click', () => commit(0));
         grid.addEventListener('click', event => {
             const option = event.target.closest('[data-choice]');
             if (!option || saving) return;
             moveFocus(option);
-            choose(Number(option.dataset.choice));
+            const id = frameId(option.dataset.choice);
+            if (mode) {
+                if (checked.has(id)) checked.delete(id);
+                else checked.add(id);
+                updateBatch();
+            } else {
+                notice();
+                choose(id);
+            }
         });
         grid.addEventListener('keydown', event => {
             const option = event.target.closest('[data-choice]');
@@ -330,11 +900,13 @@ window.OvoAvatarFrames = (() => {
         });
         dialog.addEventListener('pointerdown', event => { pressedBackdrop = event.target === dialog; });
         dialog.addEventListener('click', event => {
-            if (pressedBackdrop && event.target === dialog) dialog.close();
+            if (pressedBackdrop && event.target === dialog) dismiss();
             pressedBackdrop = false;
         });
         dialog.addEventListener('close', () => {
             const { trigger, marker } = session;
+            if (editor.open) editor.close();
+            if (mode) toggleBatch('');
             session = null;
             visiblePreviews.disconnect();
             visiblePreviews.takeRecords();
@@ -348,7 +920,15 @@ window.OvoAvatarFrames = (() => {
         });
         window.addEventListener('popstate', event => {
             returning = false;
-            if (dialog.open && event.state?.[historyKey] !== session.marker) dialog.close();
+            if (!dialog.open) return;
+            if (busy || saving) {
+                history.pushState({ ...history.state, [historyKey]: session.marker,
+                    frameBatch: mode || undefined, frameEditor: editor.open || undefined }, '');
+                return;
+            }
+            if (event.state?.[historyKey] !== session.marker) dialog.close();
+            else if (editor.open && !event.state.frameEditor) editor.close();
+            else if (mode && !event.state.frameBatch) toggleBatch('');
         });
         showPicker = open;
         return showPicker;

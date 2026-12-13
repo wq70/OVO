@@ -1,10 +1,8 @@
 // --- 消息渲染模块 ---
 
-// NovelAI 自动生图队列（避免同时发出大量请求）
+// 两个执行位置，避免单个慢请求阻塞所有聊天。相同消息由任务表去重。
 const _naiAutoGenQueue = [];
-let _naiAutoGenRunning = false;
-// 标记：仅新消息触发自动生图，历史消息加载时不触发
-let _naiAutoGenNewMsgIds = new Set();
+let activeImageJobs = 0;
 function appendChatBubble(container, bubble) {
     const previous = container.lastElementChild;
     if (bubble.classList.contains('debug-thought-visible') && previous?.classList.contains('debug-thought-visible')) {
@@ -26,18 +24,15 @@ function appendChatBubble(container, bubble) {
     container.appendChild(bubble);
     return bubble;
 }
-async function _naiAutoGenProcess() {
-    if (_naiAutoGenRunning) return;
-    _naiAutoGenRunning = true;
-    while (_naiAutoGenQueue.length > 0) {
-        const task = _naiAutoGenQueue.shift();
-        try {
-            await task();
-        } catch (e) {
-            console.error('[NovelAI AutoGen Queue] 任务出错:', e);
-        }
+function _naiAutoGenProcess() {
+    while (activeImageJobs < 2 && _naiAutoGenQueue.length) {
+        const next = _naiAutoGenQueue.shift();
+        activeImageJobs++;
+        next().catch(error => window.showImageFailure?.(error)).finally(() => {
+            activeImageJobs--;
+            _naiAutoGenProcess();
+        });
     }
-    _naiAutoGenRunning = false;
 }
 
 // 根据时间戳格式设置生成时间字符串

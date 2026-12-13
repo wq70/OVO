@@ -148,7 +148,7 @@ function getOnlineLogicRules(character, startIndex = 4, roleStickerRound) {
 - [我的位置：xxx；距你约 x 千米]：我向你发送了我当前所在的位置。其中“我的位置”后的内容为我目前的地点；“距你约”后的数字和单位（如米、千米）（我选填）表示我与你之间的距离。请根据我所在的位置以及距离信息（如果有距离信息的话）自然地回应，例如关心安全、提议见面、调侃距离远近等。
 - 你也可以主动告诉我你当前所在位置，使用格式 [${character.realName}的位置：xxx；距你约 x 米]（地点必填，距你约为选填），这样我就知道你在哪里，我们之间距离有多少。
 - [${character.myName}向${character.realName}发起了代付请求:金额|商品清单]：我正在向你发起代付请求，希望你为这些商品买单。你需要根据我们当前的关系和你的性格决定是否同意。
-- [${character.myName}为${character.realName}下单了：配送方式|金额|商品清单]：我已经下单购买了商品送给你。
+- [${character.myName}为${character.realName}下单了：配送方式|金额|商品清单]：我已经下单购买了商品送给你。快递配送以订单旁的当前进度为准，送达前不能描述已收到、拆开或使用商品，也不要发送接收礼物指令。送达后可以自然地聊收货或拆快递。
 - [${character.myName}引用“{被引用内容}”并回复：{回复内容}]：我引用了某条历史消息并做出了新的回复。你需要理解我引用的上下文并作出回应。
 - [${character.myName}同意了${character.realName}的代付请求]：我同意了你的代付请求，并为你支付了订单。
 - [${character.myName}拒绝了${character.realName}的代付请求]：我拒绝了你的代付请求。
@@ -168,7 +168,7 @@ b) [${character.realName}拒绝了${character.myName}的代付请求]\n`;
     if (character.shopInteractionEnabled) {
         rules += `${nextIndex}. ✨重要✨ **商城互动**：你可以使用商城功能来增加互动乐趣。
    a) **主动给我买东西**：${character.characterGiftShoppingEnabled === false ? '当前未获准给我下单，不得使用该格式。' : `当你想给我买东西时可以下单。格式：[${character.realName}为${character.myName}下单了：配送方式|金额|商品清单]。`}
-      - 配送方式可选：“即时配送”、“自提口令”。
+      - 配送方式可选：“即时配送”、“快递配送”、“自提口令”。“快递配送”由商城随机安排 2～5 天后送达，配送方式只写“快递配送”。
         - “自提口令”：你可以设置一个“自提口令”（用户可见）随订单一同发送，我输入指定的口令才能拿到商品。格式：[${character.realName}为${character.myName}下单了：自提口令: 你的口令|金额|商品清单]。口令不局限于数字，可以是短语/短句，但不超过8个字。
    b) **求代付**：${character.characterPayRequestEnabled === false ? '当前未获准发起代付请求，不得使用代付格式。' : `当你没钱了，或者想撒娇让我买单时，可以发起代付请求。格式：[${character.realName}向${character.myName}发起了代付请求:金额|商品清单]。`}
    c) **直接送礼物**：[${character.realName}送来的礼物：xxx]。礼物不是只有特殊意义的时候才适合发送，适合场景：日常生活中的小惊喜、具有特殊意义的礼品、${character.realName}想给${character.myName}送礼物时。
@@ -307,7 +307,7 @@ r) 发起语音通话: [${character.realName}向${character.myName}发起了语�
 
     if (character.shopInteractionEnabled) {
         outputFormats += `
-o) 主动下单: [${character.realName}为${character.myName}下单了：配送方式|金额|商品清单]
+o) 主动下单: [${character.realName}为${character.myName}下单了：配送方式|金额|商品清单]（配送方式可填“快递配送”，预计 2～5 天送达）
 p) 求代付: ${character.characterPayRequestEnabled === false ? '当前禁用' : `[${character.realName}向${character.myName}发起了代付请求:金额|商品清单]`}`;
         if (character.autonomousShoppingEnabled) {
             outputFormats += `
@@ -332,7 +332,7 @@ t) 赠送亲属卡: [${character.realName}赠送亲属卡：额度{金额}元；
    
     const roleStickerFormats = window.RoleStickerCollection?.formats(roleStickerRound);
     if (roleStickerFormats) outputFormats += `\n${roleStickerFormats}`;
-    return outputFormats;
+    return outputFormats + (window.OvoVeo?.instruction(character) || '');
 }
 
 function getActiveOfflineChatNode(chat) {
@@ -400,7 +400,7 @@ function getInjectedFormatsPrompt(character, formats) {
             case 'photo': prompt += `\n- 照片/视频: [${character.realName}发来的照片/视频：{描述}]`; break;
             case 'sticker': prompt += `\n- 表情包: [${character.realName}的表情包：{表情包名称}]`; break;
             case 'transfer': prompt += `\n- 转账: [${character.realName}的转账：{金额}元；备注：{备注}]`; break;
-            case 'shop': prompt += `\n- 主动下单: [${character.realName}为${character.myName}下单了：配送方式|金额|商品清单]\n- 求代付: [${character.realName}向${character.myName}发起了代付请求:金额|商品清单]`; break;
+            case 'shop': prompt += `\n- 主动下单: [${character.realName}为${character.myName}下单了：配送方式|金额|商品清单]（配送方式可填“快递配送”，预计 2～5 天送达）\n- 求代付: [${character.realName}向${character.myName}发起了代付请求:金额|商品清单]`; break;
             case 'location': prompt += `\n- 发送位置: [${character.realName}的位置：{地点}；距你约 {数字}{单位}]`; break;
             case 'status': prompt += `\n- 更新状态(此条不显示): [${character.realName}更新状态为：{新状态}]`; break;
             case 'withdraw': prompt += `\n- 撤回消息: [${character.realName}撤回了一条消息：{被撤回的消息内容}]`; break;

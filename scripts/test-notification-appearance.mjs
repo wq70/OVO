@@ -108,6 +108,37 @@ await dispatch('message', { data: { type: 'OVO_NOTIFICATION_READ', chat: 'char_a
 assert.ok(!notifications.has('ovo-chat:private:char_a'));
 assert.ok(notifications.has('ovo-chat:private:char_b'));
 
+// Exercise both worker entry points, including the exact sample used by the settings dialog.
+const appIcon = await policy.getIcon({ icon: 'ovo' }, scope);
+const brandIcons = new Set();
+for (const style of Object.keys(policy.styles)) {
+    const preset = policy.preset(style);
+    const expected = await policy.getIcon({ icon: 'preset', iconTheme: style }, scope);
+    const branded = ['wechat', 'qq', 'dingtalk'].includes(style);
+    if (branded) {
+        assert.notEqual(expected, appIcon);
+        brandIcons.add(expected);
+    }
+    for (const send of [message, push]) {
+        await send(policy.testPayload(preset));
+        assert.equal(history.at(-1).icon, branded ? expected : appIcon);
+    }
+}
+assert.equal(brandIcons.size, 3);
+const customIcon = crypto.randomUUID();
+const sample = await policy.getIcon({ icon: 'avatar', avatarKey: 'ovo-notification-sample' }, scope);
+worker.caches = { open: async name => {
+    assert.equal(name, policy.iconCache(scope));
+    return { match: async url => [policy.iconRequest(scope, 'custom-' + customIcon), policy.iconRequest(scope, 'avatar-char_a')].includes(url)
+        ? { text: async () => sample } : undefined };
+} };
+for (const [icon, expected] of [['custom', sample], ['avatar', sample], ['system', undefined]]) {
+    for (const send of [message, push]) {
+        await send(policy.build({ ...input, id: crypto.randomUUID(), test: true }, { icon, customIcon }));
+        assert.equal(history.at(-1).icon, expected);
+    }
+}
+
 class MemoryStore extends Map {
     entries() { return Array.from(super.entries()); }
 }

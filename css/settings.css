@@ -4037,7 +4037,9 @@ body.night-mode-active :is(#chat-settings-screen, #world-book-screen, #world-boo
 #setting-tab-basic .kkt-item-control:has(.kkt-switch) { flex-shrink: 0; }
 #setting-tab-basic .kkt-item-control > input { width: 100%; min-width: 0; color: var(--settings-ink); font: inherit; }
 #setting-tab-basic .kkt-item-control:has(> input[type="text"]):not(:has(select)) { max-width: 53%; }
-#setting-tab-basic :is(input[type="date"], select) { padding: 6px 8px; border: 1px solid var(--settings-line); border-radius: 8px; background-color: var(--settings-tint); color: var(--settings-ink); font: inherit; box-shadow: none; }
+#setting-tab-basic :is(input[type="date"], select, :where(#setting-char-birth-year)) { padding: 6px 8px; border: 1px solid var(--settings-line); border-radius: 8px; background-color: var(--settings-tint); color: var(--settings-ink); font: inherit; box-shadow: none; }
+#chat-settings-character-birthday .kkt-item[hidden] { display: none; }
+#setting-tab-basic #setting-char-birth-year { max-width: 9em; text-align: center; }
 #setting-tab-basic select { padding-inline-end: 25px; }
 #setting-tab-basic textarea { font: inherit; color: var(--settings-ink); background: var(--settings-tint); border-color: var(--settings-line) !important; }
 #chat-settings-screen .kkt-item:has([data-chat-settings-disclosure]:not(:checked)) + .chat-settings-dependent {
@@ -4067,6 +4069,8 @@ body.night-mode-active :is(#chat-settings-screen, #world-book-screen, #world-boo
     min-width: 0;
 }
 #setting-tab-basic .chat-settings-timezone-row > input {
+    margin-block-start: 7px;
+    box-sizing: border-box;
     width: 100%;
     padding: 6px 8px;
     border: 1px solid var(--settings-line);
@@ -4080,6 +4084,66 @@ body.night-mode-active :is(#chat-settings-screen, #world-book-screen, #world-boo
     color: var(--settings-muted);
     font-size: calc(12px * var(--app-font-scale));
 }
+#timezone-ai-open {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    margin-top: 5px;
+    min-height: 40px;
+    background: var(--settings-tint);
+    color: var(--settings-selected);
+    border: 1px solid var(--settings-line);
+    border-radius: 9px;
+    font: 600 calc(13px * var(--app-font-scale)) var(--font-family);
+    cursor: pointer;
+}
+#timezone-ai-open:active { background: var(--settings-accent); }
+.timezone-dialog { font-size: calc(14px * var(--app-font-scale)); line-height: 1.55; overflow-wrap: anywhere; }
+.timezone-dialog [hidden], #timezone-status:empty { display: none; }
+.timezone-dialog .settings-dialog-footer .btn { flex: 1; min-width: 0; width: auto; padding-inline: 4px; white-space: normal; }
+.timezone-dialog button:disabled { opacity: .6; cursor: wait; }
+.timezone-dialog p { margin: 0; }
+.timezone-dialog .timezone-source {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 0;
+    min-height: 44px;
+    border: 0;
+    border-bottom: 1px solid var(--settings-line);
+    background: transparent;
+    color: var(--settings-ink);
+    font: inherit;
+}
+.timezone-source span:first-child { margin-inline-start: auto; color: var(--settings-muted); }
+#timezone-books-open { cursor: pointer; }
+#timezone-books-open span { color: var(--settings-selected); }
+#timezone-books-open span:last-child { font-size: 1.4em; }
+.timezone-dialog .timezone-hint { font-size: .9em; color: var(--settings-muted); }
+#timezone-ai-dialog .timezone-hint, #timezone-status, #timezone-result { margin-top: 12px; }
+#timezone-status { color: var(--settings-selected); }
+.timezone-preview {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 10px;
+    background: var(--settings-tint);
+    border-radius: 12px;
+    padding: 10px 12px;
+}
+.timezone-preview time { grid-column: 2; grid-row: 1 / 3; font-size: 1.55em; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--settings-selected); text-align: end; }
+.timezone-preview :is(span, small) { color: var(--settings-muted); font-size: .9em; }
+.timezone-preview small { grid-column: 1 / -1; margin-top: 5px; }
+#timezone-result h3 { margin: 12px 0 4px; font-size: 1em; }
+#timezone-books-list { margin-top: 8px; }
+#timezone-books-list .world-book-category-group:not(.open) .world-book-items-list { display: none; }
+#timezone-books-list .world-book-category-group.open .world-book-items-list { max-height: none; }
+#timezone-books-list :is(.category-name, label) { color: var(--settings-ink); cursor: pointer; min-width: 0; }
+#timezone-books-list .category-name:focus-visible { outline: 2px solid var(--settings-selected); outline-offset: 2px; }
+#timezone-books-list input { flex: none; accent-color: var(--settings-selected); }
 @media (max-width: 430px) {
     #chat-settings-screen .expanded-editor-field-heading,
     #chat-settings-screen .kkt-item:has(> .kkt-item-control > button),

@@ -459,8 +459,20 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
         let forwarded = false;
 
         let groupInviteMessage = null;
+        let videoSent = null;
         for (const item of messages) {
             if (replyOptions.locationSignal?.aborted || replyOptions.shouldStop?.()) break;
+            if (item.type === 'text' && window.OvoVeo?.isCommand(item.content)) {
+                if (!videoSent && targetChatType === 'private' && !isCharBlockedMonologue) {
+                    const video = window.OvoVeo.fromReply(chat, item.content);
+                    if (video) {
+                        videoSent = video;
+                        chat.history.push(video);
+                        addReplyBubble(video);
+                    }
+                }
+                continue;
+            }
             if (targetChatType === 'private' && item.type === 'text' && window.CharacterGroupInvites) {
                 const invite = window.CharacterGroupInvites.readCommand(item.content, chat,
                     !groupInviteMessage && !isCharBlockedMonologue && !replyOptions.suppressAutoTasks && db.characters.find(character => character.id === targetChatId) === chat);
@@ -1093,6 +1105,9 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
             if (!saved && musicInviteMessage) chat.history = chat.history.filter(message => message !== musicInviteMessage);
         }
         if (!saved) return false;
+        if (videoSent && !isBackground && !replyOptions.suppressAutoTasks && !replyOptions.shouldStop?.()) {
+            window.OvoVeo.auto(chat, videoSent);
+        }
         if (momentsReply?.post && targetChatType === 'private' && replyOptions.allowMomentsPost &&
             !isCharBlockedMonologue && !replyOptions.serverJobId && !replyOptions.shouldStop?.()) {
             const items = momentsReply.post.map(item => {

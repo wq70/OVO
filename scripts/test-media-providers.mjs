@@ -76,6 +76,89 @@ function imageContext() {
 
 {
     const context = imageContext();
+    const settings = { url: 'https://example.test/v1/images/generations', key: 'secret' };
+    let body;
+    context.fetch = async (url, options) => {
+        assert.equal(url, settings.url);
+        body = JSON.parse(options.body);
+        if (body.model.startsWith('gpt-image-') && 'response_format' in body) {
+            return Response.json({ error: { message: 'Unsupported parameter: response_format' } }, { status: 400 });
+        }
+        return Response.json({ data: [{ url: 'https://example.test/cat.png' }] });
+    };
+    for (const [model, size, expected, legacy] of [
+        ['gpt-image-1', '512x512', '1024x1024', false],
+        ['gpt-image-1.5', '768x1024', '1024x1536', false],
+        ['gpt-image-1-mini', '1792x1024', '1536x1024', false],
+        ['gpt-image-2', '512x512', '1024x1024', false],
+        ['gpt-image-2', '768x1024', '768x1024', false],
+        ['openai/gpt-image-2', '1024x1024', '1024x1024', false],
+        ['dall-e-3', '512x512', '1024x1024', true],
+        ['dall-e-3', '1024x1792', '1024x1792', true],
+        ['dall-e-2', '512x512', '512x512', true],
+        ['custom-model', '576x1024', '576x1024', true]
+    ]) {
+        const result = await context.window.generateGptImage('a cat', { ...settings, model, size });
+        assert.equal(body.model, model);
+        assert.equal(body.size, expected, model);
+        assert.equal(result.size, expected);
+        assert.equal(result.imageUrl, 'https://example.test/cat.png');
+        assert.equal('response_format' in body, legacy, model);
+        if (legacy) assert.equal(body.response_format, 'b64_json');
+    }
+}
+
+{
+    const context = imageContext();
+    context.currentChatType = 'private';
+    context.currentChatId = 'A';
+    context.db.characters = [{ id: 'A', gptArtistPrompt: 'chat style', gptImageSizeOverride: '1792x1024' }];
+    context.db.gptImageSettings = { model: 'dall-e-3', size: '512x512', systemPrompt: 'saved prompt' };
+    const messages = [];
+    const label = { textContent: '测试生图' };
+    const button = { querySelector: () => label, addEventListener(type, handler) { this[type] = handler; } };
+    const fields = {
+        url: {}, key: {}, model: {}, size: {}, 'system-prompt': {}, 'negative-prompt': {},
+        'test-btn': button, 'test-preview': { style: { display: 'none' } }, 'test-image': { style: {} }
+    };
+    context.document = { getElementById: id => fields[id.replace(/^gpt-image-/, '')] || null };
+    context.showToast = message => messages.push(message);
+    context.console = { ...console, error() {} };
+    vm.runInContext(fs.readFileSync(path.join(root, 'js/settings/image-api-settings.js'), 'utf8'), context);
+    context.setupGptImageSettings();
+    fields.url.value = 'https://example.test/v1';
+    fields.key.value = 'test-secret';
+    fields.model.value = 'gpt-image-2';
+    fields.size.value = '768x1024';
+    fields['system-prompt'].value = '  雪山日出  ';
+    fields['negative-prompt'].value = '文字';
+    const requests = [];
+    context.fetch = async (url, options) => {
+        requests.push({ url, body: JSON.parse(options.body) });
+        if (requests.length === 1) return Response.json({ data: [{ b64_json: 'iVBORw0KGgo=' }] });
+        return Response.json({ error: { message: 'unknown model' } }, { status: 400 });
+    };
+    await button.click();
+    assert.deepEqual(requests, [{
+        url: 'https://example.test/v1/images/generations',
+        body: { model: 'gpt-image-2', prompt: '雪山日出 --no 文字', n: 1, size: '768x1024' }
+    }]);
+    assert.match(fields['test-image'].src, /^data:image\/png;base64,/);
+    assert.equal(fields['test-preview'].style.display, 'block');
+    assert.match(messages.at(-1), /成功/);
+    fields['system-prompt'].value = '';
+    fields['negative-prompt'].value = '';
+    await button.click();
+    assert.equal(requests.length, 2);
+    assert.ok(requests[1].body.prompt.trim());
+    assert.match(messages.at(-1), /400.*unknown model/);
+    assert.equal(button.disabled, false);
+    assert.equal(label.textContent, '测试生图');
+    assert.equal(context.db.gptImageSettings.systemPrompt, 'saved prompt');
+}
+
+{
+    const context = imageContext();
     context.fetch = async () => new Response(JSON.stringify({ images: [{ base64: 'iVBORw0KGgo=' }] }), { status: 200, headers: { 'content-type': 'application/json' } });
     const result = await context.window.generateNovelAiImage('1girl', {
         token: '', authMode: 'none', customUrlEnabled: true, customUrl: 'https://example.test/custom', endpointMode: 'full'

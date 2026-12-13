@@ -1192,7 +1192,7 @@ const VideoCallModule = {
             beforeDisplay?.();
             // 生图独立完成，慢图和失败都不能占住头像或阻塞文字。
             if (images.length && this.state.callType === 'video') {
-                this.startCallImage(images[0]).catch(error => console.warn('[VideoCall] 画面生成失败', error.name));
+                this.startCallImage(images[0]).catch(error => window.showImageFailure?.(error, { source: '视频通话', chat: this.state.currentChat }));
             }
             for (const msg of messages) {
                 await new Promise(resolve => setTimeout(resolve, renderedCount ? 1500 : 300));
@@ -1218,7 +1218,10 @@ const VideoCallModule = {
         const controller = new AbortController();
         this.imageController = controller;
         const timer = setTimeout(() => {
-            if (this.imageController === controller) this.cancelCallImage();
+            if (this.imageController === controller) {
+                this.cancelCallImage();
+                window.showImageFailure?.('视频通话生图超时', { source: '视频通话', chat: this.state.currentChat });
+            }
         }, 300000);
         try {
             await this.generateVcImage(tags, providers, controller.signal);
@@ -1254,6 +1257,9 @@ const VideoCallModule = {
                     const saveBtn = document.getElementById('vc-nai-save-btn');
                     if (saveBtn) saveBtn.style.display = 'flex';
                 };
+                imgEl.onerror = () => {
+                    if (!signal.aborted && session === this.callAudio && this.state.isCallActive) window.showImageFailure?.('图片无法显示', { source: '视频通话', chat: callCharacter });
+                };
                 imgEl.style.opacity = '0';
                 imgEl.src = result.imageUrl;
                 return result.imageUrl;
@@ -1261,7 +1267,7 @@ const VideoCallModule = {
         } catch (err) {
             if (signal?.aborted) return null;
             console.error('[VC-ImageGen] 生图失败:', err);
-            if (attempts.some(attempt => attempt.settings._faceLock)) showToast(err.message || '锁脸生图失败');
+            window.showImageFailure?.(err, { source: '视频通话', chat: callCharacter });
         } finally {
             if (!signal.aborted && loadingEl) loadingEl.style.display = 'none';
         }

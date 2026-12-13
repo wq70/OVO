@@ -51,6 +51,7 @@ function addMessageToFavorites(messageId) {
     const fav = {
         id: 'fav_' + Date.now() + '_' + Math.random().toString(36).slice(2, 9),
         messageId: message.id,
+        ...window.OvoVeo?.favorite(message),
         chatId: currentChatId,
         chatType: currentChatType,
         chatName: chatName,
@@ -93,6 +94,7 @@ function addFavoritesFromSelection() {
         db.favorites.push({
             id: 'fav_' + Date.now() + '_' + Math.random().toString(36).slice(2, 9),
             messageId: message.id,
+            ...window.OvoVeo?.favorite(message),
             chatId: currentChatId,
             chatType: currentChatType,
             chatName: chatName,
@@ -532,6 +534,7 @@ function openFavoriteDetail(favoriteId) {
         }
     }
     contentEl.textContent = preview;
+    if (fav.veo && window.OvoVeo) contentEl.append(window.OvoVeo.bubble(null, fav));
     noteInput.value = fav.note || '';
     noteInput.readOnly = isCharacterFavorite;
     noteInput.placeholder = isCharacterFavorite ? '角色的收藏寄语（只读）' : '写一句想记住的话…';

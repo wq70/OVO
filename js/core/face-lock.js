@@ -12,7 +12,7 @@
 
     function supported(engine, settings = {}) {
         if (engine === 'novelai') return /^nai-diffusion-4-5-(?:full|curated)$/.test(settings.model || 'nai-diffusion-4-curated-preview');
-        if (engine === 'gpt') return /^gpt-image-/.test(settings.model || 'dall-e-3');
+        if (engine === 'gpt') return /^gpt-image-/i.test(String(settings.model || '').split('/').pop());
         if (engine === 'google') return /gemini.*image/i.test(settings.model || 'gemini-3.1-flash-image');
         return false;
     }
@@ -69,6 +69,9 @@
         const references = enabledReferences(character, subject);
         if (references.length) settings._faceLock = { characterId: character.id, references };
         if (engine === 'novelai') {
+            for (const key of ['model', 'resolution', 'artistTags']) {
+                if (character?.novelAiOverrides?.[key]) settings[key] = character.novelAiOverrides[key];
+            }
             settings._referenceSnapshot = { vibe: clone(db.novelAiVibeSettings), precise: clone(db.novelAiPreciseReferenceSettings) };
         }
         return { provider: engine, settings };
@@ -138,8 +141,13 @@
         control('change').disabled = draft.busy;
         control('enabled').disabled = draft.busy;
         const order = getImageProviderOrder();
-        const engine = order.find(key => supported(key, db[IMAGE_PROVIDERS[key].settingsKey] || {})) || order[0];
-        const settings = db[IMAGE_PROVIDERS[engine]?.settingsKey] || {};
+        const selected = key => {
+            const settings = db[IMAGE_PROVIDERS[key]?.settingsKey] || {};
+            const model = key === 'novelai' && el('novelai-model')?.value;
+            return model ? { ...settings, model } : settings;
+        };
+        const engine = order.find(key => supported(key, selected(key))) || order[0];
+        const settings = selected(engine);
         control('status').textContent = draft.busy ? '正在处理参考图片…'
             : !engine ? '请先在 API 设置中启用生图服务。'
             : !supported(engine, settings) ? '当前模型不支持锁脸，请在 API 设置中选择支持人物参考的模型。'
@@ -234,5 +242,5 @@
         }
     }
 
-    window.OvoFaceLock = { provider, supported, parsePrompt, subjectInstruction, messageCharacter, enabledReferences, capture, captureAttempts, reference, loadSettings, saveSettings };
+    window.OvoFaceLock = { provider, supported, parsePrompt, subjectInstruction, messageCharacter, enabledReferences, capture, captureAttempts, reference, loadSettings, saveSettings, resolveReference, supportsTwoReferences };
 })();

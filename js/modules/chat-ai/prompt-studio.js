@@ -79,11 +79,21 @@
         ];
     }
 
-    function calculateAge(value) {
+    function calculateCharacterAge(value, today = new Date()) {
+        // 年份没有月日，交给 Date 解析会凭空得到元旦生日。
+        if (/^\d{4}$/.test(value)) {
+            const age = today.getFullYear() - Number(value);
+            if (!Number(value) || age < 0) return { birthday: '', age: '', isBirthday: false };
+            return { birthday: `${value}年`, age: String(age), isBirthday: false, yearOnly: true };
+        }
+        const date = /^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00` : value;
+        return calculateAge(date, today);
+    }
+
+    function calculateAge(value, today = new Date()) {
         if (!value) return { birthday: '', age: '', isBirthday: false };
         const birthday = new Date(value);
         if (Number.isNaN(birthday.getTime())) return { birthday: value, age: '', isBirthday: false };
-        const today = new Date();
         let age = today.getFullYear() - birthday.getFullYear();
         const monthDelta = today.getMonth() - birthday.getMonth();
         if (monthDelta < 0 || (monthDelta === 0 && today.getDate() < birthday.getDate())) age--;
@@ -262,7 +272,7 @@
         const now = new Date();
         const linkedChar = character.source === 'forum' && character.linkedCharId ? (db.characters || []).find(entry => entry.id === character.linkedCharId) : null;
         const world = getActiveWorldBooksContents(character);
-        const charAge = calculateAge(character.birthday);
+        const charAge = calculateCharacterAge(character.birthday, now);
         const userAge = calculateAge(character.myBirthday);
         const charLocalTime = character.enableDynamicTimezone && character.charTimezone ? (getLocalTimeInTimezone(character.charTimezone) || '') : '';
         const userTimezone = character.myEnableDynamicTimezone
@@ -271,7 +281,11 @@
         const currentTime = charLocalTime || (character.enableDynamicTimezone ? '按人设与剧情判断'
             : `${now.getFullYear()}年${pad(now.getMonth() + 1)}月${pad(now.getDate())}日 ${pad(now.getHours())}:${pad(now.getMinutes())}`);
         const charNotice = [];
-        if (character.enableDynamicAge && charAge.age) charNotice.push(`[系统提示] 你的出生日期是${charAge.birthday}，${charAge.isBirthday ? `今天是你${charAge.age}岁的生日` : `你现在${charAge.age}岁`}。`);
+        if (character.enableDynamicAge && charAge.age) {
+            charNotice.push(charAge.yearOnly
+                ? `[系统提示] 你出生于${charAge.birthday}，今年${charAge.age}岁。具体出生月份和日期未设定，不要自行编造。`
+                : `[系统提示] 你的出生日期是${charAge.birthday}，${charAge.isBirthday ? `今天是你${charAge.age}岁的生日` : `你现在${charAge.age}岁`}。`);
+        }
         if (charLocalTime) {
             const name = window.CharacterProfile?.narrationName?.(character.realName);
             charNotice.push(`[系统提示] ${name || ''}当地时间：${charLocalTime} (${character.charTimezone})。`);
@@ -497,6 +511,7 @@
     }
 
     window.PromptStudio = {
+        calculateCharacterAge,
         CATEGORY_LABELS,
         VARIABLE_CATALOG,
         clone,

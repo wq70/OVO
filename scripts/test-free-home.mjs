@@ -18,6 +18,7 @@ const context = vm.createContext({
     Math,
     Set,
     JSON,
+    resolveHomeImage(url) { return url; },
     saveGlobalSettings() { return true; },
     showToast() {},
 });
@@ -165,5 +166,83 @@ context.selectedIds = evaluate('freeHomeData().pages[0].items.slice(0,2).map(ite
 assert.equal(evaluate('freeHomeCreateFolderFromSelection(freeHomeData().pages[0], selectedIds)'), true);
 assert.equal(evaluate('freeHomeData().pages[0].items[0].type'), 'folder');
 assert.equal(evaluate('freeHomeValidLayout(freeHomeData())'), true);
+
+// 拖动期间不能保存半成品，否则自动补齐会在最后一页生成副本。
+const writes = [];
+context.saveGlobalSettings = keys => {
+    if (keys.includes('freeHomeLayout')) writes.push(asPlain(context.db.freeHomeLayout));
+    return true;
+};
+context.renderFreeHomeScreen = () => {};
+const allApps = asPlain(evaluate('FREE_HOME_APPS')).sort();
+function checkUnique(layout) {
+    const apps = layout.pages.flatMap(page => page.items.flatMap(item =>
+        item.type === 'app' ? [item.appId] : item.type === 'folder' ? item.apps : []));
+    assert.deepEqual(apps.sort(), allApps);
+}
+for (const appId of defaultAppIds) {
+    evaluate('db.freeHomeLayout = freeHomeInitialLayout(); freeHomeLastSaved = JSON.stringify(freeHomeData())');
+    const [firstPage, secondPage] = context.db.freeHomeLayout.pages;
+    const source = secondPage.items.find(item => item.appId === appId);
+    const target = secondPage.items.find(item => item.appId !== appId);
+    writes.length = 0;
+    assert.equal(context.freeHomeCommitMove(source.id, target.id, 1, 'folder'), true);
+    const folder = secondPage.items.find(item => item.type === 'folder');
+    assert.deepEqual(asPlain(folder.apps), [target.appId, appId]);
+    assert.equal(writes.length, 1);
+    checkUnique(writes[0]);
+    context.freeHomeConfirmDissolve(folder.id);
+    assert.equal(writes.length, 2);
+    checkUnique(writes[1]);
+    assert.equal(secondPage.items.every(item => item.type === 'app'), true);
+
+    // 用勾选方式建文件夹，再从另一页拖入、撤销、重新拖入并解散。
+    assert.equal(context.freeHomeCreateFolderFromSelection(firstPage, firstPage.items.slice(0, 2).map(i => i.id)), true);
+    const beforeDrag = writes.at(-1);
+    const drag = () => {
+        const [to, from] = context.db.freeHomeLayout.pages;
+        const id = from.items.find(i => i.appId === appId).id;
+        assert.equal(context.freeHomeCommitMove(id, to.items[0].id, 0, 'folder'), true);
+        assert.equal(to.items[0].apps.at(-1), appId);
+        checkUnique(writes.at(-1));
+    };
+    drag();
+    context.freeHomeUndo();
+    assert.deepEqual(writes.at(-1), beforeDrag);
+    drag();
+    context.db.freeHomeLayout = asPlain(writes.at(-1));
+    context.freeHomeConfirmDissolve(context.freeHomeData().pages[0].items[0].id);
+    checkUnique(writes.at(-1));
+    assert.equal(evaluate('freeHomeValidLayout(freeHomeData())'), true);
+}
+
+// 模拟旧桌面同时存在跨页副本、文件夹内重复、多个文件夹共享同一应用。
+const oldLayout = asPlain(evaluate('freeHomeInitialLayout()'));
+const [front, back] = oldLayout.pages;
+const note = { id: 'note', type: 'widget', widget: 'note', row: 2, col: 2, settings: { text: '保留位置' } };
+front.items.push(note, { id: 'copy', type: 'app', appId: 'arcade-app' });
+back.items.push(
+    { id: 'keep', type: 'folder', name: '收藏', apps: ['arcade-app', 'watch-together-app', 'arcade-app'] },
+    { id: 'single', type: 'folder', apps: ['arcade-app', 'script-app'] },
+    { id: 'empty', type: 'folder', apps: ['watch-together-app', 'arcade-app'] },
+    { id: 'extra', type: 'app', appId: 'music-screen' }
+);
+for (const page of oldLayout.pages) assert.equal(context.freeHomeEnsurePositions(page.items), true);
+const expectedNote = asPlain(note);
+const expectedMusic = asPlain(back.items.find(i => i.appId === 'music-screen'));
+const expectedFolder = { ...back.items.find(i => i.id === 'keep'), apps: ['arcade-app', 'watch-together-app'] };
+context.db.freeHomeLayout = oldLayout;
+writes.length = 0;
+context.freeHomeData();
+assert.equal(writes.length, 1);
+checkUnique(writes[0]);
+assert.deepEqual(front.items.find(i => i.id === 'note'), expectedNote);
+assert.deepEqual(back.items.find(i => i.id === 'keep'), expectedFolder);
+assert.deepEqual(back.items.find(i => i.appId === 'music-screen'), expectedMusic);
+assert.equal(back.items.find(i => i.id === 'single').appId, 'script-app');
+assert.equal(back.items.some(i => i.id === 'empty'), false);
+context.db.freeHomeLayout = asPlain(writes[0]);
+assert.deepEqual(asPlain(context.freeHomeData()), writes[0]);
+assert.equal(writes.length, 1);
 
 console.log('Free home layout tests passed.');

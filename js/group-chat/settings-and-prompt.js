@@ -836,17 +836,13 @@ function generateGroupSystemPrompt(group, opts) {
         let ageInfo = "";
         const c = db.characters.find(char => char.id === member.originalCharId);
         if (c && c.enableDynamicAge && c.birthday) {
-            const today = new Date();
-            const birthDate = new Date(c.birthday);
-            let age = today.getFullYear() - birthDate.getFullYear();
-            const m = today.getMonth() - birthDate.getMonth();
-            if (m < 0 || (m === 0 && today.getDate() < birthDate.getDate())) {
-                age--;
-            }
-            if (m === 0 && today.getDate() === birthDate.getDate()) {
-                ageInfo = `\n     - 年龄状态: [System Notice] 他的出生日期是${birthDate.getFullYear()}年${birthDate.getMonth() + 1}月${birthDate.getDate()}日，今天是他${age}岁的生日！`;
-            } else {
-                ageInfo = `\n     - 年龄状态: [System Notice] 他的出生日期是${birthDate.getFullYear()}年${birthDate.getMonth() + 1}月${birthDate.getDate()}日，现在的年龄是${age}岁`;
+            const { birthday, age, yearOnly, isBirthday } = window.PromptStudio.calculateCharacterAge(c.birthday);
+            if (yearOnly) {
+                ageInfo = `\n     - 年龄状态: [System Notice] 出生于${birthday}，今年${age}岁。具体出生月份和日期未设定，不要自行编造。`;
+            } else if (isBirthday) {
+                ageInfo = `\n     - 年龄状态: [System Notice] 他的出生日期是${birthday}，今天是他${age}岁的生日！`;
+            } else if (age) {
+                ageInfo = `\n     - 年龄状态: [System Notice] 他的出生日期是${birthday}，现在的年龄是${age}岁`;
             }
         }
         

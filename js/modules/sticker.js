@@ -322,6 +322,7 @@ async function setupStickerSystem() {
     });
 
     setupStickerDocImportModal(batchAddStickerModal, stickerMenuBtn);
+    setupStickerCheck(stickerMenuActionSheet, stickerMenuBtn);
 
     menuAddNewBtn.addEventListener('click', () => {
         stickerMenuActionSheet.classList.remove('visible');
@@ -1619,11 +1620,48 @@ function setupStickerDocImportModal(batchModal, menuButton) {
         showDialog(batchModal, modal, dropZone);
         markImportInHistory();
     });
-    dropZone.addEventListener('click', () => fileInput.click());
+    async function chooseDocuments() {
+        if (typeof window.showOpenFilePicker !== 'function') {
+            fileInput.click();
+            return;
+        }
+
+        const selection = selectedFiles;
+        let handles;
+        try {
+            handles = await window.showOpenFilePicker({
+                startIn: 'documents',
+                multiple: true,
+                excludeAcceptAllOption: true,
+                types: [{
+                    description: '表情包文档',
+                    accept: {
+                        'text/plain': ['.txt'],
+                        'application/vnd.openxmlformats-officedocument.wordprocessingml.document': ['.docx'],
+                        'application/zip': ['.zip'],
+                        'application/json': ['.json']
+                    }
+                }]
+            });
+        } catch (error) {
+            // 取消时不再弹出第二个选择框。浏览器限制此功能时用普通文档输入框。
+            if (error.name !== 'AbortError' && selectedFiles === selection) fileInput.click();
+            return;
+        }
+
+        try {
+            const files = await Promise.all(handles.map(handle => handle.getFile()));
+            if (selectedFiles === selection) handleFiles(files);
+        } catch {
+            if (selectedFiles === selection) showToast('无法读取所选文档，请重新选择');
+        }
+    }
+
+    dropZone.addEventListener('click', chooseDocuments);
     dropZone.addEventListener('keydown', event => {
         if (event.key !== 'Enter' && event.key !== ' ') return;
         event.preventDefault();
-        fileInput.click();
+        if (!event.repeat) chooseDocuments();
     });
     fileInput.addEventListener('change', () => {
         handleFiles(fileInput.files);
@@ -1722,6 +1760,343 @@ function setupStickerDocImportModal(batchModal, menuButton) {
         renderStickerCategories();
         renderStickerGrid();
     });
+}
+
+// 与聊天面板一样直接加载图片，避免把不允许跨站读取内容的正常图片判为失效。
+function loadStickerForCheck(source, signal) {
+    return new Promise(resolve => {
+        const image = new Image();
+        const finish = result => {
+            clearTimeout(timer);
+            signal.removeEventListener('abort', abort);
+            image.onload = image.onerror = null;
+            image.removeAttribute('src');
+            resolve(result);
+        };
+        const abort = () => finish('stopped');
+        const timer = setTimeout(() => finish('timeout'), 12000);
+        signal.addEventListener('abort', abort, { once: true });
+        image.onload = () => finish('ok');
+        image.onerror = () => finish('failed');
+        image.src = source;
+    });
+}
+
+async function checkStickerImages(items, signal, progress, network) {
+    const jobs = new Map();
+    for (const item of items) {
+        if (!jobs.has(item.source)) jobs.set(item.source, []);
+        jobs.get(item.source).push(item);
+    }
+    const queue = jobs.entries();
+    let done = 0;
+    let active = new AbortController();
+    const interrupt = () => active.abort();
+    const pause = () => {
+        interrupt();
+        network(true);
+    };
+    const resume = () => {
+        active = new AbortController();
+        network(false);
+    };
+    window.addEventListener('offline', pause, { signal });
+    window.addEventListener('online', resume, { signal });
+    signal.addEventListener('abort', interrupt);
+    // 离线时不消耗重试次数。停止检测也会唤醒等待联网的任务。
+    function waitForNetworkOrRetry(delay) {
+        return new Promise(resolve => {
+            let timer;
+            const wake = () => {
+                clearTimeout(timer);
+                window.removeEventListener('online', wake);
+                signal.removeEventListener('abort', wake);
+                resolve();
+            };
+            if (delay) timer = setTimeout(wake, delay);
+            else window.addEventListener('online', wake);
+            signal.addEventListener('abort', wake);
+        });
+    }
+
+    async function check(source) {
+        if (!source) return 'broken';
+        const local = /^data:image\//i.test(source);
+        if (!local && !/^(https?:\/\/|blob:)/i.test(source)) return 'unknown';
+        let timeout = false;
+        for (let attempt = 0; attempt < 3;) {
+            if (signal.aborted) return;
+            if (!navigator.onLine || active.signal.aborted) {
+                network(true);
+                await waitForNetworkOrRetry();
+                continue;
+            }
+            const result = await loadStickerForCheck(source, active.signal);
+            if (result === 'stopped') continue;
+            if (result === 'ok') return result;
+            if (local && result === 'failed') return 'broken';
+            timeout ||= result === 'timeout';
+            if (++attempt < 3) await waitForNetworkOrRetry(600 * attempt);
+        }
+        return timeout ? 'timeout' : 'failed';
+    }
+
+    async function worker() {
+        for (const [source, entries] of queue) {
+            if (signal.aborted) return;
+            const result = await check(source);
+            if (signal.aborted) return;
+            for (const item of entries) item.state = result;
+            done += entries.length;
+            progress(done);
+        }
+    }
+    try {
+        await Promise.all(Array.from({ length: 4 }, worker));
+    } finally {
+        window.removeEventListener('offline', pause);
+        window.removeEventListener('online', resume);
+        signal.removeEventListener('abort', interrupt);
+    }
+}
+
+function setupStickerCheck(menu, trigger) {
+    const dialog = document.getElementById('sticker-check');
+    const get = key => document.getElementById('sticker-check-' + key);
+    const confirmDialog = get('confirm');
+    const scope = get('scope');
+    const filter = get('filter');
+    const list = get('list');
+    const all = get('all');
+    const remove = get('delete');
+    const states = {
+        broken: '数据缺失或损坏', failed: '多次加载失败', timeout: '加载超时',
+        unknown: '无法识别的地址', pending: '未检测', ok: '正常加载'
+    };
+    const selected = new Set();
+    let items = [];
+    let filtered = [];
+    let scan;
+    let saving = false;
+
+    function show(view) {
+        for (const name of ['setup', 'running', 'results']) get(name).hidden = name !== view;
+        dialog.scrollTop = 0;
+    }
+
+    function markHistory() {
+        try {
+            history.pushState({ ...history.state, ovoStickerCheck: true }, '');
+        } catch (error) {
+            if (error.name !== 'SecurityError') throw error;
+        }
+    }
+
+    function closeTop() {
+        if (saving) return;
+        if (confirmDialog.open) {
+            confirmDialog.close();
+            remove.focus({ preventScroll: true });
+            return;
+        }
+        scan?.abort();
+        scan = null;
+        dialog.close();
+        items = filtered = [];
+        selected.clear();
+        list.replaceChildren();
+        trigger.focus({ preventScroll: true });
+        if (history.state?.ovoStickerCheck) history.back();
+    }
+
+    window.addEventListener('popstate', () => {
+        if (!dialog.open || history.state?.ovoStickerCheck) return;
+        if (confirmDialog.open) markHistory();
+        closeTop();
+    });
+    for (const layer of [dialog, confirmDialog]) {
+        layer.addEventListener('cancel', event => {
+            event.preventDefault();
+            closeTop();
+        });
+        layer.addEventListener('click', event => {
+            if (event.target !== layer) return;
+            const rect = layer.getBoundingClientRect();
+            if (event.clientX < rect.left || event.clientX > rect.right ||
+                event.clientY < rect.top || event.clientY > rect.bottom) closeTop();
+        });
+    }
+    get('close').onclick = get('cancel').onclick = closeTop;
+
+    function setup() {
+        const counts = new Map();
+        for (const sticker of db.myStickers) {
+            const group = sticker.group || '';
+            counts.set(group, (counts.get(group) || 0) + 1);
+        }
+        const previous = scope.selectedIndex > 0 ? scope.value : null;
+        scope.replaceChildren(new Option('全部表情包 · ' + db.myStickers.length + ' 张', ''));
+        for (const [group, count] of counts) {
+            scope.add(new Option((group || '未分类') + ' · ' + count + ' 张', group, false, group === previous));
+        }
+        get('start').disabled = !db.myStickers.length;
+        show('setup');
+        scope.focus();
+    }
+
+    document.getElementById('menu-check-stickers-btn').onclick = () => {
+        menu.classList.remove('visible');
+        scope.replaceChildren();
+        setup();
+        dialog.showModal();
+        scope.focus();
+        markHistory();
+    };
+    get('again').onclick = setup;
+
+    function syncSelection() {
+        all.disabled = !filtered.length || ['ok', 'pending'].includes(filter.value);
+        all.checked = !!selected.size && selected.size === filtered.length;
+        all.indeterminate = !!selected.size && !all.checked;
+        remove.disabled = !selected.size;
+        remove.textContent = selected.size ? '删除所选 (' + selected.size + ')' : '删除所选';
+    }
+
+    function appendRows(offset = 0) {
+        const fragment = document.createDocumentFragment();
+        const end = Math.min(offset + 40, filtered.length);
+        for (const item of filtered.slice(offset, end)) {
+            const row = document.createElement('label');
+            const box = document.createElement('input');
+            box.type = 'checkbox';
+            box.disabled = all.disabled;
+            box.checked = selected.has(item);
+            box.onchange = () => {
+                if (box.checked) selected.add(item);
+                else selected.delete(item);
+                syncSelection();
+            };
+            const text = document.createElement('span');
+            const address = document.createElement('small');
+            address.textContent = /^data:/i.test(item.source) ? '本地图片' : item.source || '没有图片地址';
+            text.append((item.name || '未命名表情') + ' · ' + (item.group || '未分类'), address);
+            row.append(box, text);
+            fragment.append(row);
+        }
+        if (end < filtered.length) {
+            const more = document.createElement('button');
+            more.type = 'button';
+            more.className = 'btn btn-neutral';
+            more.textContent = '加载更多（剩余 ' + (filtered.length - end) + ' 张）';
+            more.onclick = () => {
+                more.remove();
+                appendRows(end);
+                list.focus({ preventScroll: true });
+            };
+            fragment.append(more);
+        }
+        list.append(fragment);
+    }
+
+    function renderList() {
+        selected.clear();
+        filtered = items.filter(item => item.state === filter.value);
+        syncSelection();
+        list.replaceChildren();
+        list.scrollTop = 0;
+        appendRows();
+    }
+    filter.onchange = renderList;
+    all.onchange = () => {
+        selected.clear();
+        if (all.checked) filtered.forEach(item => selected.add(item));
+        list.querySelectorAll('input').forEach(box => { box.checked = all.checked; });
+        syncSelection();
+    };
+
+    function showResults(message) {
+        const counts = {};
+        for (const item of items) counts[item.state] = (counts[item.state] || 0) + 1;
+        const checked = items.length - (counts.pending || 0);
+        get('summary').textContent = message + ' · 正常 ' + (counts.ok || 0) + ' 张，待核对 ' + (checked - (counts.ok || 0)) + ' 张';
+        get('note').textContent = counts.pending ? '还有 ' + counts.pending + ' 张未检测。可重新检测。'
+            : checked > (counts.ok || 0) ? '加载失败不代表永久失效。切换类别会清空勾选。' : '未发现需要清理的表情包。';
+        filter.replaceChildren();
+        for (const [state, title] of Object.entries(states)) {
+            if (counts[state]) filter.add(new Option(title + ' · ' + counts[state] + ' 张', state));
+        }
+        filter.parentElement.hidden = list.hidden = !items.length;
+        show('results');
+        renderList();
+        (items.length ? filter : get('again')).focus({ preventScroll: true });
+    }
+
+    get('start').onclick = async () => {
+        const controller = new AbortController();
+        scan = controller;
+        items = db.myStickers.filter(item => !scope.selectedIndex || (item.group || '') === scope.value)
+            .map(({ id, name, group, data, url }) => ({
+                id, name, group, data, url, source: String(data || '').trim() || String(url || '').trim(), state: 'pending'
+            }));
+        const progress = done => {
+            get('count').textContent = '已检测 ' + done + ' / ' + items.length + ' 张';
+            get('progress').value = done;
+        };
+        const network = offline => {
+            get('network').textContent = offline ? '网络已断开，恢复后自动继续。' : '正在分批加载图片，失败时会自动重试。';
+        };
+        get('progress').max = items.length || 1;
+        progress(0);
+        network(!navigator.onLine);
+        show('running');
+        get('stop').focus();
+        await checkStickerImages(items, controller.signal, progress, network);
+        if (scan !== controller) return;
+        scan = null;
+        showResults('检测完成');
+    };
+    get('stop').onclick = () => {
+        scan.abort();
+        scan = null;
+        showResults('已停止');
+    };
+
+    remove.onclick = () => {
+        get('question').textContent = '删除 ' + selected.size + ' 张“' + states[filter.value] + '”表情包？';
+        get('error').textContent = '';
+        confirmDialog.showModal();
+    };
+    get('accept').onclick = async () => {
+        if (saving || !selected.size) return;
+        saving = true;
+        get('cancel').disabled = get('accept').disabled = true;
+        get('accept').textContent = '正在删除…';
+        let deleted;
+        try {
+            deleted = await clearCheckedStickers([...selected]);
+        } catch (error) {
+            console.error('清理表情包失败', error);
+            get('error').textContent = '保存失败，请返回检查或重试。';
+            return;
+        } finally {
+            saving = false;
+            get('cancel').disabled = get('accept').disabled = false;
+            get('accept').textContent = '确认删除';
+        }
+        if (!deleted) {
+            get('error').textContent = '表情包已变化，本次没有删除。请刷新页面后重新检测。';
+            return;
+        }
+        confirmDialog.close();
+        const count = selected.size;
+        items = items.filter(item => !selected.has(item));
+        showResults('已删除 ' + count + ' 张');
+        if (!['recent', 'all', 'ungrouped'].includes(currentStickerCategory) &&
+            !db.myStickers.some(item => item.group === currentStickerCategory) &&
+            !db.stickerCategories?.includes(currentStickerCategory)) currentStickerCategory = 'recent';
+        renderStickerCategories();
+        renderStickerGrid(document.getElementById('sticker-search-input')?.value);
+    };
 }
 
 function renderStickerImportPreview(list, items) {

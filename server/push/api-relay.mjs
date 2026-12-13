@@ -12,6 +12,7 @@ publicV6.addSubnet('2000::', 3, 'ipv6');
 const maxFileReplyBytes = 2 * 1024 * 1024;
 const maxTextReplyLength = 150_000;
 const maxReasoningLength = 100_000;
+const replyTimeoutMs = 300_000;
 
 function relayError(message) { return Object.assign(new Error(message), { safeForClient: true }); }
 
@@ -169,11 +170,12 @@ export async function executeApiRequest(value, signal, { allowLocal = false, all
     if (!addresses.length || (!allowLocal && addresses.some(({ address, family }) => !publicAddress(address, family)))) throw relayError('API 地址未解析到可使用的公网服务');
     const chosen = addresses.find(item => item.family === 4) || addresses[0];
     const body = JSON.stringify(request.body);
-    const timeout = AbortSignal.any([AbortSignal.timeout(150_000), ...(signal ? [signal] : [])]);
+    const deadline = AbortSignal.timeout(replyTimeoutMs);
+    const requestSignal = signal ? AbortSignal.any([deadline, signal]) : deadline;
     return new Promise((resolve, reject) => {
         const requestImpl = url.protocol === 'https:' ? https.request : http.request;
         const outgoing = requestImpl(url, {
-            method: 'POST', agent: false, signal: timeout,
+            method: 'POST', agent: false, signal: requestSignal,
             headers: { ...request.headers, 'content-type': 'application/json', 'content-length': Buffer.byteLength(body), 'accept-encoding': 'identity' },
             lookup(_hostname, options, callback) {
                 if (options.all) callback(null, [chosen]);
@@ -213,5 +215,12 @@ export async function executeApiRequest(value, signal, { allowLocal = false, all
         });
         outgoing.on('error', reject);
         outgoing.end(body);
+    }).catch(error => {
+        // Node can report ABORT_ERR both before headers and while reading a streamed reply.
+        if (deadline.aborted && requestSignal.reason === deadline.reason) {
+            throw Object.assign(relayError(`等待模型回复超时（${replyTimeoutMs / 1000} 秒），请稍后重试或换用响应更快的模型。`),
+                { raw: [error.code, error.message].filter(Boolean).join(' ') });
+        }
+        throw error;
     });
 }

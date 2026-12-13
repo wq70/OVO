@@ -22,6 +22,11 @@
         '书店旁边还有一家咖啡馆，逛完可以坐一会儿。'
     ];
     const previews = new WeakMap();
+    const appleMobile = /iPhone|iPad|iPod/.test(navigator.userAgent)
+        || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const previewSource = appleMobile
+        ? document.querySelector('meta[name="apple-mobile-web-app-title"]')?.content || 'OVO'
+        : 'OVO';
 
     function element(tag, text, className) {
         const value = document.createElement(tag);
@@ -162,7 +167,8 @@
             const card = element('article', '', 'ovo-notify-preview-card');
             card.dataset.notifyPreviewStyle = output.appearance.style;
             const head = element('div', '', 'ovo-notify-preview-source');
-            const icon = await runtime.icon(output.appearance);
+            // Only the preview follows the Home Screen identity. Keep the selected icon in the notification.
+            const icon = await runtime.icon(appleMobile ? { icon: 'ovo' } : output.appearance);
             if (icon) {
                 const image = element('img');
                 image.alt = '';
@@ -170,7 +176,7 @@
                 image.addEventListener('error', () => image.remove(), { once: true });
                 head.append(image);
             }
-            head.append(element('span', 'OVO'), element('time', '现在'));
+            head.append(element('span', previewSource), element('time', '现在'));
             const body = policy.countBody(output.body, count);
             card.append(head, element('strong', output.title), element('p', body));
             return card;
@@ -186,6 +192,10 @@
         dialog.dataset.ready = 'true';
 
         const form = name => dialog.querySelector('[data-notify-' + name + ']');
+        if (appleMobile) {
+            form('preview-hint').textContent = '苹果设备通常显示主屏幕上的图标和名称。这里按默认图标和名称预览，实际显示以通知中心为准。';
+            form('icon-hint').hidden = false;
+        }
         const field = Object.fromEntries([
             'scope', 'scope-help', 'role-row', 'role', 'migration', 'fields', 'style', 'title', 'icon', 'icon-theme-row', 'icon-theme', 'upload-row', 'upload',
             'upload-status', 'content', 'content-help', 'group', 'group-help', 'renotify-row', 'renotify', 'in-chat',

@@ -466,17 +466,13 @@ function generatePrivateSystemPromptBase(character, opts) {
     prompt += `A. 当前时间：${timeSentence}你应知晓当前时间，但除非对话内容明确相关，否则不要主动提及或评论时间（例如，不要催促我睡觉）。\n`;
     
     if (character.enableDynamicAge && character.birthday) {
-        const today = new Date();
-        const birthDate = new Date(character.birthday);
-        let age = today.getFullYear() - birthDate.getFullYear();
-        const m = today.getMonth() - birthDate.getMonth();
-        if (m < 0 || (m === 0 && today.getDate() < birthDate.getDate())) {
-            age--;
-        }
-        if (m === 0 && today.getDate() === birthDate.getDate()) {
-            prompt += `[System Notice] 你的出生日期是${birthDate.getFullYear()}年${birthDate.getMonth() + 1}月${birthDate.getDate()}日，今天是你${age}岁的生日，请在对话中自然地表现出这一点。\n`;
-        } else {
-            prompt += `[System Notice] 你的出生日期是${birthDate.getFullYear()}年${birthDate.getMonth() + 1}月${birthDate.getDate()}日，你现在的年龄是${age}岁。\n`;
+        const { birthday, age, yearOnly, isBirthday } = window.PromptStudio.calculateCharacterAge(character.birthday, now);
+        if (yearOnly) {
+            prompt += `[System Notice] 你出生于${birthday}，今年${age}岁。具体出生月份和日期未设定，不要自行编造。\n`;
+        } else if (isBirthday) {
+            prompt += `[System Notice] 你的出生日期是${birthday}，今天是你${age}岁的生日。\n`;
+        } else if (age) {
+            prompt += `[System Notice] 你的出生日期是${birthday}，你现在的年龄是${age}岁。\n`;
         }
     }
     if (roleTime) {

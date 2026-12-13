@@ -19,6 +19,7 @@ const initial = {
     keepAliveCodeEnabled:false,keepAliveAutoWakeEnabled:false,keepAliveAudioEnabled:false
 };
 const harness = `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-title" content="UwU">
 <link rel="stylesheet" href="/css/base.css"><link rel="stylesheet" href="/css/layout.css"><link rel="stylesheet" href="/css/settings.css"><link rel="stylesheet" href="/css/modules/cot_settings.css">
 <div class="phone-screen">${markup}<div id="cot-settings-screen"${cotMarkup}</div><div id="keep-alive-audio-modal" class="modal-overlay"><div class="modal-window"><button id="close-keep-alive-audio-btn">关闭音频配置</button></div></div>
 <script>
@@ -273,6 +274,32 @@ try{
     const notificationDialog = page.getByRole('dialog', {name:'通知外观与合并', exact:true});
     const customize = page.getByRole('button', {name:'自定义', exact:true});
     const notificationField = name => notificationDialog.locator('[data-notify-' + name + ']');
+    const apple = await browser.newPage({viewport:{width:320,height:600},hasTouch:true,userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)'});
+    await apple.goto(page.url());
+    await apple.locator('#magic-room-tab-runtime').tap();
+    await apple.locator('#sysnotif-enabled').check();
+    const appleOpener = apple.getByRole('button',{name:'自定义',exact:true});
+    await appleOpener.tap();
+    const appleDialog = apple.locator('[data-notify-dialog]');
+    await appleDialog.getByRole('button',{name:'微信风',exact:true}).tap();
+    await apple.waitForFunction(() => document.querySelector('[data-notify-preview-style="wechat"] img')?.naturalWidth === 180);
+    assert.equal(await appleDialog.locator('.ovo-notify-preview-source span').textContent(), 'UwU');
+    assert.match(await appleDialog.locator('[data-notify-preview-hint]').innerText(), /主屏幕/);
+    assert.ok(await appleDialog.locator('[data-notify-icon-hint]').isVisible());
+    await appleDialog.locator('[data-notify-local-test]').tap();
+    await apple.waitForFunction(() => window.testNotification?.appearance.iconTheme === 'wechat');
+    await appleDialog.locator('[data-notify-scope]').tap();
+    const applePicker = apple.getByRole('dialog',{name:'应用范围',exact:true});
+    assert.ok(await applePicker.evaluate(el => el.matches(':modal')));
+    await apple.keyboard.press('Escape');
+    await applePicker.waitFor({state:'hidden'});
+    await apple.waitForFunction(() => document.activeElement.matches('[data-notify-scope]'));
+    assert.equal(await appleDialog.locator('[data-notify-icon-theme]').inputValue(), 'wechat');
+    assert.ok(await appleDialog.locator('.ovo-notify-body').evaluate(el => el.scrollTop > 0 && el.scrollWidth <= el.clientWidth + 1));
+    await apple.touchscreen.tap(3,3);
+    await appleDialog.waitFor({state:'hidden'});
+    assert.ok(await appleOpener.evaluate(el => document.activeElement === el));
+    await apple.close();
     await page.evaluate(() => {
         delete db.magicRoom.sysNotifAppearance;
         Object.assign(db.magicRoom, {sysNotifShowContent:false, sysNotifSenderName:'原通知名称'});
@@ -281,6 +308,15 @@ try{
     assert.ok(await notificationDialog.evaluate(el => el.matches(':modal')));
     assert.equal(await notificationField('content').inputValue(), 'hidden', 'migration must preserve a hidden notification');
     assert.equal(await notificationField('title').inputValue(), '原通知名称');
+    assert.equal(await notificationField('icon-hint').isVisible(), false);
+    for (const name of ['微信风', 'QQ 风', '钉钉风']) {
+        const button = notificationDialog.getByRole('button',{name,exact:true});
+        await button.tap();
+        const previewIcon = notificationField('preview').locator('img');
+        await previewIcon.waitFor();
+        assert.equal(await previewIcon.getAttribute('src'), await button.locator('img').getAttribute('src'));
+        assert.ok(await previewIcon.evaluate(async img => { await img.decode(); return img.naturalWidth > 0; }));
+    }
     await notificationField('title').fill('取消的标题');
     await page.keyboard.press('Escape');
     assert.equal(await notificationDialog.isVisible(), false);

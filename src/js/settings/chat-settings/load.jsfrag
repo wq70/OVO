@@ -12,7 +12,14 @@ function loadSettingsToSidebar() {
         if (realNameEl) realNameEl.value = e.realName || '';
         
         const birthdayEl = document.getElementById('setting-char-birthday');
-        if (birthdayEl) birthdayEl.value = e.birthday || '';
+        const birthdayType = document.getElementById('setting-char-birthday-type');
+        const yearOnly = /^\d{4}$/.test(e.birthday);
+        if (birthdayEl) birthdayEl.value = yearOnly ? '' : e.birthday || '';
+        if (birthdayType) {
+            birthdayType.value = yearOnly ? 'year' : 'date';
+            document.getElementById('setting-char-birth-year').value = yearOnly ? e.birthday : '';
+            updateCharacterBirthdayFields();
+        }
         
         const enableDynamicAgeEl = document.getElementById('setting-char-enable-dynamic-age');
         if (enableDynamicAgeEl) enableDynamicAgeEl.checked = e.enableDynamicAge || false;
@@ -845,14 +852,20 @@ function loadSettingsToSidebar() {
         if (saveCallOnInterruptEl) saveCallOnInterruptEl.checked = e.saveCallOnInterrupt || false;
 
         // === 加载 NovelAI 生图设置（模型/尺寸/画师串）到拓展 Tab ===
-        if (db.novelAiSettings) {
-            const ns = db.novelAiSettings;
+        {
+            const ns = e.novelAiOverrides || {};
             const naiModelEl = document.getElementById('novelai-model');
             const naiResEl = document.getElementById('novelai-resolution');
             const naiArtistEl = document.getElementById('novelai-artist-tags');
-            if (naiModelEl && ns.model) naiModelEl.value = ns.model;
-            if (naiResEl && ns.resolution) naiResEl.value = ns.resolution;
-            if (naiArtistEl && ns.artistTags !== undefined) naiArtistEl.value = ns.artistTags;
+            for (const [select, key] of [[naiModelEl, 'model'], [naiResEl, 'resolution']]) {
+                if (!select) continue;
+                if (!select.querySelector('option[value=""]')) select.prepend(new Option('跟随全局', ''));
+                select.value = ns[key] || '';
+            }
+            if (naiArtistEl) {
+                naiArtistEl.value = ns.artistTags || '';
+                naiArtistEl.placeholder = '留空跟随全局画师串';
+            }
         }
 
         // === 加载 GPT 专属画师串到拓展 Tab ===
@@ -1038,6 +1051,7 @@ function loadSettingsToSidebar() {
             populateStatusBarPresetSelect();
         }
         if (window.McpManager) window.McpManager.renderPermissionEditor(document.getElementById('chat-mcp-settings'), e);
+        document.getElementById('chat-settings-form').dispatchEvent(new Event('chat-settings-loaded'));
     }
 }
 

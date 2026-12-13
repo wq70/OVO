@@ -277,45 +277,53 @@
             </header>
             <div class="shop-tabs"></div>
             <main class="content" id="shop-content-container"></main>
-            <div id="shop-delivery-modal" class="modal-overlay">
+            <div id="shop-delivery-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="shop-delivery-item-name">
                 <div class="modal-window">
                     <h3 id="shop-delivery-item-name">确认订单</h3>
                     <p style="color: var(--ovo-night-text, #666); font-size: 14px; margin-bottom: 15px;">请选择配送方式：</p>
                     <div class="delivery-options">
-                        <div class="delivery-option-card active" data-type="timed"
+                        <button type="button" class="delivery-option-card active" data-type="timed"
                             onclick="selectDeliveryOption('timed')">
-                            <div class="delivery-icon">🛵</div>
-                            <div class="delivery-info">
-                                <div class="delivery-title">定时送达</div>
-                                <div class="delivery-desc">预计 30 分钟内送达</div>
-                            </div>
-                            <div class="delivery-check"></div>
-                        </div>
-                        <div class="delivery-option-card" data-type="instant" onclick="selectDeliveryOption('instant')">
-                            <div class="delivery-icon">⚡</div>
-                            <div class="delivery-info">
-                                <div class="delivery-title">即时送达</div>
-                                <div class="delivery-desc">加急配送，立即送出</div>
-                            </div>
-                            <div class="delivery-check"></div>
-                        </div>
-                        <div class="delivery-option-card" data-type="pickup" onclick="selectDeliveryOption('pickup')">
-                            <div class="delivery-icon">🏪</div>
-                            <div class="delivery-info">
-                                <div class="delivery-title">门店自提</div>
-                                <div class="delivery-desc">凭口令到店领取</div>
-                            </div>
-                            <div class="delivery-check"></div>
-                        </div>
-                        <div class="delivery-option-card" data-type="pay-for-me"
+                            <span class="delivery-icon">🛵</span>
+                            <span class="delivery-info">
+                                <span class="delivery-title">定时送达</span>
+                                <span class="delivery-desc">预计 30 分钟内送达</span>
+                            </span>
+                            <span class="delivery-check"></span>
+                        </button>
+                        <button type="button" class="delivery-option-card" data-type="instant" onclick="selectDeliveryOption('instant')">
+                            <span class="delivery-icon">⚡</span>
+                            <span class="delivery-info">
+                                <span class="delivery-title">即时送达</span>
+                                <span class="delivery-desc">加急配送，立即送出</span>
+                            </span>
+                            <span class="delivery-check"></span>
+                        </button>
+                        <button type="button" class="delivery-option-card" data-type="express" onclick="selectDeliveryOption('express')">
+                            <span class="delivery-icon">📦</span>
+                            <span class="delivery-info">
+                                <span class="delivery-title">快递配送</span>
+                                <span class="delivery-desc">预计 2～5 天送达</span>
+                            </span>
+                            <span class="delivery-check"></span>
+                        </button>
+                        <button type="button" class="delivery-option-card" data-type="pickup" onclick="selectDeliveryOption('pickup')">
+                            <span class="delivery-icon">🏪</span>
+                            <span class="delivery-info">
+                                <span class="delivery-title">门店自提</span>
+                                <span class="delivery-desc">凭口令到店领取</span>
+                            </span>
+                            <span class="delivery-check"></span>
+                        </button>
+                        <button type="button" class="delivery-option-card" data-type="pay-for-me"
                             onclick="selectDeliveryOption('pay-for-me')">
-                            <div class="delivery-icon">🥺</div>
-                            <div class="delivery-info">
-                                <div class="delivery-title">让Ta买单</div>
-                                <div class="delivery-desc">发送代付请求</div>
-                            </div>
-                            <div class="delivery-check"></div>
-                        </div>
+                            <span class="delivery-icon">🥺</span>
+                            <span class="delivery-info">
+                                <span class="delivery-title">让Ta买单</span>
+                                <span class="delivery-desc">发送代付请求</span>
+                            </span>
+                            <span class="delivery-check"></span>
+                        </button>
                     </div>
 
                     <div id="pickup-code-input-container" style="display: none; margin-top: 15px;">
@@ -346,12 +354,23 @@
             </div>
 
             <!-- Shop Category Manage Modal -->
-            <div id="shop-category-manage-modal" class="modal-overlay">
+            <div id="shop-category-manage-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="shop-settings-title">
                 <div class="modal-window" style="max-height: 85vh; overflow-y: auto;">
-                    <h3>商城分类管理</h3>
+                    <h3 id="shop-settings-title">商城分类管理</h3>
                     <div
                         style="font-size: 12px; color: var(--ovo-night-text, #666); margin-bottom: 10px; background: var(--ovo-night-surface, #f9f9f9); padding: 8px; border-radius: 6px;">
                         添加自定义分类后，下次进货时 AI 将会根据你的提示词生成对应商品。
+                    </div>
+
+                    <div class="shop-format-row">
+                        <div>
+                            <span id="shop-format-title">生成格式</span>
+                            <small>下次进货生效</small>
+                        </div>
+                        <div class="shop-format-options" role="radiogroup" aria-labelledby="shop-format-title">
+                            <label><input type="radio" name="shop-format" value="json" checked><span>JSON</span></label>
+                            <label><input type="radio" name="shop-format" value="xml"><span>XML</span></label>
+                        </div>
                     </div>
 
                     <div class="form-group"

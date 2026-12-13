@@ -146,6 +146,29 @@ function createTransferCardElement(className, title, amount, remark, statusText)
     return card;
 }
 
+// 所有在页面上的快递小票共用一个计时器，只在下一次状态变化时刷新。
+let shopReceiptTimer;
+let shopReceiptNext = Infinity;
+function updateShopExpressReceipt(row) {
+    const schedule = getShopExpressSchedule({ timestamp: row.dataset.orderedAt, id: row.dataset.orderId });
+    if (!schedule) return;
+    const progress = getShopExpressProgress(schedule);
+    row.querySelector('strong').textContent = progress.status;
+    row.querySelector('span').textContent = progress.detail;
+    if (progress.next && progress.next < shopReceiptNext) {
+        clearTimeout(shopReceiptTimer);
+        shopReceiptNext = progress.next;
+        const delay = Math.max(0, progress.next - Date.now());
+        shopReceiptTimer = setTimeout(refreshShopExpressReceipts, Math.min(delay, 2147483647));
+    }
+}
+
+function refreshShopExpressReceipts() {
+    clearTimeout(shopReceiptTimer);
+    shopReceiptNext = Infinity;
+    document.querySelectorAll('.receipt-express-progress[data-ordered-at]').forEach(updateShopExpressReceipt);
+}
+
 function createMessageBubbleElement(message, isContinuous = false, transferResult = message.transferResult) {
     const chat = currentChatType === 'private'
         ? db.characters.find(character => character.id === currentChatId)
@@ -698,7 +721,8 @@ function renderMessageBubble(message, isContinuous, transferResult, chat) {
     let bubbleElement;
     const urlRegex = /^(https?:\/\/[^\s]+\.(?:jpg|jpeg|png|gif|webp|bmp|svg)|data:image\/[a-z]+;base64,)/i;
     
-    const photoVideoRegex = /\[(?:.+?)发来的照片\/视频[：:]([\s\S]+?)\]/;
+    window.recoverChatImage?.(message, chat, currentChatType);
+    const photoVideoRegex = /\[(?:.+?)发来的照片\/视频[：:]([\s\S]*)\]/;
     const familyCardGiftRegex = /\[(.+?)赠送(.+?)亲属卡[：:]额度([\d.,]+)元[；;]刷新周期[：:](.+?)\]/;
     const privateGiftRegex = /\[(?:.+?)送来的礼物[：:]([\s\S]+?)\]/;
     const groupGiftRegex = /\[(.*?)\s*向\s*(.*?)\s*送来了礼物[：:]([\s\S]+?)\]/;
@@ -758,6 +782,8 @@ function renderMessageBubble(message, isContinuous, transferResult, chat) {
                 bubbleElement.querySelector('.transfer-status').before(remarkElement);
             }
         }
+    } else if (!isWithdrawn && message.veo && window.OvoVeo) {
+        bubbleElement = window.OvoVeo.bubble(chat, message);
     } else if (isFileBatch) {
         bubbleElement = window.OvoChatFiles.render(message);
     } else if (isForwardedChat) {
@@ -881,6 +907,16 @@ function renderMessageBubble(message, isContinuous, transferResult, chat) {
                 </div>
             </div>
         `;
+
+        if (deliveryType.trim() === '快递配送' && message.shopPaymentStatus !== 'failed') {
+            const row = document.createElement('div');
+            row.className = 'receipt-express-progress';
+            row.dataset.orderedAt = timestamp;
+            row.dataset.orderId = id || '';
+            row.innerHTML = '<strong></strong><span></span>';
+            updateShopExpressReceipt(row);
+            if (row.textContent) bubbleElement.querySelector('.receipt-footer').prepend(row);
+        }
 
     } else if (shopPayRequestMatch) {
         // 代付请求小票渲染
@@ -1038,25 +1074,31 @@ function renderMessageBubble(message, isContinuous, transferResult, chat) {
     } else if ((message.roleStickerName && stickerData) || (isSent && sentStickerMatch) || (!isSent && receivedStickerMatch)) {
         bubbleElement = document.createElement('div');
         bubbleElement.className = 'image-bubble sticker-bubble';
-        let stickerSrc = '';
-        
-        // 新消息保存发送时选定的图片；旧消息仍按名称查找以兼容历史记录。
-        if (stickerData) {
-            stickerSrc = stickerData;
-        } else {
-            const stickerName = isSent ? sentStickerMatch[1].trim() : receivedStickerMatch[1].trim();
-            const targetSticker = findChatStickerByName(stickerName, chat, db.myStickers);
-            if (targetSticker) {
-                stickerSrc = targetSticker.data;
-            } else {
-                stickerSrc = 'https://i.postimg.cc/Y96LPskq/o-o-2.jpg'; 
-            }
-        }
+        const name = message.roleStickerName || (isSent ? sentStickerMatch : receivedStickerMatch)[1].trim();
+        const part = message.parts?.find?.(item => item?.type === 'sticker');
+        // 旧消息可能只有名称，沿用聊天分组的查找顺序。
+        const savedImage = stickerData || part?.data;
+        const legacySticker = !savedImage && findChatStickerByName(name, chat, db.myStickers);
         const image = document.createElement('img');
-        image.src = stickerSrc;
-        image.alt = message.roleStickerName || '表情包';
+        image.src = savedImage || legacySticker?.data || 'https://i.postimg.cc/Y96LPskq/o-o-2.jpg';
+        image.alt = name || '表情包';
+        image.tabIndex = 0;
+        image.setAttribute('role', 'button');
+        image.setAttribute('aria-haspopup', 'dialog');
         image.style.cursor = 'zoom-in';
-        image.addEventListener('click', () => openImageViewer(image.src));
+        image.addEventListener('click', () => {
+            // 点击时再查描述。同名表情可能有多张，只使用与消息图片相符的那一张。
+            const matches = sticker => sticker.name === name && sticker.data === savedImage;
+            const description = part?.description?.trim() || legacySticker?.description
+                || (message.roleStickerName && chat.roleStickerCollection?.find(matches)?.description)
+                || db.myStickers.find(matches)?.description || '';
+            openImageViewer(image.src, null, { name: image.alt, description: description.trim(), trigger: image });
+        });
+        image.addEventListener('keydown', event => {
+            if (event.key !== 'Enter' && event.key !== ' ') return;
+            event.preventDefault();
+            if (!event.repeat) image.click();
+        });
         bubbleElement.appendChild(image);
     } else if (privateGiftMatch || groupGiftMatch) {
         const match = privateGiftMatch || groupGiftMatch;
@@ -1128,12 +1170,12 @@ function renderMessageBubble(message, isContinuous, transferResult, chat) {
             }
         }
 
-        if (isRealPhoto) {
+        if (isRealPhoto && !message.novelAiImageUrl && !message.isNovelAiGenerating) {
             bubbleElement = document.createElement('div');
             bubbleElement.className = 'image-bubble photo-bubble';
             bubbleElement.innerHTML = `<img src="${realPhotoUrl}" alt="${pvContent}" onclick="openImageViewer(this.src, '${message.id}')" style="cursor: zoom-in;">`;
         } else {
-            const _imgEnabled = getImageProviderOrder().some(isImageProviderConfigured);
+
             
             if (message.isNovelAiGenerating) {
                 // 后台生图进行中...
@@ -1146,7 +1188,7 @@ function renderMessageBubble(message, isContinuous, transferResult, chat) {
                     }
                 }
                 if (currentUrl) {
-                    bgStyle = `background-image: url('${currentUrl}'); background-size: cover; background-position: center;`;
+                    bgStyle = 'background-size: cover; background-position: center;';
                     bgOverlay = `<div style="position: absolute; top:0; left:0; right:0; bottom:0; background: var(--ovo-night-surface, rgba(255,255,255,0.7)); backdrop-filter: blur(4px);"></div>`;
                 }
 
@@ -1159,6 +1201,7 @@ function renderMessageBubble(message, isContinuous, transferResult, chat) {
                         <div style="width: 16px; height: 16px; border: 2px solid var(--ovo-night-line, #ccc); border-top-color: var(--ovo-night-line, #999); border-radius: 50%; animation: nai-spin 0.8s linear infinite; z-index: 1;"></div>
                         <span style="font-size: 10px; color: ${currentUrl ? '#333' : '#999'}; font-weight: ${currentUrl ? 'bold' : 'normal'}; z-index: 1; transform: scale(0.8);">作画中</span>
                     </div>`;
+                if (currentUrl) bubbleElement.firstElementChild.style.backgroundImage = 'url(' + JSON.stringify(currentUrl) + ')';
             } else if (message.novelAiImageUrl) {
                 // 已有生成好的图片
                 let currentUrl = message.novelAiImageUrl;
@@ -1172,51 +1215,19 @@ function renderMessageBubble(message, isContinuous, transferResult, chat) {
                 bubbleElement = document.createElement('div');
                 bubbleElement.className = 'image-bubble';
 
-                bubbleElement.innerHTML = `
-                    <img src="${currentUrl}" alt="${pvContent}" onclick="openImageViewer(this.src, '${message.id}')" style="cursor: zoom-in; display: block;">
-                `;
-            } else if (message.novelAiError) {
-                // 生图失败卡片
-                bubbleElement = document.createElement('div');
-                bubbleElement.className = 'pv-card';
-                const displayContent = pvContent.replace(/\{\{[\s\S]+?\}\}/, '').trim();
-                const errMsg = message.novelAiError;
-                const safeErrMsg = typeof DOMPurify !== 'undefined' ? DOMPurify.sanitize(errMsg) : errMsg;
-                const encodedErrMsg = encodeURIComponent(errMsg);
-                bubbleElement.innerHTML = `
-                    <div class="pv-card-content">${displayContent}</div>
-                    <div class="pv-card-image-overlay" style="background-image: url('${isSent ? 'https://i.postimg.cc/L8NFrBrW/1752307494497.jpg' : 'https://i.postimg.cc/1tH6ds9g/1752301200490.jpg'}'); filter: grayscale(1) opacity(0.3);"></div>
-                    <div class="pv-card-footer" style="flex-direction: column; align-items: stretch; gap: 8px;">
-                        <div style="display: flex; align-items: center; gap: 5px; color: var(--ovo-night-danger, #d32f2f);">
-                            <svg viewBox="0 0 24 24" style="width: 14px; height: 14px; flex-shrink: 0;"><path fill="currentColor" d="M13,13H11V7H13M13,17H11V15H13M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2Z" /></svg>
-                            <span style="flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px;">${safeErrMsg}</span>
-                        </div>
-                        <div style="display: flex; gap: 8px; pointer-events: auto;">
-                            <button class="btn btn-small btn-neutral" style="flex: 1; font-size: 11px; padding: 4px; background: var(--ovo-night-surface, #eee); border: none;" onclick="window.showErrorModal('生图出错了', new Error(decodeURIComponent('${encodedErrMsg}')))">查看报错</button>
-                            <button class="btn btn-small btn-primary" style="flex: 1; font-size: 11px; padding: 4px; border: none;" onclick="window.retryImageGen('${message.id}', '${currentChatId}', '${currentChatType}')">重新生成</button>
-                        </div>
-                    </div>`;
-            } else if (_imgEnabled && !isSent && _naiAutoGenNewMsgIds.has(message.id)) {
-                // 首次触发静默生图
-                message.isNovelAiGenerating = true;
-                bubbleElement = document.createElement('div');
-                bubbleElement.className = 'image-bubble nai-generating';
-                bubbleElement.innerHTML = `
-                    <div class="nai-loading-card" style="width: 84px; height: 84px; border-radius: 8px; background: var(--ovo-night-surface, #f0f0f0); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; overflow: hidden; position: relative;">
-                        <div class="nai-loading-shimmer" style="position: absolute; top: 0; left: -100%; width: 100%; height: 100%; background: linear-gradient(90deg, transparent, rgba(255,255,255,0.4), transparent); animation: nai-shimmer 1.5s infinite;"></div>
-                        <div style="width: 16px; height: 16px; border: 2px solid var(--ovo-night-line, #ccc); border-top-color: var(--ovo-night-line, #999); border-radius: 50%; animation: nai-spin 0.8s linear infinite;"></div>
-                        <span style="font-size: 10px; color: var(--ovo-night-muted, #999); z-index: 1; transform: scale(0.8);">作画中</span>
-                    </div>`;
-                
-                // 将任务放入队列并在后台处理，不再和 DOM 直接绑定
-                window._scheduleBackgroundNaiGen(message.id, currentChatId, currentChatType, pvContent);
-                _naiAutoGenNewMsgIds.delete(message.id);
+                const image = document.createElement('img');
+                image.src = currentUrl;
+                image.alt = pvContent;
+                image.style.cssText = 'cursor:zoom-in;display:block';
+                image.onclick = () => openImageViewer(image.src, message.id);
+                bubbleElement.appendChild(image);
             } else {
-                // 生图未启用或是用户发的，显示原始 pv-card
+                // 保留文字卡片，错误入口独立显示，展开描述时不会隐藏。
                 const displayContent = pvContent.replace(/\{\{[\s\S]+?\}\}/, '').trim() || pvContent;
                 bubbleElement = document.createElement('div');
                 bubbleElement.className = 'pv-card';
-                bubbleElement.innerHTML = `<div class="pv-card-content">${displayContent}</div><div class="pv-card-image-overlay" style="background-image: url('${isSent ? 'https://i.postimg.cc/L8NFrBrW/1752307494497.jpg' : 'https://i.postimg.cc/1tH6ds9g/1752301200490.jpg'}');"></div><div class="pv-card-footer"><svg viewBox="0 0 24 24"><path d="M4,4H20A2,2 0 0,1 22,6V18A2,2 0 0,1 20,20H4A2,2 0 0,1 2,18V6A2,2 0 0,1 4,4M4,6V18H20V6H4M10,9A1,1 0 0,1 11,10A1,1 0 0,1 10,11A1,1 0 0,1 9,10A1,1 0 0,1 10,9M8,17L11,13L13,15L17,10L20,14V17H8Z"></path></svg><span>照片/视频・点击查看</span></div>`;
+                bubbleElement.innerHTML = `<div class="pv-card-content"></div><div class="pv-card-image-overlay" style="background-image: url('${isSent ? 'https://i.postimg.cc/L8NFrBrW/1752307494497.jpg' : 'https://i.postimg.cc/1tH6ds9g/1752301200490.jpg'}');"></div><div class="pv-card-footer"><svg viewBox="0 0 24 24"><path d="M4,4H20A2,2 0 0,1 22,6V18A2,2 0 0,1 20,20H4A2,2 0 0,1 2,18V6A2,2 0 0,1 4,4M4,6V18H20V6H4M10,9A1,1 0 0,1 11,10A1,1 0 0,1 10,11A1,1 0 0,1 9,10A1,1 0 0,1 10,9M8,17L11,13L13,15L17,10L20,14V17H8Z"></path></svg><span>照片/视频・点击查看</span></div>`;
+                bubbleElement.firstElementChild.textContent = displayContent;
             }
         }
     } else if (familyCardGiftMatch || familyCardData || receivedFamilyCardData || message.familyCardSnapshot) {
@@ -1468,6 +1479,27 @@ function renderMessageBubble(message, isContinuous, transferResult, chat) {
         if (bubbleElement) {
             bubbleRow.appendChild(bubbleElement);
         }
+    }
+    if (message.isNovelAiGenerating || message.novelAiError) {
+        const type = currentChatType;
+        const action = document.createElement('button');
+        action.type = 'button';
+        action.className = 'ovo-image-action';
+        const pending = message.isNovelAiGenerating;
+        if (!pending) action.classList.add('is-error');
+        action.textContent = pending ? '取消生图' : '查看报错';
+        action.addEventListener('click', event => {
+            event.stopPropagation();
+            if (pending) window.cancelImageGen(message.id, chat.id, type);
+            else window.showImageFailure(message.novelAiError, { chat, provider: message.imageErrorProvider, preflight: message.imageErrorBeforeSubmit });
+        });
+        const holder = document.createElement('div');
+        holder.className = 'ovo-image-status';
+        if (bubbleElement?.parentNode) {
+            bubbleElement.replaceWith(holder);
+            holder.append(bubbleElement);
+        } else bubbleRow.appendChild(holder);
+        holder.appendChild(action);
     }
     wrapper.prepend(bubbleRow);
 

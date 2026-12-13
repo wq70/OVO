@@ -161,6 +161,17 @@ function getOutboundChatParts(message) {
     return legacy ? [legacy] : [];
 }
 
+// 在发送前按当前时间补充进度，不把会过期的状态写进聊天记录。
+function shopExpressContext(message) {
+    if (message.isWithdrawn || typeof message.content !== 'string' || !message.content.includes('快递配送') ||
+        !/\[[^\[\]\n]*为[^\[\]\n]*下单了[：:]\s*快递配送\s*\|[^|\]\n]+\|[^\]\n]+\]/.test(message.content)) return '';
+    if (message.shopPaymentStatus === 'failed') return '\n[system: 快递订单未支付成功，未发货。]';
+    const schedule = getShopExpressSchedule(message);
+    if (!schedule) return '';
+    const { status, detail } = getShopExpressProgress(schedule);
+    return `\n[system: 该快递订单当前进度为${status}，${detail}。]`;
+}
+
 function serializeChatHistoryForGemini(chat, chatType, historySlice, apiConfig = {}, replyOptions = {}, latestTurnProtectionEnabled = false) {
     let lastMsgTimeForAI = 0;
     const contents = historySlice.map(msg => {
@@ -247,6 +258,8 @@ function serializeChatHistoryForGemini(chat, chatType, historySlice, apiConfig =
             parts[0].text = '[id:' + msg.id + ']\n' + parts[0].text;
         }
 
+        const delivery = shopExpressContext(msg);
+        if (delivery) parts.push({ text: delivery });
         parts = parts.map(part => typeof part.text === 'string' ? { text: stripOutboundImageData(part.text) } : part);
         return { role, parts, ...(latestTurnProtectionEnabled && msg.id ? { __ovoMessageId: msg.id } : {}) };
     });
@@ -347,6 +360,8 @@ function serializeChatHistoryMessages(chat, chatType, historySlice, apiConfig = 
            }
        }
 
+       const delivery = shopExpressContext(msg);
+       if (delivery) content.push({ type: 'text', text: delivery });
        content = content.map(part => part.type === 'text' ? { ...part, text: stripOutboundImageData(part.text) } : part);
        const role = (msg.role === 'assistant' || msg.role === 'char') && (!replyOptions.member || msg.senderId === replyOptions.member.id) ? 'assistant' : 'user';
 

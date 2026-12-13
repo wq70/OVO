@@ -140,6 +140,7 @@
                     onProgress: progress => status(`正在生成第 ${progress.index + 1} 张${progress.step != null ? `，采样 ${progress.step}` : ''}…`)
                 }, controller.signal);
                 const newWorks = await Promise.all((result.images || [result]).map(async (image, index) => {
+                    await validateImageResult(image, controller.signal);
                     let size = result.size;
                     try { const original = new Image(); original.src = image.imageUrl || result.imageUrl; await original.decode(); size = `${original.naturalWidth}x${original.naturalHeight}`; } catch (_) { /* Keep provider size when an external image cannot be decoded. */ }
                     return ({
@@ -150,8 +151,16 @@
                 el('request').textContent = JSON.stringify(result.requestSnapshot || {}, null, 2);
                 render();
                 try { await save(); status(`完成 ${newWorks.length} 张，已保存到本机。${newWorks.some(work => /^https?:\/\//.test(work.imageUrl)) ? '部分原图仅保留远程链接，请及时下载，链接可能失效。' : ''}`); }
-                catch (error) { status(`生成完成，但本机保存失败：${error.message}。请先下载作品，刷新会丢失本次结果。`); }
-            } catch (error) { status(error.name === 'AbortError' ? (controller?.signal.reason === 'timeout' ? '等待超时；服务端可能已生成，请确认后再重试。' : '已取消等待；服务端可能仍在处理。') : `操作失败：${error.message}`); }
+                catch (error) { window.showImageFailure?.(error, { title: '图片保存失败', provider: 'NovelAI', notice: '请立即下载作品，刷新可能丢失。' }); status(`生成完成，但本机保存失败：${error.message}。请先下载作品，刷新会丢失本次结果。`); }
+            } catch (error) {
+                const timeout = controller?.signal.reason === 'timeout';
+                if (controller?.signal.aborted && !timeout) status('已取消等待，服务端可能仍在处理。');
+                else {
+                    const reason = timeout ? '等待超时，请到生图站核对生成记录。' : safeImageError(error);
+                    status(reason);
+                    window.showImageFailure?.(reason, { source: '创作工具', provider: 'NovelAI', preflight: !controller });
+                }
+            }
             finally {
                 clearTimeout(timeout); controller = null;
                 root.querySelectorAll('[data-nai-was-disabled]').forEach(node => { node.disabled = node.dataset.naiWasDisabled === '1'; delete node.dataset.naiWasDisabled; });

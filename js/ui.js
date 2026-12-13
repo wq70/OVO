@@ -811,7 +811,6 @@ async function applyHomeScreenMode(mode) {
 
 async function applyGlobalFont(fontUrl) {
     const fontName = 'CustomGlobalFont';
-    const customFontRule = `:root { --font-family: '${fontName}', var(--system-font-family); }`;
     
     document.fonts.forEach(font => {
         if (font.family === fontName) {
@@ -845,18 +844,18 @@ async function applyGlobalFont(fontUrl) {
                 const fontFace = new FontFace(fontName, bufferToLoad);
                 const loadedFont = await fontFace.load();
                 document.fonts.add(loadedFont);
-                styleElement.textContent = customFontRule;
+                styleElement.innerHTML = `:root { --font-family: '${fontName}', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; }`;
             } catch (error) {
                 console.error('Failed to load local font:', error);
-                styleElement.textContent = '';
+                styleElement.innerHTML = `:root { --font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; }`;
             }
         } else {
-            styleElement.textContent = '';
+            styleElement.innerHTML = `:root { --font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; }`;
         }
     } else if (fontUrl && !fontUrl.startsWith('local')) {
-        styleElement.textContent = `@font-face { font-family: '${fontName}'; src: url('${fontUrl}'); } ${customFontRule}`;
+        styleElement.innerHTML = `@font-face { font-family: '${fontName}'; src: url('${fontUrl}'); } :root { --font-family: '${fontName}', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; }`;
     } else {
-        styleElement.textContent = '';
+        styleElement.innerHTML = `:root { --font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; }`;
     }
 }
 

@@ -15,6 +15,7 @@ if ('serviceWorker' in navigator) {
 
 const init = async () => {
     await loadData();
+    window.OvoVeo?.resume();
     try {
         await applyRestoredSelfHostedPreferences();
     } catch (error) {
@@ -302,6 +303,7 @@ let globalRescueLastClickTime = 0;
 function setupGlobalRescueGesture() {
     const CLICK_TIMEOUT = 400; // 400ms 间隔
     const ignoredControls = '#ovo-bg-panel, #ovo-notify-scope-picker, .ovo-tavern-dialog, .moments-publish-window, .moments-image-window, '
+        + '#menu-check-stickers-btn, #sticker-check, #sticker-check-confirm, '
         + '#moments-manage-btn, .moments-manage-bar, .moments-post-check, '
         + '#character-relationships-entry, #character-relationships-screen, .reading-dialog, .reading-shelf button, '
         + '#couple-space-app button, #couple-space-dialog';

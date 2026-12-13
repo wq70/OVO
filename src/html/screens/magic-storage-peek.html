@@ -423,6 +423,7 @@ OVO_BACKGROUND_JOBS_FILE=/data/background-jobs.enc</code></pre>
                         <section class="ovo-notify-simulation ovo-notify-group" aria-label="实时预览">
                             <h3>实时预览</h3>
                             <div class="ovo-notify-preview" data-notify-preview></div>
+                            <p class="ovo-notify-hint" data-notify-preview-hint>实际图标、正文行数和通知叠放由手机系统决定。</p>
                             <label hidden><span>样式预设</span><select data-notify-style aria-label="样式预设"></select></label>
                             <div class="ovo-notify-presets" role="group" aria-label="通知样式" data-notify-preset-list></div>
                             <label class="ovo-notify-control"><span>预览场景</span><span class="ovo-notify-select"><select data-notify-scenario aria-label="预览场景">
@@ -430,7 +431,6 @@ OVO_BACKGROUND_JOBS_FILE=/data/background-jobs.enc</code></pre>
                                 <option value="multiple">两个会话同时来消息</option><option value="long">长回复</option>
                                 <option value="hidden">隐藏发送者和内容</option><option value="quiet">免打扰期间</option>
                             </select></span></label>
-                            <p class="ovo-notify-hint">实际图标、正文行数和通知叠放由手机系统决定。</p>
                             <div class="ovo-notify-tests">
                                 <button type="button" id="sysnotif-test-btn" class="btn btn-secondary" data-notify-local-test>测试本机通知</button>
                                 <button type="button" class="btn btn-secondary" data-notify-push-test hidden>测试后台推送</button>
@@ -451,6 +451,7 @@ OVO_BACKGROUND_JOBS_FILE=/data/background-jobs.enc</code></pre>
                                     <h3>通知显示</h3>
                                     <label class="ovo-notify-control"><span>自定义标题</span><input type="text" maxlength="60" placeholder="按预设显示" data-notify-title></label>
                                     <label class="ovo-notify-control"><span>通知图标</span><span class="ovo-notify-select"><select data-notify-icon aria-label="通知图标"></select></span></label>
+                                    <p class="ovo-notify-hint" data-notify-icon-hint hidden>苹果设备可能仍显示小兔子。切换风格、选择角色头像或上传图片都不会更改主屏幕图标。</p>
                                     <label class="ovo-notify-control" data-notify-icon-theme-row hidden><span>预设图标</span><span class="ovo-notify-select"><select data-notify-icon-theme aria-label="预设图标"></select></span></label>
                                     <label class="ovo-notify-control ovo-notify-upload" data-notify-upload-row hidden><span>选择图片</span><input type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp" data-notify-upload><span class="ovo-notify-hint" data-notify-upload-status></span></label>
                                     <label class="ovo-notify-control"><span>通知内容</span><span class="ovo-notify-select"><select data-notify-content aria-label="通知内容"></select></span></label>

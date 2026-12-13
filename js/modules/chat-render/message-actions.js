@@ -182,6 +182,7 @@ function addMessageBubble(message, targetChatId, targetChatType, replyNotices, d
         else notificationRuntime?.showChat(notification, isViewingTargetChat && document.visibilityState === 'visible').catch(() => {});
     }
     
+    if (!interactiveOriginal) window.autoChatImage?.(message, senderChat, targetChatType);
     if (!isViewingTargetChat) {
         if (senderChat && message.role !== 'user' && message.senderId !== 'user_me') {
             let invisibleRegex;
@@ -455,8 +456,6 @@ function addMessageBubble(message, targetChatId, targetChatType, replyNotices, d
                 }
             }
 
-            // 标记新消息，允许 NovelAI 自动生图
-            if (message.id) _naiAutoGenNewMsgIds.add(message.id);
             const bubbleElement = createMessageBubbleElement(interactiveOriginal || message, isContinuous);
             if (bubbleElement) {
                 // Check for timestamp display
@@ -632,8 +631,6 @@ function addMessageBubble(message, targetChatId, targetChatType, replyNotices, d
             }
         }
 
-        // 标记新消息，允许 NovelAI 自动生图
-        if (message.id) _naiAutoGenNewMsgIds.add(message.id);
         const bubbleElement = createMessageBubbleElement(interactiveOriginal || message, isContinuous);
         if (bubbleElement) {
             // Check for timestamp display

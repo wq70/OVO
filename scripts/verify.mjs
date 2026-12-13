@@ -693,6 +693,34 @@ if (!journalAutoFavoriteRow?.parentNode || nearestScreenId(journalAutoFavoriteRo
     parent.childNodes = parent.childNodes.filter(child => child !== journalAutoFavoriteRow);
 }
 
+// Validate the sticker checker independently, then compare the surrounding page to its existing baseline.
+const stickerCheckEntryId = 'menu-check-stickers-btn';
+const stickerCheckIds = [stickerCheckEntryId];
+const stickerCheckEntry = findNodeById(protectedDocument, stickerCheckEntryId);
+const stickerMultiSelect = findNodeById(protectedDocument, 'menu-multi-select-btn');
+if (stickerCheckEntry?.tagName !== 'button' || stickerCheckEntry.parentNode !== stickerMultiSelect?.parentNode) {
+    fail('Missing sticker checker in the sticker management menu');
+} else {
+    const parent = stickerCheckEntry.parentNode;
+    parent.childNodes = parent.childNodes.filter(child => child !== stickerCheckEntry);
+}
+for (const [id, suffixes] of [
+    ['sticker-check', ['title', 'close', 'setup', 'scope', 'start', 'running', 'count', 'progress', 'network', 'stop',
+        'results', 'summary', 'note', 'filter', 'all', 'list', 'again', 'delete']],
+    ['sticker-check-confirm', ['question', 'error', 'cancel', 'accept']]
+]) {
+    const dialog = findNodeById(protectedDocument, id);
+    const controls = suffixes.map(name => 'sticker-check-' + name);
+    stickerCheckIds.push(id, ...controls);
+    if (dialog?.tagName !== 'dialog' || collectDocumentInfo(dialog).ids.join('|') !== [id, ...controls].join('|')
+        || !dialog.attrs.some(attr => attr.name === 'aria-labelledby' && attr.value === controls[0])) {
+        fail('Missing or misplaced sticker checker controls in #' + id);
+        continue;
+    }
+    const parent = dialog.parentNode;
+    parent.childNodes = parent.childNodes.filter(child => child !== dialog);
+}
+
 const roleStickerCollectionIds = [
     'setting-role-sticker-collection-enabled', 'setting-role-sticker-collection-empty', 'setting-role-sticker-collection-list'
 ];
@@ -909,16 +937,16 @@ const locationSourcePickerDomSignature = '7ed8a56d855ff6b2b8a6656b8a35113134ccfb
 const chatStyleSearchDomSignature = 'c84852ee8f3759033791c2eb1c6aac1ead001a11ea863edae6b81104f8bde833';
 const chatSettingsDisclosureDomSignature = 'e0d3d47cc9aebc6201397dc25d0549cdf617f43cdf947eae6cd6843298686b9e';
 const decemberReleaseIdCounts = new Map([
+    // Dec 13: 15 new controls across image generation, video, birthdays and shop settings.
+    // The checker is validated separately. TUT retains two extra wallpaper controls.
+    ['4aa9ca2bd98383f52b49e516a27627fd46b04ffbb03b3ce71207894035ebf1e2', 2899 + 1],
+    ['46b12e0aba12bfe843e505fc37a9413e34a06a0ed4f46556e026f48b875a2253', 2901 + 1],
     ['58157b3466d04c42debfb6478e1e9dde0399c8e483fd191e4a9b4844a1ba828b', 2873],
     ['dfad15da46fe8b652b97ff3c06d14eafde393d4c8f524fbacb860ee26011e247', 2875],
+    // Local page before the sticker checker, including the historical offset for the retired CoT button.
+    ['394c980a496f3f8c646a85c0597ac6b524d5607495a6d075aa9d10f1c415f896', 2884 + 1],
 ]);
-// This supplement includes the Token dialog and two Beauty Room controls. TUT also retains its wallpaper controls.
-const supplementalReleaseIdCounts = new Map([
-    ['394c980a496f3f8c646a85c0597ac6b524d5607495a6d075aa9d10f1c415f896', 2884],
-    ['8aed21baf3d528313b5c874ecaf72ea9f2cece664653054e66bc0cb0165a451f', 2886],
-]);
-const supplementalIdCount = supplementalReleaseIdCounts.get(actualDomSignature);
-if (![protectedDomSignature, preexistingWorkspaceDomSignature, settingsRedesignDomSignature, worldBookRedesignDomSignature, wallpaperRedesignDomSignature, worldBookShelfLayoutDomSignature, groupedWorldBookDomSignature, cotDefaultOptionsDomSignature, cotAutomaticPrefillDomSignature, cotPresetGroupsDomSignature, cotSettingsDomSignature, worldBookEntryReaderDomSignature, worldBookAuthorDomSignature, worldBookCategorySearchDomSignature, nightThemeDomSignature, momentsRetirementDomSignature, locationSharingDomSignature, locationProviderSettingsDomSignature, locationDirectSettingsDomSignature, chatSettingsWithoutProfileHeadingsDomSignature, mainApiAutosaveDomSignature, locationSourcePickerDomSignature, chatStyleSearchDomSignature, chatSettingsDisclosureDomSignature].includes(actualDomSignature) && !decemberReleaseIdCounts.has(actualDomSignature) && supplementalIdCount === undefined) {
+if (![protectedDomSignature, preexistingWorkspaceDomSignature, settingsRedesignDomSignature, worldBookRedesignDomSignature, wallpaperRedesignDomSignature, worldBookShelfLayoutDomSignature, groupedWorldBookDomSignature, cotDefaultOptionsDomSignature, cotAutomaticPrefillDomSignature, cotPresetGroupsDomSignature, cotSettingsDomSignature, worldBookEntryReaderDomSignature, worldBookAuthorDomSignature, worldBookCategorySearchDomSignature, nightThemeDomSignature, momentsRetirementDomSignature, locationSharingDomSignature, locationProviderSettingsDomSignature, locationDirectSettingsDomSignature, chatSettingsWithoutProfileHeadingsDomSignature, mainApiAutosaveDomSignature, locationSourcePickerDomSignature, chatStyleSearchDomSignature, chatSettingsDisclosureDomSignature].includes(actualDomSignature) && !decemberReleaseIdCounts.has(actualDomSignature)) {
     fail(`Assembled non-script DOM differs from the protected release structure: ${actualDomSignature}`);
 }
 const textualIds = [...logicalHtml.replace(momentsMarkup, '').replace(relationshipMarkup, '').replace(coupleSpaceMarkup, '').matchAll(/\bid\s*=\s*["']([^"']+)["']/gi)]
@@ -1009,13 +1037,13 @@ const chatSettingsDisclosureIds = [
 const idsBeforeMessageReactions = textualIds.filter(id => id !== messageReactionSettingId && !momentsChatSettingIds.includes(id));
 if (textualIds.length - idsBeforeMessageReactions.length !== 1 + momentsChatSettingIds.length) fail('Expected private chat reaction and moments switches');
 // Include the retired CoT save button when comparing with historical ID counts.
-const historicalIdsBeforeMessageReactions = idsBeforeMessageReactions.length + 1;
+const historicalIdsBeforeMessageReactions = idsBeforeMessageReactions.length + 1 - stickerCheckIds.length;
 if (historicalIdsBeforeMessageReactions - 1 - readingIds.length - tavernBridgeIds.length - mainApiTestIds.length - beautyRoomIds.length - avatarFrameIds.length - chatNarrationIds.length - chatViewIds.length !== 2636 + novelAiAdditionIds.length + statusStorageAdditionIds.length + storageChartAdditionIds.length + onlineStatusControlIds.length - retiredMomentsIds + ttsAdditionIds.length + 35 + faceLockAdditionIds.length + interactiveAdditionIds.length + magicRoomAdditionIds.length - retiredMagicRoomIds.size + musicAdditionIds.length + characterProfileAdditionIds.length + 1 + peekContextIds.length + 1 + forumClassicPromptIds.length + forumCustomPromptIds.length - retiredForumIntensityIds.length + pollAdditionIds.length + statusToolbarIds.length + cotPromptAdditionIds.length + settingsRedesignIds.length - retiredSettingsIds.length + worldBookRedesignIdDelta + imageProviderOrderIdDelta + wallpaperRedesignIdDelta + cotPresetManagerAdditionIds.length + locationAdditionIds.length + chatFileIds.length + journalAutoFavoriteIds.length + roleStickerCollectionIds.length + expandedTextEditorIds.length + chatSettingsDisclosureIds.length
-    && textualIds.length + 1 !== decemberReleaseIdCounts.get(actualDomSignature)
-    && textualIds.length !== supplementalIdCount) fail(`Unexpected assembled ID count after authorized additions: ${textualIds.length}`);
+    && textualIds.length + 1 - stickerCheckIds.length !== decemberReleaseIdCounts.get(actualDomSignature)) fail(`Unexpected assembled ID count after authorized additions: ${textualIds.length - stickerCheckIds.length}`);
 if (duplicateIds.length) fail(`Duplicate assembled IDs: ${duplicateIds.join(', ')}`);
 
 const requiredIds = [
+    ...stickerCheckIds,
     ...chatViewIds,
     ...chatNarrationIds,
     ...beautyRoomIds,

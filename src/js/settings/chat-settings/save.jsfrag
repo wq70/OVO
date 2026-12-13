@@ -1,6 +1,18 @@
-async function saveSettingsFromSidebar() {
+async function saveSettingsFromSidebar(state) {
     const e = db.characters.find(e => e.id === currentChatId);
     if (e) {
+        const yearOnly = document.getElementById('setting-char-birthday-type')?.value === 'year';
+        const birthdayInput = document.getElementById(yearOnly ? 'setting-char-birth-year' : 'setting-char-birthday');
+        const birthday = birthdayInput?.value.trim();
+        const invalidYear = yearOnly && birthday && (!/^\d{4}$/.test(birthday) || Number(birthday) < 1 || Number(birthday) > new Date().getFullYear());
+        if (invalidYear && document.getElementById('setting-char-enable-dynamic-age').checked) {
+            showToast('请输入四位出生年份，不能晚于今年');
+            if (!birthdayInput.closest('.settings-tab-content').classList.contains('active')) {
+                document.querySelector('#chat-settings-screen [data-tab="setting-tab-basic"]')?.click();
+            }
+            birthdayInput.focus();
+            return false;
+        }
         const retentionInput = document.getElementById('setting-status-retention-limit');
         const retentionUnlimited = document.getElementById('setting-status-retention-unlimited').checked;
         const retentionText = retentionInput.value.trim();
@@ -26,8 +38,9 @@ async function saveSettingsFromSidebar() {
         const realNameInput = document.getElementById('setting-char-real-name');
         if (realNameInput) e.realName = (realNameInput.value || '').trim();
         
-        const birthdayInput = document.getElementById('setting-char-birthday');
-        if (birthdayInput) e.birthday = (birthdayInput.value || '').trim();
+        // 切回年月日会触发自动保存，选好完整日期前保留原来的年份。
+        const awaitingDate = !yearOnly && !birthday && /^\d{4}$/.test(e.birthday);
+        if (birthdayInput && !invalidYear && !awaitingDate) e.birthday = birthday;
         
         const enableDynamicAgeInput = document.getElementById('setting-char-enable-dynamic-age');
         if (enableDynamicAgeInput) e.enableDynamicAge = enableDynamicAgeInput.checked;
@@ -75,6 +88,7 @@ async function saveSettingsFromSidebar() {
         const _senseAvatarChangeEnabled = document.getElementById('setting-char-sense-avatar-change').checked;
         if (window.AvatarSystem && _senseAvatarChangeEnabled && e.myAvatar && _newMyAvatar !== e.myAvatar) {
             await window.AvatarSystem.recognizeAndNotifyUserAvatarChange(currentChatId, e.myAvatar, _newMyAvatar);
+            if (currentChatType !== 'private' || currentChatId !== e.id) return false;
         }
         if (window.AvatarSystem && typeof window.AvatarSystem.syncManualAvatarChange === 'function') {
             window.AvatarSystem.syncManualAvatarChange(currentChatId, _newMyAvatar, avatarPreviewEl ? avatarPreviewEl.src : _previousCharAvatar);
@@ -367,15 +381,19 @@ async function saveSettingsFromSidebar() {
         const saveCallOnInterruptSave = document.getElementById('setting-save-call-on-interrupt');
         e.saveCallOnInterrupt = saveCallOnInterruptSave ? saveCallOnInterruptSave.checked : false;
 
-        // === 保存 NovelAI 生图设置（模型/尺寸/画师串）回 db.novelAiSettings ===
+        // === 保存 NovelAI 生图设置（模型/尺寸/画师串）仅用于当前角色 ===
         {
             const naiModelEl = document.getElementById('novelai-model');
             const naiResEl = document.getElementById('novelai-resolution');
             const naiArtistEl = document.getElementById('novelai-artist-tags');
-            if (!db.novelAiSettings) db.novelAiSettings = {};
-            if (naiModelEl) db.novelAiSettings.model = naiModelEl.value;
-            if (naiResEl) db.novelAiSettings.resolution = naiResEl.value;
-            if (naiArtistEl) db.novelAiSettings.artistTags = naiArtistEl.value.trim();
+            if (naiModelEl && naiResEl && naiArtistEl) {
+                const own = {};
+                if (naiModelEl.value) own.model = naiModelEl.value;
+                if (naiResEl.value) own.resolution = naiResEl.value;
+                if (naiArtistEl.value.trim()) own.artistTags = naiArtistEl.value.trim();
+                if (Object.keys(own).length) e.novelAiOverrides = own;
+                else delete e.novelAiOverrides;
+            }
         }
 
         // === 保存 GPT 专属画师串 ===
@@ -470,17 +488,36 @@ async function saveSettingsFromSidebar() {
         e.momentsReplyEnabled = document.getElementById('setting-character-moments-reply').checked;
         window.OvoChatForward?.readSettings(e);
         window.MusicTogetherChat?.readSettings(e);
+        window.TTSSettings?.readChatTTSConfig(e);
+        // 移除后立即写入，仍允许在本次设置页中点“撤销”恢复原表情。
+        if (state && Array.isArray(e.roleStickerCollection)) {
+            for (const row of document.querySelectorAll('#setting-role-sticker-collection-list [data-sticker-id]')) {
+                const id = row.dataset.stickerId;
+                if (row.dataset.removed === 'true') {
+                    const sticker = e.roleStickerCollection.find(item => item.id === id);
+                    if (sticker) state.removed.set(id, sticker);
+                } else if (state.removed.has(id)) {
+                    if (!e.roleStickerCollection.some(item => item.id === id)) e.roleStickerCollection.push(state.removed.get(id));
+                    state.removed.delete(id);
+                }
+            }
+        }
         const restoreRoleStickerSettings = window.RoleStickerCollection?.saveSettings(e);
-        if (!(await window.CharacterProfile.saveRemarkSettings(e, editedRemark, notifyRemarkChange, saveData))) {
+        const persist = state ? () => saveCharacter(e.id) : saveData;
+        if (!(await window.CharacterProfile.saveRemarkSettings(e, editedRemark, notifyRemarkChange, persist))) {
             e.chatFilesEnabled = previousChatFilesEnabled;
             e.chatForwardEnabled = previousChatForwardEnabled;
             e.characterMessageReactionsEnabled = previousReactionSetting;
             e.musicTogetherInvitesEnabled = previousMusicTogetherInvites;
             restoreRoleStickerSettings?.();
+            showToast('聊天设置未能保存，请重试');
             return false;
         }
         if (currentChatId === e.id) window.OvoChatFiles?.updateUI(e, currentChatType);
-        if (currentChatId === e.id && editedRemark !== undefined) remarkInput.defaultValue = e.remarkName;
+        if (currentChatId === e.id && editedRemark !== undefined) {
+            remarkInput.defaultValue = e.remarkName;
+            document.getElementById('setting-char-name-display').textContent = e.remarkName;
+        }
         if (currentChatId === e.id && typeof currentQuoteInfo !== 'undefined' && currentQuoteInfo?.senderId === 'user_me') {
             const name = window.CharacterProfile?.getUserNickname(e) || e.myName;
             document.querySelector('#reply-preview-bar .reply-preview-name').textContent = `回复 ${name}`;
@@ -489,17 +526,18 @@ async function saveSettingsFromSidebar() {
         if (serverBackground?.ownsAutomatic(e.id) && (e.autoReply.enabled || previousAutoReply.enabled)) {
             try {
                 await serverBackground.syncAutomatic(e);
-                serverBackground.feedback(e.autoReply.enabled ? '后台自动发送已启用' : '后台自动发送已关闭',
-                    e.autoReply.enabled ? '关闭 OVO 后，服务器也会按所设间隔生成消息。' : '服务器已取消自动发送任务。');
             } catch (error) {
                 serverBackground.feedback('自动发送未能同步', serverBackground.explain(error), error);
             }
-        } else showToast('设置已保存！');
-        chatRoomTitle.textContent = e.remarkName;
-        renderChatList();
-        // updateCustomBubbleStyle(currentChatId, e.customBubbleCss, e.useCustomBubbleCss); // 移除实时应用以防污染设置页
-        currentPage = 1;
-        renderMessages(false, true);
+        }
+        if (currentChatId === e.id && currentChatType === 'private') {
+            chatRoomTitle.textContent = e.remarkName;
+            if (!state) {
+                renderChatList();
+                currentPage = 1;
+                renderMessages(false, true);
+            }
+        }
         return true;
     }
     return false;

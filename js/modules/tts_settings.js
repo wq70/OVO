@@ -28,15 +28,6 @@ const TTSSettings = {
             document.getElementById(prefix + 'load-models')?.addEventListener('click', () => this.loadElevenModels(type));
         }
 
-        // 保存角色语言设置（在聊天设置保存时触发）
-        const chatSettingsForm = document.getElementById('chat-settings-form');
-        if (chatSettingsForm) {
-            chatSettingsForm.addEventListener('submit', (e) => {
-                // 不阻止表单提交，只是额外保存 TTS 配置
-                this.saveChatTTSConfig();
-            });
-        }
-
         // 语速滑块实时显示
         const speedInput = document.getElementById('setting-tts-speed');
         const speedValueSpan = document.getElementById('setting-tts-speed-value');
@@ -378,46 +369,40 @@ const TTSSettings = {
         }
     },
 
-    // 保存角色 + 用户 TTS 配置（音色和语言）
+    // 聊天设置统一保存角色，语音参数与其他选项在同一次写入中生效。
+    readChatTTSConfig: function(chat) {
+        if (!chat.ttsConfig) chat.ttsConfig = {};
+
+        const languageSelect = document.getElementById('setting-tts-language');
+        const customVoiceIdInput = document.getElementById('setting-custom-voice-id');
+        const speedInput = document.getElementById('setting-tts-speed');
+        const chatTtsEnabledInput = document.getElementById('setting-chat-tts-enabled');
+        const eleven = MinimaxTTSService.config.provider === 'elevenlabs';
+        const userEleven = MinimaxTTSService.userConfig.provider === 'elevenlabs';
+        const fish = MinimaxTTSService.config.provider === 'fish';
+        const userFish = MinimaxTTSService.userConfig.provider === 'fish';
+        chat.ttsConfig.language = languageSelect?.value || 'auto';
+        chat.ttsConfig[fish ? 'fishVoiceId' : eleven ? 'elevenCustomVoiceId' : 'customVoiceId'] = customVoiceIdInput?.value?.trim() || '';
+        chat.ttsConfig[fish ? 'fishSpeed' : eleven ? 'elevenSpeed' : 'speed'] = eleven
+            ? Math.min(1.2, Math.max(0.7, parseFloat(speedInput?.value) || 1))
+            : Math.min(2, Math.max(0.5, parseFloat(speedInput?.value) || 1));
+        chat.ttsConfig.chatTtsEnabled = chatTtsEnabledInput?.checked || false;
+
+        const userLanguageSelect = document.getElementById('setting-user-tts-language');
+        const userCustomVoiceIdInput = document.getElementById('setting-user-custom-voice-id');
+        const userSpeedInput = document.getElementById('setting-user-tts-speed');
+        if (userLanguageSelect) chat.ttsConfig.userLanguage = userLanguageSelect.value || 'auto';
+        if (userCustomVoiceIdInput) chat.ttsConfig[userFish ? 'userFishVoiceId' : userEleven ? 'userElevenCustomVoiceId' : 'userCustomVoiceId'] = userCustomVoiceIdInput.value?.trim() || '';
+        if (userSpeedInput) chat.ttsConfig[userFish ? 'userFishSpeed' : userEleven ? 'userElevenSpeed' : 'userSpeed'] = userEleven
+            ? Math.min(1.2, Math.max(0.7, parseFloat(userSpeedInput.value) || 1))
+            : Math.min(2, Math.max(0.5, parseFloat(userSpeedInput.value) || 1));
+    },
+
     saveChatTTSConfig: async function() {
-        try {
-            if (typeof currentChatId === 'undefined' || !currentChatId) return;
-            if (typeof db === 'undefined' || !db.characters) return;
-
-            const chat = db.characters.find(c => c.id === currentChatId);
-            if (!chat) return;
-
-            if (!chat.ttsConfig) chat.ttsConfig = {};
-
-            const languageSelect = document.getElementById('setting-tts-language');
-            const customVoiceIdInput = document.getElementById('setting-custom-voice-id');
-            const speedInput = document.getElementById('setting-tts-speed');
-            const chatTtsEnabledInput = document.getElementById('setting-chat-tts-enabled');
-            const eleven = MinimaxTTSService.config.provider === 'elevenlabs';
-            const userEleven = MinimaxTTSService.userConfig.provider === 'elevenlabs';
-            const fish = MinimaxTTSService.config.provider === 'fish';
-            const userFish = MinimaxTTSService.userConfig.provider === 'fish';
-            chat.ttsConfig.language = languageSelect?.value || 'auto';
-            chat.ttsConfig[fish ? 'fishVoiceId' : eleven ? 'elevenCustomVoiceId' : 'customVoiceId'] = customVoiceIdInput?.value?.trim() || '';
-            chat.ttsConfig[fish ? 'fishSpeed' : eleven ? 'elevenSpeed' : 'speed'] = eleven
-                ? Math.min(1.2, Math.max(0.7, parseFloat(speedInput?.value) || 1))
-                : Math.min(2, Math.max(0.5, parseFloat(speedInput?.value) || 1));
-            chat.ttsConfig.chatTtsEnabled = chatTtsEnabledInput?.checked || false;
-
-            const userLanguageSelect = document.getElementById('setting-user-tts-language');
-            const userCustomVoiceIdInput = document.getElementById('setting-user-custom-voice-id');
-            const userSpeedInput = document.getElementById('setting-user-tts-speed');
-            if (userLanguageSelect) chat.ttsConfig.userLanguage = userLanguageSelect.value || 'auto';
-            if (userCustomVoiceIdInput) chat.ttsConfig[userFish ? 'userFishVoiceId' : userEleven ? 'userElevenCustomVoiceId' : 'userCustomVoiceId'] = userCustomVoiceIdInput.value?.trim() || '';
-            if (userSpeedInput) chat.ttsConfig[userFish ? 'userFishSpeed' : userEleven ? 'userElevenSpeed' : 'userSpeed'] = userEleven
-                ? Math.min(1.2, Math.max(0.7, parseFloat(userSpeedInput.value) || 1))
-                : Math.min(2, Math.max(0.5, parseFloat(userSpeedInput.value) || 1));
-
-            await saveData();
-            console.log('[TTSSettings] 角色与用户 TTS 配置已保存', chat.ttsConfig);
-        } catch (err) {
-            console.error('[TTSSettings] 保存角色配置失败:', err);
-        }
+        const chat = db.characters.find(c => c.id === currentChatId);
+        if (!chat) return;
+        this.readChatTTSConfig(chat);
+        return saveData();
     },
 
     // 加载角色 + 用户 TTS 配置到表单，并控制用户语音区块显隐

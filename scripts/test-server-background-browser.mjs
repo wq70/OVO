@@ -187,6 +187,7 @@ try {
         const opener = page.locator('[data-bg-notification-settings]');
         await opener.tap();
         const dialog = page.getByRole('dialog', {name:'通知外观与合并', exact:true});
+        await dialog.getByRole('button', { name: '微信风', exact: true }).tap();
         await dialog.locator('[data-notify-content]').selectOption(content);
         if (test) {
             await dialog.getByRole('button', {name:'测试后台推送', exact:true}).tap();
@@ -221,6 +222,7 @@ try {
     const push = await Promise.race([pushed, new Promise((_, reject) => setTimeout(() => reject(new Error('关闭网页后未生成测试通知')), 8000).unref())]);
     assert.deepEqual([push.device, push.payload.title, push.payload.body], [deviceId, '安宁', '今天很好。']);
     assert.equal(push.payload.appearance.group, 'merge');
+    assert.equal(push.payload.appearance.iconTheme, 'wechat');
     page = await context.newPage();
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(`${origin}/#ovoBackgroundChat=char_an`);
@@ -282,6 +284,7 @@ try {
     await page.getByRole('button', { name: '知道了', exact: true }).tap();
     await editNotification('hidden', true);
     assert.deepEqual([publicTests[0].title, publicTests[0].body], ['OVO', '有新消息']);
+    assert.equal(publicTests[0].appearance.iconTheme, 'wechat');
     const [deviceIndex, { accessProof, ...legacyDevice }] = publicDevices.entries()[0];
     publicDevices.set(deviceIndex, legacyDevice);
     await page.reload();
@@ -303,6 +306,7 @@ try {
     sendPublicReply({ content: '公共回复完成。' });
     const publicNotice = await Promise.race([publicPushed, new Promise((_, reject) => setTimeout(() => reject(new Error('关闭网页后未生成公共通知')), 8000).unref())]);
     assert.deepEqual([publicNotice.title, publicNotice.body], ['OVO', '有新消息']);
+    assert.equal(publicNotice.appearance.iconTheme, 'wechat');
     assert.equal(forwarded[0].body.model, 'as-selected');
     assert.equal(forwarded[0].headers.authorization, 'Bearer public-fixture');
     page = await context.newPage();

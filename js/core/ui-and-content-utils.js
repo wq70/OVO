@@ -567,6 +567,108 @@ function getFriendlyErrorMessage(error) {
 }
 
 // 显示错误弹窗
+// 生图错误独立排队。原生对话框可以盖住图片查看器和正在使用的设置窗口。
+(() => {
+    const queue = [];
+    let busy = false;
+    function present() {
+        if (busy || !queue.length || !document.body) return;
+        busy = true;
+        const previous = document.activeElement;
+        const dialog = document.createElement('dialog');
+        dialog.className = 'ovo-image-failure';
+        dialog.setAttribute('aria-labelledby', 'ovo-image-failure-title');
+        dialog.innerHTML = '<h3 id="ovo-image-failure-title"></h3><p class="image-context"></p><p class="image-reason"></p>' +
+            '<p class="image-charge"></p><details><summary>查看详细报错</summary><pre></pre></details>' +
+            '<footer><button type="button">复制报错</button><button type="button" autofocus>我知道了</button></footer>';
+        const [copy, done] = dialog.querySelectorAll('button');
+        const details = dialog.querySelector('details');
+        let content;
+        function showNext() {
+            const item = queue.shift();
+            dialog.querySelector('h3').textContent = item.title;
+            dialog.querySelector('.image-context').textContent = item.context;
+            dialog.querySelector('.image-reason').textContent = item.reason;
+            dialog.querySelector('.image-charge').textContent = item.notice;
+            dialog.querySelector('pre').textContent = item.detail;
+            content = [item.title, item.context, item.detail, item.notice].filter(Boolean).join('\n');
+            details.open = false;
+            copy.textContent = '复制报错';
+            dialog.scrollTop = 0;
+            if (dialog.open) done.focus({ preventScroll: true });
+        }
+        showNext();
+        document.body.append(dialog);
+        dialog.showModal();
+        const key = 'image-' + Date.now();
+        let pushed = false;
+        const push = () => {
+            try {
+                history.pushState({ ...history.state, ovoImageFailure: key }, '');
+                pushed = true;
+            } catch { pushed = false; }
+        };
+        function finish() {
+            window.removeEventListener('popstate', onBack, true);
+            dialog.remove();
+            if (previous?.isConnected) previous.focus({ preventScroll: true });
+            busy = false;
+            present();
+        }
+        function dismiss(back = false) {
+            if (!dialog.open) return;
+            if (queue.length) {
+                if (back) push();
+                showNext();
+                return;
+            }
+            if (back) pushed = false;
+            dialog.close();
+        }
+        function onBack(event) {
+            if (event.state?.ovoImageFailure === key) return;
+            event.stopImmediatePropagation();
+            if (dialog.open) dismiss(true);
+            else finish();
+        }
+        push();
+        if (pushed) window.addEventListener('popstate', onBack, true);
+        dialog.addEventListener('close', () => {
+            if (pushed && history.state?.ovoImageFailure === key) history.back();
+            else finish();
+        }, { once: true });
+        dialog.addEventListener('cancel', event => { event.preventDefault(); dismiss(); });
+        dialog.addEventListener('click', event => {
+            event.stopPropagation();
+            if (event.target !== dialog) return;
+            const box = dialog.getBoundingClientRect();
+            if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) dismiss();
+        });
+        dialog.addEventListener('keydown', event => {
+            event.stopPropagation();
+            if (event.key === 'Escape') { event.preventDefault(); dismiss(); }
+        });
+        done.onclick = () => dismiss();
+        copy.onclick = async () => {
+            try { await navigator.clipboard.writeText(content); copy.textContent = '已复制'; }
+            catch { details.open = true; copy.textContent = '请长按复制'; }
+        };
+    }
+    window.showImageFailure = (error, options = {}) => {
+        const detail = window.safeImageError?.(error, options.secrets) || '没有收到可用的图片';
+        const chat = options.chat;
+        const label = options.name || chat?.remarkName || chat?.realName || chat?.name || '';
+        const provider = error?.imageProvider || options.provider;
+        const context = [options.source, label, provider].filter(Boolean).join(' · ');
+        const reason = options.reason || (/超时|timeout/i.test(detail) ? '等待生图结果超时。'
+            : /Failed to fetch|NetworkError|Load failed/i.test(detail) ? '连接中断，无法确认生图结果。'
+            : detail.split('\n')[0].slice(0, 150));
+        queue.push({ context, detail, reason, title: options.title || '生图失败',
+            notice: options.notice ?? (options.preflight || error?.preflight ? '' : '请求可能已计费，请先核对生图站记录，再决定是否重试。') });
+        present();
+    };
+})();
+
 function showErrorModal(friendlyMessage, fullError) {
     const oldModal = document.getElementById('error-modal-overlay');
     if (oldModal) oldModal.remove();
@@ -793,6 +895,7 @@ function filterHistoryForAI(chat, historySlice, ignoreContextDisabled = false) {
     // 仅复制下方过滤逻辑会改动的消息及 part；图片数据字符串保持引用，避免每次请求复制整份 Base64。
     let filteredHistory = (historySlice || chat.history || []).map(message => ({
         ...message,
+        ...(message.veo ? { veo: undefined } : {}),
         ...(message.location ? { location: undefined } : {}),
         parts: Array.isArray(message.parts) ? message.parts.map(part => ({ ...part })) : message.parts
     }));

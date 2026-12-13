@@ -378,12 +378,54 @@
         <div id="sticker-menu-actionsheet" class="action-sheet-overlay">
             <div class="action-sheet">
                 <button class="action-sheet-button" id="menu-multi-select-btn">多选管理</button>
+                <button class="action-sheet-button" id="menu-check-stickers-btn">检测失效表情包</button>
                 <button class="action-sheet-button" id="menu-batch-import-btn">批量导入</button>
                 <button class="action-sheet-button" id="menu-add-new-btn">添加新表情</button>
                 <button class="action-sheet-button" id="menu-category-manage-btn">分类管理</button>
                 <button class="action-sheet-button danger" id="menu-cancel-btn">取消</button>
             </div>
         </div>
+
+        <dialog class="sticker-check" id="sticker-check" aria-labelledby="sticker-check-title">
+            <header>
+                <h2 id="sticker-check-title">检测失效表情包</h2>
+                <button type="button" id="sticker-check-close" aria-label="关闭检测">×</button>
+            </header>
+            <div id="sticker-check-setup">
+                <label for="sticker-check-scope">检测范围</label>
+                <select id="sticker-check-scope"></select>
+                <p>检测会加载图片，建议连接无线网络。加载失败会自动重试两次，不会自动删除。</p>
+                <button type="button" class="btn btn-primary" id="sticker-check-start">开始检测</button>
+            </div>
+            <div id="sticker-check-running" hidden>
+                <strong id="sticker-check-count"></strong>
+                <progress id="sticker-check-progress" aria-label="检测进度"></progress>
+                <p id="sticker-check-network" role="status"></p>
+                <button type="button" class="btn btn-neutral" id="sticker-check-stop">停止检测</button>
+            </div>
+            <section id="sticker-check-results" hidden>
+                <strong id="sticker-check-summary"></strong>
+                <p id="sticker-check-note" role="status"></p>
+                <div class="sticker-check-actions">
+                    <select id="sticker-check-filter" aria-label="按检测结果筛选"></select>
+                    <label><input type="checkbox" id="sticker-check-all">全选本类</label>
+                </div>
+                <div id="sticker-check-list" tabindex="0" aria-label="表情包列表"></div>
+                <div class="sticker-check-actions">
+                    <button type="button" class="btn btn-neutral" id="sticker-check-again">重新检测</button>
+                    <button type="button" class="btn btn-danger" id="sticker-check-delete">删除所选</button>
+                </div>
+            </section>
+        </dialog>
+        <dialog class="sticker-check" id="sticker-check-confirm" aria-labelledby="sticker-check-question">
+            <h2 id="sticker-check-question"></h2>
+            <p>网络波动也可能导致加载失败。删除后无法撤销。旧聊天会保留原图片地址，但失效的图片仍可能无法显示。</p>
+            <p id="sticker-check-error" role="alert"></p>
+            <div class="sticker-check-actions">
+                <button type="button" class="btn btn-neutral" id="sticker-check-cancel" autofocus>取消</button>
+                <button type="button" class="btn btn-danger" id="sticker-check-accept">确认删除</button>
+            </div>
+        </dialog>
 
         <!-- 表情包分类管理弹窗 -->
         <div id="sticker-category-manage-modal" class="modal-overlay">

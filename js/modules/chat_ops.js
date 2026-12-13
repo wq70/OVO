@@ -191,7 +191,7 @@ function handleMessageLongPress(messageWrapper, x, y) {
     const isImageRecognitionMsg = message.parts && message.parts.some(p => p.type === 'image');
     const isVoiceMessage = /\[.*?的语音：.*?\]/.test(actionContent);
     const isStickerMessage = /\[.*?的表情包：.*?\]|\[.*?发送的表情包：.*?\]/.test(actionContent);
-    const isPhotoVideoMessage = /\[.*?发来的照片\/视频：.*?\]/.test(actionContent);
+    const isPhotoVideoMessage = /^\[.*?发来的照片\/视频[：:][\s\S]*\]$/.test(actionContent);
     const isTransferMessage = /\[.*?给你转账：.*?\]|\[.*?的转账：.*?\]|\[.*?向.*?转账：.*?\]/.test(actionContent);
     const isGiftMessage = /\[.*?送来的礼物：.*?\]|\[.*?向.*?送来了礼物：.*?\]/.test(actionContent);
     const timeGapMatch = actionContent.match(/\[system-display:距离上次聊天已经过去 (.*?)\]/);
@@ -209,11 +209,16 @@ function handleMessageLongPress(messageWrapper, x, y) {
     let menuTrigger = locationTrigger || null;
 
     if (!isWithdrawn) {
+        if (window.OvoVeo) {
+            const actions = window.OvoVeo.actions(chat, message, messageWrapper, currentChatType);
+            menuItems.push(...actions);
+            if (actions.length) menuTrigger = messageWrapper.querySelector('.ovo-veo-clip, .image-bubble') || menuTrigger;
+        }
         const beautyImage = currentChatType === 'private' && !isInvisibleMessage
             ? window.OvoBeautyRoom?.messageImage(message, messageWrapper) : null;
         if (beautyImage) menuItems.push({ label: '用这张图美化', action: () => window.OvoBeautyRoom.openWithImage(chat.id, beautyImage) });
 
-        if (!isImageRecognitionMsg && !isVoiceMessage && !isStickerMessage && !isPhotoVideoMessage && !isTransferMessage && !isGiftMessage && !isInvisibleMessage) {
+        if (!message.veo && !isImageRecognitionMsg && !isVoiceMessage && !isStickerMessage && !isPhotoVideoMessage && !isTransferMessage && !isGiftMessage && !isInvisibleMessage) {
             menuItems.push({label: '编辑', action: () => startMessageEdit(messageId)});
         }
         
@@ -332,26 +337,15 @@ function handleMessageLongPress(messageWrapper, x, y) {
     }
 
     // 生成图片/重新生图：无论是否开启，都显示选项，在点击时判断
-    if (!isWithdrawn && !isInvisibleMessage) {
+    if (!isWithdrawn && !isInvisibleMessage && !message.veo) {
         menuItems.push({
             label: isPhotoVideoMessage ? '重新生图' : '生成图片',
             action: async () => {
-                const providers = getImageProviderOrder();
-                if (!providers.length) {
-                    showToast('未开启生图功能，请先在设置中开启生图引擎');
+                if (!window.retryImageGen) {
+                    window.showImageFailure?.('生图组件未就绪，请刷新后再试', { chat, preflight: true });
                     return;
                 }
-                if (!providers.some(isImageProviderConfigured)) {
-                    showToast('请在 API 设置中填写并保存至少一项生图服务的连接配置');
-                    return;
-                }
-
-                if (typeof window.retryImageGen === 'function') {
-                    showToast('🎨 已加入重新生成队列...');
-                    window.retryImageGen(message.id, currentChatId, currentChatType);
-                } else {
-                    showToast('❌ 生图组件未就绪');
-                }
+                window.retryImageGen(message.id, chat.id, currentChatType);
             }
         });
     }
@@ -447,6 +441,7 @@ function startDebugEdit(messageId) {
         
         newDeleteBtn.addEventListener('click', async () => {
             if (confirm('【调试模式】确定要永久删除这条消息吗？')) {
+                window.cancelImageGen?.(messageId, chat.id, currentChatType, true);
                 chat.history = chat.history.filter(m => m.id !== messageId);
                 
                 if (currentChatType === 'private') {
@@ -1094,6 +1089,7 @@ async function deleteSelectedMessages() {
         }
     }
 
+    for (const id of idsToDelete) window.cancelImageGen?.(id, chat.id, currentChatType, true);
     chat.history = chat.history.filter(m => !idsToDelete.has(m.id));
 
     if (currentChatType === 'private') {
@@ -1124,6 +1120,10 @@ async function withdrawMessage(messageId) {
         return;
     }
 
+    if (message.isNovelAiGenerating) {
+        window.cancelImageGen?.(message.id, chat.id, currentChatType, true);
+        message.isNovelAiGenerating = false;
+    }
     message.isWithdrawn = true;
 
     const cleanContentMatch = message.content.match(/\[.*?的消息：([\s\S]+?)\]/);
@@ -1811,7 +1811,11 @@ async function confirmForwardMessages() {
                 newMessage.interactive.resources = JSON.parse(JSON.stringify(originalMsg.interactive?.resources || {}));
             }
 
+            if (originalMsg.veo && !originalMsg.isWithdrawn) window.OvoVeo?.forward(originalMsg, newMessage, myName);
             targetChat.history.push(newMessage);
+        }
+        if (messagesToForward.some(message => message.veo)) {
+            await (targetType === 'private' ? saveCharacter(targetChat.id) : saveGroup(targetChat.id));
         }
 
         // 如果是私聊，更新一下状态

@@ -485,6 +485,17 @@ export function createBackgroundRuntime({ store, execute, notify, findLocation, 
         });
     }
 
+    function replyErrorMessage(error) {
+        if (error.safeForClient) return error.message;
+        if (error.name === 'TimeoutError' || error.code === 'ETIMEDOUT') return '连接模型服务超时，请稍后重试。';
+        if (error.name === 'AbortError' || error.code === 'ABORT_ERR') return '回复请求已中止，如需继续请重新发起。';
+        if (['ENOTFOUND', 'EAI_AGAIN'].includes(error.code)) return '找不到模型服务的地址，请检查服务地址和网络。';
+        if (['ECONNRESET', 'ECONNREFUSED', 'EPIPE', 'ENETUNREACH', 'EHOSTUNREACH', 'ERR_STREAM_PREMATURE_CLOSE'].includes(error.code)) {
+            return '服务器与模型服务的网络连接失败或中断，请检查服务是否可用，稍后重试。';
+        }
+        return '服务器未能完成回复，请查看原始报错。';
+    }
+
     async function runJob(key, job) {
         const id = key + ':' + job.id;
         const controller = new AbortController();
@@ -520,8 +531,10 @@ export function createBackgroundRuntime({ store, execute, notify, findLocation, 
                 if (job.deviceId) Object.assign(event, { notice: now(), name: job.name, preview: job.preview, deviceId: job.deviceId,
                     ...(job.notification ? { notification: job.notification } : {}) });
             } catch (error) {
+                // A cancelled or superseded job must not produce a failure dialog.
+                if (controller.signal.aborted) return;
                 if (job.reminder && job.deviceId) Object.assign(event, { notice: now(), deviceId: job.deviceId, notification: job.notification });
-                event.error = error.safeForClient ? error.message : '服务器无法取得 API 回复，请检查服务地址和网络。';
+                event.error = replyErrorMessage(error);
                 let raw = String(error.raw || [error.code, error.message].filter(Boolean).join(' '));
                 for (const [name, value] of Object.entries(requestUsed?.headers || {})) {
                     if (!/auth|key|token/i.test(name) || !value) continue;

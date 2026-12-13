@@ -3,9 +3,51 @@ window.OvoMessageReactions = (() => {
         ['❤️', '爱心'], ['👍', '赞'], ['😂', '笑哭'], ['😮', '惊讶'], ['🥺', '可怜巴巴'], ['🎉', '庆祝'],
         ['🥰', '喜欢'], ['😍', '心动'], ['🫶', '比心'], ['🙌', '欢呼'], ['👏', '鼓掌'], ['🔥', '太棒了'],
         ['😆', '大笑'], ['🤣', '笑到打滚'], ['😅', '尴尬笑'], ['👀', '看一看'], ['🤔', '思考'], ['❓', '疑问'],
-        ['🫂', '拥抱'], ['😢', '难过'], ['😭', '大哭'], ['🙏', '感谢'], ['😮‍💨', '叹气'], ['👎', '不赞同']
+        ['🫂', '拥抱'], ['😢', '难过'], ['😭', '大哭'], ['🙏', '感谢'], ['😮‍💨', '叹气'], ['👎', '不赞同'],
+        ['😋', '馋嘴'], ['🫪', '扭曲脸'], ['😚', '亲亲'], ['😇', '天使'], ['🙄', '翻白眼']
     ]);
     const emojiList = [...emojis.keys()];
+    const libraryKey = 'ovo.messageReactions.custom.v1';
+    // Keep joined emoji, skin tones, flags and keycaps intact, including newer pictographs.
+    const glyph = /\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?/u;
+    const sequence = new RegExp(
+        String.raw`🏴[\u{E0020}-\u{E007E}]+\u{E007F}|\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3|`
+        + glyph.source + '(?:\\u200D' + glyph.source + ')*', 'gu');
+    const singleEmoji = new RegExp('^(?:' + sequence.source + ')$', 'u');
+    const emojiKey = emoji => emoji.replace(/\uFE0F/g, '');
+    const defaults = new Map(emojiList.map(emoji => [emojiKey(emoji), emoji]));
+
+    function validEmoji(value) {
+        return typeof value === 'string' && value.length <= 64 && singleEmoji.test(value);
+    }
+
+    function customEmojis() {
+        const custom = new Map();
+        try {
+            const stored = JSON.parse(localStorage.getItem(libraryKey) || '[]');
+            if (Array.isArray(stored)) {
+                for (const emoji of stored) {
+                    if (validEmoji(emoji) && !defaults.has(emojiKey(emoji))) custom.set(emojiKey(emoji), emoji);
+                }
+            }
+        } catch { /* Built-in reactions remain available without browser storage. */ }
+        return custom;
+    }
+
+    function changeLibrary(additions, remove) {
+        const custom = customEmojis();
+        const before = custom.size;
+        if (remove) custom.delete(emojiKey(remove));
+        for (const emoji of additions) {
+            if (!validEmoji(emoji)) continue;
+            const key = emojiKey(emoji);
+            if (!defaults.has(key) && !custom.has(key)) custom.set(key, emoji);
+        }
+        if (before === custom.size) return false;
+        localStorage.setItem(libraryKey, JSON.stringify([...custom.values()]));
+        return true;
+    }
+
     const moreIcon = 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM8 12h8m-4-4v8';
     const actionGroups = [
         [
@@ -64,8 +106,8 @@ window.OvoMessageReactions = (() => {
         return [
             '【消息表态】',
             instruction + '没有合适的时机就跳过，无需每轮都点，也无需解释为什么点。',
-            '要表态时另起一行写 `<表态>3 🎉</表态>`，其中 `3` 是本轮消息编号，`🎉` 是可选表情。只使用本轮给出的编号和表情。',
-            '本轮可选表情：' + emojiList.join(' '),
+            '要表态时另起一行写 `<表态>3 🎉</表态>`。只能使用本轮给出的消息编号，编号后放一个表情。可以选表情库里的，也可以用更贴切的新表情，新表情会自动收录。',
+            '表情库：' + [...emojiList, ...customEmojis().values()].join(' '),
             '本轮可表态消息：',
             ...candidates
         ].join('\n');
@@ -83,8 +125,9 @@ window.OvoMessageReactions = (() => {
                 if (thinkingTag || match.startsWith('```')) return match.replace(fragments, '');
                 if (payload === undefined) return '';
                 const command = /^([1-9]\d*)[ \t]+(\S+)$/.exec(payload.trim());
-                if (!choice && command && emojis.has(command[2])) {
-                    choice = { index: Number(command[1]) - 1, emoji: command[2] };
+                if (!choice && command && validEmoji(command[2])) {
+                    const key = emojiKey(command[2]);
+                    choice = { index: Number(command[1]) - 1, emoji: defaults.get(key) || customEmojis().get(key) || command[2] };
                 }
                 return '';
             });
@@ -92,7 +135,7 @@ window.OvoMessageReactions = (() => {
     }
 
     function stageReply(chat, round, choice) {
-        if (!choice || chat.characterMessageReactionsEnabled !== true || !emojis.has(choice.emoji)) return null;
+        if (!choice || chat.characterMessageReactionsEnabled !== true || !validEmoji(choice.emoji)) return null;
         const id = round?.[choice.index]?.id;
         if (!id) return null;
         const message = chat.history.find(item => item.id === id);
@@ -106,7 +149,14 @@ window.OvoMessageReactions = (() => {
                     if (previous === undefined) delete message.reactionEmoji;
                     else message.reactionEmoji = previous;
                 }
-                if (saved) refreshBadge(chat, message);
+                if (saved) {
+                    try {
+                        changeLibrary([choice.emoji]);
+                    } catch (error) {
+                        console.warn('新表情未能存入本机表情库', error);
+                    }
+                    refreshBadge(chat, message);
+                }
             }
         };
     }
@@ -166,9 +216,12 @@ window.OvoMessageReactions = (() => {
     function updateBadge(bubble, chat, message) {
         const ownEmoji = message[playerReactionField(message)];
         const roleEmoji = message.role === 'user' ? message.reactionEmoji : undefined;
-        const sharedEmoji = ownEmoji === roleEmoji && emojis.has(ownEmoji);
+        // Removing a library entry must not remove reactions from chat history.
+        const hasOwn = validEmoji(ownEmoji);
+        const hasRole = validEmoji(roleEmoji);
+        const sharedEmoji = hasOwn && hasRole && emojiKey(ownEmoji) === emojiKey(roleEmoji);
         let badges = bubble.querySelector(':scope > .ovo-message-reactions');
-        if (!emojis.has(ownEmoji) && !emojis.has(roleEmoji)) {
+        if (!hasOwn && !hasRole) {
             badges?.remove();
             bubble.classList.remove('ovo-message-reaction-anchor');
             return;
@@ -178,15 +231,15 @@ window.OvoMessageReactions = (() => {
             bubble.append(badges);
         }
         bubble.classList.add('ovo-message-reaction-anchor');
-        updateReactionPlate(badges, !sharedEmoji && emojis.has(ownEmoji) && emojis.has(roleEmoji));
+        updateReactionPlate(badges, !sharedEmoji && hasOwn && hasRole);
 
         for (const [kind, emoji] of [['own', ownEmoji], ['role', sharedEmoji ? undefined : roleEmoji]]) {
             let badge = badges.querySelector(`.is-${kind}`);
-            const label = emojis.get(emoji);
-            if (!label) {
+            if (!validEmoji(emoji)) {
                 badge?.remove();
                 continue;
             }
+            const label = emojis.get(emoji) || emoji;
             const isOwn = kind === 'own';
             const interactive = isOwn && !bubble.closest('button, a, [role="button"]');
             if (!badge) {
@@ -228,11 +281,11 @@ window.OvoMessageReactions = (() => {
     }
 
     async function savePlayerReaction(chat, message, emoji, focusTarget) {
-        if (!eligible(message) || playerSaves.has(message) || (emoji && !emojis.has(emoji))
+        if (!eligible(message) || playerSaves.has(message) || (emoji && !validEmoji(emoji))
             || db.characters.find(character => character.id === chat.id) !== chat || !chat.history.includes(message)) return;
         const field = playerReactionField(message);
         const previous = message[field];
-        const next = previous === emoji ? '' : emoji;
+        const next = validEmoji(previous) && emojiKey(previous) === emojiKey(emoji) ? '' : emoji;
         if (!next && previous === undefined) return;
         playerSaves.add(message);
         if (next) message[field] = next;
@@ -289,6 +342,34 @@ window.OvoMessageReactions = (() => {
         return menu;
     }
 
+    function bindRemoval(button, remove) {
+        button.title = '长按移出表情库';
+        button.setAttribute('aria-keyshortcuts', 'Delete');
+        let timer;
+        const cancel = () => clearTimeout(timer);
+        button.addEventListener('pointerdown', event => {
+            cancel();
+            if (!event.isPrimary || event.button !== 0) return;
+            const { clientX, clientY } = event;
+            button.onpointermove = move => {
+                if (Math.hypot(move.clientX - clientX, move.clientY - clientY) > 10) cancel();
+            };
+            timer = setTimeout(remove, 550);
+        });
+        for (const type of ['pointerup', 'pointercancel', 'pointerleave']) button.addEventListener(type, cancel);
+        button.addEventListener('contextmenu', event => {
+            event.preventDefault();
+            cancel();
+            remove();
+        });
+        button.addEventListener('keydown', event => {
+            if (event.key === 'Delete') {
+                event.preventDefault();
+                remove();
+            }
+        });
+    }
+
     function openMenu(wrapper, chat, message, items, trigger) {
         const bubble = trigger?.matches('.message-bubble') ? trigger : bubbleFor(wrapper);
         if (!eligible(message) || !bubble || !bubble.isConnected) return false;
@@ -319,22 +400,121 @@ window.OvoMessageReactions = (() => {
         const focusTrigger = trigger || bubble;
         const messageArea = wrapper.closest('#message-area');
         let afterClose;
+        let dismissEditor;
 
         function choose(emoji) {
             afterClose = () => savePlayerReaction(chat, message, emoji, focusTrigger);
             dialog.close();
         }
 
-        function emojiButton(emoji) {
+        function emojiButton(emoji, custom = false) {
             const button = element('button', 'ovo-reaction-emoji', emoji);
-            button.setAttribute('aria-label', emojis.get(emoji));
-            button.setAttribute('aria-pressed', String(message[playerReactionField(message)] === emoji));
-            button.addEventListener('click', () => choose(emoji));
+            const current = message[playerReactionField(message)];
+            button.setAttribute('aria-label', emojis.get(emoji) || emoji);
+            button.setAttribute('aria-pressed', String(validEmoji(current) && emojiKey(current) === emojiKey(emoji)));
+            button.addEventListener('click', () => { if (!dismissEditor) choose(emoji); });
+            if (custom) bindRemoval(button, () => editLibrary(button, emoji));
             return button;
         }
 
-        toolbar.append(...emojiList.slice(0, 6).map(emojiButton), more);
-        extra.append(...emojiList.slice(6).map(emojiButton));
+        const add = element('button', 'ovo-reaction-add', '＋');
+        add.setAttribute('aria-label', '添加表情');
+        add.addEventListener('click', () => editLibrary(add));
+        toolbar.append(...emojiList.slice(0, 6).map(emoji => emojiButton(emoji)), more);
+
+        function renderLibrary() {
+            extra.replaceChildren(...emojiList.slice(6).map(emoji => emojiButton(emoji)),
+                ...Array.from(customEmojis().values(), emoji => emojiButton(emoji, true)), add);
+        }
+
+        function editLibrary(triggerButton, remove) {
+            if (dismissEditor || !dialog.open || library.hidden || !triggerButton.isConnected) return;
+            const overlay = element('dialog', 'ovo-reaction-editor');
+            dismissEditor = dismiss;
+            const title = remove ? '移出表情库' : '添加表情';
+            overlay.setAttribute('aria-label', title);
+            const form = element('form', 'ovo-reaction-form');
+            const hint = element('div', 'ovo-reaction-hint', remove
+                ? '移出 ' + remove + ' 吗？已发出的表态会保留。'
+                : '可批量添加，长按自定义表情可移除。');
+            const input = element('input', 'ovo-reaction-input');
+            input.type = 'text';
+            input.placeholder = '输入或粘贴表情';
+            input.setAttribute('aria-label', input.placeholder);
+            input.autocomplete = 'off';
+            const error = element('div', 'ovo-reaction-error');
+            error.setAttribute('role', 'alert');
+            input.addEventListener('input', () => { error.textContent = ''; });
+            const controls = element('div', 'ovo-reaction-controls');
+            const cancel = element('button', '', '取消');
+            const submit = element('button', remove ? 'danger' : '', remove ? '移出' : '添加');
+            submit.type = 'submit';
+            controls.append(cancel, submit);
+            form.append(element('strong', '', title), hint);
+            if (!remove) form.append(input);
+            form.append(error, controls);
+            overlay.append(form);
+            dialog.append(overlay);
+
+            const viewport = window.visualViewport;
+            function fitEditor() {
+                if (!viewport) return;
+                overlay.style.height = viewport.height + 'px';
+                overlay.style.top = viewport.offsetTop + 'px';
+            }
+            function dismiss(changed = false) {
+                viewport?.removeEventListener('resize', fitEditor);
+                viewport?.removeEventListener('scroll', fitEditor);
+                const index = Array.from(extra.children).indexOf(triggerButton);
+                const scroll = library.scrollTop;
+                overlay.close();
+                overlay.remove();
+                dismissEditor = null;
+                if (changed) {
+                    renderLibrary();
+                    position();
+                    library.scrollTop = remove ? scroll : library.scrollHeight;
+                }
+                const target = triggerButton.isConnected ? triggerButton : extra.children[index] || add;
+                target.focus({ preventScroll: true });
+            }
+            cancel.addEventListener('click', () => dismiss());
+            overlay.addEventListener('cancel', event => {
+                event.preventDefault();
+                event.stopPropagation();
+                dismiss();
+            });
+            let outside = false;
+            overlay.addEventListener('pointerdown', event => { outside = event.target === overlay; });
+            overlay.addEventListener('click', event => {
+                event.stopPropagation();
+                if (outside && event.target === overlay) dismiss();
+            });
+            form.addEventListener('submit', event => {
+                event.preventDefault();
+                const additions = input.value.match(sequence) || [];
+                if (!remove && (!additions.length || input.value.replace(sequence, '').trim() || !additions.every(validEmoji))) {
+                    error.textContent = '请只输入表情，多个表情之间可以留空格。';
+                    input.focus();
+                    return;
+                }
+                try {
+                    if (!changeLibrary(additions, remove) && !remove) {
+                        error.textContent = '这些表情已经在表情库里了。';
+                        return;
+                    }
+                } catch {
+                    error.textContent = '本机保存失败，请检查浏览器存储空间后重试。';
+                    return;
+                }
+                dismiss(true);
+            });
+            viewport?.addEventListener('resize', fitEditor);
+            viewport?.addEventListener('scroll', fitEditor);
+            fitEditor();
+            overlay.showModal();
+            (remove ? cancel : input).focus({ preventScroll: true });
+        }
         // 经典版按原始菜单顺序排布，共用表情栏、定位、关闭和焦点恢复逻辑。
         const classic = getMessageMenuStyle() === 'classic';
         if (classic) {
@@ -409,6 +589,7 @@ window.OvoMessageReactions = (() => {
         }
 
         function setExpanded(expanded) {
+            if (expanded) renderLibrary();
             library.hidden = !expanded;
             actions.hidden = expanded;
             more.setAttribute('aria-expanded', String(expanded));
@@ -441,11 +622,13 @@ window.OvoMessageReactions = (() => {
             if (library.hidden) {
                 dialog.close();
             } else {
-                setExpanded(false);
+                if (dismissEditor) dismissEditor();
+                else setExpanded(false);
                 history.pushState({ ...history.state, ovoReactionMenu: historyKey }, '');
             }
         };
         dialog.addEventListener('close', () => {
+            dismissEditor?.();
             window.removeEventListener('resize', position);
             window.removeEventListener('popstate', onBack);
             messageArea?.removeEventListener('scroll', position);

@@ -30,6 +30,12 @@
     height: 27px;
 }
 
+.ovo-avatar-frame > .ovo-avatar-frame-art.frame-custom {
+    top: -12.5%;
+    height: 125%;
+    transform-origin: center;
+}
+
 .ovo-avatar-frame-profile {
     margin: 6px 0 12px;
 }
@@ -78,6 +84,9 @@
     display: flex;
     flex-direction: column;
     max-height: inherit;
+    height: min(calc(88dvh - 2px), 658px);
+    overflow: auto;
+    overscroll-behavior: contain;
 }
 
 .ovo-avatar-frame-panel .settings-dialog-header {
@@ -106,6 +115,7 @@
 .ovo-avatar-frame-demo {
     flex: none;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     justify-items: center;
     gap: 12px;
     padding: 28px 12px 12px;
@@ -143,6 +153,10 @@
 }
 
 .ovo-avatar-frame-status {
+    max-width: 100%;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
     min-height: 1.5em;
     margin: 0;
     color: var(--settings-muted);
@@ -203,9 +217,10 @@
 }
 
 .ovo-avatar-frame-grid {
+    flex: 1 0 104px;
     position: relative;
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(62px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(58px, 1fr));
     grid-auto-rows: max-content;
     align-content: start;
     gap: 8px;
@@ -221,7 +236,7 @@
     position: relative;
     min-width: 0;
     min-height: 54px;
-    aspect-ratio: 1;
+    aspect-ratio: 1 / 1.23;
     padding: 4px;
     border: 1px solid var(--settings-line);
     border-radius: 12px;
@@ -233,9 +248,101 @@
     position: absolute;
     inset: 4px;
     width: calc(100% - 8px);
-    height: calc(100% - 8px);
+    height: calc(100% - 24px);
     object-fit: contain;
     pointer-events: none;
+}
+
+.ovo-avatar-frame-grid button span {
+    position: absolute;
+    inset: auto 3px 3px;
+    color: var(--settings-muted);
+    font: 500 10px/16px var(--font-family, sans-serif);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.ovo-avatar-frame-grid > p {
+    grid-column: 1 / -1;
+    color: var(--settings-muted);
+    text-align: center;
+    font-size: 13px;
+}
+
+.ovo-avatar-frame-dialog [hidden],
+.ovo-avatar-frame-dialog[data-frame-batch] :is(.ovo-avatar-frame-demo, .ovo-avatar-frame-size) {
+    display: none;
+}
+
+.frame-library {
+    flex: none;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--settings-line);
+}
+
+.frame-library, .frame-editor, .frame-library :is(button, input, select),
+.frame-editor :is(button, input) {
+    font: 500 calc(13px * var(--app-font-scale, 1))/1.45 var(--font-family, sans-serif);
+    color: var(--settings-ink);
+}
+
+.frame-tools, .frame-filter, .frame-batch, .frame-group-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.frame-filter, .frame-group-row + .frame-group-row { margin-top: 8px; }
+.frame-library :is(button, input, select), .frame-editor :is(input[type=text], button:not(.btn), a) {
+    box-sizing: border-box;
+    min-width: 0;
+    min-height: 38px;
+    padding: 6px 8px;
+    border: 1px solid var(--settings-line);
+    border-radius: 10px;
+    background: var(--settings-tint);
+    color: var(--settings-ink);
+}
+
+.frame-tools button, .frame-batch strong, .frame-filter input, .frame-group-row input[type=text] { flex: 1; }
+.frame-filter select { width: 29%; padding-inline: 5px; }
+.frame-library button, .frame-editor button { cursor: pointer; }
+.frame-library button:active, .frame-tools button:first-child { background: var(--settings-accent); }
+.frame-filter button, .frame-group-row button { flex: none; }
+.frame-batch-actions .btn, .frame-editor .btn { flex: 1; padding-inline: 4px; }
+.frame-batch-actions .btn:disabled, .frame-library button:disabled { opacity: .45; cursor: default; }
+.frame-editor .settings-dialog-body { overflow-wrap: anywhere; }
+.frame-editor .settings-dialog-body > input { width: 100%; }
+.frame-editor .settings-dialog-body p { margin: 0 0 10px; color: var(--settings-muted); }
+.frame-editor a { display: block; margin-bottom: 10px; }
+.frame-editor input[type=checkbox] {
+    width: 20px;
+    height: 20px;
+    margin: 0 4px;
+    accent-color: var(--settings-selected);
+    flex: none;
+}
+.frame-note {
+    margin: 6px 0 0;
+    color: var(--settings-muted);
+    font-size: 12px;
+    text-align: center;
+    overflow-wrap: anywhere;
+}
+.frame-editor .frame-note { margin: 0 12px 8px; }
+.frame-editor .frame-note, .frame-batch-actions [data-tool=delete] { color: var(--ovo-night-danger, #bb4750); }
+.ovo-avatar-frame-dialog[data-frame-batch] .ovo-avatar-frame-grid button[aria-pressed=true]::after {
+    content: "✓";
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--settings-selected);
+    color: var(--settings-surface);
+    font: bold 13px/18px sans-serif;
 }
 
 .ovo-avatar-frame-grid button[aria-pressed="true"] {
@@ -271,12 +378,31 @@
     outline-offset: 2px;
 }
 
-@media (max-height: 440px) {
+@media (max-height: 740px) {
+    .ovo-avatar-frame-dialog, .ovo-avatar-frame-panel { max-height: calc(100dvh - 16px); height: calc(100dvh - 16px); }
+    .ovo-avatar-frame-demo > .ovo-avatar-frame { width: 58px; height: 58px; }
+    .ovo-avatar-frame-demo { padding-block: 22px 8px; }
+    .ovo-avatar-frame-dialog[data-adjust-frame-size] .ovo-avatar-frame-demo {
+        grid-template-columns: 108px minmax(0, 1fr);
+        align-items: center;
+        padding: 43px 12px 26px;
+        gap: 8px;
+    }
+}
+
+@media (max-height: 500px) {
+    .ovo-avatar-frame-panel { display: grid; grid-template-columns: 32% minmax(0, 1fr); grid-template-rows: auto auto 1fr auto; }
+    .ovo-avatar-frame-panel > header, .ovo-avatar-frame-panel > footer { grid-column: 1 / -1; }
+    .ovo-avatar-frame-demo { grid-row: 2 / 4; align-content: center; }
+    .ovo-avatar-frame-panel .ovo-avatar-frame-size { grid-column: 1 / -1; grid-row: 4; }
+    .ovo-avatar-frame-panel .frame-library, .ovo-avatar-frame-panel .ovo-avatar-frame-grid { grid-column: 2; }
+    [data-frame-batch] .ovo-avatar-frame-panel { display: flex; }
+    .ovo-avatar-frame-panel .ovo-avatar-frame-grid { min-height: 96px; }
     .ovo-avatar-frame-demo { padding-top: 19px; }
     .ovo-avatar-frame-demo > .ovo-avatar-frame { width: 50px; height: 50px; }
     .ovo-avatar-frame-dialog[data-adjust-frame-size] { max-height: calc(100dvh - 12px); }
     .ovo-avatar-frame-dialog[data-adjust-frame-size] .ovo-avatar-frame-demo {
-        grid-template-columns: 94px minmax(0, 1fr);
+        grid-template-columns: minmax(0, 1fr);
         align-items: center;
         padding: 39px 12px 24px;
         gap: 12px;

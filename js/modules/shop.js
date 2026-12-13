@@ -21,7 +21,7 @@ let shopState = {
     banner: null,
     currentTab: 'recommend',
     selectedItem: null, // 仅用于兼容旧逻辑或单品详情
-    isLoading: false,
+    loadingChats: new Set(),
     cart: [] // 购物车数组: [{ item, quantity }]
 };
 
@@ -83,6 +83,7 @@ function initShopSystem() {
             const sheet = document.getElementById('shop-more-actionsheet');
             if (sheet) {
                 sheet.classList.add('visible');
+                document.getElementById('shop-category-manage-btn').focus({ preventScroll: true });
             } else {
                 console.error('shop-more-actionsheet not found');
             }
@@ -135,15 +136,30 @@ function initShopSystem() {
         addCategoryBtn.onclick = addCategory;
     }
 
-    const closeCategoryBtn = document.getElementById('shop-category-close-btn');
-    if (closeCategoryBtn) {
-        closeCategoryBtn.onclick = () => {
-            document.getElementById('shop-category-manage-modal').classList.remove('visible');
-            // 关闭时刷新 Tab 显示（如果修改了分类）
-            renderShopTabs();
-        };
-    }
-    
+    const modal = document.getElementById('shop-category-manage-modal');
+    const done = document.getElementById('shop-category-close-btn');
+    const formatControls = modal.querySelector('.shop-format-options');
+    formatControls.onchange = event => saveShopPreference('format', event.target.value);
+    document.getElementById('shop-item-count').onchange = saveItemCount;
+    done.onclick = () => closeCategoryManager();
+    modal.onclick = event => {
+        if (event.target === modal) closeCategoryManager();
+    };
+    modal.onkeydown = event => {
+        const first = formatControls.querySelector(':checked');
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            event.stopPropagation();
+            closeCategoryManager();
+        } else if (event.key === 'Tab' && event.target === (event.shiftKey ? first : done)) {
+            event.preventDefault();
+            (event.shiftKey ? done : first).focus();
+        }
+    };
+    window.addEventListener('popstate', event => {
+        if (!event.state?.ovoShopSettings) closeCategoryManager(true);
+    });
+
     // 初始化购物车 UI
     initCartUI();
 }
@@ -176,31 +192,66 @@ async function saveCustomCategories(categories) {
     await saveShopSettings(settings);
 }
 
-async function saveItemCount() {
-    const countInput = document.getElementById('shop-item-count');
-    if (!countInput) return;
-    
-    let count = parseInt(countInput.value);
-    if (isNaN(count) || count < 1) count = 8;
-    if (count > 50) count = 50; // 限制最大数量
-    
+async function saveShopPreference(key, value) {
+    const chat = db.characters.find(c => c.id === currentChatId);
+    if (!chat) return;
+    const before = chat.shopSettings;
+    const settings = { ...getShopSettings(), [key]: value };
+    chat.shopSettings = settings;
+    try {
+        const updated = await dexieDB.characters.update(chat.id, { shopSettings: settings });
+        if (updated === 0) throw new Error('找不到当前会话');
+    } catch (error) {
+        if (chat.shopSettings !== settings) return;
+        chat.shopSettings = before;
+        if (currentChatId === chat.id) {
+            syncShopPreferences();
+            showToast('商城设置保存失败，请重试');
+        }
+    }
+}
+
+function saveItemCount() {
+    const input = document.getElementById('shop-item-count');
+    const count = Math.min(50, parseInt(input.value, 10) || 8);
+    input.value = count < 1 ? 8 : count;
+    return saveShopPreference('itemCount', Number(input.value));
+}
+
+function syncShopPreferences() {
     const settings = getShopSettings();
-    settings.itemCount = count;
-    await saveShopSettings(settings);
+    const format = settings.format === 'xml' ? 'xml' : 'json';
+    document.querySelector(`input[name="shop-format"][value="${format}"]`).checked = true;
+    document.getElementById('shop-item-count').value = settings.itemCount || 8;
 }
 
 function openCategoryManager() {
     const modal = document.getElementById('shop-category-manage-modal');
-    modal.classList.add('visible');
-    
-    // 填充数量设置
-    const settings = getShopSettings();
-    const countInput = document.getElementById('shop-item-count');
-    if (countInput) {
-        countInput.value = settings.itemCount || 8;
-    }
-    
+    syncShopPreferences();
     renderCategoryList();
+    for (const sibling of modal.parentElement.children) {
+        if (sibling !== modal && !sibling.inert) {
+            sibling.inert = true;
+            sibling.dataset.shopSettingsPaused = '';
+        }
+    }
+    modal.classList.add('visible');
+    modal.querySelector('.modal-window').scrollTop = 0;
+    modal.querySelector('input:checked').focus({ preventScroll: true });
+    history.pushState({ ...history.state, ovoShopSettings: true }, '');
+}
+
+function closeCategoryManager(fromBack = false) {
+    const modal = document.getElementById('shop-category-manage-modal');
+    if (!modal.classList.contains('visible')) return;
+    modal.classList.remove('visible');
+    for (const sibling of modal.parentElement.querySelectorAll('[data-shop-settings-paused]')) {
+        sibling.inert = false;
+        delete sibling.dataset.shopSettingsPaused;
+    }
+    renderShopTabs();
+    document.getElementById('shop-more-btn').focus({ preventScroll: true });
+    if (!fromBack && history.state?.ovoShopSettings) history.back();
 }
 
 function renderCategoryList() {
@@ -215,8 +266,8 @@ function renderCategoryList() {
     list.innerHTML = categories.map((cat, index) => `
         <div style="display:flex; justify-content:space-between; align-items:center; padding:10px; border-bottom:1px solid var(--ovo-night-line, #eee);">
             <div style="flex:1;">
-                <div style="font-weight:bold;">${cat.name} <span style="font-weight:normal; color:var(--ovo-night-muted, #999); font-size:12px;">(${cat.id})</span></div>
-                <div style="font-size:12px; color:var(--ovo-night-text, #666);">${cat.prompt}</div>
+                <div style="font-weight:bold;">${shopXmlText(cat.name)} <span style="font-weight:normal; color:var(--ovo-night-muted, #999); font-size:12px;">(${shopXmlText(cat.id)})</span></div>
+                <div style="font-size:12px; color:var(--ovo-night-text, #666);">${shopXmlText(cat.prompt)}</div>
             </div>
             <button class="btn btn-danger btn-small" onclick="deleteCategory(${index})" style="margin-left:10px;">删除</button>
         </div>
@@ -445,15 +496,20 @@ function updateCartUI() {
     } else {
         container.innerHTML = shopState.cart.map(entry => `
             <div class="cart-item-row">
-                <div class="cart-item-name">${entry.item.name}</div>
-                <div class="cart-item-price">¥${entry.item.price}</div>
+                <div class="cart-item-name">${shopXmlText(entry.item.name)}</div>
+                <div class="cart-item-price">¥${shopXmlText(entry.item.price)}</div>
                 <div class="cart-item-controls">
-                    <button class="cart-ctrl-btn minus" onclick="removeFromCart('${entry.item.name}')">-</button>
+                    <button class="cart-ctrl-btn minus">-</button>
                     <span class="cart-item-qty">${entry.quantity}</span>
-                    <button class="cart-ctrl-btn plus" onclick="addToCart({name:'${entry.item.name}', price:'${entry.item.price}'})">+</button>
+                    <button class="cart-ctrl-btn plus">+</button>
                 </div>
             </div>
         `).join('');
+        container.querySelectorAll('.cart-item-row').forEach((row, index) => {
+            const { item } = shopState.cart[index];
+            row.querySelector('.minus').onclick = () => removeFromCart(item.name);
+            row.querySelector('.plus').onclick = () => addToCart(item);
+        });
         document.querySelector('.cart-checkout-btn').disabled = false;
     }
 
@@ -486,73 +542,66 @@ window.openCartDeliveryModal = openCartDeliveryModal;
 window.toggleCartPanel = toggleCartPanel;
 window.closeCartPanel = closeCartPanel;
 
-// 打开商城
+function displayShopData(data) {
+    shopState.banner = data?.banner || null;
+    shopState.items = data?.items || {};
+    const tabs = Array.from(document.querySelectorAll('.shop-tabs .shop-tab-item'));
+    const first = tabs.find(tab => shopState.items[tab.dataset.id]?.length);
+    shopState.currentTab = first?.dataset.id || 'recommend';
+    updateTabsUI(shopState.currentTab);
+    if (first) renderShopContent();
+    else renderShopInitialState();
+}
+
 async function openShopScreen() {
-    shopState.currentTab = 'recommend';
-    renderShopTabs(); // 确保 Tabs 正确渲染
+    renderShopTabs();
     switchScreen('shop-screen');
-    
-    // 1. 如果正在加载中，直接显示 Loading 状态，避免重复触发
-    if (shopState.isLoading) {
+    if (shopState.loadingChats.has(currentChatId)) {
         renderShopLoading();
         return;
     }
-
-    // 2. 检查是否有缓存数据
-    const chat = db.characters.find(c => c.id === currentChatId);
-    if (chat && chat.shopData && chat.shopData.items) {
-        // 使用缓存数据
-        shopState.banner = chat.shopData.banner;
-        shopState.items = chat.shopData.items;
-        
-        // 重新渲染 Tabs 状态
-        updateTabsUI('recommend');
-        
-        renderShopContent();
-    } else {
-        // 3. 无缓存，显示手动触发界面
-        renderShopInitialState();
-    }
+    displayShopData(db.characters.find(c => c.id === currentChatId)?.shopData);
 }
 
-// 强制刷新商城
 async function forceRefreshShop() {
-    if (shopState.isLoading) return; // 避免重复点击
-    
-    // 检查是否已有商品，如果有则需要确认，否则直接开始
-    const hasItems = shopState.items && Object.values(shopState.items).some(arr => arr && arr.length > 0);
+    const chat = db.characters.find(c => c.id === currentChatId);
+    if (!chat || shopState.loadingChats.has(chat.id)) return;
+    const previous = chat.shopData;
+    const hasItems = Object.values(previous?.items || {}).some(arr => Array.isArray(arr) && arr.length);
+    if (hasItems && !confirm('确定重新进货吗？进货失败会保留原有商品。')) return;
 
-    if (hasItems && !confirm('确定要清空当前商品并重新进货吗？')) return;
-
-    shopState.isLoading = true;
-    shopState.currentTab = 'recommend'; // 重置回推荐页
-    
-    // 清空当前显示
+    shopState.loadingChats.add(chat.id);
     renderShopLoading();
-    
-    // 重置 Tabs 状态
-    updateTabsUI('recommend');
-
     try {
-        // 清空数据库中的缓存
-        const chat = db.characters.find(c => c.id === currentChatId);
-        if (chat) {
-            delete chat.shopData;
-            await dexieDB.characters.update(chat.id, { shopData: null });
+        const { data, count, partial, reused } = await fetchShopData(chat);
+        // 新数据读取和保存都成功后，再替换当前角色的旧商品。
+        const updated = await dexieDB.characters.update(chat.id, { shopData: data });
+        if (updated === 0) throw new Error('找不到当前会话');
+        chat.shopData = data;
+        if (currentChatId !== chat.id) return;
+        displayShopData(data);
+        if (partial) {
+            showToast(`本次进货 ${count} 件，${reused ? '未更新的分类已保留原有商品' : '部分商品数据不完整'}`);
         }
-
-        await fetchShopData();
-        renderShopContent();
-    } catch (e) {
-        console.error("商城刷新失败", e);
-        renderShopError();
+    } catch (error) {
+        console.error('商城进货失败', error);
+        if (currentChatId !== chat.id) return;
+        if (hasItems) {
+            displayShopData(previous);
+            showToast('本次进货失败，已保留原有商品，请稍后重试');
+        } else {
+            shopState.items = {};
+            shopState.banner = null;
+            renderShopError();
+        }
     } finally {
-        shopState.isLoading = false;
+        shopState.loadingChats.delete(chat.id);
     }
 }
 
 // 切换 Tab
 function switchShopTab(tabId) {
+    if (shopState.loadingChats.has(currentChatId)) return;
     shopState.currentTab = tabId;
     updateTabsUI(tabId);
     renderShopContent();
@@ -644,12 +693,205 @@ function renderShopInitialState() {
     `;
 }
 
-// 获取 AI 数据
-async function fetchShopData() {
-    // 构造 Prompt
-    const chat = db.characters.find(c => c.id === currentChatId);
-    if (!chat) return; // 应该不会发生
+function shopXmlText(value) {
+    return String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+}
 
+function buildShopPrompt(chat, settings, contextPrompt, recentHistory) {
+    const xml = settings.format === 'xml';
+    const format = xml ? 'XML' : 'JSON';
+    const itemCount = settings.itemCount || 8;
+    const now = new Date();
+    const categories = [
+        ['recommend', '综合推荐', '当季热门商品、流行趋势、新品、促销和广告商品。'],
+        ['food', '食堂', '外卖、主食、小吃、甜品、饮料、零食等。'],
+        ['general', '百货', '日用品、礼物、数码产品、服饰等。'],
+        ['guess', '猜你喜欢', `根据${chat.myName}的个人喜好、生活习惯、近期需求及聊天内容，提供个性化推荐。`],
+        ['character_choice', `${chat.realName}想买？`, `模拟${chat.realName}最近浏览过或有购买意愿的商品，符合其人设、兴趣、消费习惯、近期经历和实际需求。`],
+        ...(settings.customCategories || []).map(cat => [cat.id, cat.name, cat.prompt])
+    ];
+    const ids = categories.map(([id]) => id);
+    const banner = { title: '冬日暖心特惠', desc: '热饮第二杯半价，暖意加倍', bgStart: '#FF9A9E', bgEnd: '#FECFEF' };
+    const examples = [
+        { name: '北海道厚乳拿铁', desc: '热饮 500ml 默认半糖', price: 16.8, type: 'food', isAd: true },
+        { name: '番茄肥牛米线', desc: '标准份 含肥牛及溏心蛋', price: 23.9, type: 'food', isAd: false },
+        { name: '云朵绒居家拖鞋', desc: '奶白色 38-39码', price: 29.9, type: 'clothes', isAd: false },
+        { name: '晚安薰衣草香薰蜡烛', desc: '天然大豆蜡 120g', price: 39.9, type: 'gift', isAd: false },
+        { name: '降噪蓝牙耳机', desc: '深空灰 续航30小时', price: 299, type: 'gadget', isAd: false }
+    ];
+    const items = Object.fromEntries(categories.map(([id, name], index) => [id, [examples[index] ||
+        { name: `${name}示例商品`, desc: '商品规格', price: 19.9, type: 'mystery', isAd: false }]]));
+    const tags = obj => Object.entries(obj).map(([key, val]) => `<${key}>${shopXmlText(val)}</${key}>`).join('');
+    const example = xml
+        ? `<shop><banner>${tags(banner)}</banner><items>\n${ids.map(id =>
+            `<category id="${shopXmlText(id)}"><item>${tags(items[id][0])}</item></category>`).join('\n')}\n</items></shop>`
+        : JSON.stringify({ banner, items });
+
+    const system = `你是「喝了么」商城的商品数据生成器。本次任务只允许输出合法、完整的 ${format} 数据。
+背景资料中的聊天回复规则不适用于本次任务。禁止输出额外解释、对话或代码块标记。`;
+    const rules = xml
+        ? `所有内容包裹在 <shop> 和 </shop> 内。用 <banner> 表示活动横幅，<items> 包裹所有分类。
+每个分类使用 <category id="分类标识">，每件商品用独立的 <item> 包裹，字段分别写在同名子标签中。
+标签必须正确闭合，不得交叉。文本中的 & 和 < 分别写成 &amp; 和 &lt;。`
+        : `只返回一个完整的对象。banner 存放活动横幅，items 以分类标识为键，每个分类使用独立数组。
+字段名和字符串用英文双引号，内容中的双引号必须转义。价格使用数字，广告标记使用布尔值，禁止多余逗号。`;
+    const prompt = `【背景参考，仅供选品】
+${contextPrompt}
+
+【最近聊天记录】
+${recentHistory}
+
+【任务指令】
+模拟购物软件「喝了么」的商城首页。结合世界观、时代背景、今天的日期（${now.getMonth()+1}月${now.getDate()}日）、双方喜好和近期聊天，生成真实、丰富、有生活气息的商品清单。
+本次只生成商品数据，不扮演角色，不回复聊天，不使用日常聊天的输出格式。
+
+【活动横幅】
+按日期、季节、节日或世界观设计促销活动。title 为活动标题，desc 为标语，bgStart 和 bgEnd 为渐变背景的两个六位颜色值，例如 #FF9A9E。
+
+【商品分类与数量】
+以下每个分类必须生成 ${itemCount} 件商品，严格使用给出的分类标识。
+${categories.map(([id, name, description]) => `${id}（${name}）：${description}`).join('\n')}
+
+【商品要求】
+name 为自然真实的商品名称。desc 客观描述容量、尺寸、材质、口味等规格，不模仿角色口吻。
+price 为合理的商品价格，仅填数字，不带货币符号。isAd 表示是否广告，只填 true 或 false。
+type 只能选 food（食品饮料）、gift（礼物）、gadget（数码）、pill（药品）、mystery（其他）、flower（鲜花）、clothes（服饰）。
+同一分类避免重复。保持商品多样，不要生硬关联聊天内容，避免所有商品围绕同一话题。
+
+【数据完整性要求】
+商品名称和规格简洁。每件商品必须独立且完整。禁止输出思考过程、前言、注释、解释、总结或用省略号替代商品。
+输出前自行检查字段、格式和数量。长度受限时优先保证已生成商品完整，并正确结束整体数据结构。
+
+【${format} 输出规则】
+${rules}
+【结构示例】
+仅示范结构，不照抄内容。实际每个分类生成 ${itemCount} 件商品。
+${example}`;
+    return { system, prompt, ids, itemCount };
+}
+
+// 先按完整结构读取，只有整份损坏时才按分类提取闭合的单件商品。
+function readShopJson(text) {
+    const start = text.indexOf('{');
+    if (start === -1) return null;
+    const source = text.slice(start);
+    try {
+        return JSON.parse(source.slice(0, source.lastIndexOf('}') + 1));
+    } catch {
+        const result = { items: Object.create(null) };
+        // 每次从完整的商品对象重新开始，某条的引号未闭合也不会吞掉后面的商品。
+        const itemsStart = /"items"\s*:\s*\{/.exec(source);
+        if (!itemsStart) return null;
+        const banner = source.slice(0, itemsStart.index).match(/"banner"\s*:\s*(\{(?:[^{}"]|"(?:\\.|[^"\\])*")*\})/);
+        if (banner) {
+            try { result.banner = JSON.parse(banner[1]); } catch { /* 横幅可省略 */ }
+        }
+        const body = source.slice(itemsStart.index + itemsStart[0].length);
+        const fragments = /("(?:\\.|[^"\\])*")\s*:\s*\[|\{(?:[^{}"]|"(?:\\.|[^"\\])*")*\}|\]/g;
+        let group = null;
+        for (const [fragment, key] of body.matchAll(fragments)) {
+            if (key) {
+                try { group = result.items[JSON.parse(key)] = []; }
+                catch { group = null; }
+            } else if (fragment === ']') {
+                group = null;
+            } else if (group) {
+                try { group.push(JSON.parse(fragment)); } catch { /* 跳过损坏的单件 */ }
+            }
+        }
+        return result;
+    }
+}
+
+function readShopXml(text) {
+    const start = text.search(/<shop\s*>/);
+    if (start === -1) return null;
+    const source = text.slice(start);
+    const parser = new DOMParser();
+    function parse(fragment, expected) {
+        const doc = parser.parseFromString(fragment, 'application/xml');
+        return doc.documentElement.localName === expected && !doc.querySelector('parsererror') ? doc.documentElement : null;
+    }
+    const fields = node => node && Object.fromEntries(Array.from(node.children, child => [child.localName, child.textContent.trim()]));
+    const items = Object.create(null);
+    const end = source.indexOf('</shop>');
+    const root = end < 0 ? null : parse(source.slice(0, end + 7), 'shop');
+    if (root) {
+        for (const category of root.querySelectorAll('items > category[id]')) {
+            items[category.getAttribute('id')] = Array.from(category.querySelectorAll(':scope > item'), fields);
+        }
+        return { banner: fields(root.querySelector('banner')), items };
+    }
+
+    const banner = source.match(/<banner>[\s\S]*?<\/banner>/)?.[0];
+    let group = null, itemStart = -1;
+    for (const { 0: tag, index } of source.matchAll(/<category\b[^>]*>|<\/category>|<item\s*>|<\/item>/g)) {
+        if (tag.startsWith('<category')) {
+            const id = parse(tag + '</category>', 'category')?.getAttribute('id');
+            group = id ? (items[id] = []) : null;
+            itemStart = -1;
+        } else if (tag === '</category>') {
+            group = null;
+        } else if (tag.startsWith('<item')) {
+            itemStart = index;
+        } else if (group && itemStart >= 0) {
+            const node = parse(source.slice(itemStart, index + tag.length), 'item');
+            if (node) group.push(fields(node));
+            itemStart = -1;
+        }
+    }
+    return { banner: banner && fields(parse(banner, 'banner')), items };
+}
+
+function normalizeShopItem(item) {
+    const name = typeof item?.name === 'string' && item.name.trim();
+    const price = typeof item?.price === 'string' ? item.price.trim() : item?.price;
+    if (!name || (typeof price !== 'number' && !(typeof price === 'string' && /^\d+(?:\.\d+)?$/.test(price)))
+        || !Number.isFinite(Number(price)) || Number(price) < 0) return null;
+    return {
+        name, price: Number(price),
+        desc: typeof item.desc === 'string' ? item.desc.trim() : '',
+        type: typeof item.type === 'string' && Object.hasOwn(ShopIcons, item.type) ? item.type : 'mystery',
+        isAd: item.isAd === true || item.isAd === 'true'
+    };
+}
+
+function parseShopResponse(content, format, ids, itemCount, previous) {
+    const text = String(content || '').replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+    const readers = format === 'xml' ? [readShopXml, readShopJson] : [readShopJson, readShopXml];
+    for (const read of readers) {
+        const result = read(text);
+        if (!result?.items) continue;
+        let count = 0, partial = false, reused = false;
+        const entries = ids.map(id => {
+            const raw = Object.hasOwn(result.items, id) ? result.items[id] : null;
+            const valid = Array.isArray(raw) ? raw.map(normalizeShopItem).filter(Boolean).slice(0, itemCount) : [];
+            count += valid.length;
+            if (valid.length < itemCount) partial = true;
+            if (!valid.length && Array.isArray(previous?.items?.[id])) {
+                const old = previous.items[id].map(normalizeShopItem).filter(Boolean);
+                if (old.length) {
+                    reused = true;
+                    return [id, old];
+                }
+            }
+            return [id, valid];
+        });
+        if (!count) continue;
+        const b = result.banner;
+        const color = value => typeof value === 'string' && /^#[\da-f]{6}$/i.test(value) ? value : '';
+        const banner = typeof b?.title === 'string' && b.title.trim() ? {
+            title: b.title.trim(), desc: typeof b.desc === 'string' ? b.desc : '',
+            bgStart: color(b.bgStart), bgEnd: color(b.bgEnd)
+        } : null;
+        return { data: { banner, items: Object.fromEntries(entries), lastUpdated: Date.now() }, count, partial, reused };
+    }
+    throw new Error('没有读到完整的商城商品');
+}
+
+async function fetchShopData(chat) {
+    const settings = { ...getShopSettings(), customCategories: [...getCustomCategories()] };
     if (chat.memoryMode === 'vector' && typeof prepareVectorMemoryContext === 'function') {
         try {
             await prepareVectorMemoryContext(chat);
@@ -668,75 +910,7 @@ async function fetchShopData() {
         return `${m.role === 'user' ? '我' : chat.realName}: ${m.content}`;
     }).join('\n');
 
-    const now = new Date();
-    const dateStr = `${now.getMonth() + 1}月${now.getDate()}日`;
-
-    // 获取商品数量设置
-    const settings = getShopSettings();
-    const itemCount = settings.itemCount || 8;
-
-    // 构建分类 Prompt
-    let categoryPrompt = `
-        *   **recommend**：综合推荐。按照当前世界观，模拟购物软件的主推送页面，包含当前热门趋势、流行商品、广告等。
-        *   **food **：外卖、食物、饮料、零食。
-        *   **general (百货市场)**：日用品、礼物、数码、服饰。
-        *   **guess (猜你喜欢)**：针对用户，模拟大数据推送生成我（${chat.myName}）可能会想购买的推荐商品，这些商品应该反映我的兴趣、需求或我们最近聊到的话题。
-        *   **character_choice (${chat.realName}想买？)**：模拟 ${chat.realName} 最近浏览过的商品，这些商品应该反映Ta的兴趣、需求或我们最近聊到的话题。
-    `;
-
-    // 添加自定义分类
-    const customCategories = getCustomCategories();
-    customCategories.forEach(cat => {
-        categoryPrompt += `\n        *   **${cat.id} (${cat.name})**：${cat.prompt}`;
-    });
-
-    // 构建 JSON 示例
-    let jsonExample = `
-    {
-      "banner": { "title": "活动标题", "desc": "活动标语", "bgStart": "#颜色1", "bgEnd": "#颜色2" },
-      "items": {
-        "recommend": [ { "name": "...", "desc": "...", "price": "9.9", "type": "food", "isAd": false }, ... (共${itemCount}个) ],
-        "food": [ ... (共${itemCount}个) ],
-        "general": [ ... (共${itemCount}个) ],
-        "guess": [ ... (共${itemCount}个) ],
-        "character_choice": [ ... (共${itemCount}个) ]`;
-    
-    customCategories.forEach(cat => {
-        jsonExample += `,\n        "${cat.id}": [ ... (共${itemCount}个) ]`;
-    });
-    jsonExample += `\n      }\n    }`;
-
-    const shopPrompt = `
-    ${contextPrompt}
-    
-    ---
-
-    【最近聊天记录】
-    ${recentHistory}
-    
-    ---
-    
-    【任务指令】
-    你需要模拟知名购物软件"喝了么"的商城界面。
-    
-    请根据当前世界观、时代背景、今天的日期（${dateStr}），生成一份商品清单。
-
-    【要求】
-    1.  **活动Banner**：设计一个符合今日日期或随机节日（如春节、情人节、疯狂星期四、双11、普通周末等）的促销活动语，文案要吸引用户消费。
-    2.  **商品分类与数量**：必须严格生成以下分类，每个分类 **必须包含 ${itemCount} 个商品**：
-        ${categoryPrompt}
-    3.  **商品内容**：
-        *   name: 商品标题。
-        *   desc: 商品规格。（禁止学习角色口吻，需客观平然）
-        *   price: 价格（数字）。
-        *   type: 图标类型，只能从以下选择一个：'food', 'gift', 'gadget', 'pill', 'mystery', 'flower', 'clothes'。
-        *   isAd: 是否为广告商品 (true/false)。
-    
-    【输出格式】
-    只输出纯 JSON 数据，不要包含 markdown 代码块标记，不要有任何其他解释文字。
-    JSON 结构如下：
-    ${jsonExample}
-    `;
+    const { system, prompt, ids, itemCount } = buildShopPrompt(chat, settings, contextPrompt, recentHistory);
 
     // 调用 API
     const shopApiConfig = typeof getApiConfigForFeature === 'function' ? getApiConfigForFeature('shop', db.apiSettings, chat) : db.apiSettings;
@@ -751,7 +925,7 @@ async function fetchShopData() {
         requestBody = {
             contents: [{
                 role: 'user',
-                parts: [{ text: "你是一个只输出 JSON 数据的 API 接口。" + shopPrompt }]
+                parts: [{ text: system + '\n\n' + prompt }]
             }],
             generationConfig: {
                 temperature: 0.8
@@ -766,38 +940,15 @@ async function fetchShopData() {
         requestBody = {
             model: model,
             messages: [
-                { role: "system", content: "你是一个只输出 JSON 数据的 API 接口。" },
-                { role: "user", content: shopPrompt }
+                { role: "system", content: system },
+                { role: "user", content: prompt }
             ],
             temperature: 0.8
         };
     }
 
-    let content = await fetchAiResponse(shopApiConfig, requestBody, headers, endpoint);
-
-    // 清洗 JSON
-    content = content.replace(/```json/g, '').replace(/```/g, '').trim();
-    // 尝试提取 {} 之间的内容
-    const jsonMatch = content.match(/\{[\s\S]*\}/);
-    if (jsonMatch) content = jsonMatch[0];
-
-    try {
-        const result = JSON.parse(content);
-        shopState.banner = result.banner;
-        shopState.items = result.items;
-
-        // 保存到数据库
-        chat.shopData = {
-            banner: result.banner,
-            items: result.items,
-            lastUpdated: Date.now()
-        };
-        await dexieDB.characters.update(chat.id, { shopData: chat.shopData });
-
-    } catch (e) {
-        console.error("JSON Parse Error", e);
-        throw new Error("JSON Parse Error");
-    }
+    const content = await fetchAiResponse(shopApiConfig, requestBody, headers, endpoint);
+    return parseShopResponse(content, settings.format, ids, itemCount, chat.shopData);
 }
 
 // 渲染内容
@@ -816,8 +967,8 @@ function renderShopContent() {
         
         banner.innerHTML = `
             <div class="shop-banner-tag">限时活动</div>
-            <div class="shop-banner-title">${shopState.banner.title}</div>
-            <div class="shop-banner-desc">${shopState.banner.desc}</div>
+            <div class="shop-banner-title">${shopXmlText(shopState.banner.title)}</div>
+            <div class="shop-banner-desc">${shopXmlText(shopState.banner.desc || '')}</div>
             <div class="shop-banner-decoration">🎁</div>
         `;
         container.appendChild(banner);
@@ -849,29 +1000,74 @@ function renderShopContent() {
                 ${item.isAd ? '<div class="shop-item-ad-badge">广告</div>' : ''}
             </div>
             <div class="shop-item-info">
-                <div class="shop-item-name">${item.name}</div>
-                <div class="shop-item-desc">${item.desc}</div>
+                <div class="shop-item-name">${shopXmlText(item.name)}</div>
+                <div class="shop-item-desc">${shopXmlText(item.desc || '')}</div>
                 <div class="shop-item-footer">
-                    <div class="shop-item-price">${item.price}</div>
-                    <div class="shop-item-buy-btn" onclick="event.stopPropagation(); addToCart({name: '${item.name}', price: '${item.price}', desc: '${item.desc.replace(/'/g, "\\'")}'})">
+                    <div class="shop-item-price">${shopXmlText(item.price)}</div>
+                    <div class="shop-item-buy-btn">
                         <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M11 11V5h2v6h6v2h-6v6h-2v-6H5v-2z"></path></svg>
                     </div>
                 </div>
             </div>
         `;
         
-        // 点击卡片不再直接加入购物车，防止误触
-        // card.onclick = () => addToCart(item);
+        card.querySelector('.shop-item-buy-btn').onclick = event => {
+            event.stopPropagation();
+            addToCart({ name: item.name, price: item.price, desc: item.desc || '' });
+        };
         grid.appendChild(card);
     });
 
     container.appendChild(grid);
 }
 
-// 打开配送选择弹窗 (现在用于购物车结算)
-function openCartDeliveryModal() {
-    closeCartPanel(); // 关闭购物车面板
+// 订单时间和消息编号随聊天记录保存。用它们生成固定的随机天数，双方下单均无需另存计时器。
+function getShopExpressSchedule(message) {
+    const orderedAt = Number(message.timestamp);
+    if (!Number.isFinite(orderedAt) || orderedAt <= 0 || message.shopPaymentStatus === 'failed') return null;
+    let seed = 2166136261;
+    for (const ch of `${orderedAt}:${message.id || ''}`) {
+        seed = Math.imul(seed ^ ch.charCodeAt(0), 16777619);
+    }
+    const days = 2 + ((seed ^ (seed >>> 16)) & 3);
+    const date = new Date(orderedAt);
+    if (!Number.isFinite(date.getTime())) return null;
+    const localTime = (offset, hour) => new Date(date.getFullYear(), date.getMonth(), date.getDate() + offset, hour).getTime();
+    return { transit: localTime(1, 0), dispatch: localTime(days, 0), arrival: localTime(days, 16) };
+}
+
+function getShopExpressProgress(schedule, now = Date.now()) {
+    const { transit, dispatch, arrival } = schedule;
+    const date = new Date(arrival);
+    const time = `${date.getMonth() + 1}月${date.getDate()}日 16:00`;
+    if (now >= arrival) return { status: '已送达', detail: `${time} 送达` };
+    const detail = `预计 ${time} 送达`;
+    if (now >= dispatch) return { status: '正在派送', detail, next: arrival };
+    if (now >= transit) return { status: '快递运输中', detail, next: dispatch };
+    return { status: '商家备货中', detail, next: transit };
+}
+
+let returningFromShopDelivery = false;
+function closeShopDeliveryModal(fromBack = false) {
     const modal = document.getElementById('shop-delivery-modal');
+    if (!modal.classList.contains('visible')) return;
+    modal.classList.remove('visible');
+    for (const el of modal.parentElement.querySelectorAll('[data-shop-paused]')) {
+        el.inert = false;
+        delete el.dataset.shopPaused;
+    }
+    if (!fromBack && history.state?.ovoShopDelivery) {
+        returningFromShopDelivery = true;
+        window.addEventListener('popstate', () => { returningFromShopDelivery = false; }, { once: true });
+        history.back();
+    }
+    document.querySelector('.cart-checkout-btn')?.focus({ preventScroll: true });
+}
+
+// 保留购物车的位置，取消结算时直接返回购物清单。
+function openCartDeliveryModal() {
+    const modal = document.getElementById('shop-delivery-modal');
+    if (returningFromShopDelivery || modal.classList.contains('visible')) return;
     const title = document.getElementById('shop-delivery-item-name');
     
     const totalCount = shopState.cart.reduce((sum, i) => sum + i.quantity, 0);
@@ -880,8 +1076,7 @@ function openCartDeliveryModal() {
     title.textContent = `结算 ${totalCount} 件商品 (合计 ¥${totalPrice.toFixed(2)})`;
     
     // 重置选择
-    document.querySelectorAll('.delivery-option-card').forEach(el => el.classList.remove('active'));
-    document.querySelector('.delivery-option-card[data-type="timed"]').classList.add('active');
+    window.selectDeliveryOption('timed');
     const shopPayList = document.getElementById('shop-payment-methods');
     if (shopPayList) {
         const balance = typeof getPiggyBalance === 'function' ? getPiggyBalance() : 520;
@@ -893,7 +1088,15 @@ function openCartDeliveryModal() {
         });
         shopPayList.innerHTML = html;
     }
+    for (const el of modal.parentElement.children) {
+        if (el === modal || el.inert) continue;
+        el.dataset.shopPaused = '';
+        el.inert = true;
+    }
+    if (!history.state?.ovoShopDelivery) history.pushState({ ...history.state, ovoShopDelivery: true }, '');
     modal.classList.add('visible');
+    modal.querySelector('.modal-window').scrollTop = 0;
+    modal.querySelector('.delivery-option-card.active').focus({ preventScroll: true });
 }
 
 // 确认购买
@@ -912,6 +1115,7 @@ async function confirmPurchase() {
     
     let deliveryName = '30分钟后送达';
     if (deliveryType === 'instant') deliveryName = '即时送达';
+    if (deliveryType === 'express') deliveryName = '快递配送';
     if (deliveryType === 'pay-for-me') deliveryName = '代付请求';
     
     if (deliveryType === 'pickup') {
@@ -990,7 +1194,7 @@ async function confirmPurchase() {
     clearCart();
 
     // 关闭所有层级，发送消息
-    document.getElementById('shop-delivery-modal').classList.remove('visible');
+    closeShopDeliveryModal();
     switchScreen('chat-room-screen');
     
     // 调用 chat.js 的发送逻辑
@@ -1035,11 +1239,9 @@ async function confirmPurchase() {
 // 配送选项点击逻辑 (HTML 中 onclick 绑定)
 window.selectDeliveryOption = function(type) {
     document.querySelectorAll('.delivery-option-card').forEach(el => {
-        if (el.dataset.type === type) {
-            el.classList.add('active');
-        } else {
-            el.classList.remove('active');
-        }
+        const selected = el.dataset.type === type;
+        el.classList.toggle('active', selected);
+        el.setAttribute('aria-pressed', String(selected));
     });
 
     const pickupInputContainer = document.getElementById('pickup-code-input-container');
@@ -1053,6 +1255,10 @@ window.selectDeliveryOption = function(type) {
 // 导出供 main.js 使用
 window.setupShopSystem = function() {
     initShopSystem();
+    window.addEventListener('pageshow', refreshShopExpressReceipts);
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) refreshShopExpressReceipts();
+    });
     // 绑定返回按钮
     const backBtn = document.querySelector('#shop-screen .back-btn');
     if (backBtn) {
@@ -1062,7 +1268,26 @@ window.setupShopSystem = function() {
     }
     
     // 绑定弹窗关闭
-    document.getElementById('shop-delivery-cancel').onclick = () => {
-        document.getElementById('shop-delivery-modal').classList.remove('visible');
+    const modal = document.getElementById('shop-delivery-modal');
+    document.getElementById('shop-delivery-cancel').onclick = () => closeShopDeliveryModal();
+    modal.onclick = event => {
+        if (event.target === modal) closeShopDeliveryModal();
     };
+    modal.onkeydown = event => {
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            event.stopPropagation();
+            closeShopDeliveryModal();
+        } else if (event.key === 'Tab') {
+            const first = modal.querySelector('.delivery-option-card');
+            const last = document.getElementById('shop-delivery-cancel');
+            if (event.target === (event.shiftKey ? first : last)) {
+                event.preventDefault();
+                (event.shiftKey ? last : first).focus();
+            }
+        }
+    };
+    window.addEventListener('popstate', event => {
+        if (!event.state?.ovoShopDelivery) closeShopDeliveryModal(true);
+    });
 };

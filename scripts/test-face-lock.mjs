@@ -210,7 +210,7 @@ context.db.imageProviderOrder = ['stability', 'gpt', 'google', 'novelai'];
 context.db.gptImageSettings.model = 'gpt-image-2';
 context.fetch = async (url, options) => {
     providerRequests.push({ url, options });
-    if (url.includes('gpt.test')) return new Response(JSON.stringify({ error: { message: 'provider unavailable' } }), { status: 503 });
+    if (url.includes('gpt.test')) return new Response(JSON.stringify({ error: { message: 'provider rejected request' } }), { status: 422 });
     return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { mimeType: 'image/png', data: png } }] } }] }));
 };
 result = await context.generateImageDispatch('portrait', null, face.captureAttempts(a, 'self'));
@@ -226,8 +226,9 @@ const replyImage = context.fetch;
 context.fetch = (url, options) => url.includes('gpt.test')
     ? new Promise((_, reject) => options.signal.addEventListener('abort', () => reject(options.signal.reason), { once: true }))
     : replyImage(url, options);
-result = await context.generateImageDispatch('portrait');
-assert.equal(result.provider, 'google', 'a provider timeout starts the next attempt');
+const beforeTimeout = providerRequests.length;
+await assert.rejects(context.generateImageDispatch('portrait'), /超时/);
+assert.equal(providerRequests.length, beforeTimeout, 'a submitted request must not start another provider after timeout');
 
 context.db.imageGenTimeout = 0;
 const cancel = new AbortController();
@@ -238,8 +239,84 @@ await assert.rejects(cancelled, { name: 'AbortError' });
 assert.equal(providerRequests.length, beforeCancel, 'explicit cancellation stops fallback');
 
 context.fetch = async () => new Response('{}');
+await assert.rejects(context.generateImageDispatch('portrait'), /没有有效的图片/);
+context.fetch = async () => new Response('{}', { status: 403 });
 await assert.rejects(context.generateImageDispatch('portrait'), /GPT \/ DALL-E：[^\n]+\nGoogle Gemini：/);
 context.db.imageProviderOrder = [];
 await assert.rejects(context.generateImageDispatch('portrait'), /未开启任何生图引擎/);
 
 console.log('Face lock tests passed: reference payloads, queue isolation, ordered fallback, timeouts, cancellation and metadata.');
+
+// 同一张图连续重试、撤消排队及删除排队消息，均不能多付一次费用。
+context.db.imageProviderOrder = ['gpt', 'google'];
+let billed = 0;
+const reports = [];
+context.window.showImageFailure = (detail, options) => reports.push({detail, options});
+const photo = id => ({id, role:'assistant', content:'[A发来的照片/视频：描述{{photo, [red], night, ovo_subject_self}}]'});
+const queued = ['keep', 'drop', 'gone'].map(photo);
+a.history.push(...queued);
+context.fetch = async (url, options) => {
+    billed++;
+    assert.match(url, /\/edits$/);
+    assert.match(options.body.get('prompt'), /\[red\], night/);
+    return Response.json({output: [{type:'image_generation_call',result:png}]});
+};
+for (const item of queued) context.window.autoChatImage(item, a, 'private');
+assert.equal(context.window.retryImageGen('keep', 'A', 'private'), false);
+context.window.cancelImageGen('drop', 'A', 'private');
+a.history = a.history.filter(item => item.id !== 'gone');
+for (const task of context._naiAutoGenQueue.splice(0)) await task();
+assert.equal(billed,1);
+assert.equal(queued[0].novelAiImageUrl,imageA);
+assert.equal(queued[1].isNovelAiGenerating,false);
+assert.equal(reports.length,0);
+const text = {id:'ordinary', role:'assistant', content:'[A的消息：普通消息]', parts:[{type:'text',text:'[A的消息：普通消息]'}]};
+a.history.push(text);
+context.fetch = async () => { billed++; return Response.json({task_id:'known-task'}); };
+for (const item of [text, queued[0]]) {
+    context.window.retryImageGen(item.id, 'A', 'private');
+    await context._naiAutoGenQueue.shift()();
+}
+assert.equal(billed,3,'accepted tasks must not be resubmitted to another service');
+assert.equal(text.content,'[A的消息：普通消息]');
+assert.equal(text.parts[0].text,text.content);
+assert.equal(queued[0].novelAiImageUrl,imageA);
+assert.match(text.novelAiError,/known-task/);
+assert.equal(reports.length,2);
+const interrupted = { ...photo('interrupted'), isNovelAiGenerating:true };
+a.history.push(interrupted);
+context.window.recoverChatImage(interrupted,a,'private');
+context.window.recoverChatImage(interrupted,a,'private');
+assert.equal(reports.length,3);
+assert.equal(interrupted.isNovelAiGenerating,false);
+assert.equal(context._naiAutoGenQueue.length,0);
+const blank = {id:'blank',role:'assistant',content:'[A发来的照片/视频：{{ }}]'};
+a.history.push(blank);
+context.window.autoChatImage(blank,a,'private');
+assert.equal(blank.isNovelAiGenerating,false);
+assert.match(blank.novelAiError,/为空/);
+assert.equal(context._naiAutoGenQueue.length,0);
+
+a.novelAiOverrides = { model:'nai-diffusion-3', artistTags:'only A', resolution:'512x768' };
+const settingsA = face.capture(a,'other','novelai').settings;
+assert.equal(settingsA.artistTags,'only A');
+assert.equal(settingsA.resolution,'512x768');
+assert.equal(face.capture(b,'other','novelai').settings.model,context.db.novelAiSettings.model);
+assert.notEqual(context.db.novelAiSettings.model,settingsA.model);
+const queries = [];
+context.fetch = async (url, options) => {
+    queries.push([url,options.method]);
+    if (options.method === 'POST') return Response.json({status:'queued',task_id:'123',status_url:'/jobs/123'},{status:202});
+    return Response.json({status:'completed',output:[{result:png}]});
+};
+result = await context.generateImageDispatch('query existing task');
+assert.equal(result.imageUrl,imageA);
+assert.deepEqual(queries.map(item=>item[1]),['POST','GET']);
+assert.equal(queries[1][0],'https://gpt.test/jobs/123');
+context.fetch = async () => Response.json({task_id:'invalid',status_url:'https://external.test/jobs'});
+await assert.rejects(context.generateImageDispatch('check origin'),/不一致/);
+context.fetch = async () => new Response('<html>no image</html>',{headers:{'content-type':'text/html'}});
+for (const provider of ['novelai','stability','google','gpt']) {
+    await assert.rejects(context.generateImageDispatch('reject HTML',null, {provider,settings:{}}));
+}
+console.log('Image job cancellation, queue, refresh, prompt, polling, fallback and malformed results passed.');

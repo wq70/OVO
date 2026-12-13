@@ -1,4 +1,7 @@
-window._naiGenAbortControllers = {};
+// 任务只存在于当前网页。消息里只保存进度、结果和已隐藏敏感信息的错误。
+const chatImageJobs = new Map();
+const imageJobKey = (id, chatId, type) => JSON.stringify([type, chatId, id]);
+const imageChat = (chatId, type) => (type === 'private' ? db.characters : db.groups).find(c => c.id === chatId);
 
 function saveImageGenerationChat(chatId, chatType) {
     if (chatType === 'group' && typeof saveGroup === 'function') return saveGroup(chatId);
@@ -7,105 +10,137 @@ function saveImageGenerationChat(chatId, chatType) {
     return Promise.resolve();
 }
 
-window._scheduleBackgroundNaiGen = function(msgId, chatId, chatType, pvContent) {
-    const tagMatch = pvContent.match(/\{\{([\s\S]+?)\}\}/);
-    const parsedPrompt = window.OvoFaceLock?.parsePrompt(tagMatch ? tagMatch[1] : pvContent, chatType === 'private');
-    const naiPrompt = parsedPrompt ? parsedPrompt.prompt : (tagMatch ? tagMatch[1].trim() : pvContent);
-    const taskChat = chatType === 'private' ? db.characters.find(c => c.id === chatId) : db.groups.find(g => g.id === chatId);
-    const taskMessage = taskChat?.history?.find(message => message.id === msgId);
-    const taskCharacter = window.OvoFaceLock?.messageCharacter(taskChat, chatType, taskMessage);
-    const imageAttempts = window.OvoFaceLock?.captureAttempts(taskCharacter, parsedPrompt?.subject);
-    if (chatType === 'group') imageAttempts?.forEach(attempt => { attempt.settings._character = null; });
-    _naiAutoGenQueue.push(async () => {
-        const controller = new AbortController();
-        window._naiGenAbortControllers[msgId] = controller;
+function refreshImageChat(chatId, type) {
+    if (window.currentChatId === chatId && window.currentChatType === type) renderMessages(false, false);
+}
 
-        let isSuccess = false;
-        let finalImageUrl = null;
-        let finalMetadata = null;
-        let errorReason = null;
+function imageFailure(msg, chat, error, provider, preflight = false) {
+    msg.isNovelAiGenerating = false;
+    msg.novelAiError = safeImageError(error);
+    msg.imageErrorProvider = error?.imageProvider || provider || '';
+    msg.imageErrorBeforeSubmit = preflight || !!error?.preflight;
+    window.showImageFailure?.(msg.novelAiError, { chat, provider: msg.imageErrorProvider, preflight: msg.imageErrorBeforeSubmit });
+}
 
+window.recoverChatImage = function(message, chat, type) {
+    if (!message.isNovelAiGenerating || chatImageJobs.has(imageJobKey(message.id, chat.id, type))) return;
+    imageFailure(message, chat, '上次生图等待已中断，未自动重试。请到生图站确认是否已出图。', message.imageErrorProvider);
+    void saveImageGenerationChat(chat.id, type);
+};
+
+// 只在新消息进入聊天记录时判断一次，翻页、重绘、切回聊天均不收费。
+window.autoChatImage = function(message, chat, type) {
+    if (!chat || !message.id || !['assistant', 'char'].includes(message.role) || message.isWithdrawn ||
+        message.isThinking || message.hiddenFromDisplay || message.isNovelAiGenerating || message.novelAiError ||
+        message.novelAiImageUrl || message.imageAutoChecked || message.type === 'scene_reply' ||
+        !chat.history.includes(message)) return;
+    const match = String(message.content || '').trim().match(/^\[[^\]\n]*?发来的照片\/视频[：:]([\s\S]*)\]$/);
+    if (!match) return;
+    message.imageAutoChecked = true;
+    const description = match[1].trim();
+    if (type === 'private' && chat.useRealGallery && chat.gallery?.some(entry => entry.name === description)) return;
+    if (!getImageProviderOrder().some(isImageProviderConfigured)) return;
+    window._scheduleBackgroundNaiGen(message.id, chat.id, type, description);
+};
+
+function recordGeneratedImage(msg, result, preview, replacement) {
+    if (msg.novelAiImageUrl) {
+        const versions = msg._imageVersions ||= [];
+        if (versions.at(-1)?.imageUrl !== msg.novelAiImageUrl) {
+            versions.push({ imageUrl: msg.novelAiImageUrl, savedAt: Date.now(), metadata: msg.imageGenerationMeta || null });
+        }
+    }
+    if (replacement) {
+        msg.content = replacement;
+        if (msg.parts?.[0]?.type === 'text') msg.parts[0].text = replacement;
+    }
+    const { imageUrl, images, originalImageUrl, ...metadata } = result;
+    const original = originalImageUrl || imageUrl;
+    msg.novelAiImageUrl = preview;
+    msg.imageGenerationMeta = { ...metadata, faceLock: result.faceLock || null, generatedAt: Date.now() };
+    if (original !== preview) msg.imageGenerationMeta.originalImageUrl = original;
+    msg._currentImageIndex = msg._imageVersions?.length || 0;
+    msg.novelAiError = null;
+    delete msg.imageErrorProvider;
+    delete msg.imageErrorBeforeSubmit;
+}
+
+window._scheduleBackgroundNaiGen = function(msgId, chatId, chatType, pvContent, replacement) {
+    const key = imageJobKey(msgId, chatId, chatType);
+    const chat = imageChat(chatId, chatType);
+    const msg = chat?.history.find(m => m.id === msgId);
+    if (!msg || msg.isWithdrawn) return false;
+    if (chatImageJobs.has(key)) {
+        showToast('这张图正在排队或生成中，请勿重复提交');
+        return false;
+    }
+    const original = msg.content;
+    const raw = pvContent.match(/\{\{([\s\S]*)\}\}/)?.[1] ?? pvContent;
+    const parsed = window.OvoFaceLock?.parsePrompt(raw, chatType === 'private');
+    const prompt = (parsed?.prompt ?? raw).trim();
+    const character = window.OvoFaceLock?.messageCharacter(chat, chatType, msg);
+    const attempts = window.OvoFaceLock?.captureAttempts(character, parsed?.subject);
+    const provider = attempts?.map(a => IMAGE_PROVIDERS[a.provider].label).join(' / ');
+    if (!prompt || !getImageProviderOrder().some(isImageProviderConfigured)) {
+        imageFailure(msg, chat, !prompt ? '画面描述为空，请先填写描述' : '请先开启并保存可用的生图服务', provider, true);
+        void saveImageGenerationChat(chatId, chatType);
+        return false;
+    }
+    const controller = new AbortController();
+    const job = { controller, started: false };
+    const current = () => imageChat(chatId, chatType)?.history.find(m => m.id === msgId);
+    const valid = () => {
+        const item = current();
+        return chatImageJobs.get(key) === job && item && !item.isWithdrawn && item.content === original && !controller.signal.aborted;
+    };
+    msg.novelAiError = null;
+    delete msg.imageErrorBeforeSubmit;
+    msg.imageErrorProvider = provider;
+    msg.isNovelAiGenerating = true;
+    chatImageJobs.set(key, job);
+    void saveImageGenerationChat(chatId, chatType);
+    job.run = async () => {
+        job.started = true;
+        let generated = false;
         try {
-            console.log('[Image Auto Background] 为消息生图, prompt:', naiPrompt);
-            const result = await generateImageDispatch(naiPrompt, controller.signal, imageAttempts);
-            
-            if (result && result.imageUrl) {
-                finalImageUrl = result.imageUrl;
-                finalMetadata = {
-                    provider: result.provider || '', model: result.model || '',
-                    size: result.size || '', seed: result.seed ?? null, atmosphere: result.atmosphere || '',
-                    vibeGroup: result.vibeGroup || '', vibeCount: result.vibeCount || 0,
-                    faceLock: result.faceLock || null,
-                    mimeType: result.mimeType || '', correlationId: result.correlationId || '',
-                    requestSnapshot: result.requestSnapshot || null,
-                    originalImageUrl: result.originalImageUrl || result.imageUrl,
-                    generatedAt: Date.now()
-                };
-                // 自动压缩只生成聊天预览；原始文件单独保留，下载时不丢 PNG 元数据或透明通道。
-                if (db.autoCompressImage !== false) {
-                    try {
-                        const blob = await fetch(finalImageUrl).then(res => res.blob());
-                        const compressedUrl = await compressImage(blob, { quality: 0.85, maxWidth: 1080, maxHeight: 1920 });
-                        finalImageUrl = compressedUrl;
-                    } catch (compressErr) {
-                        console.error('[Image Auto Background] 自动压缩失败，降级保存原图', compressErr);
-                    }
-                }
-                // 预览与原图相同时只保存一份；下载逻辑会使用当前图片作为原图。
-                if (finalMetadata.originalImageUrl === finalImageUrl) delete finalMetadata.originalImageUrl;
-                isSuccess = true;
+            if (!valid()) return;
+            const result = await generateImageDispatch(prompt, controller.signal, attempts);
+            if (!valid()) return;
+            let preview = result.imageUrl;
+            if (db.autoCompressImage !== false && preview.startsWith('data:image/') && !preview.startsWith('data:image/gif')) {
+                try {
+                    const blob = await (await fetch(preview, { signal: controller.signal })).blob();
+                    preview = await compressImage(blob, { quality: 0.85, maxWidth: 1080, maxHeight: 1920 }) || result.imageUrl;
+                } catch { /* 保留已校验的原图 */ }
             }
-        } catch (err) {
-            if (err.name === 'AbortError') {
-                console.log('[Image Auto Background] 生图已取消:', msgId);
-                errorReason = '生图已取消';
-            } else {
-                console.error('[Image Auto Background] 生图失败:', err);
-                errorReason = err.message || '未知网络错误';
-            }
+            if (!valid()) return;
+            recordGeneratedImage(current(), result, preview, replacement);
+            generated = true;
+            if (result.temporary) window.showImageFailure?.('生图站只返回了临时链接，网页无法下载原图。', {
+                title: '图片可能会过期', chat, notice: '请尽快打开图片并另存。'
+            });
+        } catch (error) {
+            if (valid()) imageFailure(current(), chat, error, provider);
         } finally {
-            delete window._naiGenAbortControllers[msgId];
-            
-            // 重要：为了防止闭包里的 db 引用过期，在这里重新查找最新的消息对象！
-            const currentChat = chatType === 'private' ? db.characters.find(c => c.id === chatId) : db.groups.find(g => g.id === chatId);
-            if (currentChat && currentChat.history) {
-                const currentMsg = currentChat.history.find(m => m.id === msgId);
-                if (currentMsg) {
-                    if (isSuccess && finalImageUrl) {
-                        // 保存旧图到版本历史
-                        if (currentMsg.novelAiImageUrl) {
-                            if (!currentMsg._imageVersions) currentMsg._imageVersions = [];
-                            // 避免重复存同样的图
-                            if (currentMsg._imageVersions.length === 0 || currentMsg._imageVersions[currentMsg._imageVersions.length - 1].imageUrl !== currentMsg.novelAiImageUrl) {
-                                currentMsg._imageVersions.push({
-                                    imageUrl: currentMsg.novelAiImageUrl,
-                                    savedAt: Date.now(),
-                                    metadata: currentMsg.imageGenerationMeta || null
-                                });
-                            }
-                        }
-                        currentMsg.novelAiImageUrl = finalImageUrl;
-                        currentMsg.imageGenerationMeta = finalMetadata;
-                        currentMsg._currentImageIndex = currentMsg._imageVersions ? currentMsg._imageVersions.length : 0;
-                        currentMsg.novelAiError = null;
-                        currentMsg.isNovelAiGenerating = false;
-                    } else if (errorReason) {
-                        currentMsg.novelAiError = errorReason;
-                        currentMsg.isNovelAiGenerating = false;
+            if (chatImageJobs.get(key) === job) {
+                chatImageJobs.delete(key);
+                const item = current();
+                if (item) {
+                    item.isNovelAiGenerating = false;
+                    const saving = Promise.resolve(saveImageGenerationChat(chatId, chatType)).catch(() => false);
+                    refreshImageChat(chatId, chatType);
+                    if (await saving === false && generated) {
+                        window.showImageFailure?.('当前图片尚未保存到本机，刷新可能丢失。', {
+                            title: '图片保存失败', chat, notice: '请立即下载原图，并检查设备存储空间。'
+                        });
                     }
                 }
-            }
-
-            // 数据落盘
-            saveImageGenerationChat(chatId, chatType);
-            
-            // 如果用户还留在这个聊天界面，主动刷新气泡
-            if (window.currentChatId === chatId && window.currentChatType === chatType) {
-                renderMessages(false, false);
             }
         }
-    });
+    };
+    _naiAutoGenQueue.push(job.run);
     _naiAutoGenProcess();
+    return true;
 };
 
 window.switchImageVersion = function(msgId, dir, event) {
@@ -133,76 +168,36 @@ window.switchImageVersion = function(msgId, dir, event) {
     if (typeof renderMessages === 'function') renderMessages(false, false);
 };
 
-window.cancelImageGen = function(msgId) {
-    let controllerFound = false;
-    if (window._naiGenAbortControllers[msgId]) {
-        window._naiGenAbortControllers[msgId].abort();
-        controllerFound = true;
-    }
-
-    // 保底处理：处理已不存在于内存中但数据库状态仍标记为生图中（僵尸状态）的情况
-    if (!controllerFound && typeof currentChatId !== 'undefined' && typeof currentChatType !== 'undefined') {
-        const chat = currentChatType === 'private' ? db.characters.find(c => c.id === currentChatId) : db.groups.find(g => g.id === currentChatId);
-        if (chat && chat.history) {
-            const msg = chat.history.find(m => m.id === msgId);
-            if (msg && msg.isNovelAiGenerating) {
-                console.log(`[Image Auto Background] 发现僵尸状态消息 ${msgId}，执行强制取消...`);
-                msg.isNovelAiGenerating = false;
-                msg.novelAiError = '生图已取消或中断';
-                saveImageGenerationChat(currentChatId, currentChatType);
-                if (typeof renderMessages === 'function') renderMessages(false, false);
-            }
-        }
+window.cancelImageGen = function(id, chatId = currentChatId, type = currentChatType, removed = false) {
+    const key = imageJobKey(id, chatId, type);
+    const job = chatImageJobs.get(key);
+    if (!job) return;
+    chatImageJobs.delete(key);
+    const index = _naiAutoGenQueue.indexOf(job.run);
+    if (index !== -1) _naiAutoGenQueue.splice(index, 1);
+    job.controller.abort();
+    const message = imageChat(chatId, type)?.history.find(m => m.id === id);
+    if (!removed && message) {
+        message.isNovelAiGenerating = false;
+        delete message.imageErrorProvider;
+        void saveImageGenerationChat(chatId, type);
+        refreshImageChat(chatId, type);
+        showToast(job.started ? '已取消等待，生图站可能仍在处理' : '已取消排队');
     }
 };
 
-window.retryImageGen = function(msgId, chatId, chatType) {
-    const chat = chatType === 'private' ? db.characters.find(c => c.id === chatId) : db.groups.find(g => g.id === chatId);
-    if (!chat || !chat.history) return;
-    const msg = chat.history.find(m => m.id === msgId);
-    if (!msg) return;
-
-    // 如果不是照片/视频格式，则将其转换为照片/视频格式
-    const pvMatch = msg.content.match(/\[.*?发来的照片\/视频[：:]([\s\S]+?)\]/);
-    let extractPrompt = '';
-    
-    if (pvMatch) {
-        extractPrompt = pvMatch[1].trim();
-    } else {
-        // 从普通消息提取文本作为 prompt
-        const textMatch = msg.content.match(/\[.*?：([\s\S]*?)\]$/);
-        if (textMatch) {
-            extractPrompt = textMatch[1].trim();
-        } else {
-            extractPrompt = msg.content.replace(/^\[(.*?)\]$/, '$1').trim();
-        }
-        
-        // 获取发送者名称
-        let senderName = '角色';
-        if (msg.role === 'user') {
-            senderName = (chatType === 'private') ? (chat.myName || '我') : (chat.me ? chat.me.nickname : '我');
-        } else {
-            if (chatType === 'private') {
-                senderName = chat.remarkName || chat.name || '角色';
-            } else {
-                const sender = chat.members.find(m => m.id === msg.senderId);
-                senderName = sender ? sender.groupNickname : '未知成员';
-            }
-        }
-        
-        // 修改内容格式
-        msg.content = `[${senderName}发来的照片/视频：${extractPrompt}]`;
-        if (msg.parts && msg.parts.length > 0) {
-            msg.parts[0].text = msg.content;
-        }
-    }
-
-    msg.novelAiError = null;
-    msg.isNovelAiGenerating = true;
-    saveImageGenerationChat(chatId, chatType);
-    renderMessages(false, false);
-
-    if (extractPrompt) {
-        window._scheduleBackgroundNaiGen(msgId, chatId, chatType, extractPrompt);
-    }
+window.retryImageGen = function(id, chatId, type, editedPrompt) {
+    const chat = imageChat(chatId, type);
+    const msg = chat?.history.find(m => m.id === id);
+    if (!msg || msg.isWithdrawn) return false;
+    const text = String(msg.content || '').trim();
+    const photo = text.match(/^\[([^\]\n]*?)发来的照片\/视频[：:]([\s\S]*)\]$/);
+    const description = editedPrompt ?? photo?.[2] ?? text.match(/^\[.*?[：:]([\s\S]*)\]$/)?.[1] ?? text.replace(/^\[([\s\S]*)\]$/, '$1');
+    const sender = photo?.[1] || (msg.role === 'user' ? chat.myName || chat.me?.nickname :
+        type === 'private' ? chat.realName || chat.remarkName || chat.name :
+        chat.members?.find(m => m.id === msg.senderId)?.groupNickname);
+    const replacement = photo && !editedPrompt ? null : '[' + (sender || '图片') + '发来的照片/视频：' + description + ']';
+    const accepted = window._scheduleBackgroundNaiGen(id, chatId, type, description.trim(), replacement);
+    refreshImageChat(chatId, type);
+    return accepted;
 };

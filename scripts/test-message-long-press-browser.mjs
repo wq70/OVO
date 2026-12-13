@@ -277,6 +277,99 @@ try {
     await page.evaluate(() => history.back());
     await closeAndRestoreFocus();
 
+    // Shared local library, nested editor and historical badges at 320px.
+    await longPressBubble();
+    await more.tap();
+    const add = library.getByRole('button', { name: '添加表情' });
+    const editor = page.locator('.ovo-reaction-editor');
+    const field = editor.getByRole('textbox');
+    const submit = editor.getByRole('button', { name: '添加', exact: true });
+    const custom = library.getByRole('button', { name: '👩🏽‍💻' });
+    assert.deepEqual((await library.locator('.ovo-reaction-emoji').allTextContents()).slice(-5), ['😋', '🫪', '😚', '😇', '🙄']);
+    await add.tap();
+    await field.fill('混入文字🥳');
+    await submit.tap();
+    assert.match(await editor.innerText(), /请只输入表情/);
+    await field.fill('❤😋🙄');
+    await submit.tap();
+    assert.match(await editor.innerText(), /已经在表情库/);
+    await field.fill('🥳🥳😋 🇨🇳1️⃣🐣🐤🐥🐝🪿🦉🦊🐢🦆🦋🐶🐯🐱🐰🦁🐸🐻🐼🦄🦚🐵👩🏽‍💻');
+    await submit.tap();
+    await editor.waitFor({ state: 'detached' });
+    assert.equal(await add.evaluate(el => el === document.activeElement), true);
+    assert.equal(await library.getByRole('button', { name: '🥳' }).count(), 1);
+    assert.equal(await library.getByRole('button', { name: '🇨🇳' }).count(), 1);
+    assert.equal(await library.getByRole('button', { name: '1️⃣' }).count(), 1);
+    assert.equal(await custom.count(), 1);
+    const scroll = await library.evaluate(el => el.scrollTop);
+    assert.ok(scroll > 0);
+    for (const action of ['escape', 'backdrop', 'back']) {
+        await add.tap();
+        assert.equal(await field.evaluate(el => el === document.activeElement), true);
+        if (action === 'escape') await page.keyboard.press('Escape');
+        if (action === 'backdrop') await page.touchscreen.tap(2, 2);
+        if (action === 'back') await page.evaluate(() => history.back());
+        await editor.waitFor({ state: 'detached' });
+        assert.equal(await library.evaluate(el => el.scrollTop), scroll);
+        assert.equal(await add.evaluate(el => el === document.activeElement), true);
+    }
+    await page.reload();
+    await openWithTouch();
+    await more.tap();
+    if (engine === 'chromium') {
+        const cdp = await context.newCDPSession(page);
+        const box = await library.boundingBox();
+        const point = { x: box.x + 55, y: box.y + box.height - 20 };
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+        for (let n = 1; n <= 10; n++) await cdp.send('Input.dispatchTouchEvent', {
+            type: 'touchMove', touchPoints: [{ x: point.x, y: point.y - n * 13 }]
+        });
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await page.waitForFunction(() => document.querySelector('.ovo-reaction-library').scrollTop > 0);
+        await cdp.detach();
+    }
+    await custom.tap();
+    await closeAndRestoreFocus();
+    await page.waitForFunction(() => db.characters[0].history[0].selfReactionEmoji === '👩🏽‍💻');
+    assert.ok(await page.evaluate(() => OvoMessageReactions.prompt(db.characters[0], [{text:'测试'}]).includes('👩🏽‍💻')));
+    await openWithTouch();
+    await more.tap();
+    await custom.scrollIntoViewIfNeeded();
+    if (engine === 'chromium') {
+        const cdp = await context.newCDPSession(page);
+        const box = await custom.boundingBox();
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{x:box.x+15, y:box.y+15}] });
+        await editor.waitFor({ timeout: 3000 });
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await cdp.detach();
+    } else await custom.press('Delete');
+    await editor.getByText('取消').tap();
+    assert.equal(await custom.evaluate(el => el === document.activeElement), true);
+    await custom.press('Delete');
+    await editor.getByRole('button', { name: '移出', exact: true }).tap();
+    assert.equal(await custom.count(), 0);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await closeAndRestoreFocus();
+    await page.evaluate(() => OvoMessageReactions.decorate(document.querySelector('.message-wrapper'), db.characters[0], db.characters[0].history[0]));
+    assert.equal(await badges.getByText('👩🏽‍💻', { exact: true }).count(), 1);
+    await page.evaluate(() => {
+        const api = OvoMessageReactions;
+        const chat = db.characters[0];
+        chat.characterMessageReactionsEnabled = true;
+        const { choice } = api.readReply('<表态>1 🍉</表态>');
+        api.stageReply(chat, api.prepareRound(chat, chat.history), choice).finish(true);
+    });
+    await page.reload();
+    await openWithTouch();
+    await more.tap();
+    assert.equal(await custom.count(), 0);
+    await library.getByRole('button', { name: '🍉' }).tap();
+    await closeAndRestoreFocus();
+    await badges.getByText('🍉', { exact: true }).waitFor();
+    await page.reload();
+    console.log('Custom reaction library passed.');
+
     await openWithTouch();
     await toolbar.getByRole('button', { name: '庆祝' }).tap();
     await closeAndRestoreFocus();

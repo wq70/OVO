@@ -13,7 +13,7 @@ function setupMessageLongPress(messageArea) {
     let timer;
     let press = null;
     let suppressClick = null;
-    const isEditable = target => target.isContentEditable || target.closest('input, textarea, select');
+    const isEditable = target => target.isContentEditable || target.closest('input, textarea, select, .ovo-image-action');
     const wrapperOf = target => target.closest('.message-wrapper, .node-divider-wrapper');
     const stopTimer = () => clearTimeout(timer);
     const cancelPress = () => {
@@ -704,7 +704,7 @@ function setupChatRoom() {
     }
     
     messageArea.addEventListener('click', (e) => {
-        if (e.target.closest('.debug-thought-details summary')) return;
+        if (e.target.closest('.debug-thought-details summary, .ovo-image-action')) return;
         if (isDebugMode) {
             const messageWrapper = e.target.closest('.message-wrapper');
             if (messageWrapper) {

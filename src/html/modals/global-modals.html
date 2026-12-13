@@ -19,12 +19,51 @@
                 <output aria-hidden="true">100%</output>
                 <button type="button" class="ovo-avatar-frame-reset">恢复默认</button>
             </div>
+            <div class="frame-library">
+                <div class="frame-tools">
+                    <button type="button" data-tool="upload">上传</button>
+                    <button type="button" data-tool="import">导入</button>
+                    <button type="button" data-tool="export">导出</button>
+                    <button type="button" data-tool="manage">管理</button>
+                    <input type="file" hidden multiple accept="image/png,image/apng,image/jpeg,image/gif,image/webp,image/avif">
+                    <input type="file" hidden accept=".zip,application/zip">
+                </div>
+                <div class="frame-batch" hidden>
+                    <strong></strong>
+                    <button type="button" data-tool="all">全选当前</button>
+                    <button type="button" data-tool="done">完成</button>
+                </div>
+                <div class="frame-filter">
+                    <input type="search" placeholder="搜索名字" aria-label="搜索头像框名字">
+                    <select aria-label="筛选头像框分组" data-native-select="true"></select>
+                    <button type="button" data-tool="groups">管理分组</button>
+                </div>
+                <p class="frame-note" role="status" hidden></p>
+            </div>
             <div class="ovo-avatar-frame-grid" role="group" aria-label="可选头像框"></div>
             <footer class="settings-dialog-footer ovo-avatar-frame-actions">
                 <button type="button" class="btn btn-neutral" data-frame-action="remove">卸下</button>
                 <button type="button" class="btn btn-primary" data-frame-action="wear">戴上</button>
             </footer>
+            <footer class="settings-dialog-footer frame-batch-actions" hidden>
+                <button type="button" class="btn btn-neutral" data-tool="rename">改名</button>
+                <button type="button" class="btn btn-primary" data-tool="assign">设置分组</button>
+                <button type="button" class="btn btn-neutral" data-tool="delete">删除</button>
+                <button type="button" class="btn btn-neutral" data-tool="image">导出原图</button>
+                <button type="button" class="btn btn-primary" data-tool="pack">导出压缩包</button>
+            </footer>
         </section>
+        <dialog class="settings-dialog frame-editor" aria-label="管理头像框">
+            <form class="settings-dialog-frame">
+                <header class="settings-dialog-header"><h2></h2></header>
+                <div class="settings-dialog-body"></div>
+                <p class="frame-note" role="alert" hidden></p>
+                <footer class="settings-dialog-footer">
+                    <button type="button" class="btn btn-neutral" data-tool="cancel">取消</button>
+                    <button type="submit" class="btn btn-primary">保存</button>
+                </footer>
+            </form>
+        </dialog>
     </dialog>
 
     <dialog id="expanded-text-editor" class="settings-dialog" aria-labelledby="expanded-text-editor-title">

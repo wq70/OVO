@@ -497,6 +497,14 @@
     flex: 1;
 }
 
+/* 线下文风列表展开时会移到独立弹窗，收起后书名显示在原表单里。 */
+#node-config-modal:has(#node-config-type[value="offline"]) #node-config-style-wb-display .theater-multiselect-placeholder,
+body:has(#node-config-type[value="offline"]) #node-config-style-wb-options .theater-multiselect-option > span {
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
 .theater-multiselect-dropdown,
 #node-config-style-wb-dropdown,
 #node-tpl-style-wb-dropdown {

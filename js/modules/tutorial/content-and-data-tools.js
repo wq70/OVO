@@ -1242,7 +1242,28 @@ function tutorialCleanupCategoryPlan(selection, data = db) {
     return { sections, signature: JSON.stringify(snapshot.sort()) };
 }
 
-function clearTutorialCategorySelection(selection, preview) {
+// 检测期间可能在另一个页面替换了同一编号的图片。只删除核对过的版本。
+async function clearCheckedStickers(stickers) {
+    const expected = new Map(stickers.map(item => [item.id, item]));
+    const matches = records => {
+        let count = 0;
+        for (const item of records) {
+            const old = expected.get(item.id);
+            if (!old) continue;
+            if (old.data !== item.data || old.url !== item.url || old.name !== item.name || old.group !== item.group) return false;
+            count++;
+        }
+        return count === stickers.length;
+    };
+    if (!stickers.length || !matches(db.myStickers)) return false;
+    const rows = tutorialCleanupCategoryRows('myStickers').filter(row => expected.has(row.id));
+    const selection = new Map([['myStickers', new Map(rows.map(row => [row.key, new Set(['delete'])]))]]);
+    const preview = tutorialCleanupCategoryPlan(selection);
+    const result = await clearTutorialCategorySelection(selection, preview, matches);
+    return result.changed === true;
+}
+
+function clearTutorialCategorySelection(selection, preview, checkStickers) {
     const apply = async () => {
         const booksSelected = selection.has('worldBooks');
         const chatsSelected = selection.has('chat');
@@ -1285,7 +1306,7 @@ function clearTutorialCategorySelection(selection, preview) {
             const lists = await Promise.all(tableNames.map(table => dexieDB[table].toArray()));
             tableNames.forEach((table, index) => { data[table] = lists[index]; });
             plan = tutorialCleanupCategoryPlan(selection, data);
-            if (plan.signature !== preview.signature) {
+            if (plan.signature !== preview.signature || (checkStickers && !checkStickers(data.myStickers))) {
                 needsReview = true;
                 return;
             }

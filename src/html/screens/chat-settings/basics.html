@@ -70,8 +70,21 @@
                                 </div>
                                 <div id="chat-settings-character-birthday" class="chat-settings-dependent">
                                     <div class="kkt-item">
+                                        <label class="kkt-item-label" for="setting-char-birthday-type">生日类型</label>
+                                        <div class="kkt-item-control">
+                                            <select id="setting-char-birthday-type" aria-controls="setting-char-date-row setting-char-year-row">
+                                                <option value="date">年月日</option>
+                                                <option value="year">仅年份</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                    <div class="kkt-item" id="setting-char-date-row">
                                         <label class="kkt-item-label" for="setting-char-birthday">角色生日</label>
                                         <div class="kkt-item-control"><input type="date" id="setting-char-birthday" autocomplete="off"></div>
+                                    </div>
+                                    <div class="kkt-item" id="setting-char-year-row" hidden>
+                                        <label class="kkt-item-label" for="setting-char-birth-year">出生年份<p class="kkt-item-hint">按年份计算年龄</p></label>
+                                        <div class="kkt-item-control"><input type="text" id="setting-char-birth-year" inputmode="numeric" maxlength="4" placeholder="例如 2000" autocomplete="off"></div>
                                     </div>
                                 </div>
                                 <div class="kkt-item">

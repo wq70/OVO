@@ -5,6 +5,7 @@
     flex-direction: column;
     height: 100%;
     overflow: hidden;
+    overflow: clip; /* 外层不滚动，避免聚焦菜单时露出下方的购物车 */
     position: absolute;
     top: 0;
     left: 0;
@@ -343,6 +344,40 @@
 
 
 /* 配送方式弹窗 */
+#shop-delivery-modal {
+    z-index: 300;
+}
+
+#shop-delivery-modal .modal-window {
+    box-sizing: border-box;
+    max-height: calc(100% - 32px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+#shop-delivery-modal .delivery-options {
+    display: grid;
+    gap: 6px;
+}
+
+#shop-delivery-modal .delivery-option-card {
+    width: 100%;
+    padding: 9px 12px;
+    text-align: left;
+    font: inherit;
+}
+
+#shop-delivery-modal .delivery-title,
+#shop-delivery-modal .delivery-desc {
+    display: block;
+}
+
+#shop-delivery-modal .delivery-option-card.active .delivery-check::after {
+    content: "✓";
+    color: var(--primary-color);
+    font-weight: bold;
+}
+
 .delivery-options-grid {
     display: grid;
     grid-template-columns: 1fr;
@@ -934,6 +969,20 @@
     gap: 4px;
 }
 
+.receipt-express-progress {
+    border-bottom: 1px dashed var(--ovo-night-line, #ddd);
+    padding-bottom: 6px;
+    margin-bottom: 2px;
+    display: grid;
+    gap: 2px;
+    line-height: 1.5;
+}
+
+.receipt-express-progress strong {
+    font-size: 13px;
+    color: var(--ovo-night-text, #333);
+}
+
 .receipt-delivery-info {
     display: flex;
     justify-content: space-between;
@@ -1076,4 +1125,73 @@
 /* 修复模态框层级问题 */
 #shop-category-manage-modal {
     z-index: 300; /* 高于购物车悬浮球 (200) */
+}
+
+#shop-more-actionsheet {
+    z-index: 290;
+}
+
+#shop-category-manage-modal .modal-window {
+    overscroll-behavior: contain;
+}
+
+.shop-format-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+    color: var(--ovo-night-text, #333);
+    font-size: 14px;
+}
+
+.shop-format-row small {
+    display: block;
+    margin-top: 3px;
+    color: var(--ovo-night-muted, #777);
+    font-size: 12px;
+}
+
+.shop-format-options {
+    display: flex;
+    background: var(--ovo-night-input, #edf0f3);
+    padding: 3px;
+    border-radius: 11px;
+}
+
+.shop-format-options label {
+    position: relative;
+    cursor: pointer;
+    margin: 0;
+}
+
+.shop-format-options input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+}
+
+.shop-format-options span {
+    display: block;
+    min-width: 60px;
+    line-height: 36px;
+    text-align: center;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ovo-night-muted, #666);
+}
+
+.shop-format-options input:checked + span {
+    background: var(--ovo-night-raised, #fff);
+    color: var(--ovo-night-text, #222);
+    box-shadow: 0 1px 4px #0002;
+}
+
+.shop-format-options input:focus-visible + span {
+    outline: 2px solid var(--primary-color, #487bba);
 }

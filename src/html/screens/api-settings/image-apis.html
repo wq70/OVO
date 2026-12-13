@@ -1,5 +1,12 @@
 <!-- TAB 2: 生图服务 (Image) -->
                     <div class="api-tab-pane" id="api-pane-image" data-category="image">
+                        <section class="kkt-group api-section-card">
+                            <div class="kkt-item">
+                                <div><h2 class="api-card-title">Veo 视频生成</h2>
+                                    <p class="api-card-desc">私聊视频、画质和提示词</p></div>
+                                <button type="button" id="veo-preferences" class="btn btn-small btn-neutral">设置</button>
+                            </div>
+                        </section>
                         <!-- 全局生图与自动压缩控制 -->
                         <section class="kkt-group api-section-card">
                             <div class="api-card-header">
@@ -25,7 +32,7 @@
                             <div class="kkt-item">
                                 <div class="kkt-item-label">
                                     请求超时时间 (秒)
-                                    <span class="api-field-tip">每项服务单独计时，超时后尝试下一项。0 表示不限时</span>
+                                    <span class="api-field-tip">0 表示不限时。已提交的请求超时后停止，不自动重复提交。</span>
                                 </div>
                                 <div class="kkt-item-control">
                                     <input type="number" id="global-image-gen-timeout" value="0" min="0" step="1" class="api-num-input">
@@ -37,7 +44,7 @@
                             <div class="api-card-header">
                                 <div>
                                     <h2 class="api-card-title" id="image-provider-title">生图服务与顺序</h2>
-                                    <p class="api-card-desc">可多选并排序。失败时尝试下一项，生成成功后停止。</p>
+                                    <p class="api-card-desc">可多选并排序。未提交或明确被拒时尝试下一项。结果不明时停止，避免重复计费。</p>
                                 </div>
                             </div>
                             <div id="image-provider-options" role="group" aria-labelledby="image-provider-title"></div>
@@ -304,6 +311,46 @@
                             </div>
 
                             <div class="kkt-item">
+                                <label class="kkt-item-label" for="gpt-image-format">生成格式</label>
+                                <div class="kkt-item-control">
+                                    <select id="gpt-image-format" aria-controls="gpt-image-gif-options">
+                                        <option value="static">静态图片</option>
+                                        <option value="gif">GIF 动图</option>
+                                    </select>
+                                    <span class="kkt-arrow">›</span>
+                                </div>
+                            </div>
+
+                            <div id="gpt-image-gif-options" hidden>
+                                <div class="kkt-item">
+                                    <label class="kkt-item-label" for="gpt-image-frames">画面数量</label>
+                                    <div class="kkt-item-control">
+                                        <select id="gpt-image-frames" style="direction:ltr;text-align:right"></select>
+                                        <span class="kkt-arrow">›</span>
+                                    </div>
+                                </div>
+                                <div class="kkt-item">
+                                    <label class="kkt-item-label" for="gpt-image-delay">每张停留</label>
+                                    <div class="kkt-item-control">
+                                        <select id="gpt-image-delay" style="direction:ltr;text-align:right">
+                                            <option value="20">0.02 秒</option>
+                                            <option value="50">0.05 秒</option>
+                                            <option value="100">0.1 秒</option>
+                                            <option value="150">0.15 秒</option>
+                                            <option value="200" selected>0.2 秒</option>
+                                            <option value="300">0.3 秒</option>
+                                            <option value="500">0.5 秒</option>
+                                            <option value="1000">1 秒</option>
+                                            <option value="2000">2 秒</option>
+                                        </select>
+                                        <span class="kkt-arrow">›</span>
+                                    </div>
+                                </div>
+                                <p class="api-field-tip"><span id="gpt-image-loop" aria-live="polite"></span>动图尺寸由模型自动选择，静态图设置会保留。</p>
+                                <p class="api-field-tip">请选择支持动图的 GPT Image 2.6 模型，并将 GPT 生图排在首位。动图生成失败时，不会切换到其他服务生成静态图。</p>
+                            </div>
+
+                            <div class="kkt-item" id="gpt-image-size-row">
                                 <div class="kkt-item-label">图片尺寸</div>
                                 <div class="kkt-item-control">
                                     <select id="gpt-image-size">

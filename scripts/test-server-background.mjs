@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import http from 'node:http';
+import { mock } from 'node:test';
 import { createBackgroundRuntime } from '../server/push/background.mjs';
 import { executeApiRequest, validatedRequest } from '../server/push/api-relay.mjs';
 import { createPushServer, JsonSubscriptionStore } from '../server/push/server.mjs';
@@ -30,6 +31,16 @@ const upstream = http.createServer(async (req, res) => {
     for await (const chunk of req) chunks.push(chunk);
     const body = JSON.parse(Buffer.concat(chunks));
     calls.push({ url: req.url, headers: req.headers, body });
+    if (body.model === 'disconnect-model') return res.destroy();
+    if (body.model === 'slow-model' || body.model === 'stalled-model') {
+        res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+        res.write(completion({ content: '慢' }));
+        if (body.model === 'slow-model') {
+            await new Promise(resolve => setTimeout(resolve, 30));
+            res.end(completion({ content: '回复' }));
+        }
+        return;
+    }
     if (body.method) {
         assert.equal(req.headers.authorization, 'Bearer fixture-tool-key');
         if (body.method === 'notifications/initialized') { res.writeHead(202).end(); return; }
@@ -345,6 +356,45 @@ try {
     await request('cancel', { profile: featureProfile, id: 'cancel_tool' });
     assert.equal((await request('tool-claim', { profile: featureProfile, id: cancelledTool.id, claim: 'late_claim' })).accepted, false);
     await cancelling;
+    assert.equal((await featureEvents()).events.some(item => item.id === 'cancel_tool'), false);
+
+    // Shorten only the model deadline in the fixture, keeping real local HTTP and streaming.
+    const originalTimeout = AbortSignal.timeout.bind(AbortSignal);
+    const deadlines = [];
+    const timer = mock.method(AbortSignal, 'timeout', ms => {
+        if (ms >= 150_000) {
+            deadlines.push(ms);
+            return originalTimeout(500);
+        }
+        return originalTimeout(ms);
+    });
+    try {
+        const runModel = async model => {
+            assert.equal((await featureRequest(model, model)).status, 201);
+            await runtime.tick();
+            return (await featureEvents()).events.find(item => item.id === model);
+        };
+        assert.equal((await runModel('slow-model')).content, '慢回复');
+        const timeout = await runModel('stalled-model');
+        assert.match(timeout.error, /等待模型回复超时.*300 秒/);
+        assert.doesNotMatch(timeout.error, /网络/);
+        assert.match(timeout.rawError, /ABORT_ERR|aborted/i);
+        assert.equal(timeout.content, undefined, 'a timed-out partial reply must not be delivered');
+        assert.match((await runModel('disconnect-model')).error, /网络连接/);
+        assert.deepEqual(deadlines, [300_000, 300_000, 300_000]);
+
+        assert.equal((await featureRequest('cancel_stream', 'stalled-model')).status, 201);
+        const stream = runtime.tick();
+        for (let step = 0; step < 30 && calls.at(-1).body.model !== 'stalled-model'; step++) {
+            await new Promise(resolve => setTimeout(resolve, 5));
+        }
+        assert.equal(calls.at(-1).body.model, 'stalled-model');
+        assert.equal((await request('cancel', { profile: featureProfile, id: 'cancel_stream' })).cancelled, true);
+        await stream;
+        assert.equal((await featureEvents()).events.some(item => item.id === 'cancel_stream'), false);
+    } finally {
+        timer.mock.restore();
+    }
     console.log('Background reply actions, files, automatic replies, follow-up cancellation, reminders, tool claims and queue recovery passed.');
 } finally {
     if (server) await close(server);
