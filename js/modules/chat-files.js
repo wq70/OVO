@@ -103,31 +103,59 @@
 
     function readReply(response, chat = {}) {
         const text = String(response || '');
-        if (!text.includes('<<<OVO_FILES>>>')) return { text };
+        if (!text.includes('OVO_FILES')) return { text };
         const protectedResponse = window.InteractiveMessages?.protectResponse(text);
         const markedText = protectedResponse?.text ?? text;
         const restore = protectedResponse?.restore ?? (value => value);
-        const marker = Array.from(markedText.matchAll(/^[\t ]*<<<OVO_FILES>>>[\t ]*\r?$/gm)).at(-1);
-        if (!marker) return { text };
-
-        const markedBody = markedText.slice(0, marker.index);
-        const body = restore(markedBody);
         const start = chat._cotTagStart || '<thinking>';
         const end = chat._cotTagEnd || '</thinking>';
-        const thought = Array.from(markedBody.matchAll(/<\/?(?:think|thinking)\b[^>]*>/gi)).at(-1)?.[0];
-        if (markedBody.lastIndexOf(start) > markedBody.lastIndexOf(end) || (thought && !thought.startsWith('</'))) return { text };
-        const cleaned = body.trimEnd();
-        try {
-            let payload = restore(markedText.slice(marker.index + marker[0].length)).trim();
-            if (payload.length > maxGeneratedBytes * 6 + 8192) throw new Error();
-            const fenced = payload.match(/^\x60{3}(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n\x60{3}$/i);
-            if (fenced) payload = fenced[1];
-            const files = JSON.parse(payload);
-            if (!validGeneratedFiles(files)) throw new Error();
-            return { text: cleaned, files };
-        } catch {
-            return { text: cleaned, error: '附件内容不完整或格式有误，可重回后再试。' };
+        const markers = /<{1,3}OVO_FILES(?:>{1,3}|(?=\s|$))/g;
+        const quotedText = /"(?:\\[\s\S]|[^"\\\r\n])*"/g;
+        const maskStrings = value => value.replace(quotedText, part => ' '.repeat(part.length));
+        const nextMessage = /(?:^[ \t]*(?:<{1,3}OVO_FILES|<\/?(?:thinking|think|scene_reply)\b)|\[(?![\s"{\[])[^\[\]\r\n"{}]+[：:]|OVOHTML[\da-f]+BLOCK\d+END)/gm;
+        let cursor = 0;
+        let cleaned = '';
+        let files;
+        for (const marker of maskStrings(markedText).matchAll(markers)) {
+            if (marker.index < cursor) continue;
+            const prefix = markedText.slice(0, marker.index);
+            const thought = Array.from(prefix.matchAll(/<\/?(?:think|thinking)\b[^>]*>/gi)).at(-1)?.[0];
+            if (prefix.lastIndexOf(start) > prefix.lastIndexOf(end) || (thought && !thought.startsWith('</'))) continue;
+            const following = markedText.slice(marker.index + marker[0].length);
+            const standalone = marker[0] === '<<<OVO_FILES>>>' && /^[ \t]*$/.test(prefix.slice(prefix.lastIndexOf('\n') + 1))
+                && /^[ \t]*(?:\r?\n|$)/.test(following);
+            let payloadEnd = following.length;
+            files = undefined;
+            if (standalone) {
+                const payload = restore(following).trim();
+                if (payload.length <= maxGeneratedBytes * 6 + 8192) {
+                    const fenced = payload.match(/^\x60{3}(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n\x60{3}$/i);
+                    try {
+                        const decoded = JSON.parse(fenced ? fenced[1] : payload);
+                        if (validGeneratedFiles(decoded)) files = decoded;
+                    } catch { /* Keep the surrounding chat if the attachment is broken. */ }
+                }
+            }
+            if (!files) {
+                // Skip quoted file contents while looking for the next chat message.
+                const unquoted = maskStrings(following);
+                const boundary = unquoted.search(nextMessage);
+                if (boundary !== -1) payloadEnd = boundary;
+                const arrayStart = /^\s*(?:\x60{3}(?:json)?\s*)?\[/i.exec(unquoted);
+                if (arrayStart && arrayStart[0].length <= payloadEnd) {
+                    const arrayEnd = window.OvoNotificationPolicy?.findClosingSquareBracket(unquoted, arrayStart[0].length - 1) ?? -1;
+                    if (arrayEnd !== -1 && arrayEnd < payloadEnd) {
+                        const trailingFence = /^[ \t\r\n]*\x60{3}/.exec(following.slice(arrayEnd + 1));
+                        payloadEnd = arrayEnd + 1 + (trailingFence?.[0].length || 0);
+                    }
+                }
+            }
+            cleaned += markedText.slice(cursor, marker.index);
+            cursor = marker.index + marker[0].length + payloadEnd;
         }
+        if (!cursor) return { text };
+        const visible = restore(cleaned + markedText.slice(cursor)).trimEnd();
+        return files ? { text: visible, files } : { text: visible, error: '附件内容不完整或格式有误，可重回后再试。' };
     }
 
     function validGeneratedFiles(files) {

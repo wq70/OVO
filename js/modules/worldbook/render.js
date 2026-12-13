@@ -391,7 +391,7 @@ function renderWorldBookEntry(entry, index) {
 
 
 
-function renderCategorizedWorldBookList(container, books, selectedIds, idPrefix, byBook = false) {
+function renderCategorizedWorldBookList(container, books, selectedIds, idPrefix) {
     container.innerHTML = '';
     if (!books || books.length === 0) {
         container.innerHTML = '<li style="color: var(--ovo-night-muted, #888); text-align: center; padding: 15px;">暂无世界书条目</li>';
@@ -403,27 +403,25 @@ function renderCategorizedWorldBookList(container, books, selectedIds, idPrefix,
     const groups = new Map();
     for (const book of books) {
         const collectionId = worldBookCollectionId(book);
-        const category = byBook ? '' : worldBookCategoryPath(book.category);
-        const key = JSON.stringify([collectionId, category]);
-        const name = names.get(collectionId) || '未命名世界书';
-        if (!groups.has(key)) groups.set(key, { label: category ? name + ' / ' + category : name, entries: [] });
-        groups.get(key).entries.push(book);
+        if (!groups.has(collectionId)) groups.set(collectionId, []);
+        groups.get(collectionId).push(book);
     }
 
-    groups.forEach(({ label: category, entries: categoryBooks }) => {
-        const allInCategorySelected = categoryBooks.every(book => selectedIds.includes(book.id));
+    groups.forEach((entries, collectionId) => {
+        const label = names.get(collectionId) || '未命名世界书';
+        const allSelected = entries.every(entry => selectedIds.includes(entry.id));
 
         const groupEl = document.createElement('div');
         groupEl.className = 'world-book-category-group';
 
         groupEl.innerHTML = `
             <div class="world-book-category-header">
-                <input type="checkbox" class="category-checkbox" ${allInCategorySelected ? 'checked' : ''}>
-                <span class="category-name">${worldBookEscape(category)}</span>
+                <input type="checkbox" class="category-checkbox" ${allSelected ? 'checked' : ''}>
+                <span class="category-name">${worldBookEscape(label)}</span>
                 <span class="category-arrow">▼</span>
             </div>
             <ul class="world-book-items-list">
-                ${categoryBooks.map(book => {
+                ${entries.map(book => {
                     const isChecked = selectedIds.includes(book.id);
                     return `
                         <li class="world-book-select-item">

@@ -55,6 +55,7 @@
     }
 
     function explain(error) {
+        if (error?.code === 'request_timeout' || error?.code === 'request_aborted') return error.message;
         const source = [error?.name, error?.raw || error?.message || error].filter(Boolean).join(' ');
         if (/Registration failed.*push service|AbortError.*subscription/i.test(source)) return '浏览器的推送服务未能完成登记。当前设备暂时收不到关页通知。';
         if (/NotAllowedError|permission denied|permission was not granted/i.test(source)) return '系统没有允许 OVO 发送通知。请在设备的通知设置中打开 OVO 的权限。';
@@ -404,33 +405,81 @@
     }
 
     const acknowledgedActivity = new Map();
-    const activityWrites = new Map();
+    const queueActivity = createWriteQueue(false);
     const parkedFollowUps = new Map();
     const reminderSchedules = new Map();
+    const reminderRetries = new Map();
+    const reminderWarning = '提醒计划暂未同步，稍后会自动重试。';
+
+    // Share a pending pass. Once it starts, allow one more pass to read the latest state.
+    function createWriteQueue(serializeAll) {
+        const writes = new Map();
+        let tail;
+        return (key, task) => {
+            const queued = writes.get(key);
+            if (queued && !queued.started) return queued.promise;
+            const entry = { started: false };
+            const previous = serializeAll ? tail : queued?.promise;
+            entry.promise = (previous?.catch(() => {}) || Promise.resolve()).then(() => {
+                entry.started = true;
+                return task();
+            }).finally(() => {
+                if (writes.get(key) === entry) writes.delete(key);
+                if (tail === entry.promise) tail = undefined;
+            });
+            writes.set(key, entry);
+            if (serializeAll) tail = entry.promise;
+            return entry.promise;
+        };
+    }
 
     async function syncReminders(connection, chat) {
         if (!window.OvoReminderTasks) return;
-        const items = active(chat.id) ? window.OvoReminderTasks.items(chat) : [];
+        const enabled = active(chat.id);
+        const items = enabled ? window.OvoReminderTasks.items(chat) : [];
         const previous = reminderSchedules.get(chat.id);
-        const canReply = active(chat.id) && chat.charReminderEnabled && !chat.isBlocked;
-        if (!items.length && !canReply && previous?.profile !== connection.profile) {
-            if (active(chat.id) || !(await capabilities(connection)).reminderSchedules) return;
-        }
+        const canReply = enabled && !!chat.charReminderEnabled && !chat.isBlocked;
+        const retry = reminderRetries.get(chat.id);
+        if (enabled && !items.length && !canReply && previous?.profile !== connection.profile && !retry) return;
         if (!(await capabilities(connection)).reminderSchedules) return;
         const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
         const appearance = notificationData(chat, connection);
-        const signature = JSON.stringify([connection.profile, zone, items, canReply, chat.showReminderMsg, appearance,
-            canReply && [lastUserActivity(chat), chat.history?.at(-1)?.id, chat.persona, chat.myPersona, chat.activeNodeId, chat.roleApiBindings,
+        // Keep a template for reminders created while offline. Only a scheduled reply needs
+        // its context refreshed with every conversation change. Self-tasks never use it.
+        const plan = JSON.stringify([connection.profile, enabled, zone, items, canReply, chat.showReminderMsg, appearance,
+            canReply && [chat.persona, chat.myPersona, chat.activeNodeId, chat.roleApiBindings,
                 db.backgroundApiSettings?.url, db.backgroundApiSettings?.model, db.backgroundApiSettings?.key,
                 db.apiSettings?.url, db.apiSettings?.model, db.apiSettings?.key]]);
-        if (previous?.signature === signature) return;
+        const context = canReply && items.some(item => item.type !== 'toSelf')
+            ? JSON.stringify([lastUserActivity(chat), chat.history?.at(-1)?.id]) : '';
+        if (!retry && previous?.plan === plan && previous.context === context) return;
+        // Back off only for the failed plan. Edits and cancellations must go through immediately.
+        if (retry?.plan === plan && Date.now() < retry.after) return;
+        const postpone = () => {
+            const delay = retry?.plan === plan ? Math.min(retry.delay * 2, 120_000) : 15_000;
+            reminderRetries.set(chat.id, { plan, delay, after: Date.now() + delay });
+        };
         const prepared = canReply ? await getAiReply(chat.id, 'private', true, false, false, false, {
             prepareOnly: true, serverSchedule: true, backgroundReason: 'reminder'
         }) : null;
+        if (settings?.profile !== connection.profile || active(chat.id) !== enabled) return;
+        try {
+            const result = await scopedRequest(connection, 'reminder-schedules', { chat: chat.id, items, zone, enabled, ...appearance,
+                showMessage: chat.showReminderMsg !== false, ...prepared?.features, request: prepared && requestPayload(prepared) });
+            if (result.saved !== true) throw new Error('服务器未确认保存提醒计划。');
+        } catch (error) {
+            if (settings?.profile !== connection.profile) return;
+            postpone();
+            if (!['request_timeout', 'request_aborted', 'network_error'].includes(error.code)
+                && ![429, 502, 503, 504].includes(error.status)) throw error;
+            showStatus(reminderWarning + explain(error));
+            return;
+        }
         if (settings?.profile !== connection.profile) return;
-        await scopedRequest(connection, 'reminder-schedules', { chat: chat.id, items, zone, enabled: active(chat.id), ...appearance,
-            showMessage: chat.showReminderMsg !== false, ...prepared?.features, request: prepared && requestPayload(prepared) });
-        reminderSchedules.set(chat.id, { profile: connection.profile, signature: canReply && !prepared ? '' : signature,
+        if (canReply && !prepared) postpone();
+        else reminderRetries.delete(chat.id);
+        if (retry && !reminderRetries.size && statusElement?.textContent.startsWith(reminderWarning)) showStatus('');
+        reminderSchedules.set(chat.id, { profile: connection.profile, plan, context,
             ids: new Set(items.map(item => item.id)) });
     }
     async function syncFollowUp(connection, chat) {
@@ -455,16 +504,14 @@
     function syncChatTasks(chatId) {
         const connection = settings;
         if (!connection?.automationConsent || publicAccessBlocked()) return;
-        const chat = chats().find(item => item.id === chatId);
-        if (!chat || (!active(chatId) && !acknowledgedActivity.has(chatId) && !reminderSchedules.has(chatId))) return;
-        const previous = activityWrites.get(chatId) || Promise.resolve();
-        const operation = previous.catch(() => {}).then(async () => {
-            if (settings?.profile !== connection.profile) return;
-            await Promise.all([syncFollowUp(connection, chat), syncReminders(connection, chat)]);
+        if (!active(chatId) && !acknowledgedActivity.has(chatId) && !reminderSchedules.has(chatId) && !reminderRetries.has(chatId)) return;
+        return queueActivity(JSON.stringify([connection.profile, chatId]), async () => {
+            const chat = chats().find(item => item.id === chatId);
+            if (!chat || settings?.profile !== connection.profile || publicAccessBlocked()) return;
+            const results = await Promise.allSettled([syncFollowUp(settings, chat), syncReminders(settings, chat)]);
+            const failure = results.find(result => result.status === 'rejected');
+            if (failure) throw failure.reason;
         });
-        activityWrites.set(chatId, operation);
-        operation.finally(() => { if (activityWrites.get(chatId) === operation) activityWrites.delete(chatId); }).catch(() => {});
-        return operation;
     }
 
     function notificationData(chat, connection) {
@@ -482,15 +529,16 @@
     }
 
     const automationSignatures = new Map();
-    let automationWrites = Promise.resolve();
+    const queueAutomation = createWriteQueue(true);
     let automationPollAt = 0;
     function syncAutomatic(onlyChat) {
         const connection = settings;
         if (!connection?.automationConsent || publicAccessBlocked()) return Promise.resolve(false);
-        const operation = automationWrites.then(async () => {
+        const onlyId = onlyChat?.id;
+        return queueAutomation(JSON.stringify([connection.profile, onlyId]), async () => {
             if (settings?.profile !== connection.profile || publicAccessBlocked()) return false;
             const current = settings;
-            const candidates = onlyChat ? [onlyChat] : chats();
+            const candidates = onlyId ? chats().filter(chat => chat.id === onlyId) : chats();
             const previousIds = current.automationIds || [];
             const currentIds = new Set(previousIds);
             const version = connection.profile;
@@ -532,7 +580,7 @@
                 automationSignatures.set(chat.id, signature(notification));
                 currentIds.add(chat.id);
             }
-            if (!onlyChat) for (const id of currentIds) {
+            if (!onlyId) for (const id of currentIds) {
                 if (candidates.some(chat => chat.id === id)) continue;
                 await scopedRequest(connection, 'automatic-replies', { chat: id, enabled: false });
                 currentIds.delete(id);
@@ -541,8 +589,6 @@
             if (settings?.profile === connection.profile && [...currentIds].join() !== previousIds.join()) saveSettings({ ...settings, automationIds: [...currentIds] });
             return true;
         });
-        automationWrites = operation.catch(() => {});
-        return operation;
     }
 
     function ownsAutomatic(id) { return active(id) && !!settings?.automationConsent; }

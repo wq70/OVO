@@ -28,7 +28,7 @@ export function encryptedStoreCodec(keyText) {
     };
 }
 
-export function createPublicBackground({ sessions, rooms, execute, sendNotification, findLocation, publicKey, password, dailyLimit = 240, now = Date.now }) {
+export function createPublicBackground({ sessions, rooms, execute, sendNotification, findLocation, publicKey, password, now = Date.now }) {
     const byProfile = new Map(sessions.entries().filter(([key]) => key.startsWith('device:')).map(([key, session]) => [session.profile, key]));
     let enrollment = { until: 0, count: 0 };
     let failedPasswords = { until: 0, count: 0 };
@@ -44,23 +44,10 @@ export function createPublicBackground({ sessions, rooms, execute, sendNotificat
         failedPasswords.count++;
         return [403, { code: 'public_password_incorrect', error: '密码不正确，请检查后重试。' }];
     }
-    const utcDate = time => new Date(time).toISOString().slice(0, 10);
-    const usedToday = (value, date) => value?.date === date ? value.count : 0;
-    const canGenerate = session => {
-        const date = utcDate(now());
-        return usedToday(session?.usage, date) < 30 && usedToday(sessions.get('budget'), date) < dailyLimit;
-    };
 
     const runtime = createBackgroundRuntime({
         store: rooms, now, execute, findLocation,
         canProcessProfile: profile => hasAccess(sessions.get(byProfile.get(profile))),
-        claimAutomatic(profile) {
-            const key = byProfile.get(profile);
-            const session = key && sessions.get(key);
-            if (!hasAccess(session) || !canGenerate(session)) return false;
-            charge(key, session);
-            return true;
-        },
         async notify(deviceId, payload, profile) {
             if (deviceId !== hash(profile)) return 'missing';
             const key = byProfile.get(profile);
@@ -75,12 +62,6 @@ export function createPublicBackground({ sessions, rooms, execute, sendNotificat
             }
         }
     });
-
-    function charge(key, session) {
-        const date = utcDate(now());
-        sessions.set('budget', { date, count: usedToday(sessions.get('budget'), date) + 1 });
-        sessions.set(key, { ...session, usage: { date, count: usedToday(session.usage, date) + 1 } });
-    }
 
     function revoke(key, session) {
         runtime.request('/background/stop', 'POST', { profile: session.profile });
@@ -160,13 +141,10 @@ export function createPublicBackground({ sessions, rooms, execute, sendNotificat
         }
         if (!route.startsWith('/background/') || route === '/background/register') return [404, { error: '接口不存在' }];
         if (body?.profile !== session.profile) return [403, { error: '后台连接与设备不匹配' }];
-        if (route === '/background/jobs' && !canGenerate(session)) return [429, { error: '公共服务今日任务额度已用完' }];
         if (['/background/jobs', '/background/automatic-replies', '/background/follow-up', '/background/reminder-schedules'].includes(route)) {
             body = { ...body, deviceId: session.subscription && body.deviceId === deviceId ? deviceId : '' };
         }
-        const result = runtime.request(route, method, body);
-        if (route === '/background/jobs' && result[0] === 201) charge(index, session);
-        return result;
+        return runtime.request(route, method, body);
     }
 
     async function tick() {

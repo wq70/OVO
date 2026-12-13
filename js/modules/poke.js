@@ -290,12 +290,12 @@
     function consumeAiCommands(text, chat, chatType) {
         ensureSettings(chat);
         const messages = [];
-        const regex = /\[POKE:actor=([^\]|]+)\|target=([^\]]+)\]/gi;
-        if (!chat?.pokeEnabled) {
-            return { cleaned: String(text || '').replace(regex, '').replace(/\n{3,}/g, '\n\n').trim(), messages };
-        }
-        const cleaned = String(text || '').replace(regex, (raw, actorName, targetName) => {
-            if (messages.length >= MAX_AI_POKES_PER_REPLY) return '';
+        const shape = /^\[POKE:actor=([^\]|]+)\|target=([^\]]+)\]$/i;
+        const fragment = /\[POKE(?=[:：\s\]]|$)[^\[\]\r\n]*\]?/gi;
+        const cleaned = String(text || '').replace(fragment, raw => {
+            const command = shape.exec(raw);
+            if (!command || !command[1].trim() || !command[2].trim() || !chat?.pokeEnabled || messages.length >= MAX_AI_POKES_PER_REPLY) return '';
+            const [, actorName, targetName] = command;
             const actorId = resolveAiParticipant(chat, chatType, actorName);
             const targetId = resolveAiParticipant(chat, chatType, targetName, actorId);
             const message = createEvent(chat, chatType, actorId, targetId, 'ai');

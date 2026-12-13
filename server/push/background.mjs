@@ -135,7 +135,7 @@ const filterStatus = new Script(`{
     });
 }`);
 
-export function createBackgroundRuntime({ store, execute, notify, findLocation, now = Date.now, allowLocal = false, concurrency = 3, claimAutomatic = () => true, canProcessProfile = () => true }) {
+export function createBackgroundRuntime({ store, execute, notify, findLocation, now = Date.now, allowLocal = false, concurrency = 3, canProcessProfile = () => true }) {
     const running = new Map();
     const waitingTools = new Map();
     const viewing = new Map();
@@ -502,7 +502,7 @@ export function createBackgroundRuntime({ store, execute, notify, findLocation, 
                 if (now() - job.timestamp > 30 * minute) throw Object.assign(new Error('回复任务排队超时，请重新调用'), { safeForClient: true });
                 const reply = job.backgroundTools ? await runReplyTools({
                     request: job.request, config: job.backgroundTools, signal: controller.signal, allowLocal,
-                    allowChatFiles: event.allowChatFiles === true, execute, claimRound: () => claimAutomatic(key.slice(1)),
+                    allowChatFiles: event.allowChatFiles === true, execute, canContinue: () => canProcessProfile(key.slice(1)),
                     waitForBrowser: (tool, args, sourceMessageId) => browserTool(key, job, tool, args, sourceMessageId, controller.signal)
                 }) : job.request ? await runWithFallback(job, event, key, controller.signal, request => { requestUsed = request; }) : { content: '' };
                 if (controller.signal.aborted) return;
@@ -553,7 +553,7 @@ export function createBackgroundRuntime({ store, execute, notify, findLocation, 
         catch (first) {
             for (const candidate of job.alternates || []) {
                 signal.throwIfAborted();
-                if (!claimAutomatic(key.slice(1))) break;
+                if (!canProcessProfile(key.slice(1))) break;
                 used(candidate.request);
                 try {
                     const reply = await execute(candidate.request, signal, options);
@@ -665,7 +665,7 @@ export function createBackgroundRuntime({ store, execute, notify, findLocation, 
             if (scheduledReminder && events.length < 24) {
                 const item = scheduledReminder.items.find(entry => !entry.done && entry.due <= current);
                 const next = advanceReminder(item, scheduledReminder.zone);
-                const canReply = scheduledReminder.request && item.type !== 'toSelf' && claimAutomatic(key.slice(1));
+                const canReply = scheduledReminder.request && item.type !== 'toSelf';
                 const fillReminder = request => ({ ...request,
                     body: JSON.parse(JSON.stringify(request.body).replaceAll('{{OVO_DUE_REMINDER}}', JSON.stringify(item.title).slice(1, -1))) });
                 const reminderRequest = canReply ? fillReminder(scheduledReminder.request) : null;
@@ -685,7 +685,7 @@ export function createBackgroundRuntime({ store, execute, notify, findLocation, 
             const rule = (!followUp && (record.automatic || []).filter(item => item.due <= current &&
                 !(record.followUps || []).some(waiting => waiting.chat === item.chat && current - waiting.due <= day) &&
                 (!item.quiet || !notificationPolicy.isQuiet(item.quiet, current))).sort((a, b) => a.due - b.due)[0]) || followUp;
-            if (!rule || events.length >= 24 || !claimAutomatic(key.slice(1))) continue;
+            if (!rule || events.length >= 24) continue;
             const job = { id: rule.id || randomUUID(), chat: rule.chat, automatic: true, revision: rule.revision, state: 'queued',
                 timestamp: current, request: rule.request, deviceId: rule.deviceId, notification: rule.notification, ...replyFeatures(rule),
                 alternates: rule.alternates,

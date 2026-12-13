@@ -346,19 +346,40 @@ function isChatNarrationEnabled(chat) {
     return chat?.narrationSettings?.enabled === true && !getActiveOfflineChatNode(chat);
 }
 
+function getChatNarrationMode(chat) {
+    // 已有的旁白设置没有模式字段，沿用原来的面对面写法。
+    const settings = chat?.narrationSettings;
+    return !settings || settings.mode === 'online' ? 'online' : 'inPerson';
+}
+
 function applyChatNarrationPrompt(base, character) {
+    const online = getChatNarrationMode(character) === 'online';
+    if (!online) {
+        base = base
+            .replace('你正在一个名为“404”的线上聊天软件中扮演一个角色。', '按已有设定扮演角色。')
+            .replace(/^B\. 纯线上互动：这是一个完全虚拟的线上聊天。[^\n]*\n?/gm, '');
+    }
     const compatibleBase = base
-        .replace('你正在一个名为“404”的线上聊天软件中扮演一个角色。', '按已有设定扮演角色。')
-        .replace(/^B\. 纯线上互动：这是一个完全虚拟的线上聊天。[^\n]*\n?/gm, '')
         .replace(/^\d+\. 你的所有回复都必须直接是聊天内容，绝对不允许包含任何如\[心理活动\][^\n]*\n?/gm, '')
         .replace(/^\s*[ab]\) (?:普通消息|双语模式下的普通消息)[^\n]*\n?/gm, '\n')
         .replace(/^17\. \*\*对话节奏\*\*:[^\n]*\n?/gm, '')
         .replace(/^你可以一次生成(?:多条|3-8条)短消息[，,][^\n]*\n?/gm, '');
-    const writing = [
+    const writing = online ? [
+        '双方正在不同地点用手机发消息。即使之前在同一场景，本轮也按线上聊天写。',
+        '每轮在实际发送的消息之间自然穿插简短旁白，只描写所扮演角色在手机那头正在做的事、动作、神态、心理活动或周围环境。',
+        '不要写双方直接接触，不要假定能看见或听见屏幕另一边的情况，也不要替另一方安排动作、想法或台词。',
+        '旁白仅供阅读，不算发出的消息。对白只写实际发送的消息，不把动作或未说出口的想法塞进气泡。'
+    ] : [
         '按面对面互动的方式写。',
         '动作、表情、环境和对白按场景穿插。'
     ];
-    if (character.narrationSettings.thirdPerson) writing.push('动作和场景用第三人称写。');
+    if (character.narrationSettings.thirdPerson) {
+        const name = window.CharacterProfile?.narrationName?.(character.realName);
+        const partner = !online && window.CharacterProfile?.narrationName?.(character.myName);
+        const names = [name, partner].filter(value => value && value !== '玩家');
+        writing.push('旁白用第三人称写。涉及人物时只用已设定的姓名，不用人称代词或身份代称。缺少有效姓名时以动作、物件或环境为主语，不编造姓名。对白正常使用人称。');
+        if (names.length) writing.push('旁白可用姓名：' + names.join('、') + '。');
+    }
     const format = `本轮普通回复使用下面的格式。每小段旁白放进一对 <narration> 标签，每句对白放进一对 <dialogue> 标签，按发生顺序写，短段之间换行。外层只用一对 <scene_reply> 标签。正文格式以此为准，台词的语言和翻译要求照常。\n<scene_reply>\n<narration>一小段旁白</narration>\n<dialogue>一句台词</dialogue>\n</scene_reply>`;
     return `${compatibleBase}\n\n<scene_reply_rules>\n${writing.join('\n')}\n\n${format}\n</scene_reply_rules>`;
 }

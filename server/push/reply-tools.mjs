@@ -134,7 +134,7 @@ function limitResult(result, limit) {
     return json.length <= limit ? result : { ok: result?.ok !== false, text: json.slice(0, limit), truncated: true };
 }
 
-export async function runReplyTools({ request, config, signal, allowLocal, allowChatFiles, waitForBrowser, claimRound, execute = executeApiRequest }) {
+export async function runReplyTools({ request, config, signal, allowLocal, allowChatFiles, waitForBrowser, canContinue, execute = executeApiRequest }) {
     const tools = new Map(config.tools.map(tool => [tool.name, tool]));
     const sessions = new Map();
     const activity = [];
@@ -142,7 +142,7 @@ export async function runReplyTools({ request, config, signal, allowLocal, allow
     let count = 0;
     for (let round = 0; round <= config.maxCalls; round++) {
         signal.throwIfAborted();
-        if (round && !claimRound()) throw clientError('公共后台今日任务额度已用完');
+        if (round && !canContinue()) throw clientError('公共后台访问权限已失效，请重新验证。');
         const final = count >= config.maxCalls;
         const response = await execute(modelTurn(pending, config.tools, round === 0, final), signal,
             { allowLocal, rawResponse: true });

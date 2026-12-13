@@ -9,7 +9,7 @@
     --white-color: #2a3032;
     --border-radius: 18px;
     --phone-corner-radius: 0px;
-    --system-font-family: 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei UI', 'Microsoft YaHei', 'Noto Sans CJK SC', system-ui, sans-serif;
+    --system-font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
     --font-family: var(--system-font-family);
     --top-pinned-bg: #e2e2e4;  /* 浅灰：置顶背景 */
     --online-status-color: #4CAF50;

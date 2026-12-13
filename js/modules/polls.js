@@ -284,8 +284,16 @@
         chat.history.push(record); return record;
     }
     async function consumeAiCommands(text, chat, type, options = {}) {
-        const commands = [], pattern = /<poll-action\b[^>]*>([\s\S]*?)<\/poll-action>/gi;
-        const cleaned = String(text || '').replace(pattern, (_, body) => { if (commands.length < 20 && body.length <= 5000) { try { commands.push(JSON.parse(body)); } catch (_) { /* Invalid commands never become chat text. */ } } return ''; }).replace(/\n{3,}/g, '\n\n').trim();
+        const commands = [];
+        const complete = /<poll-action\b[^>\r\n]*>((?:(?!<\/?poll-action\b|^[ \t]*\[[^\[\]\r\n]+[：:])[\s\S])*?)<\/poll-action>/gim;
+        const unclosed = /<poll-action(?=[\s>]|$)(?:[^<>{}\[\]\r\n]*>)?(?:(?!\[(?![\s"{\[])[^\[\]\r\n"{}]+[：:])[^\r\n<])*(?:\r?\n[ \t]*(?!\[(?![\s"{\[])[^\[\]\r\n"{}]+[：:])(?=["'{\[\]},]|[\w-]+[ \t]*:)[^\r\n<]*)*/gi;
+        const unopened = /(?:\{\s*"(?:action|actor|pollId|question)"\s*:[^{}<>]*\}\s*)?<\/poll-action(?=[\s>]|$)[ \t]*>?/gim;
+        const cleaned = String(text || '').replace(complete, (_, body) => {
+            if (commands.length < 20 && body.length <= 5000) {
+                try { commands.push(JSON.parse(body)); } catch (_) { /* Invalid commands are discarded. */ }
+            }
+            return '';
+        }).replace(unclosed, '').replace(unopened, '').replace(/\n{3,}/g, '\n\n').trim();
         if (!commands.length || chat.pollEnabled !== true) return { cleaned, messages: [], ok: true };
         const messages = [];
         try {

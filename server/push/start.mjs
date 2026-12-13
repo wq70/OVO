@@ -39,13 +39,11 @@ const background = createBackgroundRuntime({
 let publicBackground;
 if (process.env.OVO_PUBLIC_BACKGROUND === '1') {
     const codec = encryptedStoreCodec(process.env.OVO_PUBLIC_STORAGE_KEY);
-    const dailyLimit = Number(process.env.OVO_PUBLIC_DAILY_MODEL_LIMIT || 240);
-    if (!Number.isSafeInteger(dailyLimit) || dailyLimit < 1) throw new Error('公共服务每日调用上限须为正整数');
     publicBackground = createPublicBackground({
         sessions: new JsonSubscriptionStore(process.env.OVO_PUBLIC_SESSIONS_FILE || './data/public-sessions.enc', codec),
         rooms: new JsonSubscriptionStore(process.env.OVO_PUBLIC_JOBS_FILE || './data/public-jobs.enc', codec),
         execute: executeApiRequest, findLocation, sendNotification, publicKey: process.env.VAPID_PUBLIC_KEY,
-        password: process.env.OVO_PUBLIC_ACCESS_PASSWORD, dailyLimit
+        password: process.env.OVO_PUBLIC_ACCESS_PASSWORD
     });
 }
 const server = createPushServer({

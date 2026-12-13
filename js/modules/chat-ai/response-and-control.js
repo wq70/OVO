@@ -202,11 +202,17 @@ function parseSceneReply(text) {
     let end = 0;
     for (const match of body.matchAll(/<(narration|dialogue)>\s*([\s\S]*?)\s*<\/\1>/gi)) {
         const segment = match[2].trim();
-        if (body.slice(end, match.index).trim() || !segment || /<\/?(?:scene_reply|narration|dialogue)\b/i.test(segment)) return null;
+        if (body.slice(end, match.index).trim() || !segment || /<\/?(?:scene_reply|narration|dialogue|poll-action)\b|\[(?:POKE|OVO-SEARCH)\b/i.test(segment)) return null;
         segments.push({ type: match[1].toLowerCase(), text: segment });
         end = match.index + match[0].length;
     }
     return segments.length && !body.slice(end).trim() ? segments : null;
+}
+
+function removeSceneFragments(text) {
+    // Stop at the next formatted chat message when a scene has no closing tag.
+    const fragments = /<(scene_reply|narration|dialogue)(?=[\s>]|$)[ \t]*>?(?:(?!<\/\1\b|<scene_reply\b|\[[^\[\]\r\n]*(?:的消息|的语音|回复)[：:]|OVOHTML[\da-f]+BLOCK\d+END)[\s\S])*(?:<\/\1[ \t]*>)?|<\/(?:scene_reply|narration|dialogue)(?=[\s>]|$)[ \t]*>?/gi;
+    return text.replace(fragments, '');
 }
 
 async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChatType, isBackground = false, isCharBlockedMonologue = false, replyOptions = {}) {
@@ -269,31 +275,26 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
         const musicInvites = targetChatType === 'private' ? window.MusicTogetherChat : null;
         const musicReply = musicInvites?.readReply(fullResponse);
         if (musicReply) fullResponse = musicReply.text;
+        fullResponse = window.OvoChatLocation?.cleanReply?.(fullResponse) ?? fullResponse;
+        if (targetChatType === 'private') fullResponse = window.CharacterGroupInvites?.cleanReply?.(fullResponse, chat) ?? fullResponse;
 
         let sceneReply;
-        const sceneInvites = [];
-        if (targetChatType === 'private' && !isCharBlockedMonologue && !protectedForwards && chat.narrationSettings?.enabled && isChatNarrationEnabled(replyChat)) {
+        const sceneTags = /<\/?(?:scene_reply|narration|dialogue)(?=[\s>]|$)/i;
+        const narrationEnabled = targetChatType === 'private' && !isCharBlockedMonologue && !protectedForwards && chat.narrationSettings?.enabled && isChatNarrationEnabled(replyChat);
+        if (narrationEnabled || (targetChatType === 'private' && sceneTags.test(fullResponse))) {
             const { content, thinking } = extractThinkingBlocks(fullResponse);
             const summary = replyNode?.enableSummary && content.match(/<summary>[\s\S]*?<\/summary>|\[摘要[：:][\s\S]*?\]/)?.[0];
-            let body = (summary ? content.replace(summary, '') : content).trim();
-            const hasSceneTags = /<\/?(?:scene_reply|narration|dialogue)\b/i.test(body);
-            const sceneEnd = hasSceneTags ? body.toLowerCase().lastIndexOf('</scene_reply>') : -1;
-            if (sceneEnd !== -1 && window.CharacterGroupInvites) {
-                const tailStart = sceneEnd + '</scene_reply>'.length;
-                const tail = body.slice(tailStart).split('\n').filter(line => {
-                    if (!window.CharacterGroupInvites.isCommand(line)) return true;
-                    sceneInvites.push({ type: 'text', content: line });
-                    return false;
-                });
-                body = (body.slice(0, tailStart) + tail.join('\n')).trim();
-            }
+            const body = (summary ? content.replace(summary, '') : content).trim();
+            const hasSceneTags = sceneTags.test(body);
+            const sceneBlock = body.match(/^<scene_reply>[\s\S]*?<\/scene_reply>/i)?.[0];
             const hasProtectedPage = protectedPages && protectedPages.text !== originalResponse;
-            const isPlainReply = body && !hasProtectedPage && !/\[[^\]\r\n]*[：:]|<uwuxjc\b/i.test(body);
-            if (hasSceneTags || isPlainReply) {
-                const text = protectedPages?.restore(body) ?? body;
-                const segments = parseSceneReply(text);
-                sceneReply = { type: 'scene_reply', content: segments ? getSceneReplyText(segments) : text, segments };
-                fullResponse = [thinking, summary || ''].join('\n');
+            const isPlainReply = body && !hasProtectedPage && !/\[[^\]\r\n]*[：:]|\[POKE\b|<\/?(?:uwuxjc|poll-action)\b/i.test(body);
+            const segments = narrationEnabled && sceneBlock ? parseSceneReply(protectedPages?.restore(sceneBlock) ?? sceneBlock) : null;
+            if (segments || (narrationEnabled && !hasSceneTags && isPlainReply)) {
+                sceneReply = { type: 'scene_reply', content: segments ? getSceneReplyText(segments) : body, segments };
+                fullResponse = [thinking, summary || '', segments ? removeSceneFragments(body.slice(sceneBlock.length)) : ''].join('\n');
+            } else if (hasSceneTags) {
+                fullResponse = [thinking, removeSceneFragments(content)].join('\n');
             }
         }
 
@@ -432,9 +433,7 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
         const trimmedResponse = cleanedResponse.trim();
         let messages;
 
-        if (sceneReply) {
-            messages = [sceneReply, ...sceneInvites];
-        } else if (protectedForwards) {
+        if (protectedForwards) {
             messages = protectedForwards.split(trimmedResponse, text => getMixedContent(text).filter(item => item.content.trim() !== ''));
         } else if (window.InteractiveMessages?.extract(trimmedResponse)) {
             messages = [{ type: 'html', content: trimmedResponse, char: trimmedResponse.match(/^<uwuxjc\s+char=["']([^"']*)["']/i)?.[1] || null }];
@@ -443,11 +442,12 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
         } else {
             messages = getMixedContent(fullResponse).filter(item => item.content.trim() !== '');
         }
-        if (window.OvoChatLocation && !sceneReply) {
+        if (window.OvoChatLocation) {
             messages = window.OvoChatLocation.decorate(messages, chat, targetChatType, forcedMember,
                 (!isBackground || Boolean(replyOptions.serverJobId)) && !isCharBlockedMonologue && replyOptions.allowRealLocationLookup === true,
                 replyOptions.serverLocation);
         }
+        if (sceneReply) messages.unshift(sceneReply);
 
         let firstMessageProcessed = false;
         const stickerCollection = window.RoleStickerCollection;

@@ -668,6 +668,17 @@
                         <label for="chat-narration-enabled">开启旁白<small>旁白居中，台词单独进气泡</small></label>
                         <label class="kkt-switch"><input type="checkbox" role="switch" id="chat-narration-enabled" autofocus><span class="kkt-slider"></span></label>
                     </div>
+                    <fieldset class="chat-narration-modes" hidden>
+                        <legend>旁白模式</legend>
+                        <label>
+                            <input type="radio" name="chat-narration-mode" value="online">
+                            <span>线上聊天<small>描写手机那头的动作、心情和环境</small></span>
+                        </label>
+                        <label>
+                            <input type="radio" name="chat-narration-mode" value="inPerson">
+                            <span>面对面<small>描写两人在同一场景里的互动</small></span>
+                        </label>
+                    </fieldset>
                     <div class="chat-narration-option" id="chat-narration-person-row" hidden>
                         <label for="chat-narration-third-person">第三人称<small>动作和场景用第三人称写</small></label>
                         <label class="kkt-switch"><input type="checkbox" role="switch" id="chat-narration-third-person"><span class="kkt-slider"></span></label>

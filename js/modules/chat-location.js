@@ -79,6 +79,28 @@
         });
     }
 
+    function cleanReply(text) {
+        const marker = /\[OVO-SEARCH(?=[:：\s\]]|$)/gi;
+        const nextMessage = /\[(?![\s"{\[])[^\[\]\r\n"{}]+[：:]|<\/?(?:think|thinking|scene_reply|poll-action)\b|OVOHTML[\da-f]+BLOCK\d+END/i;
+        let cleaned = '';
+        let cursor = 0;
+        for (const match of text.matchAll(marker)) {
+            if (match.index < cursor) continue;
+            const stop = window.OvoNotificationPolicy.findClosingSquareBracket(text, match.index);
+            const command = stop === -1 ? null : queryCommand.exec(text.slice(match.index, stop + 1));
+            if (command) {
+                try { JSON.parse(command[1]); continue; } catch { /* Discard the broken query below. */ }
+            }
+            const start = match.index + match[0].length;
+            const following = text.slice(start);
+            const boundary = following.search(nextMessage);
+            const limit = boundary === -1 ? text.length : start + boundary;
+            cleaned += text.slice(cursor, match.index);
+            cursor = stop === -1 ? limit : Math.min(stop + 1, limit);
+        }
+        return cleaned + text.slice(cursor);
+    }
+
     function updateVisibleCard(message, chatId, type) {
         if (typeof isCurrentReplyChat !== 'function' || !isCurrentReplyChat(chatId, type)) return;
         const list = document.getElementById('message-area');
@@ -531,5 +553,5 @@
         });
     }
 
-    window.OvoChatLocation = { setup, validate, card, prompt, decorate, runLookup, lookupCard, mapLinks, canRetry, retry };
+    window.OvoChatLocation = { setup, validate, card, prompt, cleanReply, decorate, runLookup, lookupCard, mapLinks, canRetry, retry };
 })();

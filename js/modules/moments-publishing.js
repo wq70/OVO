@@ -396,7 +396,7 @@ const MomentsPublishing = (() => {
     }
 
     function readPostReply(text) {
-        if (!text?.includes('[发动态]') && !text?.includes('[结束动态]')) return { cleaned: text };
+        if (!text?.includes('[发动态') && !text?.includes('[结束动态')) return { cleaned: text };
         let post = null;
         const parts = text.split(/(<thinking>[\s\S]*?(?:<\/thinking>|$)|<think>[\s\S]*?(?:<\/think>|$))/gi);
         const cleaned = parts.map((part, index) => {
@@ -409,22 +409,47 @@ const MomentsPublishing = (() => {
     }
 
     function readPostLines(text) {
+        const itemLine = /^\s*(正文|表情包|生图|文字图|语音|文件)[：:]\s*(.+?)\s*$/;
         let inside = false;
+        let validStart = false;
         let items = [];
         let post = null;
         const visible = [];
         for (const line of String(text || '').split(/\r?\n/)) {
-            if (line.trim() === '[发动态]') {
-                inside = true;
-                items = [];
-            } else if (line.trim() === '[结束动态]') {
-                if (inside && items.length && !post) post = items;
+            const item = inside && itemLine.exec(line);
+            if (item) {
+                items.push({ kind: item[1], value: item[2] });
+                continue;
+            }
+            const chatStart = /^[ \t]*\[[^\[\]\r\n]+[：:]/.test(line) ? line.indexOf('[') : -1;
+            const chatEnd = chatStart < 0 ? -1 : window.OvoNotificationPolicy?.findClosingSquareBracket(line, chatStart) ?? -1;
+            if (chatEnd !== -1 && !line.slice(chatEnd + 1).trim()) {
                 inside = false;
-            } else if (inside) {
-                const item = /^\s*(正文|表情包|生图|文字图|语音|文件)[：:]\s*(.+?)\s*$/.exec(line);
-                if (item) items.push({ kind: item[1], value: item[2] });
-            } else {
                 visible.push(line);
+                continue;
+            }
+            const tail = line.slice(chatEnd + 1);
+            const start = /\[发动态(?:\]|(?=\s|$))/.exec(tail);
+            const end = /\[结束动态(?:\]|(?=\s|$))/.exec(tail);
+            if (!inside && !start && !end) {
+                visible.push(line);
+            } else if (start || end) {
+                if (end && inside && validStart && line.trim() === '[结束动态]' && items.length && !post) post = items;
+                const marker = start || end;
+                const before = line.slice(0, chatEnd + 1 + marker.index);
+                if (end && !start && !inside) {
+                    while (itemLine.test(visible.at(-1) || '')) visible.pop();
+                }
+                if (!inside && before.trim()) visible.push(before);
+                if (end) {
+                    const after = tail.slice(end.index + end[0].length);
+                    if (after.trim()) visible.push(after);
+                    inside = false;
+                    continue;
+                }
+                inside = true;
+                validStart = line.trim() === '[发动态]';
+                items = [];
             }
         }
         return { cleaned: visible.join('\n'), post };

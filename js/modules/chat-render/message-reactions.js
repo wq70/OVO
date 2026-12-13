@@ -73,9 +73,15 @@ window.OvoMessageReactions = (() => {
 
     function readReply(text) {
         let choice = null;
-        const cleaned = text.replace(/<(thinking|think|analysis|reasoning)\b[^>]*>[\s\S]*?(?:<\/\1>|(?![\s\S]))|```[\s\S]*?(?:```|(?![\s\S]))|^[ \t]*<表态>([^\r\n]*?)<\/表态>[ \t]*(?=\r?$)/gmi,
-            (match, _thinkingTag, payload) => {
-                if (payload === undefined) return match;
+        const examples = /<(thinking|think|analysis|reasoning)\b[^>]*>[\s\S]*?(?:<\/\1>|(?![\s\S]))|```[\s\S]*?(?:```|(?![\s\S]))/;
+        const standalone = /^[ \t]*<表态>([^<\[\r\n]*?)<\/表态>[ \t]*(?=\r?$)/;
+        const misplaced = /<表态>(?:(?!<表态>|\[[^\[\]\r\n]+[：:])[\s\S])*?<\/表态>/;
+        const fragments = /<表态(?=[\s>]|$)[ \t]*>?(?:[ \t]*\r?\n[ \t]*(?=\d))?[^\r\n<\[]*|<\/表态(?=[\s>]|$)[ \t]*>?/gim;
+        const pattern = new RegExp([examples, standalone, misplaced, fragments].map(part => part.source).join('|'), 'gim');
+        const cleaned = text.replace(pattern,
+            (match, thinkingTag, payload) => {
+                if (thinkingTag || match.startsWith('```')) return match.replace(fragments, '');
+                if (payload === undefined) return '';
                 const command = /^([1-9]\d*)[ \t]+(\S+)$/.exec(payload.trim());
                 if (!choice && command && emojis.has(command[2])) {
                     choice = { index: Number(command[1]) - 1, emoji: command[2] };

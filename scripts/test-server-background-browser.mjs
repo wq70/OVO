@@ -312,7 +312,7 @@ try {
     await page.locator('#ovo-bg-disconnect').tap();
     await page.waitForFunction(() => !OvoServerBackground.active('char_an'));
     await page.getByRole('button', { name: '知道了', exact: true }).tap();
-    assert.deepEqual(publicDevices.entries().map(([index]) => index), ['budget']);
+    assert.equal(publicDevices.size, 0);
     assert.equal(publicRooms.size, 0);
     await page.setViewportSize({ width: 320, height: 600 });
     await page.getByText('公共服务', { exact: true }).tap();

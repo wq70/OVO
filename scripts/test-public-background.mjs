@@ -15,7 +15,7 @@ const password = process.env.OVO_VALIDATION_PUBLIC_PASSWORD || 'fixture-password
 const received = [];
 const pushes = [];
 let now = Date.now();
-const options = { sessions, rooms, dailyLimit: 1, now: () => now, publicKey: 'public',
+const options = { sessions, rooms, now: () => now, publicKey: 'public',
     execute: async request => { received.push(request); return { content: '回复生成完成' }; },
     sendNotification: async (_subscription, payload) => pushes.push(JSON.parse(payload))
 };
@@ -84,7 +84,36 @@ try {
     assert.deepEqual(pushes.map(({ title, body }) => [title, body]), [['OVO', '有新消息']]);
     assert.doesNotMatch(JSON.stringify(codec.decode(await readFile(jobFile, 'utf8'))), /test-api-secret|测试聊天/);
     assert.equal((await call('/background/events', { profile }, other.key)).status, 403);
-    assert.equal((await call('/background/jobs', { ...input, id: 'second' }, key)).status, 429);
+    await call('/background/ack', { profile, ids: [input.id] }, key);
+    // Cross both former daily limits on one device, syncing each reply as the client does.
+    for (let number = 2; number <= 241; number++) {
+        const id = 'reply_' + number;
+        assert.equal((await call('/background/jobs', { ...input, deviceId: '', id }, key)).status, 201);
+        await workflow.tick();
+        assert.equal((await call('/background/ack', { profile, ids: [id] }, key)).acknowledged, true);
+    }
+    assert.equal(received.length, 241);
+    assert.equal(sessions.get(deviceIndex).usage, undefined);
+    assert.equal(sessions.get('budget'), undefined);
+
+    // Existing installations can retain exhausted counters when upgraded.
+    const date = new Date(now).toISOString().slice(0, 10);
+    const usage = { date, count: 30 };
+    const budget = { date, count: 240 };
+    sessions.set(deviceIndex, { ...sessions.get(deviceIndex), usage });
+    sessions.set('budget', budget);
+    assert.equal((await call('/background/jobs', { ...input, id: 'after_upgrade' }, key)).status, 201);
+    await workflow.tick();
+    assert.equal(received.length, 242);
+    const rule = { profile, chat: input.chat, minimum: 1, maximum: 1, anchor: now - 60_000,
+        revision: 'scheduled', request: input.request };
+    assert.equal((await call('/background/automatic-replies', rule, key)).enabled, true);
+    await workflow.tick();
+    const events = (await call('/background/events', { profile }, key)).events;
+    assert.ok(events.some(event => event.automatic && event.content === '回复生成完成'));
+    assert.equal(received.length, 243);
+    assert.deepEqual(sessions.get(deviceIndex).usage, usage);
+    assert.deepEqual(sessions.get('budget'), budget);
     assert.equal((await call('/background/stop', { profile }, key)).stopped, true);
     assert.equal((await call('/test', { deviceId }, key)).status, 401);
     for (let attempt = 0; attempt < 27; attempt++) {
@@ -95,7 +124,7 @@ try {
     await workflow.tick();
     assert.equal(rooms.entries().length, 0);
     assert.deepEqual(sessions.entries().map(([index]) => index), ['budget']);
-    console.log('Public background: password enforcement, legacy unlock, rotation, failed-attempt limit, isolation, encryption and expiry passed.');
+    console.log('Public background: 241 same-day jobs, exhausted legacy counters, automatic replies, password checks, isolation, encryption and expiry passed.');
 } finally {
     if (server.listening) await new Promise(resolve => server.close(resolve));
     await rm(scratch, { recursive: true, force: true });

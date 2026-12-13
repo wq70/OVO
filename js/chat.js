@@ -424,6 +424,7 @@ function setupChatNarration() {
     if (!entry || !dialog) return;
 
     const enabled = document.getElementById('chat-narration-enabled');
+    const modes = dialog.querySelector('.chat-narration-modes');
     const thirdPerson = document.getElementById('chat-narration-third-person');
     const personRow = document.getElementById('chat-narration-person-row');
     const close = document.getElementById('chat-narration-close');
@@ -433,6 +434,9 @@ function setupChatNarration() {
 
     function refresh() {
         enabled.checked = isChatNarrationEnabled(chat);
+        modes.hidden = !enabled.checked;
+        modes.disabled = saving;
+        for (const option of modes.elements) option.checked = option.value === getChatNarrationMode(chat);
         thirdPerson.checked = chat?.narrationSettings?.thirdPerson === true;
         personRow.hidden = !enabled.checked;
         enabled.disabled = saving;
@@ -440,7 +444,7 @@ function setupChatNarration() {
         close.disabled = saving;
     }
 
-    async function save(field, checked) {
+    async function save(field, value) {
         if (saving || currentChatType !== 'private' || currentChatId !== chat?.id) return;
         error.hidden = true;
         if (getActiveOfflineChatNode(chat) || isChatReplyBusy(chat.id, 'private') || window.OvoServerBackground?.hasPending?.(chat.id)) {
@@ -450,7 +454,8 @@ function setupChatNarration() {
             return;
         }
         const previous = chat.narrationSettings;
-        chat.narrationSettings = { ...previous, [field]: checked };
+        const focused = document.activeElement;
+        chat.narrationSettings = { ...previous, mode: getChatNarrationMode(chat), [field]: value };
         saving = true;
         refresh();
         let saved = false;
@@ -468,6 +473,7 @@ function setupChatNarration() {
             error.hidden = false;
         }
         refresh();
+        if (dialog.open && document.activeElement === document.body && dialog.contains(focused)) focused.focus();
     }
 
     entry.addEventListener('click', () => {
@@ -483,6 +489,7 @@ function setupChatNarration() {
         dialog.showModal();
     });
     enabled.addEventListener('change', () => void save('enabled', enabled.checked));
+    modes.addEventListener('change', event => void save('mode', event.target.value));
     thirdPerson.addEventListener('change', () => void save('thirdPerson', thirdPerson.checked));
     close.addEventListener('click', () => dialog.close());
     dialog.addEventListener('cancel', event => { if (saving) event.preventDefault(); });

@@ -124,6 +124,14 @@
         ].filter(Boolean).join('\n');
     }
 
+    function cleanReply(content, chat) {
+        const inviter = text(chat.realName);
+        const invitee = text(chat.myName);
+        if (!inviter || !invitee) return content;
+        return content.replace(/\[([^\[\]\r\n]+?)邀请([^\[\]\r\n]+?)加入(?:已有)?群聊[^\[\]\r\n]*\]?/g,
+            (fragment, actor, recipient) => actor.trim() === inviter && recipient.trim() === invitee && !commandPattern.test(fragment) ? '' : fragment);
+    }
+
     function readCommand(content, chat, allowed) {
         const match = commandPattern.exec(content.trim());
         if (!match) return null;
@@ -284,5 +292,5 @@
     }
 
     const isCommand = content => commandPattern.test(content.trim());
-    window.CharacterGroupInvites = { isInvite, isCommand, prompt, plan, applyPlan, readCommand, summary, historyMessage, render, pendingEntries, renderPending, versionFields };
+    window.CharacterGroupInvites = { isInvite, isCommand, prompt, plan, applyPlan, cleanReply, readCommand, summary, historyMessage, render, pendingEntries, renderPending, versionFields };
 })();

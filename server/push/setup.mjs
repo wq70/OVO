@@ -13,7 +13,7 @@ const env = [
     `PUSH_CLIENT_TOKEN=${randomBytes(32).toString('hex')}`, `PUSH_SEND_TOKEN=${randomBytes(32).toString('hex')}`,
     'PUSH_DATA_FILE=./data/subscriptions.json',
     'OVO_BACKGROUND_JOBS_FILE=./data/background-jobs.enc', `OVO_BACKGROUND_STORAGE_KEY=${randomBytes(32).toString('hex')}`,
-    'OVO_PUBLIC_BACKGROUND=0', 'OVO_PUBLIC_ACCESS_PASSWORD=', `OVO_PUBLIC_STORAGE_KEY=${randomBytes(32).toString('hex')}`, 'OVO_PUBLIC_DAILY_MODEL_LIMIT=240', ''
+    'OVO_PUBLIC_BACKGROUND=0', 'OVO_PUBLIC_ACCESS_PASSWORD=', `OVO_PUBLIC_STORAGE_KEY=${randomBytes(32).toString('hex')}`, ''
 ].join('\n');
 fs.writeFileSync('.env', env, { flag: 'wx', mode: 0o600 });
 console.log('已生成 .env（不会覆盖已有配置）。将其中 PUSH_CLIENT_TOKEN 填入网页；PUSH_SEND_TOKEN 仅供服务端任务使用。');

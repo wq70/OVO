@@ -450,7 +450,7 @@ function setupWorldBookApp() {
     click('wb-export-custom-btn', () => {
         hide('export-world-book-actionsheet');
         get('wb-custom-export-select-all').checked = false;
-        renderCategorizedWorldBookList(get('wb-custom-export-list'), db.worldBooks, [], 'wb-custom-export', true);
+        renderCategorizedWorldBookList(get('wb-custom-export-list'), db.worldBooks, [], 'wb-custom-export');
         get('wb-custom-export-count').textContent = '已选 0 项';
         show('world-book-custom-export-modal');
     });
