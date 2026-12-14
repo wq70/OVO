@@ -94,7 +94,7 @@
           callCount += 1;
           try {
             result = await window.mcpManager.executeTool({
-              chat,
+              chat, inspectOp: options.inspectOp,
               actorId: tool.actorId,
               connectionId: tool.connectionId,
               toolName: tool.toolName,

@@ -455,7 +455,7 @@ ${templateText}
 
 长期记忆内容：
 ${text}`;
-        const rawContent = await requestSummaryContent(prompt, 0.2);
+        const rawContent = await requestSummaryContent(prompt, 0.2, chat, undefined, [], getSummaryApiConfig(), '长期记忆转表格');
         const changedFields = applyMemoryUpdatesFromXml(chat, rawContent, {
             source: options.source || 'api',
             targetTemplateIds

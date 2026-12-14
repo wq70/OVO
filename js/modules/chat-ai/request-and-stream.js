@@ -1,6 +1,7 @@
 const OVO_REPLY_IDLE_TIMEOUT_MS = 90 * 1000;
 const OVO_REPLY_TOTAL_TIMEOUT_MS = 10 * 60 * 1000;
 const foregroundChatReplies = new Map();
+const automaticReplies = new Map();
 const cancellingChatReplies = new Set();
 
 function chatReplyKey(chatId, chatType) {
@@ -420,6 +421,24 @@ function collapseStickerPartsForAI(parts) {
 }
 
 async function getAiReply(chatId, chatType, isBackground = false, isSummary = false, isCharBlockedMonologue = false, isPhoneControlRevokeAttempt = false, replyOptions = {}) {
+    // 定时检查和断网恢复都会启动后台回复。只合并同一会话、同一条消息上仍在执行的主动回复。
+    const run = () => requestAiReply(chatId, chatType, isBackground, isSummary, isCharBlockedMonologue, isPhoneControlRevokeAttempt, replyOptions);
+    if (!isBackground || chatType !== 'private' || isSummary || isCharBlockedMonologue || isPhoneControlRevokeAttempt ||
+        replyOptions.memberTask || replyOptions.prepareOnly || (replyOptions.backgroundReason || 'inactivity') !== 'inactivity') return run();
+    const owner = db.characters?.find(item => item.id === chatId);
+    const last = owner?.history?.at(-1);
+    const views = window.OvoChatViews;
+    const view = owner && views?.view?.(owner);
+    const scope = replyOptions.chatViewScope || (view && view !== 'together' ? views.scope(owner,'together') : null);
+    const key = JSON.stringify([chatId, last?.id, last?.timestamp, scope?.view, scope?.nodeId]);
+    if (automaticReplies.has(key)) return automaticReplies.get(key);
+    const pending = Promise.resolve().then(run);
+    automaticReplies.set(key,pending);
+    try { return await pending; }
+    finally { automaticReplies.delete(key); }
+}
+
+async function requestAiReply(chatId, chatType, isBackground, isSummary, isCharBlockedMonologue, isPhoneControlRevokeAttempt, replyOptions) {
     if (isBackground && !replyOptions.prepareOnly && window.StorageSaveHealth?.canRunBackground() === false) return false;
     if (window.StatusStorage?.isChatLocked(chatType, chatId)) {
         if (!isBackground) showToast('此会话正在整理状态栏数据，请在操作完成后再调用');
@@ -542,10 +561,16 @@ async function getAiReply(chatId, chatType, isBackground = false, isSummary = fa
         } catch (_) { /* diagnostics must not affect chat */ }
     };
     let replyTask = null;
+    let inspectOp = replyOptions.inspectOp || globalThis.ApiCallInspector?.operation();
+    const inspectAction = replyOptions.inspectAction || (isSummary ? '生成对话总结' : isCharBlockedMonologue ? '拉黑后独白' : isPhoneControlRevokeAttempt ? '撤回后回应'
+        : isBackground ? ({ reminder: '到期提醒', followUp: '追发消息', inactivity: '长时间未回复时主动发言' }[backgroundReason] || backgroundReason)
+        : replyOptions.regenerate ? '手动重新生成' : tavernStory ? '酒馆剧情回复' : apiFeature === 'webSearch' ? '联网回复' : '生成回复');
+    const inspectPath = (chatType === 'group' ? '群聊' + (replyOptions.memberTask ? ' › 第 ' + ((replyOptions.memberRound || 0) + 1) + ' 轮' : '') : '私聊') + (isBackground ? ' › 后台' : '') + ' › ' + inspectAction;
+    let inspectMessage;
     const resilienceEnabled = !replyOptions.prepareOnly && !isSummary && !serverHandoff && window.ReplyResilience;
     let requestAbortController = null;
     let requestSent = false;
-    const postReply = async (url, headers, body) => {
+    const postReply = async (url, headers, body, step, retry) => {
         const serialized = JSON.stringify(body);
         if (requestAbortController?.signal.aborted) throw requestAbortController.signal.reason;
         if (backgroundReason === 'reminder' && (db.characters.find(character => character.id === chatId) !== chat || chat.charReminderEnabled !== true)) {
@@ -553,6 +578,8 @@ async function getAiReply(chatId, chatType, isBackground = false, isSummary = fa
         }
         requestSent = true;
         const response = await fetch(url, {
+            ovoTrace: { path: step ? inspectPath + ' › ' + step : inspectPath, chat, op: inspectOp, member: replyOptions.member?.groupNickname || replyOptions.member?.realName,
+                trigger: replyOptions.recoveryTaskId ? '中断恢复' : inspectAction, retry: retry || (replyOptions.recoveryTaskId || replyTask?.attempt > 1 ? '恢复未完成的回复' : isBackground && backgroundReason === 'inactivity' && chat.autoReply?.retryAt ? '上次后台回复失败，到期重试' : ''), messageId: inspectMessage },
             method: 'POST', headers, body: serialized, signal: requestAbortController?.signal,
             ...(manual ? { redirect: 'manual' } : {})
         });
@@ -630,7 +657,7 @@ async function getAiReply(chatId, chatType, isBackground = false, isSummary = fa
         }
         const historyLengthBefore = Array.isArray(chat.history) ? chat.history.length : 0;
         if (await handleAiReplyContent(fullResponse, chat, chatId, chatType, isBackground, isCharBlockedMonologue, {
-            ...replyOptions, locationSignal: requestAbortController?.signal, requestRoundId: replyTask?.id, forwardRound
+            ...replyOptions, locationSignal: requestAbortController?.signal, requestRoundId: replyTask?.id, inspectOp, forwardRound
         }) === false) {
             throw Object.assign(new Error('回复已显示，但尚未保存到本机。请先导出备份，再重试保存。'), { name: 'StorageWriteError' });
         }
@@ -707,6 +734,8 @@ async function getAiReply(chatId, chatType, isBackground = false, isSummary = fa
                 console.warn('[ReplyResilience] could not persist request start:', resilienceError);
             }
         }
+        inspectOp = replyOptions.inspectOp || replyTask?.id || inspectOp;
+        inspectMessage = historySlice.findLast(m => m.role === 'user')?.id;
         let requestBody;
         if (latestTurnProtectionEnabled) latestTurnIds = getLatestConversationTurnIds(historySlice);
         replyOptions.roleStickerRound = chatType === 'private' && (!isBackground || serverSchedule) && !isSummary &&
@@ -727,7 +756,7 @@ async function getAiReply(chatId, chatType, isBackground = false, isSummary = fa
         if (chatType === 'private') {
             if (chat.memoryMode === 'vector' && typeof prepareVectorMemoryContext === 'function') {
                 try {
-                    await prepareVectorMemoryContext(requestChat);
+                    await prepareVectorMemoryContext(requestChat, { inspectOp });
                 } catch (error) {
                     console.warn('[VectorMemory] failed to prepare prompt context:', error);
                 }
@@ -771,8 +800,8 @@ async function getAiReply(chatId, chatType, isBackground = false, isSummary = fa
                 if (stickers.length && !message.roleStickerRecognitionAttempted) {
                     message.roleStickerRecognitionAttempted = true;
                     const config = replyOptions.featureConfigSnapshots?.sticker || getApiConfigForFeature('stickerVision', isApiConfigReady(db.stickerRecognitionApiSettings) ? db.stickerRecognitionApiSettings : db.apiSettings, roleContext);
-                    const temporary = { parts: stickers.map(part => ({ ...part, type: 'image' })) };
-                    await generateImageDescription(temporary, chat, config);
+                    const temporary = { id: message.id, parts: stickers.map(part => ({ ...part, type: 'image' })) };
+                    await generateImageDescription(temporary, chat, config, inspectOp, '识图 › 识别消息中的表情包');
                     stickers.forEach((part, index) => { if (temporary.parts[index].description) part.description = temporary.parts[index].description; });
                 }
             }
@@ -800,7 +829,7 @@ async function getAiReply(chatId, chatType, isBackground = false, isSummary = fa
                     if (typeof saveCurrentChat === 'function') await saveCurrentChat(); // 先保存一下标记
                     
                     // 同步调用识图，等待结果后再继续，以便本轮主模型能看到图片描述
-                    await generateImageDescription(originalMsg, chat, descApiConfig);
+                    await generateImageDescription(originalMsg, chat, descApiConfig, inspectOp);
                     
                     // 同步描述到 historySlice 的 lastUserMsg 中
                     lastUserMsg.parts.forEach((p, idx) => {
@@ -1139,13 +1168,14 @@ async function getAiReply(chatId, chatType, isBackground = false, isSummary = fa
                         applyReplyThinkingConfig(body, toolProtocol, model, thinking, prefill);
                         return { body, prefill };
                     };
-                    let toolTokenRecord;
+                    let toolTokenRecord, toolAttempt = 0;
                     const sendToolRequest = async ({ body }) => {
                         toolTokenRecord = typeof recordChatTokenRequest === 'function' ? recordChatTokenRequest(chat, chatType, body, apiConfig, { history: historySlice, systemPrompt, scope: 'tools', roundId: replyTask?.id || '' }) : null;
                         try {
                             const response = await postReply(toolEndpoint, provider === 'gemini'
                                 ? { 'Content-Type': 'application/json' }
-                                : { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` }, body);
+                                : { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` }, body,
+                                    input.forceFinal ? '工具执行后生成最终回复' : '判断并调用工具', toolAttempt++ ? '工具回合预填不兼容' : '');
                             if (toolTokenRecord) toolTokenRecord.status = response.ok ? 'responded' : 'failed';
                             return response;
                         } catch (error) { if (toolTokenRecord) toolTokenRecord.status = 'failed'; throw error; }
@@ -1175,7 +1205,7 @@ async function getAiReply(chatId, chatType, isBackground = false, isSummary = fa
                         toolCalls: (assistantMessage.tool_calls || []).map(call => ({ id: call.id, name: call.function && call.function.name, arguments: call.function && call.function.arguments }))
                     };
                 };
-                const mcpResponse = await window.McpChatOrchestrator.run({ chat, messages: initialMessages, signal, send: sendToolAwareRequest });
+                const mcpResponse = await window.McpChatOrchestrator.run({ chat, inspectOp, messages: initialMessages, signal, send: sendToolAwareRequest });
                 if (replyTask) window.ReplyResilience.checkpoint(replyTask, mcpResponse || '', '', { state: 'finalizing' });
                 await finalizeReply(mcpResponse || '');
                 return true;
@@ -1232,12 +1262,12 @@ async function getAiReply(chatId, chatType, isBackground = false, isSummary = fa
             return { ...preparedRequest, features, trigger: backgroundInstruction };
         }
         if (replyOptions.prepareOnly) return { ...preparedRequest, trigger: backgroundInstruction };
-        const sendPrepared = async (targetEndpoint, targetHeaders, targetBody, tokenSettings = apiConfig) => {
+        const sendPrepared = async (targetEndpoint, targetHeaders, targetBody, tokenSettings = apiConfig, retry = '') => {
             const tokenRecord = typeof recordChatTokenRequest === 'function' ? recordChatTokenRequest(chat, chatType, targetBody, tokenSettings, {
                 history: historySlice, systemPrompt, scope: requestScope, memberId: replyOptions.member?.id || '', roundId: replyTask?.id || ''
             }) : null;
             try {
-                const preparedResponse = await postReply(targetEndpoint, targetHeaders, targetBody);
+                const preparedResponse = await postReply(targetEndpoint, targetHeaders, targetBody, '', retry || (tokenSettings !== apiConfig ? '原接口失败，切换备用接口' : ''));
                 if (tokenRecord) { tokenRecord.status = preparedResponse.ok ? 'responded' : 'failed'; preparedResponse._ovoTokenRecord = tokenRecord; }
                 touchReplyProgress();
                 return preparedResponse;
@@ -1246,7 +1276,7 @@ async function getAiReply(chatId, chatType, isBackground = false, isSummary = fa
         const sendCandidate = (prepared, settings, stream) => manual
             ? sendPrepared(prepared.endpoint, prepared.headers, prepared.body, settings)
             : sendWithReplyPrefillRetry(prepared,
-                next => sendPrepared(next.endpoint, next.headers, next.body, settings),
+                next => sendPrepared(next.endpoint, next.headers, next.body, settings, next !== prepared ? '模型不支持预填，调整后重试' : ''),
                 mode => prepareAiProviderRequest(settings, unpreparedRequestBody, prepared.headers, prepared.endpoint, stream,
                     { mode, simulatedText: activeCotRuntime?.simulatedPrefillContent }),
                 activeCotRuntime, !isBackground && !isSummary);

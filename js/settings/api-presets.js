@@ -305,7 +305,7 @@ function setupSubApiSettings(prefix, dbKey, presetsKey) {
         
         try {
             const headers = provider === 'gemini' || keyOptional ? {} : { Authorization: `Bearer ${apiKey}` };
-            const response = await fetch(endpoint, { method: 'GET', headers });
+            const response = await fetch(endpoint, { ovoTrace: { path: '接口预设 › 读取模型列表' }, method: 'GET', headers });
             
             if (!response.ok) {
                 throw new Error(`网络响应错误: ${response.status}`);

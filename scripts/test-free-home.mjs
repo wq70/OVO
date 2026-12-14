@@ -27,12 +27,12 @@ vm.runInContext(fs.readFileSync(new URL('../js/modules/free-home.js', import.met
 function evaluate(expression) { return vm.runInContext(expression, context); }
 const defaultAppIds = [
     'couple-space-app', 'read-together-app', 'watch-together-app',
-    'script-app', 'arcade-app', 'observatory-app'
+    'script-app', 'arcade-app', 'observatory-app', 'api-call-inspector-screen'
 ];
 const asPlain = value => JSON.parse(JSON.stringify(value));
 
 assert.equal(evaluate('freeHomeData().pages.length'), 2);
-assert.equal(evaluate('freeHomeData().pages.flatMap(p => p.items).length'), 19);
+assert.equal(evaluate('freeHomeData().pages.flatMap(p => p.items).length'), 20);
 assert.deepEqual(asPlain(evaluate('freeHomeData().pages[1].items.slice(5).map(item => item.appId)')), defaultAppIds);
 assert.equal(evaluate('freeHomeValidLayout(freeHomeData())'), true);
 evaluate(`{
@@ -42,7 +42,7 @@ evaluate(`{
         { id: 'old-folder', type: 'folder', name: '旧文件夹', apps: ['xiaowu-app', 'biekan-app'] }
     ] }], dock: [] };
     const cleaned = freeHomeData();
-    if (cleaned.pages[0].items.length !== 7 || cleaned.pages[0].items[0].appId !== 'biekan-app') throw new Error('旧小屋图标未清除');
+    if (cleaned.pages[0].items.length !== 8 || cleaned.pages[0].items[0].appId !== 'biekan-app') throw new Error('旧小屋图标未清除');
     db.freeHomeLayout = original;
 }`);
 
@@ -84,7 +84,7 @@ evaluate(`{
     const before = JSON.stringify(db.freeHomeLayout.pages);
     const upgraded = freeHomeData();
     if (JSON.stringify(upgraded.pages.slice(0, previousPageLimit)) !== before) throw new Error('已占满的旧布局被移动');
-    if (upgraded.pages.at(-1).items.length !== 6 || !freeHomeValidLayout(upgraded)) throw new Error('已占满的旧布局缺少新增入口');
+    if (upgraded.pages.at(-1).items.length !== 7 || !freeHomeValidLayout(upgraded)) throw new Error('已占满的旧布局缺少新增入口');
     db.freeHomeLayout = original;
 }`);
 assert.equal(evaluate('FREE_WIDGETS.clock.legacy && FREE_WIDGETS.note.legacy'), true);

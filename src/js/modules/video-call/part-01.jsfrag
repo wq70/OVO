@@ -418,7 +418,7 @@ const VideoCallModule = {
         }
 
         if (typeof generateCallSummary === 'function') {
-            generateCallSummary(chat, data.context).then(async (summary) => {
+            generateCallSummary(chat, data.context, '恢复中断通话后总结').then(async (summary) => {
                 if (summary) {
                     callRecord.summary = summary;
                     summaryMsg.content = `[通话记录（非正常中断）：${dateStr}；${durationStr}；${summary}]`;

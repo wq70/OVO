@@ -430,9 +430,12 @@ async function getCallReply(chat, callType, callContext, onStreamUpdate, options
     });
 
     try {
+        const op = globalThis.ApiCallInspector?.operation();
+        let attempt = 0;
         const sendPrepared = ({ endpoint: targetEndpoint, headers: targetHeaders, body: targetBody }) => fetch(targetEndpoint, {
             method: 'POST',
             headers: targetHeaders,
+            ovoTrace: { path: (callType === 'video' ? '视频通话' : '语音通话') + ' › ' + (options.inspectAction || '生成本轮回复'), chat, op, retry: attempt++ ? '预填不兼容或切换备用接口' : '' },
             body: JSON.stringify(targetBody),
             signal: options.signal
         });
@@ -497,7 +500,7 @@ async function getCallReply(chat, callType, callContext, onStreamUpdate, options
     }
 }
 
-async function generateCallSummary(chat, callContext) {
+async function generateCallSummary(chat, callContext, action = '生成结束总结') {
     // === 使用总结API（如果已配置）===
     let apiConfig;
     if (db.summaryApiSettings && db.summaryApiSettings.url && db.summaryApiSettings.key && db.summaryApiSettings.model) {
@@ -567,7 +570,7 @@ async function generateCallSummary(chat, callContext) {
     };
 
     try {
-        return (await fetchAiResponse(apiConfig, requestBody, headers, endpoint, false)).trim();
+        return (await fetchAiResponse(apiConfig, requestBody, headers, endpoint, false, null, { path: '通话 › ' + action, chat })).trim();
     } catch (e) {
         console.error("Summary API Error:", e);
         return null;

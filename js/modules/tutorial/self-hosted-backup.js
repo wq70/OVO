@@ -613,7 +613,7 @@
             return { archive, validation, createdAt: details?.header.createdAt || validation.header.exportTimestamp };
         }
         if (details) throw new Error('备份数据格式无效');
-        const old = JSON.parse(await new Response(archive.stream().pipeThrough(new DecompressionStream('gzip'))).text());
+        const old = await readLegacyBackup(archive);
         signal.throwIfAborted();
         if (!old || Array.isArray(old) || (!Array.isArray(old.characters) && !Array.isArray(old.groups)) || old._exportTables) {
             throw new Error('请选择完整备份文件');

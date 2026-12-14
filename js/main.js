@@ -57,7 +57,7 @@ const init = async () => {
         if (navLink) {
             e.preventDefault();
             const target = navLink.getAttribute('data-target');
-            if (target === 'read-together-app' || target === 'couple-space-app') {
+            if (target === 'api-call-inspector-screen' || target === 'read-together-app' || target === 'couple-space-app') {
                 switchScreen(target);
                 return;
             }
@@ -306,7 +306,7 @@ function setupGlobalRescueGesture() {
         + '#menu-check-stickers-btn, #sticker-check, #sticker-check-confirm, '
         + '#moments-manage-btn, .moments-manage-bar, .moments-post-check, '
         + '#character-relationships-entry, #character-relationships-screen, .reading-dialog, .reading-shelf button, '
-        + '#couple-space-app button, #couple-space-dialog';
+        + '#couple-space-app button, #couple-space-dialog, #api-call-inspector-screen button, .ac-dialog';
 
     document.addEventListener('click', (e) => {
         if (e.target.closest?.(ignoredControls)) {

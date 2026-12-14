@@ -134,7 +134,7 @@
         let endpoint = encodeEndpoint(settings);
         const auth = buildAuth(settings, window.NovelAiCompat ? window.NovelAiCompat.endpoint(settings, 'encode') : endpoint);
         endpoint = auth.url;
-        const response = await fetch(endpoint, {
+        const response = await fetch(endpoint, { ovoTrace: { path: '图片 › 提取参考图风格' },
             method: 'POST', headers: auth.headers, signal,
             body: JSON.stringify({ image: dataUrlBody(assetRecord.image), model, information_extracted: informationExtracted })
         });

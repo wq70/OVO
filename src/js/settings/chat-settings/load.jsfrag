@@ -415,7 +415,7 @@ function loadSettingsToSidebar() {
                     const origText = fetchModelsBtn.textContent;
                     fetchModelsBtn.textContent = '拉取中…';
                     try {
-                        const resp = await fetch(endpoint, { headers: { 'Authorization': `Bearer ${apiKey}` } });
+                        const resp = await fetch(endpoint, { ovoTrace: { path: '角色设置 › 读取模型列表' }, headers: { 'Authorization': `Bearer ${apiKey}` } });
                         if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
                         const json = await resp.json();
                         const models = (json.data || []).map(m => m.id).filter(Boolean).sort();

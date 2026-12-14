@@ -337,7 +337,7 @@ async function forumFetchModels() {
     
     try {
         const headers = { Authorization: `Bearer ${apiKey}` };
-        const response = await fetch(endpoint, { method: 'GET', headers });
+        const response = await fetch(endpoint, { ovoTrace: { path: '论坛 › 读取模型列表' }, method: 'GET', headers });
         
         if (!response.ok) {
             const error = new Error(`网络响应错误: ${response.status}`);

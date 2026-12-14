@@ -547,10 +547,7 @@ const GitHubMgr = {
                     onProgress: message => showToast(message)
                 });
             } else {
-                const decompressionStream = new DecompressionStream('gzip');
-                const decompressedStream = archiveBlob.stream().pipeThrough(decompressionStream);
-                const jsonString = await new Response(decompressedStream).text();
-                importResult = await importBackupData(JSON.parse(jsonString));
+                importResult = await importBackupData(await readLegacyBackup(archiveBlob));
             }
 
             if (importResult.success) {

@@ -39,7 +39,7 @@
         ];
 
         const headers = { 'Content-Type': 'application/json', 'Authorization': `Bearer ${key}` };
-        const text = await fetchAiResponse(apiConfig, { model, messages, temperature: 0.3, stream: false }, headers, `${url}/chat/completions`, false);
+        const text = await fetchAiResponse(apiConfig, { model, messages, temperature: 0.3, stream: false }, headers, `${url}/chat/completions`, false, null, { path: '头像 › 识别头像内容', chatId: charId });
         return (text && text.trim()) ? text.trim() : '未命名头像';
     }
 

@@ -49,6 +49,10 @@
             if(body instanceof FormData) opts.body=body;
             else {headers['Content-Type']='application/json';opts.body=JSON.stringify(body);}
         }
+        const upload = url.includes('file-base64-upload');
+        const query = !body || !!body.operationName;
+        const action = upload ? '上传参考图片' : url.endsWith('/models') ? '读取模型列表' : query ? '查询任务进度' : '提交生成';
+        opts.ovoTrace = { path: '视频 › ' + (p.testOnly ? '测试 › ' : '') + action, model:p.model, op:p.inspectOp, chat:p.inspectChat, messageId:p.inspectMsg, trigger:p.inspectTrigger, taskId:p.inspectTask, query:query || upload };
         const res=await fetch(url,opts);
         if (!res.ok){
             const hint={401:'，请检查密钥或访问令牌',403:'，请检查使用权限',404:'，请检查地址与模型',429:'，请检查额度或稍后再试'}[res.status]||'';
@@ -79,6 +83,7 @@
         return [...new Set(names)];
     }
     async function submit(p,job,images,video) {
+        p={...p,inspectOp:p.inspectOp || job.id || globalThis.ApiCallInspector?.operation()};
         const r=validate(p), model=p.model, prompt=job.prompt;
         const ratio=job.ratio, reference=job.mode==='ref';
         let payload;
@@ -119,6 +124,7 @@
         return request(p,r.start,payload);
     }
     function query(p,id) {
+        p={...p,inspectTask:id};
         const r=validate(p), encoded=encodeURIComponent(id);
         if(r.kind==='cloud') return request(p,r.start.replace(/:predictLongRunning$/,':fetchPredictOperation'),{operationName:id});
         if(r.kind==='google'){
@@ -157,7 +163,7 @@
         const same=url.origin===new URL(r.base).origin;
         if ((url.protocol!=='https:' && !same) || url.username || url.password) fail('视频地址无效');
         const headers=same && (!result.url || r.kind==='google' || url.pathname.includes('/videos/'))?keyHeaders(p,r.kind):{};
-        const response=await fetch(url,{headers,credentials:'omit',redirect:Object.keys(headers).length?'error':'follow',
+        const response=await fetch(url,{ovoTrace:{ path:'视频 › 下载结果', taskId:id, op:p.inspectOp, chat:p.inspectChat },headers,credentials:'omit',redirect:Object.keys(headers).length?'error':'follow',
             referrerPolicy:'no-referrer',signal:AbortSignal.timeout(120000)});
         if (!response.ok) fail('下载视频失败，请稍后继续查询');
         return response.blob();

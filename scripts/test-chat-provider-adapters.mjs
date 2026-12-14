@@ -103,6 +103,44 @@ vm.runInContext(fs.readFileSync(path.join(root, 'js/modules/cot_settings.js'), '
 }
 
 {
+    const settings = { url: 'https://api.test', key: 'test', apiProtocol: 'gemini', provider: 'gemini' };
+    const messages = [{ role: 'user', content: '你好' }];
+    const quick = context.toGeminiContents([...messages, context.buildCotReplyPrefill(true)]);
+    for (const [model, supportsMax] of [
+        ['gemini-3.8-flash', false],
+        ['gemini-4-argon', false],
+        ['gemini-4-carbon', false],
+        ['gemini-4-hydrogen', true],
+        ['gemini-4-neon', true],
+        ['中转站_Gemini-4-Carbon[免费]', false],
+        ['relay/GEMINI-4-HYDROGEN-fast', true],
+        ['models/gemini-4-neon:online', true]
+    ]) {
+        const prepare = (effort, incompatible = 'error') => context.prepareAiProviderRequest(
+            { ...settings, model }, { messages, __ovoThinking: { enabled: true, effort, incompatible } }
+        ).body.generationConfig?.thinkingConfig;
+        const low = model === 'gemini-3.8-flash' ? 'low' : 'LOW';
+        for (const effort of ['low', 'medium', 'high']) {
+            const config = prepare(effort);
+            assert.equal(config?.thinkingLevel, low === 'low' ? effort : effort.toUpperCase(), `${model} / ${effort}`);
+            assert.equal(config.thinkingBudget, undefined);
+        }
+        if (supportsMax) assert.equal(prepare('max').thinkingLevel, 'XHIGH', model);
+        else assert.throws(() => prepare('max'), /不支持思考等级/);
+        assert.equal(prepare('auto'), undefined);
+        assert.equal(prepare('minimal', 'lowest').thinkingLevel, low);
+        assert.equal(prepare('minimal', 'provider_default'), undefined);
+        const request = context.prepareAiProviderRequest({ ...settings, model }, {
+            contents: quick.contents, __ovoThinking: { enabled: false }
+        });
+        assert.equal(request.body.generationConfig.thinkingConfig?.thinkingLevel, low, model);
+        assert.ok(request.endpoint.includes(encodeURIComponent(model)));
+    }
+    assert.equal(context.getGeminiThinkingLevels('notgemini-4-carbon'), null);
+    assert.equal(context.getGeminiThinkingLevels('gemini-4-neonx'), null);
+}
+
+{
     const fields = new Map(['cot-native-effort', 'cot-native-failure', 'cot-prefill-mode'].map(id => [id, { value: '' }]));
     context.document.getElementById = id => fields.get(id) || null;
     let saves = 0;

@@ -61,7 +61,7 @@ function setTheaterPromptPresets(list) {
  * 之前这里调用了未定义的 callChatCompletion，导致 “callChatCompletion is not defined”。
  * 这里复用 utils.js 的 fetchAiResponse() 发请求，然后包装成 {choices:[{message:{content}}]}。
  */
-async function callChatCompletion(apiPayload, overrideSettings, ownerContext) {
+async function callChatCompletion(apiPayload, overrideSettings, ownerContext, inspectOp) {
     // 如果提供了独立API覆盖设置，则优先使用
     let settings;
     if (overrideSettings && overrideSettings.url && overrideSettings.key && overrideSettings.model) {
@@ -123,7 +123,7 @@ async function callChatCompletion(apiPayload, overrideSettings, ownerContext) {
         throw new Error('缺少 fetchAiResponse()：请确认 utils.js 已被正确加载');
     }
 
-    const content = await fetchAiResponse(settings, requestBody, headers, endpoint, false);
+    const content = await fetchAiResponse(settings, requestBody, headers, endpoint, false, null, { path: ownerContext ? '小剧场 › 生成角色剧场' : '小剧场 › 生成剧情', chat: ownerContext, op: inspectOp, trigger: inspectOp ? '回复后自动生成' : '手动生成' });
     return { choices: [{ message: { content: (content || '').toString() } }] };
 }
 

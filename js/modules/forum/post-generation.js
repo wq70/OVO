@@ -160,7 +160,7 @@ ${context}
         const endpoint = `${url}/v1/chat/completions`;
         const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` };
 
-        const contentStr = await fetchAiResponse(apiSettings, requestBody, headers, endpoint);
+        const contentStr = await fetchAiResponse(apiSettings, requestBody, headers, endpoint, false, null, { path: '论坛 › 刷新 › 生成帖子' });
 
         const posts = [];
         const postRegex = /<post>([\s\S]*?)<\/post>/g;
@@ -573,7 +573,7 @@ ${context}
         const endpoint = `${url}/v1/chat/completions`;
         const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${apiSettings.key}` };
         
-        const contentStr = await fetchAiResponse(apiSettings, requestBody, headers, endpoint);
+        const contentStr = await fetchAiResponse(apiSettings, requestBody, headers, endpoint, false, null, { path: '论坛 › 新帖 › 生成跟帖', taskId: postId });
         
         const comments = [];
         const commentRegex = /<comment>([\s\S]*?)<\/comment>/g;

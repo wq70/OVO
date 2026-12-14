@@ -780,10 +780,6 @@ function getTutorialDataDialogs() {
             }
         });
     };
-    const readLegacyBackup = async (file) => {
-        const stream = file.stream().pipeThrough(new DecompressionStream('gzip'));
-        return JSON.parse(await new Response(stream).text());
-    };
     const onProgress = message => showToast(message);
 
     document.getElementById('import-data-input').accept = '.ee,.ovobak';

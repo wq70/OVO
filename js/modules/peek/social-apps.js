@@ -474,7 +474,7 @@ ${responseGuide}`;
         const endpoint = (url.endsWith('/') ? url.slice(0, -1) : url) + '/v1/chat/completions';
         const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` };
         const requestBody = { model: model, messages: [{ role: 'user', content: systemPrompt }], temperature: 0.8 };
-        const contentStr = await fetchAiResponse(apiConfig, requestBody, headers, endpoint, false, { allowRoleFallback: false });
+        const contentStr = await fetchAiResponse(apiConfig, requestBody, headers, endpoint, false, { allowRoleFallback: false }, { path: '查手机 › 信息 › 请求好友回复', chat: char });
         if (getPeekClearRevision(char.id, 'messages') !== clearRevision || !char.peekData?.messages?.conversations?.includes(targetConversation)) return;
         const data = parsePeekResponse(contentStr, format);
         const replies = Array.isArray(data.replies) ? data.replies : (data.reply ? [data.reply] : []);
@@ -606,7 +606,7 @@ async function peekSupplementPersonaFromConversation() {
         const endpoint = url + '/v1/chat/completions';
         const headers = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + apiConfig.key };
         const requestBody = { model: apiConfig.model, messages: [{ role: 'user', content: systemPrompt }], temperature: 0.3 };
-        const contentStr = await fetchAiResponse(apiConfig, requestBody, headers, endpoint, false, { allowRoleFallback: false });
+        const contentStr = await fetchAiResponse(apiConfig, requestBody, headers, endpoint, false, { allowRoleFallback: false }, { path: '查手机 › 信息 › 根据对话补全人设', chat: char });
         const json = parsePeekResponse(contentStr, format);
         if (json.supplement && typeof json.supplement === 'object') {
             throw new Error('AI 返回的人设格式不正确，请手动重新生成。');

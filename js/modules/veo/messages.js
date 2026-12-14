@@ -216,6 +216,7 @@
             const {job,caps,refs,attempt}=plan(chat,msg,p);
             const limit=Number(role(chat).limit??3);
             if(limit&&countToday(chat).length>=limit)fail('已达到这个聊天今天的生成上限');
+            const inspectOp=globalThis.ApiCallInspector?.operation();
             const sendsMedia=job.mode!=='text';
             if(automatic&&(sendsMedia||v.state!=='pending'||!role(chat).auto))return;
             if(!automatic){
@@ -231,6 +232,7 @@
             confirmed=true;
             const today=countToday(chat);
             if(limit&&today.length>=limit)fail('今日生成次数已用完');
+            p={...p,inspectOp,inspectChat:chat,inspectMsg:msg.id,inspectTrigger:automatic?'自动生成':v.extend?'手动续拍':'手动生成'};
             v.job=job;v.state='busy';delete v.error;
             chat.veoUsage=[...today,Date.now()];
             await persist(chat,msg);
@@ -246,7 +248,7 @@
             }else if(job.mode==='ref'){
                 images=await Promise.all(refs.slice(0,3).map(ref=>OvoFaceLock.resolveReference(ref)));
             }else if(attempt){
-                const result=await generateImageDispatch('Opening still frame. '+job.prompt,null,[attempt]);
+                const result=await generateImageDispatch('Opening still frame. '+job.prompt,null,[attempt],{ path:'视频 › 生成首帧', op:inspectOp, chat, messageId:msg.id });
                 images=[await OvoFaceLock.resolveReference({referenceImage:result.imageUrl})];
             }
             if(!present(chat,msg))return;

@@ -759,7 +759,8 @@ function setupChatRoom() {
                         return;
                     }
 
-                    const opts = playKey ? { playKey: playKey } : {};
+                    const opts = { ...(playKey ? { playKey } : {}), inspectChat: db.characters.find(c => c.id === currentChatId),
+                        inspectAction: isUserMsg ? '聊天 › 播放本人语音' : '聊天 › 播放角色语音' };
                     if (isUserMsg) {
                         if (svc && MinimaxTTSService.isUserConfigured && MinimaxTTSService.isUserConfigured() && typeof VoiceSelector !== 'undefined' && currentChatId) {
                             const userVoiceConfig = VoiceSelector.getVoiceConfig(currentChatId, 'user');

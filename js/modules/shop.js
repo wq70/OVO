@@ -947,7 +947,7 @@ async function fetchShopData(chat) {
         };
     }
 
-    const content = await fetchAiResponse(shopApiConfig, requestBody, headers, endpoint);
+    const content = await fetchAiResponse(shopApiConfig, requestBody, headers, endpoint, false, null, { path: '商店 › 刷新商品列表', chat });
     return parseShopResponse(content, settings.format, ids, itemCount, chat.shopData);
 }
 

@@ -454,7 +454,7 @@
     async function upscale(image, settings, signal) {
         if (!settings.token && (settings.authMode || 'bearer') !== 'none') throw new Error('NovelAI Token 未配置');
         const requestHeaders = headers(settings, 'application/json');
-        const response = await fetch(endpoint(settings, 'upscale'), {
+        const response = await fetch(endpoint(settings, 'upscale'), { ovoTrace: { path: '图片 › 放大图片' },
             method: 'POST', headers: requestHeaders, signal,
             body: JSON.stringify({ image: image.split(',').pop(), model: 'nai-diffusion-5-curated', declared_blur_sigma: 0 })
         });

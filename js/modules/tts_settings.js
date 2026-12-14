@@ -173,7 +173,7 @@ const TTSSettings = {
             const timeout = setTimeout(() => controller.abort(), 15000);
             if (button) { button.disabled = true; button.textContent = '读取中'; }
             try {
-                const response = await fetch(`${TTSService._elevenBaseUrl(cfg)}/v1/models`, {
+                const response = await fetch(`${TTSService._elevenBaseUrl(cfg)}/v1/models`, { ovoTrace: { path: '语音 › 读取模型列表' },
                     headers: { 'xi-api-key': cfg.elevenApiKey }, signal: controller.signal
                 });
                 if (!response.ok) throw await TTSService._elevenError(response);
@@ -351,7 +351,7 @@ const TTSSettings = {
                 : cfg.provider === 'fish' ? cfg.fishVoiceId
                 : cfg.provider === 'volcengine' ? cfg.volcVoiceType : 'female-shaonv';
 
-            const played = await MinimaxTTSService.synthesizeAndPlay(testText, testVoiceId, 'auto', { forUser });
+            const played = await MinimaxTTSService.synthesizeAndPlay(testText, testVoiceId, 'auto', { forUser, inspectAction: '设置 › 试听音色' });
             if (played === false) return;
             showToast('✅ TTS 测试成功！');
 

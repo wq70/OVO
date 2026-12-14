@@ -1,7 +1,7 @@
 // 自由主屏幕的数据与手势独立于经典主屏幕，旧预设仍由 ui.js 渲染。
 const FREE_HOME_PLACEHOLDER_IDS = [
     'couple-space-app', 'read-together-app', 'watch-together-app',
-    'script-app', 'arcade-app', 'observatory-app'
+    'script-app', 'arcade-app', 'observatory-app', 'api-call-inspector-screen'
 ];
 const FREE_HOME_MAX_PAGES = 30;
 const FREE_HOME_LAYOUT_LIMIT = FREE_HOME_MAX_PAGES + 2; // 允许两次默认入口更新各补一页。
@@ -1278,7 +1278,7 @@ function freeHomeOpenCreateFolder() {
 }
 
 function freeHomeOpenApp(appId) {
-    if (appId === 'read-together-app' || appId === 'couple-space-app') return switchScreen(appId);
+    if (appId === 'api-call-inspector-screen' || appId === 'read-together-app' || appId === 'couple-space-app') return switchScreen(appId);
     if (appId === 'biekan-app') { if (window.McpManager) window.McpManager.open(); return; }
     if (appId === 'piggy-bank-screen') { switchScreen(appId); return; }
     if (FREE_HOME_PLACEHOLDER_IDS.includes(appId) || appId === 'diary-screen') {

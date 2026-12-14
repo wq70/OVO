@@ -63,7 +63,7 @@
             if (typeof isApiConfigReady === 'function' ? !isApiConfigReady(config) : !config?.url || !config?.model || !config?.key) throw new Error('请先配置可用的翻译 API');
             const url = String(config.url).replace(/\/+$/, '') + '/v1/chat/completions';
             const body = { model: config.model, messages: [{ role: 'system', content: '你是翻译器。只将用户提供的原文翻译成自然的简体中文。保留人名、@提及、网址、金额、换行和原有语气。不要续写、解释或添加引号；若原文已经是中文，则原样返回。' }, { role: 'user', content: source }], temperature: 0.2 };
-            const raw = await fetchAiResponse(config, body, { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (config.key || '') }, url);
+            const raw = await fetchAiResponse(config, body, { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (config.key || '') }, url, false, null, { path: '双语 › ' + scope + ' › 翻译原文', chat: character });
             const translation = String(raw || '').trim().replace(/^```(?:text)?\s*|\s*```$/g, '').trim();
             if (!translation) throw new Error('翻译 API 没有返回内容');
             if (!db.bilingualTranslations || typeof db.bilingualTranslations !== 'object') db.bilingualTranslations = {};
@@ -81,7 +81,7 @@
         const config = apiConfig(feature);
         if (typeof isApiConfigReady === 'function' ? !isApiConfigReady(config) : !config?.url || !config?.model || !config?.key) return source;
         const body = { model: config.model, messages: [{ role: 'system', content: `将这句短消息自然地改写成${language(character)}，保留原意和人物语气，只输出消息正文。` }, { role: 'user', content: source }], temperature: 0.3 };
-        const result = await fetchAiResponse(config, body, { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (config.key || '') }, String(config.url).replace(/\/+$/, '') + '/v1/chat/completions');
+        const result = await fetchAiResponse(config, body, { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (config.key || '') }, String(config.url).replace(/\/+$/, '') + '/v1/chat/completions', false, null, { path: '双语 › ' + scope + ' › 生成母语原文', chat: character });
         return String(result || '').trim() || source;
     }
     function setTranslation(node, translation) {

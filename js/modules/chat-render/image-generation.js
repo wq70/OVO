@@ -104,7 +104,7 @@ window._scheduleBackgroundNaiGen = function(msgId, chatId, chatType, pvContent, 
         let generated = false;
         try {
             if (!valid()) return;
-            const result = await generateImageDispatch(prompt, controller.signal, attempts);
+            const result = await generateImageDispatch(prompt, controller.signal, attempts, { path: replacement ? '聊天 › 重新生图' : '聊天 › 生成图片', chat, messageId: msgId });
             if (!valid()) return;
             let preview = result.imageUrl;
             if (db.autoCompressImage !== false && preview.startsWith('data:image/') && !preview.startsWith('data:image/gif')) {

@@ -32,9 +32,28 @@ const pdfResourceRoot = 'https://ovo-reading.invalid/pdf/';
 let pdfWorker;
 let archiveWorker;
 
-function localWorker(load, build) {
-    return loadLocalAssets(load).then(assets =>
-        URL.createObjectURL(new Blob(build(assets), { type: 'text/javascript' })));
+async function loadWebPack(name) {
+    const first = await loadLocalAssets('web-' + name + '.0');
+    const { id, count } = first;
+    if (!id || !Number.isInteger(count) || count < 1 || count > 128) throw new Error('阅读工具分包信息无效');
+    const parts = [];
+    // Bound simultaneous downloads when opening the reader before caching finishes.
+    for (let start = 0; start < count; start += 4) {
+        await Promise.all(Array.from({ length: Math.min(4, count - start) }, async (_, i) => {
+            const index = start + i;
+            const part = index ? await loadLocalAssets('web-' + name + '.' + index) : first;
+            if (part.id !== id || part.count !== count || part.index !== index || typeof part.text !== 'string') {
+                throw new Error('阅读工具文件版本不一致，请刷新后重试');
+            }
+            parts[index] = part.text;
+        }));
+    }
+    return JSON.parse(parts.join(''));
+}
+
+async function localWorker(load, build) {
+    const assets = await (inLocalFile ? loadLocalAssets(load) : loadWebPack(load));
+    return URL.createObjectURL(new Blob(build(assets), { type: 'text/javascript' }));
 }
 
 export function localPdfOptions() {

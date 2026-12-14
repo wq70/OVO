@@ -1,0 +1,70 @@
+<section id="api-call-inspector-screen" class="screen" aria-label="调用记录">
+    <div class="ac-top">
+        <button id="ac-back" class="ac-round" aria-label="返回桌面" data-ac-icon="back"></button>
+        <h1>调用记录</h1>
+        <span id="ac-live"></span>
+        <button id="ac-export" class="ac-round" aria-label="导出所选范围" title="导出所选范围" data-ac-icon="export"></button>
+    </div>
+    <div id="ac-searchbar" hidden>
+        <label class="ac-find"><span data-ac-icon="search"></span>
+            <input id="ac-search" type="search" autocomplete="off" aria-label="搜索调用" placeholder="搜索功能、编号或原文">
+        </label>
+        <button id="ac-cancel">取消</button>
+    </div>
+    <div id="ac-scroll">
+        <div class="ac-body">
+            <section class="ac-glass ac-summary" aria-label="最近一分钟的调用趋势">
+                <div class="ac-line ac-overview">
+                    <div>
+                        <span data-ac-icon="pulse">近 1 分钟请求</span>
+                        <div><strong id="ac-rpm">0</strong> 次</div>
+                    </div>
+                    <div>
+                        <span data-ac-icon="clock">平均耗时</span>
+                        <div id="ac-duration"></div>
+                    </div>
+                </div>
+                <figure id="ac-plot" aria-label="每两秒的请求次数" role="img">
+                    <svg viewBox="0 0 300 60" preserveAspectRatio="none" aria-hidden="true">
+                        <defs>
+                            <linearGradient id="ac-fade" x1="0" y1="0" x2="0" y2="1">
+                                <stop offset="0%" stop-color="currentColor" stop-opacity=".18"/>
+                                <stop offset="100%" stop-color="currentColor" stop-opacity="0"/>
+                            </linearGradient>
+                        </defs>
+                        <path id="ac-area" fill="url(#ac-fade)"/>
+                        <path id="ac-wave" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+                    </svg>
+                    <span id="ac-point"></span>
+                </figure>
+                <div class="ac-line ac-axis"><span>60 秒前</span><span>30 秒前</span><span>现在</span></div>
+                <div id="ac-metrics">
+                    <div><span id="ac-range">本机请求</span><strong id="ac-total">0</strong></div>
+                    <div><span>自动重试</span><strong id="ac-retries">0</strong></div>
+                    <div><span>疑似重复</span><strong id="ac-duplicates">0</strong></div>
+                </div>
+            </section>
+            <div id="ac-warn" role="status"></div>
+            <div id="ac-tabs" role="group" aria-label="调用状态">
+                <button data-kind="all" aria-pressed="true">全部</button>
+                <button data-kind="duplicate">疑似重复</button>
+                <button data-kind="retry">重试</button>
+                <button data-kind="failed">异常</button>
+                <button data-kind="query">查询</button>
+            </div>
+            <div class="ac-line ac-caption">
+                <span id="ac-count"></span>
+                <span id="ac-usage"></span>
+                <button id="ac-reset" hidden>重置筛选</button>
+            </div>
+            <div id="ac-list"></div>
+            <p class="ac-note">仅记录本机网页请求。实际扣费请核对服务商账单。</p>
+        </div>
+    </div>
+    <nav class="ac-glass ac-dock" aria-label="调用记录工具">
+        <button id="ac-records" data-ac-icon="pulse" aria-pressed="true">记录</button>
+        <button id="ac-search-toggle" data-ac-icon="search" aria-controls="ac-searchbar" aria-expanded="false">搜索</button>
+        <button id="ac-filter" data-ac-icon="filter" aria-haspopup="dialog">筛选</button>
+        <button id="ac-options" data-ac-icon="settings" aria-haspopup="dialog">设置</button>
+    </nav>
+</section>

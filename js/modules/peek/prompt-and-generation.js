@@ -503,7 +503,7 @@ async function generateAndRenderPeekContent(appType, options = {}) {
         const endpoint = `${url}/v1/chat/completions`;
         const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` };
 
-        const contentStr = await fetchAiResponse(apiConfig, requestBody, headers, endpoint, false, { allowRoleFallback: false });
+        const contentStr = await fetchAiResponse(apiConfig, requestBody, headers, endpoint, false, { allowRoleFallback: false }, { path: '查手机 › ' + (peekScreenApps[appType]?.name || appType) + (forceRefresh ? ' › 重新生成' : ' › 生成内容'), chat: char, trigger: background ? '后台更新' : '打开应用' });
         if (getPeekClearRevision(char.id, appType) !== clearRevision || !db.characters.includes(char)) return false;
         
         const generatedData = parsePeekResponse(contentStr, format);

@@ -1567,7 +1567,7 @@
         return apiConfig;
     }
 
-    async function requestSummaryContent(prompt, temperature = 0.2, chat, requestMeta, images = [], apiConfig = getSummaryApiConfig(chat)) {
+    async function requestSummaryContent(prompt, temperature = 0.2, chat, requestMeta, images = [], apiConfig = getSummaryApiConfig(chat), conversion) {
         let { url, key, model } = apiConfig;
         if (url.endsWith('/')) url = url.slice(0, -1);
         const endpoint = `${url}/v1/chat/completions`;
@@ -1581,7 +1581,7 @@
             ...(images.length && { __ovoOutboundHistoryImages: true }),
             messages: [{ role: 'user', content: images.length ? [{ type: 'text', text: prompt }, ...images] : prompt }]
         };
-        return fetchAiResponse(apiConfig, requestBody, headers, endpoint, false, { requestMeta });
+        return fetchAiResponse(apiConfig, requestBody, headers, endpoint, false, { requestMeta }, { path: '记忆表 › ' + (requestMeta?.action || conversion || '测试提取'), chat, op: requestMeta?.roundId });
     }
 
     function getJournalCandidates(chat) {
@@ -1865,7 +1865,7 @@ ${historyText}`;
             const chatType = db.groups?.includes(chat) ? 'group' : 'private';
             const historyRequest = historyContext.finish(prompt);
             const rawContent = await requestSummaryContent(historyRequest.content, 0.2, chat, {
-                chat, chatType, scope: 'memoryTable', roundId: options.requestRoundId
+                chat, chatType, scope: 'memoryTable', roundId: options.requestRoundId, action: options.source === 'auto' ? '自动更新' : options.source === 'auto_latest' ? '补齐至最新' : '手动提取'
             }, historyRequest.images, apiConfig);
             if (options.isCurrent && !options.isCurrent()) return { status: 'stale', changedFields: [] };
             const changedFields = applyMemoryUpdatesFromXml(chat, rawContent, { source: options.source || 'api' });
@@ -2174,7 +2174,7 @@ ${templateText}
 ${journalText}`;
 
             try {
-                const rawContent = await requestSummaryContent(prompt, 0.2, chat);
+                const rawContent = await requestSummaryContent(prompt, 0.2, chat, null, [], undefined, '日记转表格');
                 const changedFields = applyMemoryUpdatesFromXml(chat, rawContent, {
                     source: 'api',
                     targetTemplateIds: state.selectedTemplateIds,
@@ -2217,7 +2217,7 @@ ${journalText}`;
 ${tableContext}`;
 
             try {
-                const rawContent = await requestSummaryContent(prompt, 0.5, chat);
+                const rawContent = await requestSummaryContent(prompt, 0.5, chat, null, [], undefined, '表格转日记');
                 const parser = new DOMParser();
                 const xmlDoc = parser.parseFromString(`<root>${rawContent || ''}</root>`, 'text/xml');
                 if (xmlDoc.querySelector('parsererror')) {
@@ -3271,7 +3271,7 @@ ${templateText}
 
 长期记忆内容：
 ${text}`;
-        const rawContent = await requestSummaryContent(prompt, 0.2);
+        const rawContent = await requestSummaryContent(prompt, 0.2, chat, undefined, [], getSummaryApiConfig(), '长期记忆转表格');
         const changedFields = applyMemoryUpdatesFromXml(chat, rawContent, {
             source: options.source || 'api',
             targetTemplateIds

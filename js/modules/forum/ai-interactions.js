@@ -1,4 +1,5 @@
 async function forumGenerateStrangerDMs() {
+    const inspectOp = globalThis.ApiCallInspector?.operation();
     forumEnsureData();
     var generationJob = forumStartJob('stranger-dm');
     const forumApiSettings = db.forumApiSettings || {};
@@ -70,7 +71,7 @@ async function forumGenerateStrangerDMs() {
             var requestBody = { model: apiSettings.model, messages: [{ role: 'user', content: systemPrompt + forumCustomPromptSection('privateCustomPrompt') }], temperature: temperature };
             var endpoint = url + '/v1/chat/completions';
             var headers = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + apiSettings.key };
-            var contentStr = await fetchAiResponse(apiSettings, requestBody, headers, endpoint);
+            var contentStr = await fetchAiResponse(apiSettings, requestBody, headers, endpoint, false, null, { path: '论坛 › 陌生人私信 › 生成新消息', op: inspectOp });
             
             var dmRegex = /<dm>([\s\S]*?)<\/dm>/g;
             var dmMatch;
@@ -133,7 +134,7 @@ async function forumGenerateStrangerDMs() {
                     var altRequestBody = { model: apiSettings.model, messages: [{ role: 'user', content: altPrompt }], temperature: 0.8 };
                     var altEndpoint = url + '/v1/chat/completions';
                     var altHeaders = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + apiSettings.key };
-                    var altContentStr = await fetchAiResponse(apiSettings, altRequestBody, altHeaders, altEndpoint);
+                    var altContentStr = await fetchAiResponse(apiSettings, altRequestBody, altHeaders, altEndpoint, false, null, { path: '论坛 › 陌生人私信 › 生成角色小号昵称', op: inspectOp });
                     
                     var nickRegex = /<nickname>([\s\S]*?)<\/nickname>/g;
                     var nickMatch;
@@ -346,7 +347,7 @@ friendDecision 对应 none（没有待处理申请）、accept（同意）、rej
         const endpoint = `${url}/v1/chat/completions`;
         const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${apiSettings.key}` };
         
-        const contentStr = await fetchAiResponse(apiSettings, requestBody, headers, endpoint);
+        const contentStr = await fetchAiResponse(apiSettings, requestBody, headers, endpoint, false, null, { path: '论坛 › 私信 › 回复消息', taskId: targetUserId });
         
         const replies = [];
         const replyRegex = /<reply>([\s\S]*?)<\/reply>/g;
@@ -506,7 +507,7 @@ ${repliedNpcHint}
         const endpoint = `${url}/v1/chat/completions`;
         const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${apiSettings.key}` };
         
-        const contentStr = await fetchAiResponse(apiSettings, requestBody, headers, endpoint);
+        const contentStr = await fetchAiResponse(apiSettings, requestBody, headers, endpoint, false, null, { path: '论坛 › 帖子 › 回复评论', taskId: postId });
         
         const comments = [];
         const commentRegex = /<comment>([\s\S]*?)<\/comment>/g;
@@ -589,7 +590,7 @@ async function forumSupplementPersonaFromChat(chatId, character) {
         var url = apiSettings.url;
         if (url.endsWith('/')) url = url.slice(0, -1);
         var requestBody = { model: apiSettings.model, messages: [{ role: 'user', content: systemPrompt }], temperature: 0.3 };
-        var contentStr = await fetchAiResponse(apiSettings, requestBody, { 'Content-Type': 'application/json', Authorization: 'Bearer ' + apiSettings.key }, url + '/v1/chat/completions');
+        var contentStr = await fetchAiResponse(apiSettings, requestBody, { 'Content-Type': 'application/json', Authorization: 'Bearer ' + apiSettings.key }, url + '/v1/chat/completions', false, null, { path: '论坛 › 私信 › 根据聊天补全人设', chat: character });
         
         var suppMatch = contentStr.match(/<supplement>([\s\S]*?)<\/supplement>/);
         var supplement = suppMatch ? suppMatch[1].trim() : '';

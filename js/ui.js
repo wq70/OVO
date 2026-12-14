@@ -58,6 +58,7 @@ const switchScreen = (targetId) => {
     screens.forEach(screen => screen.classList.remove('active'));
     const targetScreen = document.getElementById(targetId);
     if (targetScreen) targetScreen.classList.add('active');
+    if (targetId === 'api-call-inspector-screen') window.ApiCallInspector?.open?.();
     if (targetId === 'wallpaper-screen') window.WallpaperApp?.refresh();
     if (targetId === 'tutorial-screen') {
         renderTutorialContent();

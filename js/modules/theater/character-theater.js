@@ -1,4 +1,4 @@
-async function generateCharTheater(charId) {
+async function generateCharTheater(charId, inspectOp) {
     const char = db.characters.find(c => c.id === charId);
     if (!char || !char.charTheaterEnabled) return;
 
@@ -159,7 +159,7 @@ async function generateCharTheater(charId) {
         if (char.charTheaterUseCustomApi && char.charTheaterApiUrl && char.charTheaterApiKey && char.charTheaterApiModel) {
             charApiOverride = { url: char.charTheaterApiUrl, key: char.charTheaterApiKey, model: char.charTheaterApiModel };
         }
-        const response = await callChatCompletion(apiPayload, charApiOverride, char);
+        const response = await callChatCompletion(apiPayload, charApiOverride, char, inspectOp);
         if (!response || !response.choices || !response.choices[0]) {
             _hideTheaterTyping();
             return;
@@ -268,7 +268,7 @@ async function generateCharTheater(charId) {
  * 在每次AI回复后，根据概率决定是否触发角色主动生成小剧场
  * @param {string} charId - 角色ID
  */
-function maybeGenerateCharTheater(charId) {
+function maybeGenerateCharTheater(charId, inspectOp) {
     const char = db.characters.find(c => c.id === charId);
     if (!char || !char.charTheaterEnabled) return;
 
@@ -287,7 +287,7 @@ function maybeGenerateCharTheater(charId) {
             if (msgArea) msgArea.scrollTop = msgArea.scrollHeight;
         }
         // 直接调用（async 不阻塞主线程），通知消息会在函数内立即推送
-        generateCharTheater(charId).catch(e => {
+        generateCharTheater(charId, inspectOp).catch(e => {
             console.warn('[小剧场] 触发失败:', e);
             // 失败时隐藏提示
             if (typingEl && isCurrentChat()) {
@@ -660,7 +660,7 @@ function setupTheaterSystem() {
             theaterApiFetchBtn.textContent = '拉取中...';
 
             try {
-                const resp = await fetch(endpoint, {
+                const resp = await fetch(endpoint, { ovoTrace: { path: '小剧场 › 读取模型列表' },
                     headers: { 'Authorization': `Bearer ${apiKey}` }
                 });
                 if (!resp.ok) throw new Error(`HTTP ${resp.status}`);

@@ -87,7 +87,7 @@
         else { active.controller.abort(); active.controllers.forEach(controller => controller.abort()); }
         const group = db.groups.find(item => item.id === groupId); if (group) draw(group);
     }
-    async function schedule(group, settings, selected, controller) {
+    async function schedule(group, settings, selected, controller, op) {
         if (!settings.schedulerNodeId || settings.participants !== 'natural') return selected;
         const node = (db.apiNodes || []).find(item => item.id === settings.schedulerNodeId && item.enabled !== false);
         if (!node) throw new Error('调度 API 不存在或已暂停');
@@ -95,7 +95,7 @@
         const candidates = eligible(group);
         const prompt = `根据群聊最近公开记录选择接下来发言的成员并排序，最多 ${settings.maxParticipants} 人。只返回 JSON 数组，元素必须是给定成员 ID。成员：${JSON.stringify(candidates.map(member => ({ id: member.id, name: name(member) })))}。记录：${JSON.stringify(group.history.filter(message => !String(message.content || '').startsWith('[Private')).slice(-8).map(message => message.content))}`;
         const prepared = prepareAiProviderRequest(config, { model: config.model, messages: [{ role: 'user', content: prompt }], stream: false }, getApiConfigHeaders(config), getApiConfigEndpoint(config));
-        const response = await fetch(prepared.endpoint, { method: 'POST', headers: prepared.headers, body: JSON.stringify(prepared.body), signal: controller.signal });
+        const response = await fetch(prepared.endpoint, { ovoTrace: { path: '群聊 › 选择发言成员和顺序', chat: group, op }, method: 'POST', headers: prepared.headers, body: JSON.stringify(prepared.body), signal: controller.signal });
         if (!response.ok) throw new Error(`调度 API 返回 ${response.status}`);
         const content = extractAiProviderResponse(await response.json(), prepared.provider).content;
         const ids = JSON.parse(content.slice(content.indexOf('['), content.lastIndexOf(']') + 1));
@@ -147,7 +147,7 @@
             let members = chooseMembers(group, settings, options);
             if (!options.memberIds) {
                 const history = window.OvoTavernBridge?.filterHistory(group, group.history || [], active.tavernStory);
-                try { members = await schedule(history ? { ...group, history } : group, settings, members, active.controller); }
+                try { members = await schedule(history ? { ...group, history } : group, settings, members, active.controller, active.id); }
                 catch (error) { group.memberApiRun.schedulerError = error.message; throw error; }
             }
             if (!members.length) { showToast('没有可发言成员，请检查群聊 API 与发言设置'); return false; }
@@ -173,7 +173,7 @@
                     const work = { ...group, _lastTokenUsage: null, history: visibleHistory(group, member, clone(history)), members: clone(group.members) };
                     try {
                         await getAiReply(group.id, 'group', background, false, false, false, {
-                            memberTask: true, member, workingChat: work, apiConfigSnapshot: snapshots.get(member.id).main, featureConfigSnapshots: snapshots.get(member.id), signal: controller.signal,
+                            memberTask: true, inspectOp: active.id, memberRound: round, inspectAction: options.inspectAction, regenerate: options.retry && !options.recoveryTaskId, member, workingChat: work, apiConfigSnapshot: snapshots.get(member.id).main, featureConfigSnapshots: snapshots.get(member.id), signal: controller.signal,
                             recoveryTaskId: options.recoveryTaskId || '',
                             tavernLinkId: active.tavernStory?.id, tavernFloor: active.tavernFloor, tavernSceneTime: options.tavernSceneTime,
                             onResult: value => { result = value; }, onError: error => { task.error = error.message; }
@@ -208,9 +208,9 @@
                     for (let index = 0; index < members.length; index++) await finish(members[index], tasks[index], await generate(members[index], tasks[index], group.history));
                 }
             }
-            if (typeof checkAndTriggerAutoJournal === 'function') checkAndTriggerAutoJournal(group);
-            if (typeof checkAndTriggerAutoTableUpdate === 'function') checkAndTriggerAutoTableUpdate(group);
-            if (typeof checkAndTriggerVectorMemory === 'function') checkAndTriggerVectorMemory(group);
+            if (typeof checkAndTriggerAutoJournal === 'function') checkAndTriggerAutoJournal(group, active.id);
+            if (typeof checkAndTriggerAutoTableUpdate === 'function') checkAndTriggerAutoTableUpdate(group, active.id);
+            if (typeof checkAndTriggerVectorMemory === 'function') checkAndTriggerVectorMemory(group, active.id);
             const completed = group.memberApiRun.tasks.some(task => task.state === 'completed' && (!options.memberIds || options.memberIds.includes(task.memberId)));
             if (completed && active.tavernStory) await window.OvoTavernBridge.consumeStory(active.tavernStory);
             return completed;

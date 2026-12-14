@@ -553,7 +553,99 @@ function waitForBackupWorker(worker, expectedType, signal) {
     });
 }
 
+// Resolve relative to this script, including installations under a repository path.
+const backupCodecUrl = typeof document !== 'undefined' && document.currentScript?.src
+    ? new URL('../../vendor/pako.min.js', document.currentScript.src).href : 'js/vendor/pako.min.js';
+let backupCodecPromise;
+function loadBackupCodec() {
+    if (!backupCodecPromise) {
+        backupCodecPromise = new Promise((resolve, reject) => {
+            const script = document.createElement('script');
+            script.src = backupCodecUrl;
+            script.onload = script.onerror = () => {
+                script.remove();
+                if (window.pako?.Deflate && window.pako?.Inflate) resolve(window.pako);
+                else reject(new Error('备份工具未加载成功，请联网后重试'));
+            };
+            document.head.append(script);
+        }).catch(error => {
+            backupCodecPromise = null;
+            throw error;
+        });
+    }
+    return backupCodecPromise;
+}
+
+async function compressBackupWithCodec(recordStream, signal) {
+    const { Deflate } = await loadBackupCodec();
+    const gzip = new Deflate({ gzip: true, level: 1, chunkSize: 64 * 1024 });
+    const chunks = [];
+    gzip.onData = chunk => chunks.push(chunk);
+    const encoder = new TextEncoder();
+    let lastYield = Date.now();
+    const checkCancelled = () => {
+        if (signal?.aborted) throw new DOMException('Backup cancelled', 'AbortError');
+    };
+    checkCancelled();
+    for await (const record of recordStream) {
+        const bytes = encoder.encode(JSON.stringify(record) + '\n');
+        for (let start = 0; start < bytes.length; start += 65536) {
+            checkCancelled();
+            if (!gzip.push(bytes.subarray(start, start + 65536), false)) throw new Error('备份压缩失败');
+            if (Date.now() - lastYield >= 16) {
+                await yieldBackupTask();
+                lastYield = Date.now();
+            }
+        }
+    }
+    checkCancelled();
+    if (!gzip.push(new Uint8Array(0), true) || gzip.err) throw new Error('备份压缩失败');
+    return new Blob(chunks, { type: 'application/octet-stream' });
+}
+
+async function openBackupStream(file) {
+    if (typeof DecompressionStream === 'function' && typeof file.stream === 'function') {
+        try {
+            return file.stream().pipeThrough(new DecompressionStream('gzip'));
+        } catch (_) { /* Some engines expose the constructor without gzip support. */ }
+    }
+    const { Inflate } = await loadBackupCodec();
+    const gzip = new Inflate({ windowBits: 31, chunkSize: 64 * 1024 });
+    let offset = 0;
+    return new ReadableStream({
+        start(controller) { gzip.onData = chunk => controller.enqueue(chunk); },
+        async pull(controller) {
+            // Feed small pieces on demand. Only the gzip trailer may finish the
+            // stream: forcing a final flush could accept a truncated archive.
+            // A partial input block may not produce any output. Keep feeding
+            // until there is a queued chunk or the reader would wait forever.
+            while (controller.desiredSize > 0) {
+                const bytes = new Uint8Array(await file.slice(offset, offset + 4096).arrayBuffer());
+                if (!controller.desiredSize) return;
+                offset += bytes.length;
+                if (!bytes.length || !gzip.push(bytes, false) || gzip.err || gzip.strm.avail_in ||
+                    gzip.ended !== (offset === file.size)) {
+                    throw new Error('备份文件损坏或不完整，请重新选择文件');
+                }
+                if (gzip.ended) {
+                    controller.close();
+                    return;
+                }
+            }
+        }
+    });
+}
+
+async function readLegacyBackup(file) {
+    return JSON.parse(await new Response(await openBackupStream(file)).text());
+}
+
 async function compressBackupRecordsOnMainThread(recordStream, signal) {
+    let gzip;
+    try {
+        if (typeof CompressionStream === 'function') gzip = new CompressionStream('gzip');
+    } catch (_) { /* Fall through to the bundled codec. */ }
+    if (!gzip) return compressBackupWithCodec(recordStream, signal);
     const encoder = new TextEncoder();
     const iterator = recordStream[Symbol.asyncIterator]();
     const readable = new ReadableStream({
@@ -570,7 +662,7 @@ async function compressBackupRecordsOnMainThread(recordStream, signal) {
             if (iterator.return) await iterator.return();
         }
     });
-    return new Response(readable.pipeThrough(new CompressionStream('gzip'))).blob();
+    return new Response(readable.pipeThrough(gzip)).blob();
 }
 
 async function createCompressedBackupBlob(options = {}) {
@@ -600,7 +692,7 @@ async function createCompressedBackupBlob(options = {}) {
 }
 
 async function* readGzipBackupLines(file) {
-    const stream = file.stream().pipeThrough(new DecompressionStream('gzip'));
+    const stream = await openBackupStream(file);
     const reader = stream.getReader();
     const decoder = new TextDecoder();
     let buffer = '';
@@ -626,7 +718,7 @@ async function* readGzipBackupLines(file) {
 
 async function inspectBackupArchive(file) {
     try {
-        const stream = file.stream().pipeThrough(new DecompressionStream('gzip'));
+        const stream = await openBackupStream(file);
         const reader = stream.getReader();
         const decoder = new TextDecoder();
         let prefix = '';

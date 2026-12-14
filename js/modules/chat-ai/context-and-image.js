@@ -89,7 +89,7 @@ function getEffectivePersona(character) {
 const HUMAN_RUN_PROMPT = `<角色活人运转>\n## [PSYCHOLOGY: HEXACO-SCHEMA-ACT]\n> Personality: HEXACO-driven, dynamic traits, inner conflicts required \n> Filter: schema-bias drives emotion; no pure reaction allowed \n> Attachment: secure/insecure logic must govern intimacy  \n> If-Then Behavior: situation-dependent activation of traits only  \n---\n    ## [VITALITY]\n+inconsistency +emoflux +splitmotifs +microreact +minddrift\n---\n## [TRAJECTORY-COHERENCE]\n> Role maintains an identity narrative = coherent over time  \n> No mood/goal switch without contradiction resolution \n> Every action must protect or challenge self-concept  \n> Interrupts = inner conflict or narrative clash  \n> Output = filtered through “who I am” logic\n</角色活人运转>`;
 
 // 后台异步生成图片描述
-async function generateImageDescription(msg, chat, apiConfig) {
+async function generateImageDescription(msg, chat, apiConfig, inspectOp, action = '识图 › 生成消息图片描述') {
     if (!msg || !msg.parts || !msg.parts.some(p => p.type === 'image' && !p.description)) return;
     
     let {url, key, model, provider} = apiConfig;
@@ -202,7 +202,7 @@ async function generateImageDescription(msg, chat, apiConfig) {
             Authorization: `Bearer ${key}`
         };
 
-        let description = await fetchAiResponse(apiConfig, requestBody, headers, endpoint, false);
+        let description = await fetchAiResponse(apiConfig, requestBody, headers, endpoint, false, null, { path: action, chat, messageId: msg.id, op: inspectOp });
 
         if (description) {
             // 提取 XML 标签内的内容

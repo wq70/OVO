@@ -1548,7 +1548,7 @@
         try {
             const history = session.messages.slice(-12).map(({ role, content }) => ({ role, content }));
             const body = { model: config.model, messages: [{ role: 'system', content: prompt }, ...history], temperature: 0.7 };
-            const result = await fetchAiResponse(config, body, getApiConfigHeaders(config), getApiConfigEndpoint(config), false, { signal });
+            const result = await fetchAiResponse(config, body, getApiConfigHeaders(config), getApiConfigEndpoint(config), false, { signal }, { path: '音乐 › 一起听 › 回复听歌消息', chat: c });
             if (ui.together !== session || signal.aborted) return;
             const { content, control } = readTogetherReply(result);
             if (!content && !control) throw new Error('角色没有返回对话内容');

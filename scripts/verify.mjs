@@ -182,6 +182,16 @@ if (retiredMomentsControls.some(id => logicalInfo.ids.includes(id))
     fail('The retired moments interface or controls are still loaded');
 }
 const relationshipMarkup = read('src/html/screens/character-relationships.html');
+const inspectorMarkup = read('src/html/screens/api-call-inspector.html');
+const inspectorIds = collectDocumentInfo(parseFragment(inspectorMarkup)).ids;
+if (!logicalHtml.includes(inspectorMarkup) || !inspectorIds.includes('api-call-inspector-screen')
+    || nearestScreenId(findNodeById(logicalDocument,'api-call-inspector-screen')?.parentNode) === 'api-settings-screen'
+    || logicalInfo.ids.includes('token-request-ledger')
+    || !logicalInfo.styles.includes('css/tools/api-call-inspector.css')
+    || !['api-call-inspector', 'api-call-inspector-ui'].every(name=>logicalInfo.scripts.includes('js/modules/ai/'+name+'.js'))
+    || inspectorIds.some(id=>logicalInfo.ids.filter(value=>value===id).length!==1)) {
+    fail('Call inspector needs one mounted screen, scripts, styles and no duplicate legacy ledger');
+}
 const readingMarkup = read('src/html/screens/read-together.html');
 const coupleSpaceMarkup = read('src/html/screens/couple-space.html');
 const coupleSpaceIds = collectDocumentInfo(parseFragment(coupleSpaceMarkup)).ids;
@@ -209,7 +219,10 @@ if (!logicalHtml.includes(relationshipMarkup) || relationshipEntry?.tagName !== 
     fail('Character relationships must have a unique entry in Chat Settings and a mounted screen with its own resources');
 }
 // Compare the surrounding application against the same baseline as before.
-const protectedDocument = parse(logicalHtml.replace(momentsMarkup, '').replace(relationshipMarkup, '').replace(readingMarkup, '').replace(coupleSpaceMarkup, '')
+const protectedDocument = parse(logicalHtml.replace(inspectorMarkup, '')
+    .replace('<link rel="stylesheet" href="css/tools/api-call-inspector.css">', '')
+    .replace('<h3 class="token-diagnostic-heading">自检与模拟</h3>', '<h3 class="token-diagnostic-heading">请求记录</h3><div id="token-request-ledger" class="token-method"></div><h3 class="token-diagnostic-heading">自检与模拟</h3>')
+    .replace(momentsMarkup, '').replace(relationshipMarkup, '').replace(readingMarkup, '').replace(coupleSpaceMarkup, '')
     .replace(/<link rel="stylesheet" href="css\/modules\/read-together\.css">/, '')
     .replace(/<link rel="stylesheet" href="css\/modules\/couple-space\.css">/, '')
     .replace(/<link rel="stylesheet" href="css\/modules\/character-relationships\.css">/, '')
@@ -949,7 +962,7 @@ const decemberReleaseIdCounts = new Map([
 if (![protectedDomSignature, preexistingWorkspaceDomSignature, settingsRedesignDomSignature, worldBookRedesignDomSignature, wallpaperRedesignDomSignature, worldBookShelfLayoutDomSignature, groupedWorldBookDomSignature, cotDefaultOptionsDomSignature, cotAutomaticPrefillDomSignature, cotPresetGroupsDomSignature, cotSettingsDomSignature, worldBookEntryReaderDomSignature, worldBookAuthorDomSignature, worldBookCategorySearchDomSignature, nightThemeDomSignature, momentsRetirementDomSignature, locationSharingDomSignature, locationProviderSettingsDomSignature, locationDirectSettingsDomSignature, chatSettingsWithoutProfileHeadingsDomSignature, mainApiAutosaveDomSignature, locationSourcePickerDomSignature, chatStyleSearchDomSignature, chatSettingsDisclosureDomSignature].includes(actualDomSignature) && !decemberReleaseIdCounts.has(actualDomSignature)) {
     fail(`Assembled non-script DOM differs from the protected release structure: ${actualDomSignature}`);
 }
-const textualIds = [...logicalHtml.replace(momentsMarkup, '').replace(relationshipMarkup, '').replace(coupleSpaceMarkup, '').matchAll(/\bid\s*=\s*["']([^"']+)["']/gi)]
+const textualIds = [...logicalHtml.replace(inspectorMarkup, '<div id="token-request-ledger"></div>').replace(momentsMarkup, '').replace(relationshipMarkup, '').replace(coupleSpaceMarkup, '').matchAll(/\bid\s*=\s*["']([^"']+)["']/gi)]
     .map(match => match[1]).filter(id => id !== relationshipEntryId);
 if (textualIds.includes(cotSaveButtonId)) fail('Unexpected manual save button for CoT scene settings');
 if (textualIds.filter(id => id === chatForwardId).length !== 1) fail('Expected one chat forward switch');

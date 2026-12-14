@@ -92,6 +92,7 @@ const defaultWidgetSettings = {
 };
 
 const HOME_PLACEHOLDER_APPS = {
+    'api-call-inspector-screen': { name: '调用记录', url: './assets/home-icons/api-call-inspector.svg' },
     'couple-space-app': { name: '情侣空间', url: './assets/home-icons/couple-space.png' },
     'read-together-app': { name: '一起读', url: './assets/home-icons/read-together.png' },
     'watch-together-app': { name: '一起看', url: './assets/home-icons/watch-together.png' },
@@ -232,6 +233,27 @@ if (typeof window !== 'undefined') window.globalSettingKeysForBackup = globalSet
 
 const appVersion = "6.9.6";
 const updateLog = [
+    {
+        version: "6.9.6",
+        date: "2026-12-14",
+        revision: "2026-12-14.1",
+        notes: [
+            "## OVO 更新公告",
+            "1. 修复在世界书里点击条目「阅读全文」后，点左上角返回出现白屏的问题。返回后会保留原来的浏览位置。",
+            "2. 简化思维链条目的新建流程。填好条目名称和提示词内容就能直接保存，新条目默认启用，允许编辑和删除。",
+            "3. 放宽思维链条目的设置限制。各项规则可以沿用默认值，适用场景不选就不限场景。",
+            "4. 优化 Gemini 4 系列的思考等级适配。目前实测 PG 渠道的 4N、4A 都能输出思维链。4H 本身的思考程度较高，原生思考和自定义预设内容可以一起输出。",
+            "5. 新增「调用记录」应用。想知道一次聊天为什么发起多次请求，可以查看每次调用的来源、原因、用量和耗时，排查自动重试和疑似重复调用。支持搜索、筛选、逐字对比发送和返回的原文，以及批量导出。",
+            "6. 修复部分旧版 iOS 设备无法拉取更新、导出或恢复备份的问题。之前更新失败的可以重新拉取试试。",
+            "7. 修复私聊开启「显示调试内容」后，部分调试消息要退出聊天再进来才能看到的问题。",
+            "8. 思维链设置新增使用说明。点击「原生思考程度」「思考参数不兼容时」「回复预填」或「快速回复」旁的「说明」，就能查看用途和设置建议。",
+            "9. 修复私聊后台主动回复在定时检查和网络恢复同时触发时，可能重复调用模型的问题。",
+            "10. 修复私聊中思维链里的状态更新、亲属卡等示例指令可能被当成实际操作的问题。",
+            "## 调用记录小提醒",
+            "调用记录默认开启，仅保存在本机。默认保留最近 100 条，最多可设置为 500 条，支持暂停记录和一键清空。",
+            "记录可能包含聊天内容、人设和提示词，导出分享前请注意隐私。记录仅涵盖本机网页发出的请求，实际扣费以服务商账单为准。"
+        ]
+    },
     {
         version: "6.9.6",
         date: "2026-12-13",

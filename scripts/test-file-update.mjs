@@ -13,9 +13,36 @@ vm.runInNewContext(read('sw-assets.js'), generated);
 const generatedManifest = generated.self.__OVO_SW_MANIFEST;
 for (const asset of generatedManifest.assets) {
     const contents = fs.readFileSync(path.join(root, asset));
-    const digest = /\.(?:wasm|bcmap|pfb|ttf|icc)$/i.test(asset)
-        ? createHash('sha256').update(contents).digest('hex') : sha(contents);
-    assert.equal(generatedManifest.integrity[asset], digest, `outdated manifest: ${asset}`);
+    // November clients decode every download as UTF-8 before comparing hashes.
+    assert.equal(generatedManifest.integrity[asset], sha(contents), 'November update would reject ' + asset);
+}
+assert.ok(generatedManifest.assets.includes('js/vendor/pako.min.js'));
+for (const name of ['pdf', 'archive']) {
+    const prefix = 'js/modules/read-together/local-assets/web-' + name + '.';
+    const parts = generatedManifest.assets.filter(p => p.startsWith(prefix)).map(p => {
+        const document = { currentScript: {} };
+        assert.ok(Buffer.byteLength(read(p)) <= 256 * 1024, 'oversized update part: ' + p);
+        vm.runInNewContext(read(p), { document });
+        const part = document.currentScript.readingAssets;
+        assert.equal(p, prefix + part.index + '.js');
+        return part;
+    }).sort((a, b) => a.index - b.index);
+    assert.ok(parts.length > 0);
+    const data = parts.map(part => part.text).join('');
+    for (const [index, part] of parts.entries()) {
+        assert.equal(part.index, index);
+        assert.equal(part.count, parts.length);
+        assert.equal(part.id, sha(data).slice(0, 16));
+    }
+    const packed = JSON.parse(data);
+    const dir = 'js/vendor/reading/' + name + '/';
+    const files = fs.readdirSync(path.join(root, dir), { recursive: true });
+    for (const file of files.filter(p => /\.(?:wasm|bcmap|pfb|ttf|icc)$/i.test(p))) {
+        const relative = file.split(path.sep).join('/');
+        assert.ok(!generatedManifest.assets.includes(dir + relative));
+        const key = name === 'archive' ? 'wasm' : relative;
+        assert.equal(packed[key], fs.readFileSync(path.join(root, dir, file)).toString('base64'), file);
+    }
 }
 assert.equal(generatedManifest.version, createHash('sha256')
     .update(JSON.stringify(generatedManifest.integrity))

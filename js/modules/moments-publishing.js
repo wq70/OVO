@@ -460,7 +460,7 @@ const MomentsPublishing = (() => {
         const service = window.TTSService;
         const voice = window.VoiceSelector?.getVoiceConfig(character.id);
         if (!service?.isConfigured() || !voice?.voiceId) throw new Error('角色语音未配置');
-        const url = await service.synthesize(text, voice.voiceId, voice.language, { speed: voice.speed });
+        const url = await service.synthesize(text, voice.voiceId, voice.language, { speed: voice.speed, inspectAction: '生成朋友圈语音', inspectChat: character });
         const blob = await window.OvoFileDownload.readMedia(url, 'audio');
         const data = await new Promise((resolve, reject) => {
             const reader = new FileReader();
@@ -481,7 +481,7 @@ const MomentsPublishing = (() => {
             case '生图': {
                 const parsed = window.OvoFaceLock?.parsePrompt(value, false);
                 const attempts = window.OvoFaceLock?.captureAttempts(character, parsed?.subject);
-                const result = await generateImageDispatch(parsed?.prompt ?? value, signal, attempts);
+                const result = await generateImageDispatch(parsed?.prompt ?? value, signal, attempts, { path:'朋友圈 › 生成配图', chat:character });
                 if (!imageSource(result.imageUrl)) throw new Error('无法读取生成的图片');
                 return { type: 'image', name: '动态图片', data: result.imageUrl, description: parsed?.prompt ?? value };
             }
@@ -997,7 +997,7 @@ const MomentsPublishing = (() => {
             temperature: config.temperature ?? 0.85
         };
         const response = await fetchAiResponse(config, body, getApiConfigHeaders(config),
-            getApiConfigEndpoint(config, config.streamEnabled), false, { allowRoleFallback: false, signal });
+            getApiConfigEndpoint(config, config.streamEnabled), false, { allowRoleFallback: false, signal }, { path: '朋友圈 › ' + (replyOnly ? '回复动态评论' : '生成动态评论'), chat: character, taskId: post.id });
         signal.throwIfAborted();
         if (!response?.trim()) throw new Error('没有收到评论正文');
         const comments = [];

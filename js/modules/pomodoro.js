@@ -653,7 +653,7 @@ function setupPomodoroApp() {
                 temperature: 0.8
             };
 
-            const reply = await fetchAiResponse(pomodoroApiConfig, requestBody, headers, endpoint, false, { signal: controller.signal, isAllowed: allowed });
+            const reply = await fetchAiResponse(pomodoroApiConfig, requestBody, headers, endpoint, false, { signal: controller.signal, isAllowed: allowed }, { path: '番茄钟 › ' + ({start:'开始专注',rest:'开始休息',restEnd:'结束休息',complete:'完成任务',pause:'暂停任务',resume:'继续专注',poke:'戳一戳',encouragement:'定时鼓励'}[promptType] || promptType), chat: character, taskId: sessionId });
             if (!allowed()) return;
             if (!String(reply || '').trim()) throw new Error('Empty companion response');
 

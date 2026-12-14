@@ -285,11 +285,12 @@
             }
         }
 
-        async function postLegacy(stream, message, headers, signal, expectReply) {
+        async function postLegacy(stream, message, headers, signal, expectReply, opts) {
             if (!stream?.endpoint) throw new Error('旧式 SSE 连接已断开。');
             const { id } = message;
-            const post = async () => {
+            const post = async legacyResult => {
                 const response = await fetch(stream.endpoint, {
+                    ovoTrace: { ...opts.inspect, tool: message, server: connection.name, taskId: message.id, legacyResult },
                     method: 'POST', headers, body: JSON.stringify(message), signal, cache: 'no-store', redirect: 'error'
                 });
                 await checkHttpResponse(response);
@@ -301,7 +302,7 @@
             const abort = () => stream.pending.get(id)?.reject(signal.reason);
             signal.addEventListener('abort', abort, { once: true });
             try {
-                const [, payload] = await Promise.all([post(), reply]);
+                const [, payload] = await Promise.all([post(reply), reply]);
                 return rpcResult(payload, id);
             } finally {
                 signal.removeEventListener('abort', abort);
@@ -315,10 +316,11 @@
                 signal.throwIfAborted();
                 const initializing = message.method === 'initialize';
                 const headers = buildHeaders(connection, secret, !initializing && transport === 'http', opts);
-                if (transport === 'sse') return postLegacy(legacyStream, message, headers, signal, expectReply);
+                if (transport === 'sse') return postLegacy(legacyStream, message, headers, signal, expectReply, opts);
 
                 const request = transport === 'modern' ? modernRequest(connection, headers, message) : { headers, body: message };
                 const response = await fetch(connection.endpoint, {
+                    ovoTrace: { ...opts.inspect, tool: message, server: connection.name, taskId: message.id },
                     method: 'POST', headers: request.headers, body: JSON.stringify(request.body), signal, cache: 'no-store'
                 });
                 await checkHttpResponse(response);
@@ -463,7 +465,7 @@
                 const expired = sessionId && [400, 404, 410].includes(error.status);
                 if (!expired || opts.noReconnect || opts.signal?.aborted) throw error;
                 await initialize(opts.signal, { force: connection.sessionId === sessionId });
-                return rawRequest(method, params, opts);
+                return rawRequest(method, params, { ...opts, inspect: { ...opts.inspect, retry:'工具会话失效，重新连接后重试' } });
             }
         }
 

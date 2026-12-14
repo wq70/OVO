@@ -1572,7 +1572,7 @@
       const result = await rpc(connection, 'tools/call', {
         name: tool.toolName,
         arguments: args
-      }, { signal: options && options.signal });
+      }, { signal: options && options.signal, inspect: { op: options.inspectOp, chat, member: options.actorName, trigger: '聊天中调用工具' } });
       activity.status = result && result.isError ? 'failed' : 'success';
       activity.summary = resultSummary(result);
       activity.result = result;

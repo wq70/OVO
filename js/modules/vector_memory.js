@@ -152,7 +152,7 @@
         return apiConfig;
     }
 
-    async function requestVectorSummary(prompt, temperature, chat) {
+    async function requestVectorSummary(prompt, temperature, chat, action = '转换为日记', op) {
         const apiConfig = getSummaryApiConfig(chat);
         let { url, key, model } = apiConfig;
         url = (url || '').replace(/\/$/, '');
@@ -176,7 +176,7 @@
                 temperature,
                 messages: [{ role: 'user', content: prompt }]
             };
-        return fetchAiResponse(apiConfig, requestBody, headers, endpoint);
+        return fetchAiResponse(apiConfig, requestBody, headers, endpoint, false, null, { path: '向量记忆 › ' + action, chat, op });
     }
 
     async function fetchVectorResponse(endpoint, options) {
@@ -185,7 +185,7 @@
             const controller = new AbortController();
             const timeoutId = setTimeout(() => controller.abort(), 20000);
             try {
-                const response = await fetch(endpoint, { ...options, signal: controller.signal });
+                const response = await fetch(endpoint, { ...options, ovoTrace: { ...options.ovoTrace, retry: attempt ? lastError?.message : options.ovoTrace?.retry }, signal: controller.signal });
                 if (response.ok || ![429, 500, 502, 503, 504].includes(response.status) || attempt === 2) return response;
                 lastError = new Error(`Embedding API 暂时不可用：HTTP ${response.status}`);
             } catch (error) {
@@ -201,7 +201,7 @@
         throw lastError || new Error('Embedding API 请求失败');
     }
 
-    async function fetchEmbeddingBatch(texts, overrideConfig) {
+    async function fetchEmbeddingBatch(texts, overrideConfig, trace) {
         const apiConfig = overrideConfig || getVectorApiConfig();
         let { url, key, model } = apiConfig;
         const provider = apiConfig.provider || 'newapi';
@@ -212,6 +212,7 @@
                 const endpointBase = Core ? Core.buildVectorEndpoint(apiConfig, 'embeddings') : `${url}/v1beta/models/${model}:embedContent`;
                 const endpoint = `${endpointBase}${endpointBase.includes('?') ? '&' : '?'}key=${getRandomValue(key)}`;
                 const response = await fetchVectorResponse(endpoint, {
+                    ovoTrace: trace,
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
@@ -236,6 +237,7 @@
         if (provider === 'ollama') {
             const endpoint = Core ? Core.buildVectorEndpoint(apiConfig, 'embeddings') : `${url}/api/embed`;
             const response = await fetchVectorResponse(endpoint, {
+                ovoTrace: trace,
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ model, input: texts })
@@ -261,6 +263,7 @@
             body.dimensions = parseInt(apiConfig.dimensions, 10);
         }
         const response = await fetchVectorResponse(endpoint, {
+            ovoTrace: trace,
             method: 'POST',
             headers,
             body: JSON.stringify(body)
@@ -277,7 +280,8 @@
         return list.map(item => item.embedding || []);
     }
 
-    async function fetchEmbeddings(texts, overrideConfig) {
+    async function fetchEmbeddings(texts, overrideConfig, action = '测试连接', chat, op) {
+        const trace = { path: '向量记忆 › ' + action, chat, op: op || globalThis.ApiCallInspector?.operation() };
         const list = (Array.isArray(texts) ? texts : [texts]).map(item => (item || '').trim()).filter(Boolean);
         if (list.length === 0) return [];
         const batchSize = Math.max(1, parseInt((db.vectorApiSettings && db.vectorApiSettings.batchSize) || 8, 10) || 8);
@@ -285,12 +289,12 @@
         for (let index = 0; index < list.length; index += batchSize) {
             const batch = list.slice(index, index + batchSize);
             try {
-                const vectors = await fetchEmbeddingBatch(batch, overrideConfig);
+                const vectors = await fetchEmbeddingBatch(batch, overrideConfig, { ...trace, trigger: '第 ' + (index / batchSize + 1) + ' 批' });
                 outputs.push(...vectors);
             } catch (error) {
                 if (batch.length <= 1 || ![400, 413, 422].includes(error.status)) throw error;
                 for (const text of batch) {
-                    const vectors = await fetchEmbeddingBatch([text], overrideConfig);
+                    const vectors = await fetchEmbeddingBatch([text], overrideConfig, { ...trace, retry: '批量请求被拒，改为逐条转换' });
                     outputs.push(vectors[0]);
                 }
             }
@@ -545,12 +549,12 @@
                 .filter(entry => entry.embeddingStatus === 'pending' || entry.embeddingStatus === 'failed' || entry.embeddingStatus === 'legacy' || !entry.vector?.length)
                 .slice(0, 8);
             if (pendingEntries.length) {
-                await embedEntriesIfNeeded(pendingEntries);
+                await embedEntriesIfNeeded(pendingEntries, '检索前补齐缺失索引', chat, options.inspectOp);
                 clearVectorContextCache(chat);
                 cacheKey = getVectorCacheKey(chat, queryText);
                 await saveCharacter(chat.id);
             }
-            const vectors = await fetchEmbeddings([queryText]);
+            const vectors = await fetchEmbeddings([queryText], null, '检索对话相关记忆', chat, options.inspectOp);
             const queryVector = vectors[0];
             if (Array.isArray(queryVector) && queryVector.length > 0) {
                 const profileKey = getEmbeddingProfileKey(queryVector.length);
@@ -570,7 +574,7 @@
                     .slice(0, 8);
                 if (incompatibleEntries.length) {
                     incompatibleEntries.forEach(entry => { entry.embeddingStatus = 'pending'; });
-                    await embedEntriesIfNeeded(incompatibleEntries);
+                    await embedEntriesIfNeeded(incompatibleEntries, '检索前重建不兼容索引', chat, options.inspectOp);
                     clearVectorContextCache(chat);
                     cacheKey = getVectorCacheKey(chat, queryText);
                     await saveCharacter(chat.id);
@@ -635,7 +639,7 @@
         return block;
     }
 
-    async function embedEntriesIfNeeded(entries) {
+    async function embedEntriesIfNeeded(entries, action, chat, op) {
         const config = getVectorApiConfig();
         const knownDimensions = Number(config.health?.dimensions || config.dimensions || 0);
         const expectedProfileKey = knownDimensions ? getEmbeddingProfileKey(knownDimensions, config) : '';
@@ -647,7 +651,7 @@
             || (expectedProfileKey && item.embeddingProfileKey && item.embeddingProfileKey !== expectedProfileKey));
         if (targets.length === 0) return;
         const texts = targets.map(item => item.text || '');
-        const vectors = await fetchEmbeddings(texts);
+        const vectors = await fetchEmbeddings(texts, null, action, chat, op);
         targets.forEach((item, index) => {
             item.vector = Array.isArray(vectors[index]) ? vectors[index] : [];
             item.embeddingDimensions = item.vector.length;
@@ -675,7 +679,7 @@
         return compact.length > 18 ? `${compact.slice(0, 18)}…` : compact;
     }
 
-    async function addVectorEntry(chat, payload) {
+    async function addVectorEntry(chat, payload, inspectOp) {
         ensureVectorMemoryState(chat);
         const text = String(payload && payload.text || '').trim();
         if (!text) {
@@ -705,7 +709,7 @@
         };
         if (!entry.vector.length) {
             try {
-                const vectors = await fetchEmbeddings([entry.text]);
+                const vectors = await fetchEmbeddings([entry.text], null, '为新增记忆建立索引', chat, inspectOp);
                 entry.vector = Array.isArray(vectors[0]) ? vectors[0] : [];
                 entry.embeddingDimensions = entry.vector.length;
                 entry.embeddingProfileKey = entry.vector.length ? getEmbeddingProfileKey(entry.vector.length) : '';
@@ -778,7 +782,9 @@
             rangeLabel: `${start}-${end}`,
             history: historyText
         });
-        const rawContent = await requestVectorSummary(prompt, Number(template?.summaryTemperature) || 0.35, chat);
+        const op = options.inspectOp || globalThis.ApiCallInspector?.operation();
+        const action = ({auto_summary:'自动总结', manual_recent:'总结最近消息', manual_range:'按范围总结', latest_summary:'补齐至最新'})[options.source] || '手动总结';
+        const rawContent = await requestVectorSummary(prompt, Number(template?.summaryTemperature) || 0.35, chat, action, op);
         const parsed = parseVectorSummaryXml(rawContent);
         const maxLength = Math.max(200, parseInt(template?.maxEntryLength, 10) || VECTOR_MEMORY_DEFAULT_MAX_ENTRY_LENGTH);
         const parsedMemories = parsed?.memories?.length ? parsed.memories : (parsed?.content ? [parsed] : []);
@@ -795,7 +801,7 @@
                 tags: memory.tags || [],
                 source: options.source || 'manual_summary',
                 range: { start, end }
-            });
+            }, op);
             entry.rangeLabel = `${start}-${end}`;
             createdEntries.push(entry);
         }
@@ -888,7 +894,7 @@
         chat.vectorMemory.autoSummaryState = 'running';
         chat.vectorMemory.autoSummaryPending = false;
         try {
-            await summarizeRangeToVectorEntry(chat, nextRange.start, nextRange.end, { source: 'auto_summary' });
+            await summarizeRangeToVectorEntry(chat, nextRange.start, nextRange.end, { source: 'auto_summary', inspectOp: options.inspectOp });
             setVectorCursorByEndIndex(chat, nextRange.end);
             chat.vectorMemory.autoSummaryState = 'idle';
             await saveCharacter(chat.id);
@@ -901,7 +907,7 @@
         }
     }
 
-    async function checkAndTriggerVectorMemory(chat) {
+    async function checkAndTriggerVectorMemory(chat, inspectOp) {
         if (!chat) return;
         if (!db.characters || !db.characters.some(item => item.id === chat.id)) return;
         ensureVectorMemoryState(chat);
@@ -910,7 +916,7 @@
         const nextRange = getNextAutoVectorRange(chat);
         if (!nextRange) return;
         try {
-            await runVectorAutoSummary(chat, { silent: true });
+            await runVectorAutoSummary(chat, { silent: true, inspectOp });
         } catch (error) {
             console.error('[VectorMemory] auto summary failed:', error);
         }
@@ -1016,7 +1022,7 @@
             meta: { journalId: item.id }
         }));
         try {
-            await embedEntriesIfNeeded(prepared);
+            await embedEntriesIfNeeded(prepared, '从日记导入', chat);
             prepared.reverse().forEach(entry => {
                 chat.vectorMemory.entries.unshift(entry);
             });
@@ -1205,7 +1211,7 @@
                     }
                 }
                 try {
-                    await embedEntriesIfNeeded(chat.vectorMemory.entries);
+                    await embedEntriesIfNeeded(chat.vectorMemory.entries, '导入记忆文件', chat);
                 } catch (error) {
                     console.warn('[VectorMemory] import package embed fallback:', error);
                 }
@@ -1586,7 +1592,7 @@
             const batchSize = 8;
             for (let index = 0; index < chat.vectorMemory.entries.length; index += batchSize) {
                 const batch = chat.vectorMemory.entries.slice(index, index + batchSize);
-                await embedEntriesIfNeeded(batch);
+                await embedEntriesIfNeeded(batch, '重建记忆索引', chat);
                 if (button) button.textContent = `重建 ${Math.min(index + batch.length, chat.vectorMemory.entries.length)}/${chat.vectorMemory.entries.length}`;
                 await saveCharacter(chat.id);
             }

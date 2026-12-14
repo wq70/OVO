@@ -79,7 +79,7 @@
         window.buildCharBlockMemoryContext = getCharBlockMemoryContext;
     }
 
-    async function callBlockApi(systemPrompt, userContent) {
+    async function callBlockApi(systemPrompt, userContent, action, char) {
         var apiConfig = typeof getApiConfigForFeature === 'function' ? getApiConfigForFeature('chat', db.apiSettings) : db.apiSettings;
         if (typeof isApiConfigReady === 'function' ? !isApiConfigReady(apiConfig) : (!apiConfig || !apiConfig.url || !apiConfig.key || !apiConfig.model)) {
             return { ok: false, error: '请先在 api 应用中完成设置' };
@@ -112,7 +112,7 @@
             };
         }
         try {
-            var raw = await fetchAiResponse(apiConfig, body, headers, endpoint, false);
+            var raw = await fetchAiResponse(apiConfig, body, headers, endpoint, false, null, { path: '好友申请 › ' + action, chat: char });
             return { ok: true, text: (raw || '').trim() };
         } catch (e) {
             return { ok: false, error: e.message };
@@ -154,7 +154,7 @@
         prompt += '{"reason":"你的好友申请理由（50字以内，符合你的性格，体现情绪递进，不重复之前写过的）"}\n';
         prompt += BilingualContent.prompt(char, 'friendRequest', '好友申请理由，保持简短并符合角色语气');
 
-        var result = await callBlockApi('你是一个角色扮演助手。请严格只输出要求的 JSON，不要 markdown 代码块，不要多余文字。', prompt);
+        var result = await callBlockApi('你是一个角色扮演助手。请严格只输出要求的 JSON，不要 markdown 代码块，不要多余文字。', prompt, '生成申请理由', char);
         if (!result.ok) return { ok: false, error: result.error };
         try {
             var jsonStr = result.text.replace(/^[\s\S]*?\{/, '{').replace(/\}[\s\S]*$/, '}');
@@ -177,7 +177,7 @@
         prompt += 'nextCheckMinutes 表示多少分钟后再来问你（心急角色可填1~5，慢热可填60~180）。';
         prompt += BilingualContent.prompt(char, 'friendRequest', '若发送好友申请，reason 字段中的申请理由');
 
-        var result = await callBlockApi('你是一个角色扮演助手。只输出一行 JSON，不要 markdown。', prompt);
+        var result = await callBlockApi('你是一个角色扮演助手。只输出一行 JSON，不要 markdown。', prompt, '决定是否重新申请', char);
         if (!result.ok) {
             if (typeof showToast === 'function') showToast('好友申请生成失败：' + (result.error || 'API 错误'));
             char.blockReapply = char.blockReapply || {};
@@ -400,7 +400,7 @@
         prompt += '请以 JSON 格式回复，且只输出这一行，不要其他内容：\n';
         prompt += '{"accept":true或false,"rejectReason":"若accept为false则写拒绝理由(30字内)"}\n';
 
-        var result = await callBlockApi('你是一个角色扮演助手。请严格只输出要求的 JSON，不要 markdown 代码块，不要多余文字。', prompt);
+        var result = await callBlockApi('你是一个角色扮演助手。请严格只输出要求的 JSON，不要 markdown 代码块，不要多余文字。', prompt, '判断是否通过申请', char);
         if (!result.ok) {
             if (typeof showToast === 'function') showToast('好友申请失败：' + (result.error || 'API 错误'));
             return result;

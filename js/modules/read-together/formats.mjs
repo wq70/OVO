@@ -1,5 +1,5 @@
 import DOMPurify from '../../vendor/reading/purify.es.mjs';
-import { inLocalFile, localArchiveWorkerUrl, localPdfOptions, vendor } from './local-assets.mjs';
+import { localArchiveWorkerUrl, localPdfOptions, vendor } from './local-assets.mjs';
 
 const extensionGroups = {
     text: ['txt', 'md', 'markdown', 'html', 'htm', 'xhtml', 'csv', 'tsv'],
@@ -326,12 +326,7 @@ async function importEbook(file, ext) {
 
 export async function openPdf(blob) {
     const pdf = await import('../../vendor/reading/pdf/pdf.min.mjs');
-    const local = inLocalFile ? await localPdfOptions() : null;
-    const { workerSrc, ...resources } = local || {
-        workerSrc: new URL('pdf/pdf.worker.min.mjs', vendor).href,
-        cMapUrl: new URL('pdf/cmaps/', vendor).href, standardFontDataUrl: new URL('pdf/standard_fonts/', vendor).href,
-        wasmUrl: new URL('pdf/wasm/', vendor).href, iccUrl: new URL('pdf/iccs/', vendor).href
-    };
+    const { workerSrc, ...resources } = await localPdfOptions();
     pdf.GlobalWorkerOptions.workerSrc = workerSrc;
     const task = pdf.getDocument({
         data: new Uint8Array(await blob.arrayBuffer()),
@@ -410,8 +405,7 @@ async function extractArchive(file) {
         });
     }
     const { wrap, proxy } = await import('../../vendor/reading/archive/comlink.mjs');
-    const worker = inLocalFile ? new Worker(await localArchiveWorkerUrl())
-        : new Worker(new URL('archive/worker-bundle.js', vendor), { type: 'module' });
+    const worker = new Worker(await localArchiveWorkerUrl());
     const remote = wrap(worker);
     let timeout;
     const watchdog = new Promise((_, reject) => {

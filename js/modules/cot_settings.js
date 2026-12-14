@@ -185,6 +185,144 @@ function initCotSettings() {
 
     // 初始化 XML 说明功能
     initXmlHelpFeature();
+    initCotGuide();
+}
+
+// 每页先给最常用的建议，再按界面上的选项解释。只读说明不参与预设保存。
+const COT_GUIDES = {
+    effort: {
+        control: 'cot-native-effort',
+        title: '原生思考程度',
+        intro: '这项控制模型自己处理问题时投入多少精力。日常聊天想快一点，可以从「较低」开始。它不决定自定义预设写了多少内容。',
+        entries: [
+            ['不覆盖模型设置', '沿用原有配置。已经在模型连接设置里调好参数时，选这个。'],
+            ['启用，程度由模型决定', '让模型按自己的默认方式分配思考量。有些模型默认就会花较长时间思考。'],
+            ['尽量关闭原生思考', '尝试关闭或尽量减少原生思考。模型可能不支持，不能保证消耗为零。'],
+            ['最低和较低怎么选？', '「最低」是一个单独的档位，只有部分模型接受。「较低」适合日常对话。谷歌 Gemini 3.8 Flash 和下列 4 系列文字模型都要选「较低」才是它们能用的最低档。'],
+            ['中等、较高、最高', '想平衡速度和效果用「中等」。复杂任务可试「较高」。支持「最高」的模型还可以再加一档，等待和费用可能增加。'],
+            ['谷歌原生连接支持的档位', '3.8 Flash、4 Argon、4 Carbon 支持较低、中等、较高。4 Hydrogen、4 Neon 还支持最高。'],
+            ['其他模型或中转服务', '中转服务会代你把消息转交给模型，支持的档位可能不同。拿不准就选「不覆盖模型设置」。']
+        ]
+    },
+    failure: {
+        control: 'cot-native-failure',
+        title: '思考参数不兼容时',
+        intro: '比如选了「最低」，模型却只支持从「较低」开始。网页在发送前识别到这种冲突时，会按下面的选择处理。',
+        entries: [
+            ['停止并显示错误', '暂停这次发送，指出哪个档位用不了。想自己检查设置时选这个。'],
+            ['使用该模型最低可用等级', '自动换成能用的最低档。经常切换模型、又想少等一会儿，可以选这个。'],
+            ['不发送参数，使用模型默认', '本次不指定思考档位，交给模型决定。默认档位也可能较高。'],
+            ['每次由我选择', '遇到冲突再询问本次怎么处理。普通聊天不想频繁确认，建议用自动换档。'],
+            ['哪些情况处理不了？', '网页不一定认识所有中转站的型号。连接失败、余额不足或服务端另行拒绝请求，需要分别排查。']
+        ]
+    },
+    prefill: {
+        control: 'cot-prefill-mode',
+        title: '回复预填',
+        intro: '平时选「自动」就好。预填就是网页先替模型写好回复的开头。比如网页先写“今天”，模型接着写“天气真好”。',
+        entries: [
+            ['和思维链有什么关系？', '内置预填会先写 <thinking>，用它标出自定义规划的开头。没有预填，模型也可以按预设自己写完整的标记。预填不能保证关掉原生思考。'],
+            ['自动（按模型和接口）', '网页按已知规则判断。谷歌 Gemini 3.8 Flash 和 4 系列不会发送内置预填。部分较早的 Claude 模型使用原生连接时可以发送。'],
+            ['沿用快速回复压制方式', '给旧预设保留的选项。即使快速回复开关关着，也会尝试跳过自定义规划。想看完整规划时不要选它。'],
+            ['真实 Assistant 预填', 'Assistant 指模型这一方。网页把开头当作模型已经写出的文字发过去。已知不支持时会尝试改成文字提示，其他服务也可能拒绝。'],
+            ['提示词模拟预填', '网页用一句话请模型按指定开头回复。适合不支持真实预填、又想保留格式的情况。模型可能不完全照做。'],
+            ['不使用预填', '普通回复不再由这项设置补开头。快速回复和预设条目里的单独要求仍可能生效。'],
+            ['每次询问', '普通回复前再选真实预填、模拟预填或关闭。开启快速回复时会跳过这次询问。']
+        ]
+    },
+    quick: {
+        control: 'cot-quick-reply-switch',
+        title: '快速回复',
+        intro: '赶时间时可以打开。它会尝试让模型直接回复，减少自定义规划，在支持的连接上也会尝试降低原生思考程度。',
+        entries: [
+            ['什么时候关？', '想完整执行自定义思维链、检查新预设，或希望每次选择预填方式时，先关掉它。'],
+            ['会不会完全不思考？', '不会保证。模型仍可能思考，长对话和网络状况也会影响速度。'],
+            ['哪些地方会一起变？', '这是共用开关，和模型连接设置里的「快速回复」同步。关闭后如果依然跳过规划，检查「回复预填」有没有选用旧版压制方式。']
+        ]
+    }
+};
+
+function initCotGuide() {
+    if (document.getElementById('cot-guide-dialog')) return;
+    const dialog = document.createElement('dialog');
+    dialog.id = 'cot-guide-dialog';
+    dialog.setAttribute('aria-labelledby', 'cot-guide-heading');
+    dialog.setAttribute('aria-describedby', 'cot-guide-intro');
+    dialog.innerHTML = `
+        <header>
+            <h2 id="cot-guide-heading"></h2>
+            <button type="button" aria-label="关闭说明" class="cot-guide-close">×</button>
+        </header>
+        <div class="cot-guide-scroll" tabindex="0" role="region" aria-labelledby="cot-guide-heading">
+            <p id="cot-guide-intro"></p>
+            <dl></dl>
+        </div>
+        <footer><button type="button" class="cot-guide-done">我知道了</button></footer>`;
+    document.body.append(dialog);
+    const scroll = dialog.querySelector('.cot-guide-scroll');
+    const list = dialog.querySelector('dl');
+    let trigger;
+    let historyKey;
+    let backdropDown = false;
+
+    function finish() {
+        window.removeEventListener('popstate', onBack, true);
+        historyKey = null;
+        if (trigger?.isConnected) trigger.focus({ preventScroll: true });
+        trigger = null;
+    }
+    function onBack(event) {
+        if (event.state?.cotGuide === historyKey) return;
+        event.stopImmediatePropagation();
+        historyKey = null;
+        if (dialog.open) dialog.close();
+        else finish();
+    }
+    dialog.addEventListener('close', () => {
+        if (historyKey && history.state?.cotGuide === historyKey) history.back();
+        else finish();
+    });
+    dialog.addEventListener('pointerdown', event => { backdropDown = event.target === dialog; });
+    dialog.addEventListener('click', event => {
+        if (event.target.closest('button') || (backdropDown && event.target === dialog)) dialog.close();
+        backdropDown = false;
+    });
+    for (const [topic, guide] of Object.entries(COT_GUIDES)) {
+        const label = document.getElementById(guide.control).closest('.cot-config-row').querySelector('.kkt-item-label');
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.dataset.cotHelp = topic;
+        button.textContent = '说明';
+        button.setAttribute('aria-label', guide.title + '说明');
+        button.setAttribute('aria-haspopup', 'dialog');
+        button.setAttribute('aria-controls', dialog.id);
+        button.addEventListener('click', event => {
+            if (dialog.open || trigger) return;
+            trigger = button;
+            dialog.querySelector('h2').textContent = guide.title;
+            dialog.querySelector('p').textContent = guide.intro;
+            list.replaceChildren();
+            for (const [heading, text] of guide.entries) {
+                const term = document.createElement('dt');
+                const description = document.createElement('dd');
+                term.textContent = heading;
+                description.textContent = text;
+                list.append(term, description);
+            }
+            dialog.showModal();
+            scroll.scrollTop = 0;
+            scroll.focus({ preventScroll: true });
+            try {
+                historyKey = Date.now();
+                history.pushState({ ...history.state, cotGuide: historyKey }, '');
+                window.addEventListener('popstate', onBack, true);
+            } catch { historyKey = null; }
+        });
+        const line = document.createElement('span');
+        line.className = 'cot-help-line';
+        line.append(label.firstChild, button);
+        label.prepend(line);
+    }
 }
 
 function initCotPromptDialog() {
@@ -995,7 +1133,7 @@ async function saveCotItem(e) {
     const existingIndex = id ? items.findIndex(item => item.id === id) : -1;
     if (id && existingIndex < 0) return;
     const previous = items[existingIndex];
-    const rules = readCotItemRules(usesLegacyCotItemRules(previous));
+    const rules = readCotItemRules(previous?.behavior ?? {});
     if (!rules) return;
 
     const status = document.getElementById('cot-item-status').value;
@@ -1042,11 +1180,6 @@ const COT_ITEM_RULE_SELECTS = {
     incompatible: 'cot-item-incompatible', outputTarget: 'cot-item-output', condition: 'cot-item-condition'
 };
 
-function usesLegacyCotItemRules(item) {
-    return Boolean(item && (!item.behavior?.scopes?.length ||
-        Object.keys(COT_ITEM_RULE_SELECTS).some(key => !item.behavior[key])));
-}
-
 function renderCotItemNodeChoices(selected = []) {
     const box = document.getElementById('cot-item-node-list');
     if (!box) return;
@@ -1065,36 +1198,40 @@ function renderCotItemNodeChoices(selected = []) {
 
 function setCotItemEditorValues(item) {
     const behavior = item?.behavior || {};
-    const legacy = usesLegacyCotItemRules(item);
-    document.getElementById('cot-item-status').value = item ? (item.enabled === false ? 'disabled' : 'enabled') : '';
-    document.getElementById('cot-item-lock').value = item ? (item.locked ? 'locked' : 'editable') : '';
+    document.getElementById('cot-item-status').value = item?.enabled === false ? 'disabled' : 'enabled';
+    document.getElementById('cot-item-lock').value = item?.locked ? 'locked' : 'editable';
     Object.entries(COT_ITEM_RULE_SELECTS).forEach(([key, id]) => {
         const input = document.getElementById(id);
         input.value = behavior[key] || '';
-        input.required = !legacy;
-        input.options[0].textContent = legacy ? '沿用旧规则' : '请选择';
+        input.required = false;
+        input.options[0].textContent = '使用默认规则';
     });
     const scopeFieldset = document.querySelector('#cot-item-edit-form .cot-item-scope-fieldset');
-    scopeFieldset.querySelector('legend').textContent = legacy ? '适用场景（可选）' : '适用场景（至少选择一项）';
+    scopeFieldset.querySelector('legend').textContent = '适用场景（不选则不限场景）';
     scopeFieldset.querySelectorAll('input[name="cot-item-scope"]').forEach(input => { input.checked = behavior.scopes?.includes(input.value) || false; });
     document.getElementById('cot-item-condition-value').value = behavior.conditionValue || '';
     renderCotItemNodeChoices(behavior.nodeIds || []);
-    document.getElementById('cot-item-legacy-notice').hidden = !legacy;
 }
 
-function readCotItemRules(allowPartial) {
-    const values = {};
+function readCotItemRules(previous) {
+    // 保留导入条目中编辑器未提供的设置。普通条目留空时继续按原顺序发送正文。
+    const values = { ...previous };
+    delete values.status;
+    delete values.lock;
     for (const [key, id] of Object.entries(COT_ITEM_RULE_SELECTS)) {
-        const value = document.getElementById(id).value;
-        if (value) values[key] = value;
+        const input = document.getElementById(id);
+        if (input.value) values[key] = input.value;
+        else if (input.selectedIndex === 0) delete values[key];
     }
-    const scopes = Array.from(document.querySelectorAll('input[name="cot-item-scope"]:checked'), input => input.value);
-    if (!allowPartial && !scopes.length) {
-        focusCotItemField(document.querySelector('input[name="cot-item-scope"]'));
-        showToast('请至少选择一个适用场景');
-        return null;
+    for (const [key, name] of [['scopes', 'cot-item-scope'], ['nodeIds', 'cot-item-node']]) {
+        const selected = new Set(previous[key] || []);
+        for (const input of document.querySelectorAll(`input[name="${name}"]`)) {
+            if (input.checked) selected.add(input.value);
+            else selected.delete(input.value);
+        }
+        if (selected.size) values[key] = [...selected];
+        else delete values[key];
     }
-    const nodeIds = Array.from(document.querySelectorAll('input[name="cot-item-node"]:checked'), input => input.value);
     const conditionInput = document.getElementById('cot-item-condition-value');
     const conditionValue = conditionInput.value.trim();
     if (values.condition === 'custom' && !conditionValue) {
@@ -1106,9 +1243,8 @@ function readCotItemRules(allowPartial) {
         try { new RegExp(conditionValue, 'i'); } catch (_) { focusCotItemField(conditionInput); showToast('自定义条件不是有效的匹配表达式'); return null; }
     }
     if (values.outputTarget === 'xml' && !/^[A-Za-z][\w.-]*$/.test(conditionValue)) { focusCotItemField(conditionInput); showToast('输出到 XML 时，请在自定义条件/模型匹配框填写有效标签名'); return null; }
-    if (scopes.length) values.scopes = scopes;
-    if (nodeIds.length || !allowPartial) values.nodeIds = nodeIds;
-    if (conditionValue || !allowPartial) values.conditionValue = conditionValue;
+    if (conditionValue) values.conditionValue = conditionValue;
+    else delete values.conditionValue;
     return values;
 }
 

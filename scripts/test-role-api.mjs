@@ -244,6 +244,24 @@ await groupScenario('parallel');
     assert.equal(await manual(), false);
     assert.equal(sent.length - beforeManual, 1, 'manual reply must not repeat a rejected prefill');
 
+    // 同一会话的定时检查和联网恢复可能同时到达。
+    ctx.isInQuietHours = () => false;
+    ctx.fetch = fetchSuccess;
+    const beforeOverlap = sent.length;
+    await Promise.all([
+        ctx.getAiReply(chat.id,'private',true),
+        ctx.getAiReply(chat.id,'private',true,false,false,false,{recoveryTaskId:'same-background-task'})
+    ]);
+    assert.equal(sent.length-beforeOverlap,1,'同一轮后台自动回复并发触发时只发一次');
+    await ctx.getAiReply(chat.id,'private',true);
+    assert.equal(sent.length-beforeOverlap,2,'前一轮完成后可以独立发起下一轮');
+    const beforeIndependent = sent.length;
+    chat.charReminderEnabled = true;
+    await Promise.all([
+        ctx.getAiReply(chat.id,'private',true),
+        ctx.getAiReply(chat.id,'private',true,false,false,false,{backgroundReason:'reminder'})
+    ]);
+    assert.equal(sent.length-beforeIndependent,2,'独立的到期提醒不与主动回复合并');
     const queued = [];
     ctx.OvoServerBackground = { active: id => id === chat.id, queuePrepared: async (_chat, request) => { queued.push(request); return true; } };
     const localRequests = sent.length;

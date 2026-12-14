@@ -542,7 +542,7 @@ async function setupStickerSystem() {
             Authorization: `Bearer ${key}`
         };
 
-        let description = await fetchAiResponse(apiConfig, requestBody, headers, endpoint, false);
+        let description = await fetchAiResponse(apiConfig, requestBody, headers, endpoint, false, null, { path: '表情包 › 识别图片含义' });
 
         if (description) {
             const match = description.match(/<image_description>([\s\S]*?)<\/image_description>/);

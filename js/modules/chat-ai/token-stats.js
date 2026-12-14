@@ -349,7 +349,7 @@ const ChatTokenStats = (() => {
         }
         else throw new Error('当前接口没有已适配的官方预计算，可查看模型分词和实际用量');
         const controller = new AbortController(),t = setTimeout(() => controller.abort(),15000);
-        try { const response = await fetch(endpoint,{ method:'POST',headers:prepared.headers,body:JSON.stringify(countBody),signal:controller.signal }); if (!response.ok) throw new Error(`官方计数失败（HTTP ${response.status}），当前估算仍可使用`);
+        try { const response = await fetch(endpoint,{ ovoTrace: { path: '用量统计 › 官方预计算数' }, method:'POST',headers:prepared.headers,body:JSON.stringify(countBody),signal:controller.signal }); if (!response.ok) throw new Error(`官方计数失败（HTTP ${response.status}），当前估算仍可使用`);
             const result = await response.json(),value = result.input_tokens ?? result.totalTokens,input = Number(value); if (value == null || !Number.isFinite(input) || input < 0) throw new Error('接口未返回有效计数'); return { input,fingerprint:data.fingerprint,at:Date.now() };
         } finally { clearTimeout(t); }
     }

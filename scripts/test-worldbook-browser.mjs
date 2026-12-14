@@ -26,7 +26,11 @@ var currentEditingWorldBookId=null,isWorldBookMultiSelectMode=false,selectedWorl
 window.notices=[];window.exports=[];window.failSave=false;
 window.showToast=text=>notices.push(text);
 window.switchScreen=id=>document.querySelectorAll('.screen').forEach(el=>el.classList.toggle('active',el.id===id));
-document.addEventListener('click',event=>{const target=event.target.closest('[data-target]');if(target)switchScreen(target.dataset.target)});
+// Match main.js: the global back handler also sees buttons without a data-target.
+document.body.addEventListener('click', event => {
+    const back = event.target.closest('.back-btn');
+    if (back) switchScreen(back.getAttribute('data-target'));
+});
 window.OvoFileDownload={save:async(blob,name)=>{exports.push({name,data:JSON.parse(await blob.text())});return true}};
 window.dexieDB=new Dexie('worldbook-regression');
 var tables={};
@@ -193,6 +197,38 @@ try {
     assert.equal(await loc('#wb-entry-list-count').innerText(), '9 条');
     assert.ok(await loc('.codex-stage').isVisible(), 'portrait retains the animated cover');
     assert.equal(await loc('#world-book-detail-screen [data-open-category], #wb-category-list, .wb-entry-meta').count(), 0);
+    const detailSearch = loc('#world-book-detail-search-input');
+    const detailOffset = () => page.evaluate(() => worldBookDetailScroll().scrollTop);
+    await detailSearch.fill('正文');
+    await click('[data-wb-filter="constant"]');
+    for (const width of [390, 1280]) {
+        await page.setViewportSize({ width, height: 720 });
+        const press = button => width === 390 ? button.tap() : button.click();
+        for (const id of ['e', 'd']) {
+            const disclosure = loc(`[data-open-entry="${id}"]`);
+            const readButton = loc(`[data-read-entry="${id}"]`);
+            await press(disclosure);
+            // A tap may scroll the button into view. Measure at the actual click.
+            await readButton.evaluate(button => button.addEventListener('click', () => {
+                button.dataset.offsetAtRead = worldBookDetailScroll().scrollTop;
+            }, { once: true }));
+            await press(readButton);
+            const offset = Number(await readButton.getAttribute('data-offset-at-read'));
+            assert.ok(await loc('#world-book-reader-screen.active').isVisible());
+            assert.equal(await loc('#wb-reader-content').textContent(), books.find(book => book.id === id).content);
+            await press(loc('#wb-reader-back'));
+            assert.ok(await loc('#world-book-detail-screen.active').isVisible(), `reader returns to the list at ${width}px`);
+            assert.equal(await detailSearch.inputValue(), '正文');
+            assert.equal(await loc('[data-wb-filter="constant"]').getAttribute('aria-pressed'), 'true');
+            assert.equal(await disclosure.getAttribute('aria-expanded'), 'true');
+            assert.equal(await detailOffset(), offset);
+            assert.ok(await readButton.evaluate(el => el === document.activeElement));
+            await press(disclosure);
+        }
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    await detailSearch.fill('');
+    await click('[data-wb-filter="all"]');
     await click('[data-open-entry="f"]');
     await click('[data-open-entry="g"]');
     await click('[data-open-entry="h"]');

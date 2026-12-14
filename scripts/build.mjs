@@ -96,16 +96,20 @@ function collectRuntimeAssets(directory, relativePrefix = '') {
             continue;
         }
         if (relative === 'sw.js' || relative === 'sw-assets.js') continue;
+        // The two workers and their binary dependencies travel in the web packs.
+        if (relative === 'js/vendor/reading/pdf/pdf.worker.min.mjs'
+            || relative === 'js/vendor/reading/pdf/wasm/openjpeg_nowasm_fallback.js'
+            || relative === 'js/vendor/reading/archive/worker-bundle.js') continue;
         if (relative === 'index.html' || relative === 'wallpaper-recovery.html' || relative === 'manifest.json'
             || /\.(?:js|mjs|css)$/i.test(relative)
-            || (relative.startsWith('js/vendor/reading/') && /\.(?:wasm|bcmap|pfb|ttf|icc|metadata|html)$/i.test(relative))) assets.push(relative);
+            || (relative.startsWith('js/vendor/reading/') && /\.(?:metadata|html)$/i.test(relative))) assets.push(relative);
     }
     return assets.sort();
 }
 
-await buildLocalReading(root);
+const webReadingParts = await buildLocalReading(root);
 writeIfChanged('js/generated/notification-policy.js', read('server/push/notification-policy.js'));
-const serviceWorkerAssets = [...collectRuntimeAssets(root), 'tavern-extension/transport.js'].sort();
+const serviceWorkerAssets = [...collectRuntimeAssets(root), ...webReadingParts, 'tavern-extension/transport.js'].sort();
 // Git may normalize Windows CRLF to LF when publishing; both represent the same text asset.
 const runtimeText = asset => read(asset).replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
 const runtimeDigest = asset => createHash('sha256')

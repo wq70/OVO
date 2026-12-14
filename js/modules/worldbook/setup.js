@@ -494,7 +494,8 @@ function setupWorldBookApp() {
         get('wb-reader-title').focus({ preventScroll: true });
     }
 
-    click('wb-reader-back', () => {
+    click('wb-reader-back', event => {
+        event.stopPropagation();
         switchScreen(detail.id);
         worldBookDetailScroll().scrollTop = readerReturnOffset;
         readerTrigger.focus({ preventScroll: true });

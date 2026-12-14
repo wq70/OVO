@@ -108,8 +108,11 @@ function addMessageBubble(message, targetChatId, targetChatType, replyNotices, d
         message.targetId !== 'user_me' || !senderChat || senderChat.pokeNotificationMode !== 'normal'
     );
 
+    // 调试文本中的指令示例只用于显示，不能当成实际操作。
+    const isPrivateThought = isViewingTargetChat && targetChatType === 'private' &&
+        (message.isThinking || (typeof message.content === 'string' && message.content.trimStart().startsWith('<thinking>')));
     // 特殊业务动作必须先于界面可见性分支处理，避免后台消息只出现文本、没有同步状态。
-    if (!interactiveOriginal && targetChatType === 'private' && senderChat && window.WalletSystem && typeof window.WalletSystem.processFamilyCardActionMessage === 'function') {
+    if (!interactiveOriginal && !isPrivateThought && targetChatType === 'private' && senderChat && window.WalletSystem && typeof window.WalletSystem.processFamilyCardActionMessage === 'function') {
         window.WalletSystem.processFamilyCardActionMessage(message, senderChat);
     }
     
@@ -253,6 +256,7 @@ function addMessageBubble(message, targetChatId, targetChatType, replyNotices, d
 
     if (currentChatType === 'private') {
         const character = db.characters.find(c => c.id === currentChatId);
+        if (isPrivateThought) return appendPrivateBubble();
         const updateStatusRegex = new RegExp(`\\[${character.realName}更新状态为[：:](.*?)\\]`);
         const transferActionRegex = new RegExp(`\\[${character.realName}(接收|退回)${character.myName}的转账\\]`);
         const giftReceivedRegex = new RegExp(`\\[${character.realName}已接收礼物\\]`);
@@ -269,7 +273,7 @@ function addMessageBubble(message, targetChatId, targetChatType, replyNotices, d
             character.status = message.content.match(updateStatusRegex)[1];
             chatRoomStatusText.textContent = character.status;
             if (!character.showStatusUpdateMsg) {
-                return;
+                return appendPrivateBubble(true);
             }
         }
         if (message.content.match(giftReceivedRegex) && message.role === 'assistant') {
@@ -283,7 +287,7 @@ function addMessageBubble(message, targetChatId, targetChatType, replyNotices, d
                     giftCardOnScreen.classList.add('received');
                 }
             }
-            return;
+            return appendPrivateBubble(true);
         }
         
         // 处理 AI 同意/拒绝 用户的请求
@@ -304,7 +308,7 @@ function addMessageBubble(message, targetChatId, targetChatType, replyNotices, d
                     if (actions) actions.remove();
                 }
             }
-            return;
+            return appendPrivateBubble(true);
         }
         if (message.content.match(payRejectedRegex) && message.role === 'assistant') {
             const lastPendingPayIndex = character.history.slice().reverse().findIndex(m => m.role === 'user' && /发起了代付请求[：:]/.test(m.content) && !['paid', 'rejected', 'archived'].includes(m.payStatus));
@@ -323,7 +327,7 @@ function addMessageBubble(message, targetChatId, targetChatType, replyNotices, d
                     if (actions) actions.remove();
                 }
             }
-            return;
+            return appendPrivateBubble(true);
         }
 
         // 处理 用户 同意/拒绝 AI 的请求 (虽然按钮点击已经更新了状态，但这里处理指令消息本身的显示逻辑)
@@ -343,10 +347,11 @@ function addMessageBubble(message, targetChatId, targetChatType, replyNotices, d
                         payMsg.payStatus = isAgreed ? 'paid' : 'rejected';
                         // 刷新界面
                         renderMessages(false, false);
+                        return;
                     }
                  }
             }
-            return;
+            return appendPrivateBubble(true);
         }
 
         if (message.content.match(transferActionRegex) && message.role === 'assistant') {
@@ -419,8 +424,13 @@ function addMessageBubble(message, targetChatId, targetChatType, replyNotices, d
                     if (actions) actions.remove();
                 }
             }
-            return;
-        } else {
+            return appendPrivateBubble(true);
+        }
+        appendPrivateBubble();
+
+        // 已处理的指令只补调试气泡，沿用重进聊天时的判断和同轮合并规则。
+        function appendPrivateBubble(debugOnly = false) {
+            if (debugOnly && !character.showDebugContent) return;
             if (views?.messageIsVisible(character, interactiveOriginal || message) === false) return;
             let isContinuous = false;
             let invisibleRegex;
@@ -457,6 +467,7 @@ function addMessageBubble(message, targetChatId, targetChatType, replyNotices, d
             }
 
             const bubbleElement = createMessageBubbleElement(interactiveOriginal || message, isContinuous);
+            if (debugOnly && !bubbleElement?.classList.contains('debug-thought-visible')) return;
             if (bubbleElement) {
                 // Check for timestamp display
                 const history = visibleHistory;

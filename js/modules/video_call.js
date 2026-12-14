@@ -418,7 +418,7 @@ const VideoCallModule = {
         }
 
         if (typeof generateCallSummary === 'function') {
-            generateCallSummary(chat, data.context).then(async (summary) => {
+            generateCallSummary(chat, data.context, '恢复中断通话后总结').then(async (summary) => {
                 if (summary) {
                     callRecord.summary = summary;
                     summaryMsg.content = `[通话记录（非正常中断）：${dateStr}；${durationStr}；${summary}]`;
@@ -928,7 +928,7 @@ const VideoCallModule = {
         const callName = type === 'video' ? '视频通话' : '语音通话';
         const caller = isIncoming ? chat.realName : chat.myName;
         const opening = [{ role: 'user', content: caller ? `（${caller}发起的${callName}已接通。）` : `（${callName}已接通。）` }];
-        const aiPromise = this.requestCallText(opening, controller).catch(() => {
+        const aiPromise = this.requestCallText(opening, controller, '接通后生成开场白').catch(() => {
             if (!controller.signal.aborted) showToast('开场回复失败，请点头像重试');
             return null;
         });
@@ -936,7 +936,7 @@ const VideoCallModule = {
         if (this.state.replyAbortController === controller) this.state.replyAbortController = null;
     },
 
-    requestCallText: async function(context, controller) {
+    requestCallText: async function(context, controller, inspectAction) {
         const { currentChat, callType, replyRequestId } = this.state;
         let timer;
         let text = '';
@@ -949,7 +949,7 @@ const VideoCallModule = {
                 }, 300000);
             });
             const result = await Promise.race([
-                getCallReply(currentChat, callType, context, chunk => { text += chunk; }, { signal: controller.signal }),
+                getCallReply(currentChat, callType, context, chunk => { text += chunk; }, { signal: controller.signal, inspectAction }),
                 timeout
             ]);
             if (controller.signal.aborted || this.state.replyRequestId !== replyRequestId) return null;
@@ -1247,7 +1247,7 @@ const VideoCallModule = {
         if (loadingEl) loadingEl.style.display = 'flex';
 
         try {
-            const result = await generateImageDispatch(parsed?.prompt || tags, signal, attempts);
+            const result = await generateImageDispatch(parsed?.prompt || tags, signal, attempts, { path: '视频通话 › 生成画面' });
             if (signal.aborted || this.state.currentChat !== callCharacter || !this.state.isCallActive) return null;
             if (result?.imageUrl) {
                 const session = this.callAudio;
@@ -1492,7 +1492,7 @@ const VideoCallModule = {
             }
             const context = this.state.currentCallContext;
             const oldLength = context.length;
-            const fullText = await this.requestCallText(context.slice(0, replaceFrom), abortController);
+            const fullText = await this.requestCallText(context.slice(0, replaceFrom), abortController, replaceFrom < oldLength ? '手动重新生成' : '生成本轮回复');
             if (!fullText || !this.state.isCallActive || requestId !== this.state.replyRequestId) return;
 
             // 重回成功才替换。等待时若又发送了消息，保留新消息和原来的回复。
@@ -1863,7 +1863,7 @@ const VideoCallModule = {
                     }
                     active.synthesizing = true;
                     try {
-                        url = await service.synthesize(line.text, voice.voiceId, voice.language, { speed: voice.speed });
+                        url = await service.synthesize(line.text, voice.voiceId, voice.language, { speed: voice.speed, inspectAction: '通话 › 合成台词' });
                     } catch (error) {
                         if (error.name === 'AbortError') break;
                         failedSynthesis = true;
@@ -1997,7 +1997,7 @@ const VideoCallModule = {
                             
                             try {
                                 if (typeof generateCallSummary === 'function') {
-                                    const summary = await generateCallSummary(this.state.currentChat, record.context);
+                                    const summary = await generateCallSummary(this.state.currentChat, record.context, '手动重新生成总结');
                                     
                                     if (summary) {
                                         // 1. 更新数据
@@ -2300,7 +2300,7 @@ const VideoCallModule = {
             const voiceId = voiceConfig.voiceId;
             const language = voiceConfig.language;
             const speed = voiceConfig.speed;
-            const opts = speed != null ? { speed: speed } : {};
+            const opts = { speed: speed ?? undefined, inspectAction: '通话 › 播放台词', inspectChat:this.state.currentChat };
             if (session) {
                 const chat = this.state.currentChat;
                 opts.playKey = 'call:' + session.id;

@@ -39,7 +39,7 @@ function parseJournalResponse(rawContent) {
     return { title, content };
 }
 
-async function requestJournalSummary(apiConfig, summaryPrompt, requestMeta, images = []) {
+async function requestJournalSummary(apiConfig, summaryPrompt, requestMeta, images = [], inspectChat) {
     let { url, key, model, provider } = apiConfig || {};
     if (typeof isApiConfigReady === 'function' ? !isApiConfigReady(apiConfig) : (!url || !key || !model)) {
         throw new Error('API设置不完整。');
@@ -69,7 +69,7 @@ async function requestJournalSummary(apiConfig, summaryPrompt, requestMeta, imag
     }
 
     if (images.length) requestBody.__ovoOutboundHistoryImages = true;
-    return fetchAiResponse(apiConfig, requestBody, headers, endpoint, false, { requestMeta });
+    return fetchAiResponse(apiConfig, requestBody, headers, endpoint, false, { requestMeta }, { path: '日记 › ' + (requestMeta?.action || '合并日记总结'), chat: inspectChat, op: requestMeta?.roundId });
 }
 
 function renderJournalList(searchQuery = '') {
@@ -472,7 +472,7 @@ async function generateJournal(start, end, includeFavorited = false, silent = fa
         if (journalAuthored) summaryPrompt += BilingualContent.prompt(chat, 'journal', '角色第一人称日记的标题和正文');
         const historyRequest = historyContext.finish(summaryPrompt);
         const rawContent = await requestJournalSummary(apiConfig, historyRequest.content, {
-            chat, chatType: targetChatType, scope: 'journal', roundId: options.requestRoundId
+            chat, chatType: targetChatType, scope: 'journal', roundId: options.requestRoundId, action: nodeInfo?.isNodeSummary ? '生成节点总结' : options.isAutoJournal ? '自动总结' : '手动总结'
         }, historyRequest.images);
         const journalData = parseJournalResponse(rawContent);
 

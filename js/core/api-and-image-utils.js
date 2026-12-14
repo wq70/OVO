@@ -1,4 +1,5 @@
-async function fetchAiResponse(settings, requestBody, headers, endpoint, forceStream = false, requestOptions = null) {
+async function fetchAiResponse(settings, requestBody, headers, endpoint, forceStream = false, requestOptions = null, trace = {}) {
+    trace = { ...trace, op: trace.op || requestOptions?.requestMeta?.roundId || globalThis.ApiCallInspector?.operation() };
     if (settings?._roleBinding && !settings._roleAttempt) {
         const fallbacks = requestOptions?.allowRoleFallback === false ? [] : settings._roleBinding.fallbackConfigs || [];
         const candidates = [settings, ...fallbacks];
@@ -8,7 +9,7 @@ async function fetchAiResponse(settings, requestBody, headers, endpoint, forceSt
             try {
                 if (candidate._bindingError) throw new Error(candidate._bindingError);
                 const response = await fetchAiResponse({ ...candidate, _roleAttempt: true }, requestBody,
-                    getApiConfigHeaders(candidate), getApiConfigEndpoint(candidate, forceStream), forceStream, requestOptions);
+                    getApiConfigHeaders(candidate), getApiConfigEndpoint(candidate, forceStream), forceStream, requestOptions, { ...trace, retry: index ? '原接口未返回有效回复，尝试备用接口' : trace.retry });
                 if (!String(response || '').trim()) throw new Error('绑定的 API 未返回有效内容');
                 settings._lastRoleApiUsed = window.RoleApiBindings.describe(candidate);
                 settings._lastRoleApiUsed.fallback ||= index > 0;
@@ -42,6 +43,7 @@ async function fetchAiResponse(settings, requestBody, headers, endpoint, forceSt
     // 2. 发送请求
     let response;
     try { response = await fetch(endpoint, {
+        ovoTrace: { ...trace, chat: trace.chat || requestMeta?.chat, op: trace.op || requestMeta?.roundId },
         method: 'POST',
         headers: headers,
         body: JSON.stringify(requestBody),
@@ -882,7 +884,8 @@ const GEMINI_4_MODEL = /(?:^|[^a-z0-9])gemini-4(?=$|[^a-z0-9])/i;
 
 function getGeminiThinkingLevels(model) {
     const name = String(model || '').toLowerCase();
-    if (/(?:^|[^a-z0-9])gemini-4-argon(?=$|[^a-z0-9])/.test(name)) return ['low', 'medium', 'high'];
+    if (/(?:^|[^a-z0-9])gemini-4-(?:argon|carbon)(?=$|[^a-z0-9])/.test(name)) return ['low', 'medium', 'high'];
+    if (/(?:^|[^a-z0-9])gemini-4-(?:hydrogen|neon)(?=$|[^a-z0-9])/.test(name)) return ['low', 'medium', 'high', 'max'];
     if (!/gemini-3/.test(name)) return null;
     if (/gemini-3\.(?:7|8)-flash/.test(name) || /gemini-3\.1-pro/.test(name)) return ['low', 'medium', 'high'];
     if (/gemini-3-pro/.test(name)) return ['low', 'high'];
@@ -928,7 +931,9 @@ function applyNativeThinkingConfig(body, protocol, model, thinking) {
                     throw new Error(`${model || '当前 Gemini 模型'} 不支持思考等级“${level}”，请在思维链设置中选择兼容处理方式`);
                 }
             }
-            body.generationConfig.thinkingConfig = { thinkingLevel: isGemini4 ? level.toUpperCase() : level };
+            // 设置页的“最高”保存为 max，Gemini 4 原生接口使用 XHIGH。
+            if (isGemini4) level = level === 'max' ? 'XHIGH' : level.toUpperCase();
+            body.generationConfig.thinkingConfig = { thinkingLevel: level };
         }
         else if (!isGemini4) {
             const budgets = { minimal: 0, low: 1024, medium: 4096, high: 8192, max: 16384 };
@@ -1247,7 +1252,7 @@ async function submitImageRequest(endpoint, options, settings) {
     const attempt = settings._requestState;
     if (options.signal?.aborted) throw options.signal.reason;
     if (attempt) attempt.submitted = true;
-    const response = await fetch(endpoint, options);
+    const response = await fetch(endpoint, { ...options, ovoTrace: attempt?.trace || { path: '图片 › 生成图片' } });
     if (!response.ok) {
         if (attempt && [400, 401, 402, 403, 404, 405, 413, 415, 422, 429].includes(response.status)) attempt.submitted = false;
         return response;
@@ -1308,7 +1313,7 @@ async function readImageResponse(response, endpoint, headers, signal, provider) 
         for (const [key, value] of Object.entries(headers || {})) {
             if (/^(authorization|x-goog-api-key|x-api-key)$/i.test(key)) auth[key] = value;
         }
-        response = await fetch(query, { method: 'GET', headers: auth, redirect: 'error', cache: 'no-store', signal });
+        response = await fetch(query, { ovoTrace: { path: '图片 › 查询任务进度 › ' + provider }, method: 'GET', headers: auth, redirect: 'error', cache: 'no-store', signal });
         if (!response.ok) throw await _imageReadError(response, provider);
     }
 }
@@ -1695,7 +1700,8 @@ async function generateImageAttempt(generator, prompt, settings, signal, timeout
     }
 }
 
-async function generateImageDispatch(prompt, signal = null, context = null) {
+async function generateImageDispatch(prompt, signal = null, context = null, inspect = {}) {
+    const op = inspect.op || globalThis.ApiCallInspector?.operation();
     const generators = { gpt: generateGptImage, novelai: generateNovelAiImage, google: generateGoogleImage, stability: generateStabilityImage };
     const attempts = context == null ? getImageProviderOrder().map(provider => ({ provider, settings: {} }))
         : Array.isArray(context) ? context : [context];
@@ -1706,7 +1712,9 @@ async function generateImageDispatch(prompt, signal = null, context = null) {
     const timeoutMs = Number(db.imageGenTimeout) * 1000;
     const failures = [];
     for (const { provider, settings } of selected) {
-        const state = { submitted: false };
+        const state = { submitted: false, trace: { ...inspect, op,
+            path: (inspect.path || (context && !Array.isArray(context) ? '生图设置 › 测试生成' : '图片 › 生成图片')) + ' › ' + provider,
+            retry: failures.length ? '前一服务未接单，切换服务' : '' } };
         const label = IMAGE_PROVIDERS[provider].label;
         try {
             if (signal?.aborted) throw signal.reason;

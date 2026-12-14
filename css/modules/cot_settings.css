@@ -226,6 +226,119 @@
     text-overflow: ellipsis;
 }
 
+/* 思维链设置中四项回复选项的说明 */
+[data-cot-help], #cot-guide-dialog button {
+    appearance: none;
+    border: 0;
+    font-family: inherit;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+[data-cot-help] {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    gap: 4px;
+    min-height: 32px;
+    padding: 0 5px;
+    border-radius: 8px;
+    font-size: calc(12px * var(--app-font-scale, 1));
+    font-weight: 500;
+    color: var(--ovo-night-link, #426586);
+    background: transparent;
+    white-space: nowrap;
+}
+[data-cot-help]::before {
+    content: "i";
+    box-sizing: border-box;
+    width: 14px;
+    height: 14px;
+    border: 1.25px solid currentColor;
+    border-radius: 50%;
+    font: bold 11px/12px Georgia, serif;
+    text-align: center;
+}
+.cot-help-line { display: flex; align-items: center; gap: 5px; min-width: 0; }
+[data-cot-help]:hover, [data-cot-help]:active { background: var(--ovo-night-selected, #eaf1f8); }
+[data-cot-help]:focus-visible, #cot-guide-dialog button:focus-visible {
+    outline: 2px solid var(--ovo-night-link, #426586);
+    outline-offset: 1px;
+}
+#cot-guide-dialog {
+    box-sizing: border-box;
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    width: min(460px, calc(100% - 28px));
+    max-height: 82vh;
+    max-height: min(82dvh, 680px);
+    padding: 0;
+    border: none;
+    border-radius: 18px;
+    overflow: hidden;
+    background: var(--ovo-night-overlay, #fff);
+    color: var(--ovo-night-text, #223143);
+    font: inherit;
+    text-align: left;
+    box-shadow: 0 16px 48px #10243930;
+}
+#cot-guide-dialog[open] { display: flex; flex-direction: column; }
+#cot-guide-dialog::backdrop { background: var(--ovo-night-scrim, #101c2b70); }
+#cot-guide-dialog header {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 10px 10px 18px;
+    border-bottom: 1px solid var(--ovo-night-line, #e7ecf1);
+}
+#cot-guide-heading { margin: 0; color: inherit; font-size: calc(17px * var(--app-font-scale, 1)); line-height: 1.4; }
+.cot-guide-close {
+    flex: none;
+    width: 40px;
+    height: 40px;
+    font-size: 24px;
+    color: inherit;
+    background: transparent;
+    border-radius: 50%;
+}
+.cot-guide-scroll {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 16px 18px 18px;
+    font-size: calc(14px * var(--app-font-scale, 1));
+    line-height: 1.65;
+    overflow-wrap: anywhere;
+}
+.cot-guide-scroll:focus-visible { outline: 2px solid var(--ovo-night-link, #426586); outline-offset: -2px; }
+#cot-guide-intro {
+    margin: 0;
+    padding: 12px 14px;
+    border-radius: 10px;
+    background: var(--ovo-night-selected, #edf5fb);
+    color: var(--ovo-night-text, #224765);
+}
+.cot-guide-scroll dl { margin: 0; }
+.cot-guide-scroll dt { margin-top: 15px; font-weight: 600; }
+.cot-guide-scroll dd { margin: 3px 0 0; color: var(--ovo-night-secondary, #485869); }
+#cot-guide-dialog footer {
+    flex: none;
+    padding: 12px 18px;
+    border-top: 1px solid var(--ovo-night-line, #e7ecf1);
+}
+.cot-guide-done {
+    width: 100%;
+    min-height: 42px;
+    border-radius: 10px;
+    color: var(--ovo-night-text, #213f57);
+    background: var(--ovo-night-selected, #d7eaf5);
+    font-size: calc(15px * var(--app-font-scale, 1));
+    font-weight: 600;
+}
+
 .cot-config-row {
     flex-direction: column !important;
     align-items: stretch !important;

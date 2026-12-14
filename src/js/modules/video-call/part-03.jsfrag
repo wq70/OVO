@@ -277,7 +277,7 @@
                     }
                     active.synthesizing = true;
                     try {
-                        url = await service.synthesize(line.text, voice.voiceId, voice.language, { speed: voice.speed });
+                        url = await service.synthesize(line.text, voice.voiceId, voice.language, { speed: voice.speed, inspectAction: '通话 › 合成台词' });
                     } catch (error) {
                         if (error.name === 'AbortError') break;
                         failedSynthesis = true;
@@ -411,7 +411,7 @@
                             
                             try {
                                 if (typeof generateCallSummary === 'function') {
-                                    const summary = await generateCallSummary(this.state.currentChat, record.context);
+                                    const summary = await generateCallSummary(this.state.currentChat, record.context, '手动重新生成总结');
                                     
                                     if (summary) {
                                         // 1. 更新数据
@@ -714,7 +714,7 @@
             const voiceId = voiceConfig.voiceId;
             const language = voiceConfig.language;
             const speed = voiceConfig.speed;
-            const opts = speed != null ? { speed: speed } : {};
+            const opts = { speed: speed ?? undefined, inspectAction: '通话 › 播放台词', inspectChat:this.state.currentChat };
             if (session) {
                 const chat = this.state.currentChat;
                 opts.playKey = 'call:' + session.id;

@@ -330,6 +330,7 @@
         if (typeof renderChatList === 'function') renderChatList();
         if (chat.pokeTriggerReply !== false && typeof getAiReply === 'function' && typeof isGenerating !== 'undefined' && !isGenerating) {
             getAiReply(chat.id, chatType, false, false, false, false, {
+                inspectAction: source === 'couple_space' ? '情侣空间 › 拍一拍回复' : '拍一拍回复',
                 serverBackground: source !== 'couple_space' && !window.OvoTavernBridge?.context?.(chat, chatType)
             });
         }

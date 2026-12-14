@@ -117,7 +117,7 @@
         const callName = type === 'video' ? '视频通话' : '语音通话';
         const caller = isIncoming ? chat.realName : chat.myName;
         const opening = [{ role: 'user', content: caller ? `（${caller}发起的${callName}已接通。）` : `（${callName}已接通。）` }];
-        const aiPromise = this.requestCallText(opening, controller).catch(() => {
+        const aiPromise = this.requestCallText(opening, controller, '接通后生成开场白').catch(() => {
             if (!controller.signal.aborted) showToast('开场回复失败，请点头像重试');
             return null;
         });
@@ -125,7 +125,7 @@
         if (this.state.replyAbortController === controller) this.state.replyAbortController = null;
     },
 
-    requestCallText: async function(context, controller) {
+    requestCallText: async function(context, controller, inspectAction) {
         const { currentChat, callType, replyRequestId } = this.state;
         let timer;
         let text = '';
@@ -138,7 +138,7 @@
                 }, 300000);
             });
             const result = await Promise.race([
-                getCallReply(currentChat, callType, context, chunk => { text += chunk; }, { signal: controller.signal }),
+                getCallReply(currentChat, callType, context, chunk => { text += chunk; }, { signal: controller.signal, inspectAction }),
                 timeout
             ]);
             if (controller.signal.aborted || this.state.replyRequestId !== replyRequestId) return null;
@@ -436,7 +436,7 @@
         if (loadingEl) loadingEl.style.display = 'flex';
 
         try {
-            const result = await generateImageDispatch(parsed?.prompt || tags, signal, attempts);
+            const result = await generateImageDispatch(parsed?.prompt || tags, signal, attempts, { path: '视频通话 › 生成画面' });
             if (signal.aborted || this.state.currentChat !== callCharacter || !this.state.isCallActive) return null;
             if (result?.imageUrl) {
                 const session = this.callAudio;
@@ -681,7 +681,7 @@
             }
             const context = this.state.currentCallContext;
             const oldLength = context.length;
-            const fullText = await this.requestCallText(context.slice(0, replaceFrom), abortController);
+            const fullText = await this.requestCallText(context.slice(0, replaceFrom), abortController, replaceFrom < oldLength ? '手动重新生成' : '生成本轮回复');
             if (!fullText || !this.state.isCallActive || requestId !== this.state.replyRequestId) return;
 
             // 重回成功才替换。等待时若又发送了消息，保留新消息和原来的回复。

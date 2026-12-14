@@ -274,7 +274,7 @@ function setupCharacterTimezoneAssistant() {
                 { role: 'user', content: JSON.stringify({ 角色人设: persona, 参考世界书: references }) }
             ] };
             const raw = await fetchAiResponse(config, body, getApiConfigHeaders(config),
-                getApiConfigEndpoint(config, config.streamEnabled), false, { signal: request.signal, allowRoleFallback: false });
+                getApiConfigEndpoint(config, config.streamEnabled), false, { signal: request.signal, allowRoleFallback: false }, { path: '聊天设置 › 自动判断角色时区', chat: owner });
             if (pending !== request || owner.id !== currentChatId) return;
             const data = JSON.parse(raw.trim().replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i, '$1'));
             const zone = typeof data?.timezone === 'string' ? data.timezone.trim() : '';
@@ -2546,7 +2546,7 @@ function loadSettingsToSidebar() {
                     const origText = fetchModelsBtn.textContent;
                     fetchModelsBtn.textContent = '拉取中…';
                     try {
-                        const resp = await fetch(endpoint, { headers: { 'Authorization': `Bearer ${apiKey}` } });
+                        const resp = await fetch(endpoint, { ovoTrace: { path: '角色设置 › 读取模型列表' }, headers: { 'Authorization': `Bearer ${apiKey}` } });
                         if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
                         const json = await resp.json();
                         const models = (json.data || []).map(m => m.id).filter(Boolean).sort();

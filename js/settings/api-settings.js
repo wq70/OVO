@@ -297,7 +297,7 @@ function setupApiSettingsApp() {
 
         try {
             const headers = provider === 'gemini' ? {} : { Authorization: `Bearer ${apiKey}` };
-            const response = await fetch(endpoint, { method: 'GET', headers });
+            const response = await fetch(endpoint, { ovoTrace: { path: '接口设置 › 主模型 › 读取模型列表' }, method: 'GET', headers });
             
             if (!response.ok) {
                 const error = new Error(`网络响应错误: ${response.status}`);
@@ -594,7 +594,7 @@ async function requestMainApiTest(settings, text, signal) {
         ? { messages, generationConfig: { maxOutputTokens: 256 } }
         : { model: config.model, messages, max_tokens: 256, stream: false };
     const prepared = prepareAiProviderRequest(config, requestBody, getApiConfigHeaders(config), getApiConfigEndpoint(config));
-    const response = await fetch(prepared.endpoint, {
+    const response = await fetch(prepared.endpoint, { ovoTrace: { path: '接口设置 › 主模型 › 测试生成' },
         method: 'POST',
         headers: prepared.headers,
         body: JSON.stringify(prepared.body),
@@ -1034,7 +1034,7 @@ async function requestApiNodeModels(node) {
     endpoint = endpoint.replace(/\{model\}/g, encodeURIComponent(node.model || '')).replace(/\{key\}/g, encodeURIComponent(getRandomValue(node.key || '')));
     if (node.protocol === 'gemini' && !node.modelEndpoint) endpoint = `${node.url}/v1beta/models?key=${encodeURIComponent(getRandomValue(node.key))}`;
     const headers = buildApiNodeHeaders(node, node.protocol !== 'gemini');
-    const response = await fetch(endpoint, { headers });
+    const response = await fetch(endpoint, { ovoTrace: { path: '接口设置 › 节点 › 读取模型列表' }, headers });
     if (!response.ok) throw new Error(`HTTP ${response.status} ${await response.text()}`);
     const data = await response.json();
     return node.protocol === 'gemini' ? (data.models || []).map(item => item.name?.replace('models/', '')).filter(Boolean) : (data.data || data.models || []).map(item => item.id || item.name).filter(Boolean);
@@ -1056,7 +1056,7 @@ async function testApiNode(node) {
     if (node.protocol === 'anthropic' && !config.chatEndpoint) endpoint = `${config.url}/v1/messages`;
     if (node.protocol === 'gemini' && !config.chatEndpoint) endpoint = `${config.url}/v1beta/models/${encodeURIComponent(config.model)}:generateContent?key=${encodeURIComponent(getRandomValue(config.key))}`;
     const body = { model: config.model, messages: [{ role: 'user', content: '请只回复 OK' }], max_tokens: 8, stream: false };
-    await fetchAiResponse(config, body, headers, endpoint, false);
+    await fetchAiResponse(config, body, headers, endpoint, false, null, { path: '接口设置 › 测试节点连接', taskId: node.id });
 }
 
 // 提取为全局函数以便复用
@@ -1091,7 +1091,7 @@ window.fetchAndPopulateGptModels = async (showToastFlag = true) => {
     }
 
     try {
-        const resp = await fetch(endpoint, { headers: { 'Authorization': `Bearer ${apiKey}` } });
+        const resp = await fetch(endpoint, { ovoTrace: { path: '生图设置 › 读取模型列表' }, headers: { 'Authorization': `Bearer ${apiKey}` } });
         if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
         const json = await resp.json();
         const models = (json.data || []).map(m => m.id).filter(Boolean).sort();

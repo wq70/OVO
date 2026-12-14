@@ -465,7 +465,7 @@ function setupMemoryJournalScreen() {
                 ? db.summaryApiSettings
                 : db.apiSettings;
             apiConfig = typeof getApiConfigForFeature === 'function' ? getApiConfigForFeature('journal', apiConfig, chat) : apiConfig;
-            const rawContent = await requestJournalSummary(apiConfig, summaryPrompt);
+            const rawContent = await requestJournalSummary(apiConfig, summaryPrompt, undefined, [], chat);
             const journalData = parseJournalResponse(rawContent);
 
             const newJournal = {

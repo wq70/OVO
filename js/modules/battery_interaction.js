@@ -153,7 +153,7 @@ ${BilingualContent.prompt(chat, 'battery', '这一句角色内心独白；若使
 
             const endpoint = provider === 'gemini' ? `${url}/v1beta/models/${model}:generateContent?key=${getRandomValue(key)}` : `${url}/v1/chat/completions`;
             const headers = provider === 'gemini' ? {'Content-Type': 'application/json'} : {'Content-Type': 'application/json', 'Authorization': `Bearer ${key}`};
-            let responseText = await fetchAiResponse(batteryApiConfig, { model, messages: [{ role: 'user', content: systemPrompt }], temperature: 0.7, stream: false }, headers, endpoint, false);
+            let responseText = await fetchAiResponse(batteryApiConfig, { model, messages: [{ role: 'user', content: systemPrompt }], temperature: 0.7, stream: false }, headers, endpoint, false, null, { path: '电量互动 › 独立检查电量并生成回复', chat });
 
             // 3. 处理结果
             responseText = responseText.trim();

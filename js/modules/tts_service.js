@@ -271,7 +271,10 @@ const TTSService = {
         }
 
         if (!options.config && this.pendingSynthesis.has(cacheKey)) return this.pendingSynthesis.get(cacheKey);
-        const task = this._synthesizeAudio(cleanText, voiceId, language, speed, cfg, cacheKey, !!options.config);
+        const task = this._synthesizeAudio(cleanText, voiceId, language, speed, { ...cfg, _inspect: {
+            path: '语音 › ' + (options.inspectAction || (options.config ? '试听音色' : forUser ? '合成本人语音' : '合成角色语音')) + ' › ' + provider,
+            chat: options.inspectChat, taskId: voiceId, model: cfg.elevenModel || cfg.model
+        } }, cacheKey, !!options.config);
         if (!options.config) this.pendingSynthesis.set(cacheKey, task);
         try {
             return await task;
@@ -323,7 +326,7 @@ const TTSService = {
                     requestBody.language_boost = apiValue;
                 }
 
-                const response = await fetch(url, {
+                const response = await fetch(url, { ovoTrace: cfg._inspect,
                     method: 'POST',
                     headers: {
                         'Authorization': `Bearer ${cfg.apiKey}`,
@@ -406,7 +409,7 @@ const TTSService = {
         }
         let response;
         try {
-            response = await fetch('https://api.fish.audio/compat/v1/audio/speech', {
+            response = await fetch('https://api.fish.audio/compat/v1/audio/speech', { ovoTrace: cfg._inspect,
                 method: 'POST',
                 headers: { Authorization: `Bearer ${cfg.fishApiKey}`, 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
                 body: JSON.stringify(body), signal
@@ -452,7 +455,7 @@ const TTSService = {
     _synthesizeElevenLabs: async function(text, voiceId, language, speed, cfg, signal) {
         const body = { text, model_id: cfg.elevenModel || 'eleven_multilingual_v2', voice_settings: { speed } };
         if (language && language !== 'auto' && body.model_id !== 'eleven_multilingual_v2') body.language_code = language;
-        const response = await fetch(`${this._elevenBaseUrl(cfg)}/v1/text-to-speech/${encodeURIComponent(voiceId)}?output_format=mp3_44100_128`, {
+        const response = await fetch(`${this._elevenBaseUrl(cfg)}/v1/text-to-speech/${encodeURIComponent(voiceId)}?output_format=mp3_44100_128`, { ovoTrace: cfg._inspect,
             method: 'POST', headers: { 'xi-api-key': cfg.elevenApiKey, 'Content-Type': 'application/json', 'Accept': 'audio/mpeg' },
             body: JSON.stringify(body), signal
         });
@@ -473,7 +476,7 @@ const TTSService = {
             pages.add(next);
             const query = new URLSearchParams({ page_size: '100' });
             if (next) query.set('next_page_token', next);
-            const response = await fetch(`${this._elevenBaseUrl(cfg)}/v2/voices?${query}`, {
+            const response = await fetch(`${this._elevenBaseUrl(cfg)}/v2/voices?${query}`, { ovoTrace: { path: '语音 › 加载音色' },
                 headers: { 'xi-api-key': cfg.elevenApiKey }, signal
             });
             if (!response.ok) throw await this._elevenError(response);
@@ -518,7 +521,7 @@ const TTSService = {
             'X-Api-Resource-Id': cfg.volcResourceId,
             'X-Api-Request-Id': requestId
         };
-        const response = await fetch(cfg.volcUrl, { method: 'POST', headers, body: JSON.stringify(body), signal });
+        const response = await fetch(cfg.volcUrl, { ovoTrace: cfg._inspect, method: 'POST', headers, body: JSON.stringify(body), signal });
         if (!response.ok) {
             const detail = (await response.text()).slice(0, 240);
             const logId = response.headers.get('x-tt-logid');
@@ -667,6 +670,7 @@ const TTSService = {
         const configGeneration = this.configGeneration;
         try {
             const audioUrl = await this.synthesize(text, voiceId, language, options);
+            // 命中本机音频缓存时不会产生请求。
             if (generation !== this.playbackGeneration || configGeneration !== this.configGeneration || options.shouldPlay?.() === false) {
                 if (![...this.audioCache.values()].includes(audioUrl)) URL.revokeObjectURL(audioUrl);
                 return false;
@@ -836,6 +840,7 @@ const TTSService = {
 
     // 下载语音文件
     download: async function(text, voiceId, language, options = {}) {
+        options = { ...options, inspectAction: '下载语音前合成' };
         try {
             const audioUrl = await this.synthesize(text, voiceId, language, options);
             // 从 blob URL 获取 blob
