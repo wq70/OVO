@@ -193,6 +193,17 @@ if (!logicalHtml.includes(inspectorMarkup) || !inspectorIds.includes('api-call-i
     fail('Call inspector needs one mounted screen, scripts, styles and no duplicate legacy ledger');
 }
 const readingMarkup = read('src/html/screens/read-together.html');
+const postMarkup = read('src/html/screens/north-pole-post.html');
+const postIds = collectDocumentInfo(parseFragment(postMarkup)).ids;
+const postEngine = logicalInfo.scripts.indexOf('js/modules/north-pole-post/engine.js');
+const postUI = logicalInfo.scripts.indexOf('js/modules/north-pole-post/ui.js');
+if (!logicalHtml.includes(postMarkup) || !postIds.includes('north-pole-post-app')
+    || nearestScreenId(findNodeById(logicalDocument, 'np-main')) !== 'north-pole-post-app'
+    || findNodeById(logicalDocument, 'np-modal')?.tagName !== 'dialog'
+    || !logicalInfo.styles.includes('css/modules/north-pole-post.css') || postEngine < 0 || postUI <= postEngine
+    || postIds.some(id => logicalInfo.ids.filter(value => value === id).length !== 1)) {
+    fail('North Pole Post needs a single screen, a letter dialog and its engine before the UI');
+}
 const coupleSpaceMarkup = read('src/html/screens/couple-space.html');
 const coupleSpaceIds = collectDocumentInfo(parseFragment(coupleSpaceMarkup)).ids;
 if (!logicalHtml.includes(coupleSpaceMarkup)
@@ -220,6 +231,7 @@ if (!logicalHtml.includes(relationshipMarkup) || relationshipEntry?.tagName !== 
 }
 // Compare the surrounding application against the same baseline as before.
 const protectedDocument = parse(logicalHtml.replace(inspectorMarkup, '')
+    .replace(postMarkup, '').replace('<link rel="stylesheet" href="css/modules/north-pole-post.css">', '')
     .replace('<link rel="stylesheet" href="css/tools/api-call-inspector.css">', '')
     .replace('<h3 class="token-diagnostic-heading">自检与模拟</h3>', '<h3 class="token-diagnostic-heading">请求记录</h3><div id="token-request-ledger" class="token-method"></div><h3 class="token-diagnostic-heading">自检与模拟</h3>')
     .replace(momentsMarkup, '').replace(relationshipMarkup, '').replace(readingMarkup, '').replace(coupleSpaceMarkup, '')
@@ -962,7 +974,7 @@ const decemberReleaseIdCounts = new Map([
 if (![protectedDomSignature, preexistingWorkspaceDomSignature, settingsRedesignDomSignature, worldBookRedesignDomSignature, wallpaperRedesignDomSignature, worldBookShelfLayoutDomSignature, groupedWorldBookDomSignature, cotDefaultOptionsDomSignature, cotAutomaticPrefillDomSignature, cotPresetGroupsDomSignature, cotSettingsDomSignature, worldBookEntryReaderDomSignature, worldBookAuthorDomSignature, worldBookCategorySearchDomSignature, nightThemeDomSignature, momentsRetirementDomSignature, locationSharingDomSignature, locationProviderSettingsDomSignature, locationDirectSettingsDomSignature, chatSettingsWithoutProfileHeadingsDomSignature, mainApiAutosaveDomSignature, locationSourcePickerDomSignature, chatStyleSearchDomSignature, chatSettingsDisclosureDomSignature].includes(actualDomSignature) && !decemberReleaseIdCounts.has(actualDomSignature)) {
     fail(`Assembled non-script DOM differs from the protected release structure: ${actualDomSignature}`);
 }
-const textualIds = [...logicalHtml.replace(inspectorMarkup, '<div id="token-request-ledger"></div>').replace(momentsMarkup, '').replace(relationshipMarkup, '').replace(coupleSpaceMarkup, '').matchAll(/\bid\s*=\s*["']([^"']+)["']/gi)]
+const textualIds = [...logicalHtml.replace(inspectorMarkup, '<div id="token-request-ledger"></div>').replace(momentsMarkup, '').replace(relationshipMarkup, '').replace(coupleSpaceMarkup, '').replace(postMarkup, '').matchAll(/\bid\s*=\s*["']([^"']+)["']/gi)]
     .map(match => match[1]).filter(id => id !== relationshipEntryId);
 if (textualIds.includes(cotSaveButtonId)) fail('Unexpected manual save button for CoT scene settings');
 if (textualIds.filter(id => id === chatForwardId).length !== 1) fail('Expected one chat forward switch');

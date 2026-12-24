@@ -91,6 +91,8 @@ const defaultWidgetSettings = {
     bottomRight: { emoji: '🥛', text: '.☘︎ ˖+×+.' }
 };
 
+// 暂时关闭邮局入口时改为 false，保留本机的信件和纪念册。
+const NORTH_POLE_POST_ENABLED = true;
 const HOME_PLACEHOLDER_APPS = {
     'api-call-inspector-screen': { name: '调用记录', url: './assets/home-icons/api-call-inspector.svg' },
     'couple-space-app': { name: '情侣空间', url: './assets/home-icons/couple-space.png' },
@@ -98,7 +100,10 @@ const HOME_PLACEHOLDER_APPS = {
     'watch-together-app': { name: '一起看', url: './assets/home-icons/watch-together.png' },
     'script-app': { name: '剧本', url: './assets/home-icons/alternate-movie-ghost.png' },
     'arcade-app': { name: '游戏厅', url: './assets/home-icons/alternate-double-hearts.png' },
-    'observatory-app': { name: '观星台', url: './assets/home-icons/alternate-curious-rabbit.png' }
+    'observatory-app': { name: '观星台', url: './assets/home-icons/alternate-curious-rabbit.png' },
+    ...(NORTH_POLE_POST_ENABLED ? {
+        'north-pole-post-app': { name: '邮局', url: './assets/home-icons/chan-70.png' }
+    } : {})
 };
 
 const legacyHomeImageUrls = new Map();
@@ -233,6 +238,18 @@ if (typeof window !== 'undefined') window.globalSettingKeysForBackup = globalSet
 
 const appVersion = "6.9.6";
 const updateLog = [
+    {
+        version: "6.9.6",
+        date: "2026-12-24",
+        revision: "2026-12-24.1",
+        presentation: "north-pole-2026",
+        notes: [
+            "## 圣诞更新 · 北极邮局",
+            "北极邮局诚邀你和最想见的那个人，在壁炉旁写下圣诞愿望。",
+            "点桌面上的「邮局」，选好同行人，一起写信、挂圣诞袜，再拆开回信和礼物。",
+            "12 月 24 日寄信，25 日零点后就能收信。25 日或更晚才来，也能从平安夜的故事开始，当天就能收信。"
+        ]
+    },
     {
         version: "6.9.6",
         date: "2026-12-14",

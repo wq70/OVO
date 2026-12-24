@@ -2084,3 +2084,393 @@ body.night-mode-active .ovo-self-backup {
 .ovo-backup-record small {
     font-size: .81rem;
 }
+
+/* 仅本次北极邮局更新使用。普通版本公告仍沿用原样式和倒计时。 */
+#christmas-update-modal {
+    --xmas-serif: "STSong", "Songti SC", SimSun, "Noto Serif CJK SC", serif;
+    --xmas-plain: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    position: fixed;
+    inset: 0;
+    width: min(100%, 408px);
+    max-width: 100%;
+    height: fit-content;
+    max-height: 100vh;
+    max-height: 100dvh;
+    container-type: inline-size;
+    isolation: isolate;
+    box-sizing: border-box;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+    padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px);
+    border: 0;
+    margin: auto;
+    color-scheme: light;
+    font: 14px/1.5 var(--xmas-plain);
+    color: #ffe6b7;
+    background: transparent;
+    text-align: center;
+    -webkit-text-size-adjust: 100%;
+}
+
+#christmas-update-modal::backdrop {
+    background: radial-gradient(ellipse at 50% 30%, #324866b0, transparent 58%),
+        linear-gradient(160deg, #091a32dc, #101b2ef2 65%, #0c1627ed);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+}
+
+#christmas-update-modal * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+}
+
+#christmas-update-modal button {
+    font: inherit;
+    appearance: none;
+    border: 0;
+    background: none;
+    margin: 0;
+    padding: 0;
+    color: inherit;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+#christmas-update-modal button:focus-visible {
+    outline: 2px solid #fff1c6;
+    outline-offset: 2px;
+}
+
+#christmas-update-modal .xmas-visit:focus-visible {
+    outline-color: #68211b;
+}
+
+#christmas-update-modal .xmas-constellation {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: -1;
+    overflow: hidden;
+    mask-image: linear-gradient(#000 60%,#0003);
+}
+
+#christmas-update-modal .xmas-constellation i {
+    position: absolute;
+    width: var(--sz);
+    height: var(--sz);
+    border-radius: 50%;
+    background: #ffedc8;
+    box-shadow: 0 0 5px #fff6d369;
+    animation: xmas-glint 4.3s ease-in-out infinite alternate;
+}
+
+#christmas-update-modal .xmas-constellation .xmas-spark {
+    clip-path: polygon(50% 0,58% 39%,88% 20%,65% 45%,100% 50%,65% 55%,88% 80%,58% 61%,50% 100%,42% 61%,12% 80%,35% 55%,0 50%,35% 45%,12% 20%,42% 39%);
+    height: calc(var(--sz)*1.3);
+    background: #ffeabb;
+}
+
+#christmas-update-modal .xmas-piece {
+    width: 88%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    position: relative;
+    margin: 18px auto 10px;
+    font-family: var(--xmas-serif);
+    animation: xmas-enter .7s cubic-bezier(.18,.75,.36,1) both;
+}
+
+#christmas-update-modal .xmas-close {
+    position: absolute;
+    right: 6px;
+    top: calc(6px + env(safe-area-inset-top, 0px));
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    color: #fff6e5d4;
+    z-index: 4;
+    border-radius: 50%;
+}
+
+#christmas-update-modal .xmas-close svg {
+    width: 26px;
+    height: 26px;
+    stroke: currentColor;
+    stroke-width: 1.25;
+    fill: none;
+}
+
+#christmas-update-modal .xmas-overline {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    justify-content: center;
+    font: 500 clamp(11px,3.2cqw,13px)/1.5 var(--xmas-serif);
+    letter-spacing: .21em;
+    margin: 0 0 3cqw;
+    text-shadow: 0 1px 8px #ffe2a436;
+}
+
+#christmas-update-modal .xmas-overline::before,#christmas-update-modal .xmas-overline::after {
+    content: "";
+    width: 10cqw;
+    height: 1px;
+    background: linear-gradient(90deg,transparent,#ffe1a3);
+}
+
+#christmas-update-modal .xmas-overline::after {
+    transform: scaleX(-1);
+}
+
+#christmas-update-modal .xmas-ball {
+    position: relative;
+    isolation: isolate;
+    width: 69cqw;
+    height: 69cqw;
+    z-index: 3;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    transform-origin: 50% 93%;
+    user-select: none;
+    outline-offset: 3px;
+    touch-action: manipulation;
+}
+
+#christmas-update-modal .xmas-ball[hidden] { display: none; }
+#christmas-update-modal .xmas-ball[hidden] + .xmas-card { margin-top: 10px; }
+
+#christmas-update-modal .xmas-ball:before {
+    content: "";
+    position: absolute;
+    inset: 9% 15% 14%;
+    background: #fcdb952f;
+    box-shadow: 0 0 55px 12px #b6d6ff42,0 0 35px 5px #fff4c747;
+    border-radius: 50%;
+    z-index: -1;
+}
+
+#christmas-update-modal .xmas-ball:after {
+    content: "";
+    position: absolute;
+    left: 16%;
+    width: 68%;
+    bottom: -1%;
+    height: 7%;
+    background: radial-gradient(ellipse,#451d09a1,transparent 72%);
+    filter: blur(3px);
+    z-index: -1;
+}
+
+#christmas-update-modal .xmas-ball img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    pointer-events: none;
+    filter: drop-shadow(0 5px 4px #441c1445);
+}
+
+#christmas-update-modal .xmas-snow {
+    position: absolute;
+    top: 1%;
+    left: 11.5%;
+    width: 76.5%;
+    height: 69%;
+    border-radius: 50% 50% 32% 32% / 56% 56% 42% 42%;
+    pointer-events: none;
+}
+
+#christmas-update-modal .xmas-lights {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(ellipse 10% 11% at 36.8% 43%,#ffe58ac9,transparent),radial-gradient(ellipse 10% 11% at 64% 43%,#ffe58ac9,transparent),radial-gradient(circle at 50% 31%,#fffbb6,#ffad3b70 5%,transparent 13%);
+    mix-blend-mode: screen;
+    opacity: .22;
+    transition: opacity .6s;
+}
+
+#christmas-update-modal .lit .xmas-lights {
+    opacity: 1;
+}
+
+#christmas-update-modal .xmas-card {
+    position: relative;
+    width: 100%;
+    margin-top: -11cqw;
+    padding: 14.5cqw 4.9cqw 5.1cqw;
+    border-radius: 22px 22px 30px 30px;
+    box-shadow: 0 14px 30px #04071252,0 1px 0 #ffe8b0 inset,0 0 0 1px #8c5b33;
+    isolation: isolate;
+    color: #49251b;
+    background-color: #fff1d4;
+    background-image: radial-gradient(ellipse at 47% 42%,#fffcf3,#f5e6cb 87%,#e6c998);
+}
+
+#christmas-update-modal .xmas-card:before {
+    content: "";
+    pointer-events: none;
+    position: absolute;
+    inset: 6px;
+    border: 1px solid #b98641;
+    border-radius: 17px 17px 25px 25px;
+    box-shadow: inset 0 0 0 3px #f6eacd,inset 0 0 0 4px #be915950;
+    z-index: -1;
+}
+
+#christmas-update-modal .xmas-grain {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: .12;
+    mix-blend-mode: multiply;
+    border-radius: inherit;
+    pointer-events: none;
+    z-index: -1;
+}
+
+#christmas-update-modal .xmas-bough {
+    position: absolute;
+    width: 17.3cqw;
+    height: auto;
+    left: 3.7cqw;
+    top: 3.3cqw;
+    color: #476147;
+    overflow: visible;
+}
+
+#christmas-update-modal .xmas-bough.right {
+    transform: scaleX(-1);
+    left: auto;
+    right: 3.7cqw;
+}
+
+#christmas-update-modal .xmas-card h2 {
+    font: 700 clamp(20px,6.27cqw,25px)/1.35 var(--xmas-serif);
+    letter-spacing: .025em;
+    color: #80241c;
+    text-wrap: balance;
+    margin: 0;
+    padding: 0;
+}
+
+#christmas-update-modal .xmas-copy {
+    font: 500 clamp(13px,3.74cqw,15px)/1.85 var(--xmas-serif);
+    margin: 2.2cqw auto 0;
+    letter-spacing: .018em;
+    color: #49291c;
+    text-wrap: balance;
+}
+
+#christmas-update-modal .xmas-orn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    justify-content: center;
+    margin: 2.2cqw auto 1.7cqw;
+    color: #ac7b3b;
+}
+
+#christmas-update-modal .xmas-orn:before,#christmas-update-modal .xmas-orn:after {
+    content: "";
+    height: 1px;
+    width: 28%;
+    background: linear-gradient(90deg,transparent,#bd8c4a);
+}
+
+#christmas-update-modal .xmas-orn:after {
+    transform: scaleX(-1);
+}
+
+#christmas-update-modal .xmas-hint {
+    font: 400 clamp(12px,3.34cqw,13.5px)/1.64 var(--xmas-plain);
+    margin: 0 0 3.7cqw;
+    letter-spacing: .01em;
+    color: #75513b;
+    text-wrap: balance;
+}
+
+#christmas-update-modal .xmas-visit {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 93%;
+    min-height: clamp(46px,13cqw,53px);
+    margin: auto;
+    gap: 12px;
+    border-radius: 100px;
+    background: linear-gradient(175deg,#a7312e 0%,#8e191e 50%,#74151b 100%);
+    box-shadow: 0 3px 9px #84311735,0 1px #b15c4d inset,0 -2px #60131775 inset;
+    color: #fff6df;
+    font: 600 clamp(16px,4.45cqw,18px) var(--xmas-serif);
+    letter-spacing: .13em;
+    transition: filter .2s,transform .2s;
+}
+
+#christmas-update-modal .xmas-visit:before {
+    content: "";
+    position: absolute;
+    inset: 4px;
+    border: 1px solid #e6b769b0;
+    border-radius: inherit;
+}
+
+#christmas-update-modal .xmas-visit svg {
+    width: 24px;
+    stroke: #ffda98;
+    fill: none;
+    stroke-width: 1.4;
+}
+
+#christmas-update-modal .xmas-visit:hover {
+    filter: brightness(1.1);
+}
+
+#christmas-update-modal .xmas-visit:active {
+    transform: scale(.98);
+}
+
+#christmas-update-modal .xmas-later {
+    min-width: 120px;
+    min-height: 45px;
+    margin-top: 1.3cqw;
+    font: 400 14px var(--xmas-plain);
+    color: #f4ebdb;
+    letter-spacing: .11em;
+    text-shadow: 0 2px 5px #15202a;
+}
+
+#christmas-update-modal .xmas-later:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+}
+
+@container (max-width: 308px) {
+    #christmas-update-modal .xmas-card { padding-inline: 4cqw; }
+    #christmas-update-modal .xmas-card h2 { font-size: 18.5px; }
+    #christmas-update-modal .xmas-copy { font-size: 12.7px; letter-spacing: 0; }
+}
+
+@keyframes xmas-glint {
+    50% { opacity: .2; }
+    100% { opacity: .95; }
+}
+
+@keyframes xmas-enter {
+    from { opacity: 0; transform: translateY(10px) scale(.98); }
+    to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #christmas-update-modal .xmas-piece,
+    #christmas-update-modal .xmas-constellation i { animation: none; }
+    #christmas-update-modal button,
+    #christmas-update-modal .xmas-lights { transition: none; }
+}

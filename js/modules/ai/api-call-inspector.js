@@ -273,7 +273,9 @@
     const method = (options?.method || req?.method || 'GET').toUpperCase();
     const url = new URL(req?.url || input, location.href);
     if (!/^https?:$/.test(url.protocol)) return;
-    const raw = options?.body;
+    // 私人信件的正文不能进入发送快照、来源匹配或历史导出。只留下模型、状态和用量。
+    const postal = meta?.northPoleLetter === true;
+    const raw = postal ? undefined : options?.body;
     const path = url.pathname;
     if (!meta && !(/\/models\/?$/i.test(path) || method === 'POST' && /\/(?:chat\/completions|completions|responses|messages|embeddings|rerank|images\/(?:generations|edits)|audio\/(?:speech|transcriptions)|text-to-speech|t2a_v2|generate-image|videos)\/?$|:(?:streamGenerateContent|generateContent|embedContent|batchEmbedContents|predictLongRunning)$/i.test(path))) return;
     meta ||= {};
@@ -295,12 +297,12 @@
       query: meta.query ?? (method === 'GET' || queryKinds.test(feature) || (!!meta.tool && meta.tool.method !== 'tools/call')),
       status:null, ok:null, duration:null, files:[], input:'', output:''
     };
-    record.input = describeInput(raw,clean,record);
+    record.input = postal ? '[北极邮局 · 私人信件已隐藏]' : describeInput(raw,clean,record);
     if (record.files.length) {
       record.reading=true;
       Promise.all(record.files.map(digestFile)).finally(()=>{ delete record.reading; finishIfReady(); });
     }
-    if (raw == null && req?.body) {
+    if (!postal && raw == null && req?.body) {
       record.reading = true;
       req.clone().text().then(text => { record.input = clean(text); }, () => { record.input = '[请求副本读取失败]'; })
         .finally(() => { delete record.reading; finishIfReady(); });
@@ -327,10 +329,23 @@
       try {
         if (error) {
           record.ok = false;
-          record.error = clean(error.name === 'AbortError' ? '已取消，是否计费未知' : error.message || error);
+          record.error = clean(error.name === 'AbortError' ? '已取消，是否计费未知' :
+            postal ? '北极邮局请求未完成，是否计费未知' : error.message || error);
         } else {
           record.status = response.status;
           record.ok = response.ok;
+          if (postal) {
+            // pending 已可供界面读取。原文只在临时对象中解析，连异常回显也不能写进 record。
+            const metrics = { files: [] };
+            await collect(metrics,response.clone(),clean);
+            if (metrics.usage) record.usage = metrics.usage;
+            if (!response.ok || metrics.error) {
+              record.error = '北极邮局请求未成功，错误正文已隐藏';
+              record.ok = false;
+            }
+            record.output = '[北极邮局 · 私人信件已隐藏]';
+            return;
+          }
           record.providerId = clean(['x-request-id','request-id','x-tt-logid','x-goog-request-id','x-trace-id'].map(h=>response.headers.get(h)).find(Boolean));
           await collect(record,response.clone(),clean);
           if (response.ok && meta.legacyResult) {

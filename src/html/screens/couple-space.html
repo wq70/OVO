@@ -11,7 +11,6 @@
                 <symbol id="couple-icon-photo" viewBox="0 0 24 24"><rect x="5" y="3" width="16" height="15" rx="2"/><path d="M2 8v11a2 2 0 0 0 2 2h12M5 15l5-5 4 4 2-2 5 4"/><circle cx="16" cy="7" r="1"/></symbol>
                 <symbol id="couple-icon-save" viewBox="0 0 24 24"><path d="M6 4h12v17l-6-4-6 4V4Z"/><path d="m9 10 2 2 4-4"/></symbol>
                 <symbol id="couple-icon-camera" viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3Z"/><circle cx="12" cy="13" r="4"/></symbol>
-                <symbol id="couple-icon-poll" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 16v-4m4 4V8m4 8v-6"/></symbol>
                 <symbol id="couple-icon-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
                 <symbol id="couple-icon-home" viewBox="0 0 24 24"><path d="m3 11 9-8 9 8M5 10v10h14V10m-9 10v-6h4v6m2-14V4h3v5"/></symbol>
                 <symbol id="couple-icon-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m16 8-2 6-6 2 2-6Z"/></symbol>
@@ -69,23 +68,37 @@
                         <button type="button" data-couple-action="settings"><span class="couple-tile-icon couple-peach"><svg><use href="#couple-icon-heart"/></svg></span><strong>聊天设置</strong><small>拍一拍等</small></button>
                         <button type="button" data-couple-action="compose" aria-haspopup="dialog"><span class="couple-tile-icon couple-neutral"><svg><use href="#couple-icon-more"/></svg></span><strong>更多互动</strong><small>图片和投票</small></button>
                     </div>
-                    <div class="couple-duo">
-                        <section class="couple-card couple-photo-card" aria-labelledby="couple-photo-title">
-                            <div class="couple-card-head"><h2 id="couple-photo-title"><svg><use href="#couple-icon-camera"/></svg>最近照片</h2><time data-couple-field="photo-date"></time></div>
-                            <button type="button" class="couple-polaroid" data-couple-action="photos" aria-haspopup="dialog" aria-label="打开聊天相册">
-                                <span class="couple-photo-preview" data-couple-field="photo"></span>
-                                <span class="couple-photo-caption" data-couple-field="photo-caption">还没有聊天照片</span>
-                            </button>
-                            <button type="button" class="couple-soft-button" data-couple-action="send-photo">发一张照片</button>
-                        </section>
-                        <section class="couple-card couple-poll-card" aria-labelledby="couple-poll-title">
-                            <div>
-                                <div class="couple-card-head"><h2 id="couple-poll-title" class="couple-amber">双人问答</h2><svg class="couple-poll-decoration" aria-hidden="true"><use href="#couple-icon-poll"/></svg></div>
-                                <p class="couple-poll-question" data-couple-field="poll-question">下一次约会，想做什么？</p>
-                                <p class="couple-poll-note" data-couple-field="poll-note">用聊天投票一起做决定</p>
+                    <div class="couple-feature-grid">
+                        <section class="couple-card couple-feature-card couple-room-card" aria-labelledby="couple-room-title">
+                            <h2 id="couple-room-title"><svg aria-hidden="true"><use href="#couple-icon-home"/></svg>一起布置小窝</h2>
+                            <div class="couple-room-scene" role="img" aria-label="小窝里有一扇窗，木桌上摆着台灯、几本书和一颗雪花玻璃球">
+                                <span class="couple-room-window" aria-hidden="true"></span>
+                                <span class="couple-room-frame" aria-hidden="true"><svg><use href="#couple-icon-heart"/></svg></span>
+                                <span class="couple-room-table" aria-hidden="true"></span>
+                                <span class="couple-room-books" aria-hidden="true"></span>
+                                <span class="couple-room-lamp" aria-hidden="true"></span>
+                                <span class="couple-room-globe" aria-hidden="true"></span>
                             </div>
-                            <div class="couple-poll-footer"><span class="couple-poll-icon couple-amber"><svg><use href="#couple-icon-chat"/></svg></span><span class="couple-poll-description"><strong>聊天投票</strong><small data-couple-field="poll-status">一起选</small></span><button type="button" class="couple-dark-button" data-couple-action="poll" data-couple-field="poll-button">去提问</button></div>
                         </section>
+                        <section class="couple-card couple-feature-card couple-agreement-card" aria-labelledby="couple-agreement-title">
+                            <h2 id="couple-agreement-title"><svg aria-hidden="true"><use href="#couple-icon-book"/></svg>两个人的约定</h2>
+                            <div class="couple-agreement-note">
+                                <span>周六晚上</span>
+                                <p>一起看电影</p>
+                            </div>
+                        </section>
+                        <section class="couple-card couple-feature-card couple-mail-card" aria-labelledby="couple-mail-title">
+                            <h2 id="couple-mail-title"><svg aria-hidden="true"><use href="#couple-icon-clock"/></svg>未来信箱</h2>
+                            <div class="couple-mail-note">
+                                <span class="couple-mail-envelope" aria-hidden="true"><svg><use href="#couple-icon-heart"/></svg></span>
+                                <p><time datetime="01-01">元旦</time>拆开</p>
+                            </div>
+                        </section>
+                    </div>
+                    <!-- The existing render function still updates these fields during the static preview. -->
+                    <div hidden>
+                        <span data-couple-field="photo"></span><span data-couple-field="photo-caption"></span><span data-couple-field="photo-date"></span>
+                        <span data-couple-field="poll-question"></span><span data-couple-field="poll-note"></span><span data-couple-field="poll-status"></span><span data-couple-field="poll-button"></span>
                     </div>
                     <section class="couple-card couple-journal" aria-labelledby="couple-journal-title">
                         <div class="couple-card-head"><h2 id="couple-journal-title"><svg><use href="#couple-icon-book"/></svg>我们的手账本</h2><button type="button" data-couple-action="journal">查看全部 <svg><use href="#couple-icon-next"/></svg></button></div>

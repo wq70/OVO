@@ -756,6 +756,206 @@ function createTutorialUpdateDialog(trigger) {
     return overlay;
 }
 
+// 更新弹窗和普通公告共用同一条已读记录，不改动邮局存档。
+function markUpdateAsRead(log) {
+    localStorage.setItem('lastSeenVersion', appVersion);
+    localStorage.setItem('lastSeenUpdateLogRevision', log.revision || '');
+}
+
+function animateChristmasGlobe(dialog) {
+    const stars = dialog.querySelector('.xmas-constellation');
+    const accents = [[12, 18], [15, 8], [81, 15], [88, 29], [16, 38], [79, 5], [8, 50]];
+    for (let i = 0; i < 68; i++) {
+        const star = document.createElement('i');
+        const accent = accents[i];
+        if (accent) star.className = 'xmas-spark';
+        const [x, y] = accent || [(i * 67.92) % 99, (i * 17.11) % 92];
+        star.style.left = x + '%';
+        star.style.top = y + '%';
+        star.style.setProperty('--sz', (accent ? 8 + i % 3 * 4 : 1 + i % 9 / 6) + 'px');
+        star.style.opacity = accent ? .86 : .34 + i % 6 * .1;
+        star.style.animationDelay = -i * .117 + 's';
+        stars.appendChild(star);
+    }
+
+    const globe = dialog.querySelector('[data-xmas="globe"]');
+    const canvas = globe.querySelector('canvas');
+    const ctx = canvas.getContext('2d');
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    const { width, height } = canvas;
+    // 平时只落少量雪，轻触时扬起第二层，逐渐落回球底。
+    const flakes = Array.from({ length: 148 }, (_, i) => ({
+        x: Math.random() * width, y: Math.random() * height, vx: 0, vy: 0,
+        radius: .8 + Math.random() * 2.8, speed: 15 + Math.random() * 46,
+        phase: i * .56, alpha: .4 + Math.random() * .6
+    }));
+    let frame, tilt, glowTimer, previous = 0, shaken = -3000;
+    function draw(now) {
+        if (!ctx || !dialog.open || globe.hidden) return;
+        const dt = Math.min(.045, (now - previous) / 1000);
+        previous = now;
+        const burst = Math.max(0, 1 - (now - shaken) / 2700);
+        ctx.clearRect(0, 0, width, height);
+        ctx.fillStyle = '#fffdfa';
+        for (let i = 0; i < (burst ? flakes.length : 56); i++) {
+            const p = flakes[i];
+            p.vy += (p.speed - p.vy) * dt * 3.5;
+            p.vx *= Math.exp(-dt * 2.4);
+            p.y += p.vy * dt;
+            p.x += (Math.cos(now * .0015 + p.phase) * 11 + p.vx) * dt;
+            if (p.y > height + 4) { p.y = -4; p.x = Math.random() * width; }
+            if (p.y < 0 && p.vy < 0) { p.y = 1; p.vy *= -.27; }
+            if (p.x > width - 2 || p.x < 2) {
+                p.vx *= -.7;
+                p.x = Math.min(width - 2, Math.max(2, p.x));
+            }
+            ctx.globalAlpha = p.alpha * (i >= 56 ? Math.min(1, burst * 2) : 1);
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        if (!reduced.matches) frame = requestAnimationFrame(draw);
+    }
+    function shake() {
+        globe.classList.add('lit');
+        clearTimeout(glowTimer);
+        glowTimer = setTimeout(() => globe.classList.remove('lit'), 3400);
+        if (reduced.matches) return;
+        shaken = performance.now();
+        tilt?.cancel();
+        tilt = globe.animate?.([0, -5, 4, -2, 0].map(n => ({ transform: 'rotate(' + n + 'deg)' })),
+            { duration: 650, easing: 'ease-in-out' });
+        for (const p of flakes) {
+            p.vy = -60 - Math.random() * 590;
+            p.vx = (Math.random() - .5) * 500;
+        }
+    }
+    draw(performance.now());
+    return {
+        shake,
+        stop() {
+            cancelAnimationFrame(frame);
+            clearTimeout(glowTimer);
+            tilt?.cancel();
+        }
+    };
+}
+
+function showChristmasUpdate(log) {
+    const opens = new Date(2026, 11, 24).getTime();
+    const christmas = new Date(2026, 11, 25).getTime();
+    const after = new Date(2026, 11, 26).getTime();
+    if (!NORTH_POLE_POST_ENABLED || document.getElementById('christmas-update-modal')) return;
+    if (Date.now() < opens) {
+        // 手机可能一直保留着前一天的页面，回到前台时再判断一次。
+        document.addEventListener('visibilitychange', function onResume() {
+            if (document.hidden || Date.now() < opens) return;
+            document.removeEventListener('visibilitychange', onResume);
+            if (updateLog[0] === log) showChristmasUpdate(log);
+        });
+        return;
+    }
+    if (localStorage.getItem('lastSeenVersion') === appVersion &&
+        localStorage.getItem('lastSeenUpdateLogRevision') === log.revision) return;
+
+    const previous = document.activeElement;
+    const dialog = document.createElement('dialog');
+    dialog.id = 'christmas-update-modal';
+    dialog.setAttribute('aria-labelledby', 'christmas-update-title');
+    dialog.setAttribute('aria-describedby', 'christmas-update-copy christmas-update-hint');
+    dialog.innerHTML = `
+        <div class="xmas-constellation" aria-hidden="true"></div>
+        <button type="button" data-xmas="close" class="xmas-close" aria-label="关闭更新弹窗"><svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12.6" opacity=".5"/><path d="m10 10 8 8m0-8-8 8"/></svg></button>
+        <article class="xmas-piece">
+          <div class="xmas-overline">OVO · 圣诞更新</div>
+          <button type="button" class="xmas-ball" data-xmas="globe" aria-label="轻触雪景球，点亮窗灯，让雪花飞起来">
+            <img src="./assets/north-pole-post/update-globe.webp" alt="玻璃雪景球里的北极邮局，门前有两行脚印" draggable="false">
+            <span class="xmas-lights"></span><canvas class="xmas-snow" width="450" height="410" aria-hidden="true"></canvas>
+          </button>
+          <div class="xmas-card">
+            <svg class="xmas-grain" aria-hidden="true"><filter id="xmas-grain"><feTurbulence type="fractalNoise" baseFrequency=".82" numOctaves="3" stitchTiles="stitch"/></filter><rect filter="url(#xmas-grain)" width="100%" height="100%"/></svg>
+            <svg class="xmas-bough" viewBox="0 0 78 66" aria-hidden="true">
+              <g id="xmas-sprig" fill="none" stroke="currentColor" stroke-linecap="round">
+                <path d="M67 3Q15 7 5 58M11 39Q26 22 46 24M19 26Q25 13 22 5" stroke-width="1.6"/>
+                <path d="M50 6L58 1M43 8 49 2M38 10 43 3M32 14 34 4M25 20 25 6M22 22 17 9M19 29 11 16M13 35 7 23M9 42 2 31M7 47 1 40M6 51 1 48M52 6 63 10M45 8 56 13M39 10 50 16M34 13 41 18M27 17 35 21M13 38 25 38M9 44 24 41M7 49 18 46M6 54 14 50M24 28 31 35M32 25 39 32M37 24 48 28" stroke-width="1.5"/>
+                <g fill="#a22925" stroke="#7a251a" stroke-width=".5"><circle cx="16" cy="23" r="4"/><circle cx="25" cy="20" r="4.3"/><circle cx="23" cy="28" r="4"/></g>
+                <path stroke="#ffe3ab" stroke-width="1.4" d="m14 22 1-1m8-2 1-1m-3 9 1-1"/>
+              </g>
+            </svg>
+            <svg class="xmas-bough right" viewBox="0 0 78 66" aria-hidden="true"><use href="#xmas-sprig"/></svg>
+            <h2 id="christmas-update-title"></h2>
+            <p class="xmas-copy" id="christmas-update-copy">北极邮局诚邀你和最想见的那个人，<br>在壁炉旁写下圣诞愿望。</p>
+            <div class="xmas-orn" aria-hidden="true"><svg width="37" height="14" viewBox="0 0 37 14" fill="currentColor"><path d="M18.5 0q.8 6.2 6 7-5.2.8-6 7-.8-6.2-6-7 5.2-.8 6-7M5 4l2 3-2 3-2-3zM32 4l2 3-2 3-2-3z"/></svg></div>
+            <p class="xmas-hint" id="christmas-update-hint"></p>
+            <button type="button" class="xmas-visit" data-xmas="visit">去北极邮局<svg viewBox="0 0 26 16" aria-hidden="true"><path d="M1 8h23m-8-6q3 5 8 6-5 1-8 6"/></svg></button>
+          </div>
+          <button type="button" class="xmas-later" data-xmas="later">稍后再去</button>
+        </article>
+    `;
+
+    // 邮局仍按原来的日历运行。这里仅更新入口提示，包括开着弹窗跨零点的情况。
+    let midnight;
+    function refreshGreeting() {
+        clearTimeout(midnight);
+        const now = Date.now();
+        const isEve = now < christmas;
+        dialog.querySelector('#christmas-update-title').textContent = isEve ? '平安夜，邮局开门了'
+            : now < after ? '圣诞快乐，来赴约吧' : '雪停了，邮局还亮着灯';
+        dialog.querySelector('#christmas-update-hint').textContent = isEve
+            ? '平安夜寄信，25 日零点后就能收信。' : '从平安夜的故事开始，今天就能收信。';
+        if (now < after) midnight = setTimeout(refreshGreeting, (isEve ? christmas : after) - now + 50);
+    }
+    // 图片单独加载失败时，邀请文字、关闭和进邮局仍然可用。
+    const globeImage = dialog.querySelector('.xmas-ball img');
+    globeImage.addEventListener('error', () => { globeImage.closest('button').hidden = true; }, { once: true });
+    refreshGreeting();
+    document.body.appendChild(dialog);
+    dialog.showModal();
+    const globe = animateChristmasGlobe(dialog);
+    const key = log.revision;
+    let pushed = false;
+    try {
+        if (history.state?.ovoChristmasUpdate !== key) {
+            history.pushState({ ...history.state, ovoChristmasUpdate: key }, '');
+        }
+        pushed = true;
+    } catch { /* 禁止写入浏览历史时仍可直接关闭。 */ }
+
+    function dismiss(visit = false, fromHistory = false) {
+        if (!dialog.isConnected) return;
+        window.removeEventListener('click', onClick, true);
+        window.removeEventListener('popstate', onBack, true);
+        document.removeEventListener('visibilitychange', refreshGreeting);
+        clearTimeout(midnight);
+        globe.stop();
+        dialog.close();
+        dialog.remove();
+        if (pushed && !fromHistory && history.state?.ovoChristmasUpdate === key) history.back();
+        try { markUpdateAsRead(log); } catch { /* 存储被禁用时仍允许前往邮局。 */ }
+        if (visit) switchScreen('north-pole-post-app');
+        else if (previous?.isConnected && previous !== document.body) previous.focus({ preventScroll: true });
+    }
+    function onBack(event) {
+        if (!pushed || event.state?.ovoChristmasUpdate === key) return;
+        event.stopImmediatePropagation();
+        dismiss(false, true);
+    }
+    function onClick(event) {
+        if (!dialog.contains(event.target)) return;
+        // 只接管本弹窗的点击，避免连续摇动雪景球触发全局五连点救援。
+        event.stopPropagation();
+        const action = event.target.closest('[data-xmas]')?.dataset.xmas;
+        if (action === 'globe') globe.shake();
+        else if (action === 'visit') dismiss(true);
+        else if (action === 'later' || action === 'close' || event.target === dialog) dismiss();
+    }
+    dialog.addEventListener('cancel', event => { event.preventDefault(); dismiss(); });
+    dialog.addEventListener('close', () => dismiss(), { once: true });
+    window.addEventListener('click', onClick, true);
+    if (pushed) window.addEventListener('popstate', onBack, true);
+    document.addEventListener('visibilitychange', refreshGreeting);
+}
+
 function showUpdateModal() {
     const modal = document.getElementById('update-log-modal');
     const contentEl = document.getElementById('update-log-modal-content');
@@ -763,6 +963,7 @@ function showUpdateModal() {
 
     const latestLog = updateLog[0];
     if (!latestLog) return;
+    if (latestLog.presentation === 'north-pole-2026') return showChristmasUpdate(latestLog);
 
     // 优化内容渲染
     let notesHtml = '<div style="text-align: left; max-height: 60vh; overflow-y: auto; padding-right: 5px;">';
@@ -818,8 +1019,7 @@ function showUpdateModal() {
 
     closeBtn.onclick = () => {
         modal.classList.remove('visible');
-        localStorage.setItem('lastSeenVersion', appVersion);
-        localStorage.setItem('lastSeenUpdateLogRevision', latestLog.revision || '');
+        markUpdateAsRead(latestLog);
     };
 }
 

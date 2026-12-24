@@ -4,6 +4,7 @@ import vm from 'node:vm';
 
 const context = vm.createContext({
     document: { addEventListener() {} },
+    NORTH_POLE_POST_ENABLED: true,
     defaultWidgetSettings: {
         centralCircleImage: 'default-circle',
         topLeft: { emoji: 'A', text: 'top-left' }, topRight: { emoji: 'B', text: 'top-right' },
@@ -22,17 +23,18 @@ const context = vm.createContext({
     saveGlobalSettings() { return true; },
     showToast() {},
 });
-vm.runInContext(fs.readFileSync(new URL('../js/modules/free-home.js', import.meta.url), 'utf8'), context);
+const freeHomeSource = fs.readFileSync(new URL('../js/modules/free-home.js', import.meta.url), 'utf8');
+vm.runInContext(freeHomeSource, context);
 
 function evaluate(expression) { return vm.runInContext(expression, context); }
 const defaultAppIds = [
     'couple-space-app', 'read-together-app', 'watch-together-app',
-    'script-app', 'arcade-app', 'observatory-app', 'api-call-inspector-screen'
+    'script-app', 'arcade-app', 'observatory-app', 'north-pole-post-app', 'api-call-inspector-screen'
 ];
 const asPlain = value => JSON.parse(JSON.stringify(value));
 
 assert.equal(evaluate('freeHomeData().pages.length'), 2);
-assert.equal(evaluate('freeHomeData().pages.flatMap(p => p.items).length'), 20);
+assert.equal(evaluate('freeHomeData().pages.flatMap(p => p.items).length'), 21);
 assert.deepEqual(asPlain(evaluate('freeHomeData().pages[1].items.slice(5).map(item => item.appId)')), defaultAppIds);
 assert.equal(evaluate('freeHomeValidLayout(freeHomeData())'), true);
 evaluate(`{
@@ -42,7 +44,7 @@ evaluate(`{
         { id: 'old-folder', type: 'folder', name: '旧文件夹', apps: ['xiaowu-app', 'biekan-app'] }
     ] }], dock: [] };
     const cleaned = freeHomeData();
-    if (cleaned.pages[0].items.length !== 8 || cleaned.pages[0].items[0].appId !== 'biekan-app') throw new Error('旧小屋图标未清除');
+    if (cleaned.pages[0].items.length !== 9 || cleaned.pages[0].items[0].appId !== 'biekan-app') throw new Error('旧小屋图标未清除');
     db.freeHomeLayout = original;
 }`);
 
@@ -77,17 +79,45 @@ assert.deepEqual(asPlain(evaluate(`{
 }`)), defaultAppIds.slice(3));
 evaluate(`{
     const original = db.freeHomeLayout;
-    const previousPageLimit = FREE_HOME_MAX_PAGES + 1;
+    const previousPageLimit = FREE_HOME_MAX_PAGES + 2;
     db.freeHomeLayout = { pages: Array.from({ length: previousPageLimit }, (_, page) => ({
         id: 'page-' + page, items: [0, 2].map(row => ({ id: 'clock-' + page + '-' + row, type: 'widget', widget: 'clock', row, col: 0 }))
     })), dock: [] };
     const before = JSON.stringify(db.freeHomeLayout.pages);
     const upgraded = freeHomeData();
     if (JSON.stringify(upgraded.pages.slice(0, previousPageLimit)) !== before) throw new Error('已占满的旧布局被移动');
-    if (upgraded.pages.at(-1).items.length !== 7 || !freeHomeValidLayout(upgraded)) throw new Error('已占满的旧布局缺少新增入口');
+    if (upgraded.pages.at(-1).items.length !== 8 || !freeHomeValidLayout(upgraded)) throw new Error('已占满的旧布局缺少新增入口');
     db.freeHomeLayout = original;
 }`);
 assert.equal(evaluate('FREE_WIDGETS.clock.legacy && FREE_WIDGETS.note.legacy'), true);
+// 旧桌面在观星台前后都有空位。观星台位于文件夹时也按同一顺序找，避免挤走原有应用。
+for (const inFolder of [true, false]) {
+    const original = context.db.freeHomeLayout;
+    const items = [
+        { id: 'obs', row: 1, col: 2, ...(inFolder
+            ? { type: 'folder', apps: ['music-screen', 'observatory-app'], name: '常用' }
+            : { type: 'app', appId: 'observatory-app' }) },
+        { id: 'next', type: 'app', appId: 'api-call-inspector-screen', row: 1, col: 3 }
+    ];
+    const before = asPlain(items);
+    context.db.freeHomeLayout = { pages: [{ id: 'mine', items }, { id: 'last', items: [] }], dock: [] };
+    const layout = context.freeHomeData();
+    assert.deepEqual(asPlain(layout.pages[0].items.slice(0, 2)), before);
+    const postal = layout.pages[0].items.find(item => item.appId === 'north-pole-post-app');
+    assert.deepEqual([postal.row, postal.col], [2, 0]);
+    const once = asPlain(layout);
+    assert.deepEqual(asPlain(context.freeHomeData()), once);
+    const hidden = vm.createContext({
+        document: context.document, saveGlobalSettings() {}, NORTH_POLE_POST_ENABLED: false,
+        db: { freeHomeLayout: once }, switchScreen() { throw new Error('不应自动打开邮局'); }
+    });
+    vm.runInContext(freeHomeSource, hidden);
+    assert.equal(hidden.freeHomeValidLayout(once), true);
+    assert.deepEqual(asPlain(hidden.freeHomeData().pages[0].items), before);
+    context.db.freeHomeLayout = original;
+}
+context.switchScreen = id => id;
+assert.equal(context.freeHomeOpenApp('north-pole-post-app'), 'north-pole-post-app');
 assert.equal(evaluate('FREE_WIDGETS.memory.legacy === undefined && FREE_WIDGETS.ins.legacy === undefined && FREE_WIDGETS.photo.legacy === undefined'), true);
 const memorySettings = evaluate('freeHomeWidgetSnapshot("memory")');
 const insSettings = evaluate('freeHomeWidgetSnapshot("ins")');
@@ -219,6 +249,8 @@ for (const appId of defaultAppIds) {
 // 模拟旧桌面同时存在跨页副本、文件夹内重复、多个文件夹共享同一应用。
 const oldLayout = asPlain(evaluate('freeHomeInitialLayout()'));
 const [front, back] = oldLayout.pages;
+// 新增邮局后，在第一页放置该图标，给第二页的四条历史重复记录留出格子。
+front.items.push(back.items.splice(back.items.findIndex(item => item.appId === 'north-pole-post-app'), 1)[0]);
 const note = { id: 'note', type: 'widget', widget: 'note', row: 2, col: 2, settings: { text: '保留位置' } };
 front.items.push(note, { id: 'copy', type: 'app', appId: 'arcade-app' });
 back.items.push(

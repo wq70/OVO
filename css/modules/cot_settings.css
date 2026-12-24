@@ -46,6 +46,97 @@
     font-size: 12px;
 }
 
+.cot-category-tools, .cot-category {
+    --settings-line: var(--ovo-night-line, #e1e7eb);
+    --settings-tint: var(--ovo-night-raised, #f3f7fa);
+    --settings-surface: var(--ovo-night-surface, #fff);
+    --settings-muted: var(--ovo-night-secondary, #586974);
+    --settings-ink: var(--ovo-night-text, #25343e);
+}
+.cot-category-tools, .cot-category-heading, .cot-category-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.cot-category-tools { grid-column: 1 / -1; flex-wrap: wrap; }
+.cot-category-tools button, .cot-category :where(button:not(.cot-icon-btn)) {
+    appearance: none;
+    padding: 6px 8px;
+    border: 0;
+    border-radius: 8px;
+    min-height: 36px;
+    background: transparent;
+    color: var(--settings-muted);
+    font: 500 calc(13px * var(--app-font-scale, 1)) / 1.4 var(--font-family, sans-serif);
+    cursor: pointer;
+    touch-action: manipulation;
+}
+#cot-add-category {
+    margin-right: auto;
+    background: var(--settings-tint);
+    color: var(--settings-ink);
+    border: 1px solid var(--settings-line);
+}
+.cot-category {
+    min-width: 0;
+    border: 1px solid var(--settings-line);
+    border-radius: 12px;
+    background: var(--settings-surface);
+}
+.cot-category-heading { padding: 4px 6px; background: var(--settings-tint); border-radius: 12px; }
+.cot-category:has([aria-expanded="true"]) .cot-category-heading { border-radius: 12px 12px 0 0; }
+.cot-category .cot-category-toggle {
+    display: flex;
+    align-items: center;
+    text-align: left;
+    flex: 1;
+    min-width: 0;
+    gap: 9px;
+    color: var(--settings-ink);
+    font-size: calc(15px * var(--app-font-scale, 1));
+    font-weight: 600;
+    min-height: 40px;
+}
+.cot-category-toggle::before {
+    content: '';
+    width: 7px;
+    height: 7px;
+    flex: none;
+    border: solid var(--settings-muted);
+    border-width: 0 2px 2px 0;
+    transform: rotate(-45deg);
+}
+.cot-category-toggle[aria-expanded="true"]::before { transform: rotate(45deg); margin-bottom: 4px; }
+.cot-category-toggle span { overflow-wrap: anywhere; }
+.cot-category-toggle small { white-space: nowrap; color: var(--settings-muted); font-weight: 400; }
+.cot-category-actions { padding: 0 6px 5px; flex-wrap: wrap; }
+.cot-category-actions button { flex: 1; white-space: nowrap; }
+.cot-category-actions button:disabled { opacity: .4; cursor: default; }
+.cot-category .cot-category-actions button:last-child { color: var(--ovo-night-danger, #bd4037); }
+.cot-category .cot-item-section-body { border-top: 1px solid var(--settings-line); margin: 0; padding: 8px; }
+.cot-category .cot-category-add { background: var(--settings-tint); color: var(--settings-ink); }
+.cot-category .cot-item-card { padding: 10px 8px; gap: 8px; }
+.cot-category .cot-btn-group { gap: 4px; }
+.cot-category .cot-category-manage[aria-expanded="true"],
+.cot-category-heading button:hover, .cot-category-tools button:hover, .cot-category-actions button:hover:not(:disabled) {
+    background: var(--settings-tint);
+}
+.cot-category [hidden], .cot-category-tools [hidden], #cot-category-dialog [hidden],
+#cot-item-edit-modal [hidden], .cot-form-error:empty, #cot-category-description:empty { display: none; }
+#cot-category-dialog .settings-dialog-footer .btn { flex: 1; }
+#cot-category-description { overflow-wrap: anywhere; }
+#cot-category-dialog label:not([hidden]) + p { margin-top: 8px; }
+#cot-item-edit-modal .settings-dialog-footer { flex-wrap: wrap; }
+#cot-item-edit-modal .settings-dialog-body { grid-template-columns: minmax(0, 1fr); }
+.cot-form-error { flex-basis: 100%; color: var(--ovo-night-danger, #bd4037); margin: 4px 0; font-size: 13px; }
+@media (max-width: 390px) {
+    .cot-category .cot-item-card { flex-wrap: wrap; }
+    .cot-category .cot-item-content { min-width: 55%; }
+    .cot-category .cot-btn-group { margin-left: auto; }
+    .cot-category-tools { gap: 3px; }
+    .cot-category-tools button { padding-inline: 5px; }
+}
+
 .cot-item-section > summary {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
@@ -115,9 +206,8 @@
         grid-template-columns: minmax(0, 1fr) auto;
     }
 
-    #cot-item-layout {
-        grid-column: 2;
-    }
+    #cot-item-layout { grid-column: 2; grid-row: 2; font-size: 14px; }
+    #cot-item-count { grid-row: 2; grid-column: 1; align-self: center; }
 }
 
 @media (max-width: 350px) {

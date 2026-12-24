@@ -23,6 +23,7 @@ const regenerateBtn = document.getElementById('regenerate-btn');
 
 // 屏幕切换
 const switchScreen = (targetId) => {
+    if (targetId === 'north-pole-post-app' && !NORTH_POLE_POST_ENABLED) return false;
     if (targetId === 'music-screen' && window.OVOMusicCore?.playbackEnabled === false) {
         showToast(window.OVOMusicCore.pausedMessage);
         return false;
@@ -38,7 +39,7 @@ const switchScreen = (targetId) => {
         customStyles.forEach(style => style.remove());
         
         // 防止串线：仅在返回大厅类主页面时清空当前聊天目标ID，防止影响聊天设置页等二级页面
-        const mainScreens = ['chat-list-screen', 'contacts-screen', 'more-screen', 'phone-screen', 'home-screen', 'forum-screen', 'piggy-bank-screen', 'music-screen', 'read-together-app', 'couple-space-app'];
+        const mainScreens = ['chat-list-screen', 'contacts-screen', 'more-screen', 'phone-screen', 'home-screen', 'forum-screen', 'piggy-bank-screen', 'music-screen', 'read-together-app', 'couple-space-app', 'north-pole-post-app'];
         if (mainScreens.includes(targetId)) {
             if (typeof currentChatId !== 'undefined') currentChatId = null;
             if (typeof currentChatType !== 'undefined') currentChatType = null;
@@ -55,6 +56,7 @@ const switchScreen = (targetId) => {
     }
     
     const previousScreen = document.querySelector('.screen.active')?.id;
+    if (previousScreen === 'north-pole-post-app' && targetId !== previousScreen) window.NorthPolePost?.leave?.();
     screens.forEach(screen => screen.classList.remove('active'));
     const targetScreen = document.getElementById(targetId);
     if (targetScreen) targetScreen.classList.add('active');
@@ -128,6 +130,7 @@ const switchScreen = (targetId) => {
         renderAppearanceSettingsScreen();
     }
     window.OVOCoupleSpace?.onScreen(targetId, previousScreen);
+    if (targetId === 'north-pole-post-app' && previousScreen !== targetId) window.NorthPolePost?.open?.();
 };
 
 function renderMoreScreen() {

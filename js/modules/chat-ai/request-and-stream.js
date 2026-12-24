@@ -776,6 +776,14 @@ async function requestAiReply(chatId, chatType, isBackground, isSummary, isCharB
                 reactionRound: replyOptions.reactionRound, historyContext,
                 relationshipHistory: !isSummary && !isCharBlockedMonologue && !isPhoneControlRevokeAttempt ? historySlice : null,
             });
+            // 在角色预设编译完成后，仅为当前前台私聊附加已获准、已揭晓的节日记忆。
+            if (foreground && !isSummary && !isCharBlockedMonologue && !isPhoneControlRevokeAttempt &&
+                !tavernStory && !serverHandoff && !replyOptions.prepareOnly && window.NorthPolePost?.memory) {
+                try {
+                    const memory = await window.NorthPolePost.memory(requestChat, chatViewScope);
+                    if (typeof memory === 'string' && memory.trim()) systemPrompt += '\n\n' + memory;
+                } catch (_) { /* 邮局未能读取本机纪念册时，照常发送原私聊。 */ }
+            }
         } else {
             if (typeof generateGroupSystemPrompt === 'function') {
                 systemPrompt = generateGroupSystemPrompt(chat, { targetMember: replyOptions.member || null, historyContext });

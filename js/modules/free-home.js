@@ -1,10 +1,12 @@
 // 自由主屏幕的数据与手势独立于经典主屏幕，旧预设仍由 ui.js 渲染。
+const FREE_HOME_POST_ENABLED = typeof NORTH_POLE_POST_ENABLED !== 'undefined' && NORTH_POLE_POST_ENABLED;
 const FREE_HOME_PLACEHOLDER_IDS = [
     'couple-space-app', 'read-together-app', 'watch-together-app',
-    'script-app', 'arcade-app', 'observatory-app', 'api-call-inspector-screen'
+    'script-app', 'arcade-app', 'observatory-app',
+    ...(FREE_HOME_POST_ENABLED ? ['north-pole-post-app'] : []), 'api-call-inspector-screen'
 ];
 const FREE_HOME_MAX_PAGES = 30;
-const FREE_HOME_LAYOUT_LIMIT = FREE_HOME_MAX_PAGES + 2; // 允许两次默认入口更新各补一页。
+const FREE_HOME_LAYOUT_LIMIT = FREE_HOME_MAX_PAGES + 3; // 已满的旧布局每次增补默认入口最多补一页。
 const FREE_HOME_APPS = [
     'chat-list-screen', 'api-settings-screen', 'wallpaper-screen', 'world-book-screen',
     'customize-screen', 'tutorial-screen', 'pomodoro-screen', 'forum-screen',
@@ -50,13 +52,15 @@ function freeHomeValidLayout(layout) {
     if (!layout || !Array.isArray(layout.pages) || !layout.pages.length || layout.pages.length > FREE_HOME_LAYOUT_LIMIT) return false;
     if (!Array.isArray(layout.dock) || layout.dock.some(id => !FREE_HOME_DOCK.includes(id))) return false;
     const ids = new Set();
+    // 活动关闭后仍可导入活动期间保存的桌面，挂载时再移除临时图标。
+    const validApp = id => FREE_HOME_APPS.includes(id) || id === 'north-pole-post-app';
     return layout.pages.every(page => {
         if (!page || !Array.isArray(page.items) || page.items.length > 16 || typeof page.id !== 'string') return false;
         return page.items.every(item => {
             if (!item || typeof item.id !== 'string' || ids.has(item.id)) return false;
             ids.add(item.id);
-            if (item.type === 'app') return FREE_HOME_APPS.includes(item.appId);
-            if (item.type === 'folder') return Array.isArray(item.apps) && item.apps.length >= 2 && item.apps.every(id => FREE_HOME_APPS.includes(id));
+            if (item.type === 'app') return validApp(item.appId);
+            if (item.type === 'folder') return Array.isArray(item.apps) && item.apps.length >= 2 && item.apps.every(validApp);
             return item.type === 'widget' && !!FREE_WIDGETS[item.widget] && (item.widget !== 'custom' || customWidgetValid(item.settings));
         }) && (page.items.every(item => Number.isInteger(item.row) && Number.isInteger(item.col))
             ? freeHomePositionsValid(page.items) : freeHomeCanFit(page.items));
@@ -70,6 +74,7 @@ function freeHomeData() {
     let migrated = false;
     // 旧版拖入文件夹时可能在任意页面补出副本。先保留文件夹中的应用，再按页保留独立图标。
     const seenApps = new Set(['xiaowu-app']); // 旧版已下架的入口也不再保留
+    if (!FREE_HOME_POST_ENABLED) seenApps.add('north-pole-post-app');
     const keepApp = appId => {
         if (seenApps.has(appId)) return false;
         seenApps.add(appId);
@@ -113,6 +118,29 @@ function freeHomeData() {
     return db.freeHomeLayout;
 }
 
+// 只在初次补图标时找观星台后面的空格，不挤走旧应用，也不改用户的文件夹。
+function freeHomePlacePostAfterObservatory(layout) {
+    let after = null;
+    for (const page of layout.pages) {
+        if (after === null) {
+            const anchor = page.items.find(item => item.appId === 'observatory-app'
+                || (item.type === 'folder' && item.apps.includes('observatory-app')));
+            if (!anchor) continue;
+            after = anchor.row * 4 + anchor.col + 1;
+        }
+        const cells = Array.from({ length: 4 }, () => Array(4).fill(false));
+        for (const item of page.items) freeHomeMarkArea(cells, item, item.row, item.col);
+        for (let slot = after; slot < 16; slot++) {
+            const row = Math.floor(slot / 4), col = slot % 4;
+            if (cells[row][col]) continue;
+            page.items.push({ id: freeHomeId(), type: 'app', appId: 'north-pole-post-app', row, col });
+            return true;
+        }
+        after = 0;
+    }
+    return false;
+}
+
 function freeHomeAddMissingPlaceholders(layout) {
     const installed = new Set(layout.pages.flatMap(page => page.items.flatMap(item => {
         if (item.type === 'app') return [item.appId];
@@ -121,6 +149,10 @@ function freeHomeAddMissingPlaceholders(layout) {
     const missing = FREE_HOME_PLACEHOLDER_IDS.filter(id => !installed.has(id));
     let added = false;
     for (const appId of missing) {
+        if (appId === 'north-pole-post-app' && freeHomePlacePostAfterObservatory(layout)) {
+            added = true;
+            continue;
+        }
         let page = layout.pages.at(-1);
         if (freeHomeUsed(page) >= 16) {
             page = layout.pages.length >= FREE_HOME_MAX_PAGES
@@ -1278,7 +1310,7 @@ function freeHomeOpenCreateFolder() {
 }
 
 function freeHomeOpenApp(appId) {
-    if (appId === 'api-call-inspector-screen' || appId === 'read-together-app' || appId === 'couple-space-app') return switchScreen(appId);
+    if (appId === 'api-call-inspector-screen' || appId === 'read-together-app' || appId === 'couple-space-app' || appId === 'north-pole-post-app') return switchScreen(appId);
     if (appId === 'biekan-app') { if (window.McpManager) window.McpManager.open(); return; }
     if (appId === 'piggy-bank-screen') { switchScreen(appId); return; }
     if (FREE_HOME_PLACEHOLDER_IDS.includes(appId) || appId === 'diary-screen') {
