@@ -494,6 +494,7 @@
     }
 
     async function schedule(force = false) {
+        if (window.OvoRescue?.locked || window.OvoRescue?.isCopy || window.OvoRescue?.busy) return;
         if (scheduled || starting || document.visibilityState === 'hidden' || navigator.onLine === false) return;
         const settings = config();
         if (!settings.address || !settings.auto.enabled) return;
@@ -520,13 +521,15 @@
     }
 
     async function refreshOffline({ atExit = false, force = false } = {}) {
+        if (window.OvoRescue?.locked || window.OvoRescue?.isCopy || window.OvoRescue?.busy) return;
         const settings = config();
         const session = settings.auto.offlineSession;
         if (!settings.address || !session || navigator.onLine === false ||
             (!atExit && document.visibilityState === 'hidden')) return;
         const isCurrent = () => {
             const latest = config();
-            return latest.address === settings.address && latest.auto.offlineSession === session;
+            return !window.OvoRescue?.locked && !window.OvoRescue?.busy
+                && latest.address === settings.address && latest.auto.offlineSession === session;
         };
         const report = offlineStatus => { if (isCurrent()) announce({ offlineStatus }); };
         try {

@@ -23,6 +23,7 @@ function setupReminderModule() {
             tab.classList.add('active');
             reminderCurrentTab = tab.dataset.tab;
             
+            tabsContainer.classList.toggle('tab-shared-active', reminderCurrentTab === 'shared');
             // 触发滑块动画
             if (reminderCurrentTab === 'user') {
                 tabsContainer.classList.add('tab-user-active');
@@ -72,6 +73,8 @@ function setupReminderModule() {
 
     // 模态框背景点击关闭
     const modal = document.getElementById('reminder-form-modal');
+    modal?.addEventListener('cancel', e => { e.preventDefault(); closeReminderForm(); });
+    window.addEventListener('popstate', () => { if (modal?.open && !history.state?.ovoReminderForm) closeReminderForm(); });
     if (modal) modal.addEventListener('click', (e) => { if (e.target === modal) closeReminderForm(); });
 
     // 启动全局定时检查
@@ -122,6 +125,7 @@ function renderReminderCalendar() {
     reminders.forEach(r => {
         if (!dateMap[r.date]) dateMap[r.date] = new Set();
         if (r.type === 'toUser') dateMap[r.date].add('user');
+        else if (r.type === 'shared') { dateMap[r.date].add('self'); dateMap[r.date].add('user'); }
         else if (r.type === 'toSelf') dateMap[r.date].add('self');
         else if (r.type === 'remindChar') dateMap[r.date].add('char');
     });
@@ -177,7 +181,9 @@ function renderReminderList() {
         .sort((a, b) => (a.time || '').localeCompare(b.time || ''));
 
     // 根据当前 Tab 过滤
-    if (reminderCurrentTab === 'char') {
+    if (reminderCurrentTab === 'shared') {
+        dayReminders = dayReminders.filter(r => r.type === 'shared');
+    } else if (reminderCurrentTab === 'char') {
         dayReminders = dayReminders.filter(r => r.type === 'remindChar' || r.type === 'toSelf');
     } else {
         dayReminders = dayReminders.filter(r => r.type === 'toUser');
@@ -196,7 +202,7 @@ function renderReminderList() {
 
     dayReminders.forEach(r => {
         const doneClass = r.done ? ' done' : '';
-        const typeLabel = r.type === 'toUser' ? '提醒我' : r.type === 'toSelf' ? 'TA的待办' : '提醒TA';
+        const typeLabel = r.type === 'shared' ? '共同待办' : r.type === 'toUser' ? '提醒我' : r.type === 'toSelf' ? 'TA的待办' : '提醒TA';
         const typeClass = 'type-' + (r.type === 'toUser' ? 'user' : r.type === 'toSelf' ? 'self' : 'char');
         const tagClass = 'tag-' + r.type;
         
@@ -209,13 +215,14 @@ function renderReminderList() {
         const repeatTag = r.repeat && r.repeat !== 'none' ? `<span class="reminder-repeat-tag">${repeatLabels[r.repeat]}</span>` : '';
 
         html += `<div class="reminder-item ${typeClass}${doneClass}" data-id="${r.id}">
-            <div class="reminder-check" data-id="${r.id}"></div>
+            <button type="button" class="reminder-check ${r.userDoneAt && !r.done ? 'part-done':''}" aria-label="切换完成进度" aria-pressed="${!!(r.type==='shared' ? r.userDoneAt : r.done)}" data-id="${r.id}"></button>
             <div class="reminder-info">
                 <div class="reminder-title">${escapeHtml(r.title)}</div>
+                ${r.type==='shared' ? '<div class="reminder-shared-progress">'+sharedProgress(r,char)+'</div>' : ''}
                 <div class="reminder-meta">
                     ${r.time ? `<span class="reminder-time-tag">${r.time}</span>` : ''}
                     <span class="reminder-type-tag ${tagClass}">${typeLabel}</span>
-                    <span class="reminder-creator-tag">${creatorLabel}</span>
+                    <span class="reminder-creator-tag">${escapeHtml(creatorLabel)}</span>
                     ${repeatTag}
                 </div>
             </div>
@@ -253,7 +260,10 @@ function toggleReminderDone(id) {
     if (!char || !char.reminders) return;
     const r = char.reminders.find(rem => rem.id === id);
     if (r) {
-        r.done = !r.done;
+        if (r.type === 'shared') {
+            r.userDoneAt = r.userDoneAt ? 0 : Date.now();
+            r.done = !!(r.userDoneAt && r.roleDoneAt);
+        } else r.done = !r.done;
         saveData();
         renderReminderList();
         renderReminderCalendar();
@@ -298,18 +308,25 @@ function openReminderForm(editId) {
         inputTime.value = '';
         inputRepeat.value = 'none';
         document.querySelectorAll('.reminder-type-option').forEach(o => {
-            o.classList.toggle('active', o.dataset.type === 'toUser');
+            o.classList.toggle('active', o.dataset.type === (reminderCurrentTab === 'shared' ? 'shared' : 'toUser'));
         });
         delete modal.dataset.editId;
     }
 
     modal.classList.add('visible');
-    setTimeout(() => inputTitle.focus(), 100);
+    document.getElementById('reminder-error').textContent = '';
+    modal.showModal();
+    try { history.pushState({ ...history.state, ovoReminderForm:true }, ''); } catch {}
+    inputTitle.focus();
 }
 
 function closeReminderForm() {
     const modal = document.getElementById('reminder-form-modal');
+    if (!modal.open) return;
     modal.classList.remove('visible');
+    modal.close();
+    document.getElementById('reminder-add-btn')?.focus({preventScroll:true});
+    if (history.state?.ovoReminderForm) history.back();
 }
 
 function saveReminderForm() {
@@ -321,8 +338,8 @@ function saveReminderForm() {
     const typeEl = document.querySelector('.reminder-type-option.active');
     const type = typeEl ? typeEl.dataset.type : 'toUser';
 
-    if (!title) { showToast('请输入提醒内容'); return; }
-    if (!date) { showToast('请选择日期'); return; }
+    if (!title) { document.getElementById('reminder-error').textContent='请输入提醒内容'; return; }
+    if (!date) { document.getElementById('reminder-error').textContent='请选择日期'; return; }
 
     const char = db.characters.find(c => c.id === currentChatId);
     if (!char) return;
@@ -355,6 +372,11 @@ function saveReminderForm() {
 
     saveData();
     closeReminderForm();
+    if (type === 'shared') {
+        reminderSelectedDate=date;
+        reminderCalYear=Number(date.slice(0,4)); reminderCalMonth=Number(date.slice(5,7))-1;
+        document.querySelector('.reminder-tab[data-tab="shared"]')?.click();
+    } else if (reminderCurrentTab==='shared') document.querySelector(type==='toUser'?'.reminder-tab[data-tab="user"]':'.reminder-tab[data-tab="char"]')?.click();
     renderReminderCalendar();
     renderReminderList();
     showToast('提醒已保存');
@@ -420,7 +442,7 @@ function getNextRepeatDate(dateStr, repeat) {
 function triggerReminder(char, reminder, options = {}) {
 
     // Toast 通知
-    if (options.notify !== false && (reminder.type === 'toUser' || reminder.type === 'toSelf')) {
+    if (options.notify !== false && (reminder.type === 'toUser' || reminder.type === 'toSelf' || reminder.type === 'shared')) {
         showToast({
             name: char.remarkName || char.name || char.realName,
             avatar: char.avatar,
@@ -435,7 +457,9 @@ function triggerReminder(char, reminder, options = {}) {
         let msgContent = '';
         const roleName = String(char.realName || '').trim();
         const myName = String(char.myName || '').trim();
-        if (reminder.type === 'toUser') {
+        if (reminder.type === 'shared') {
+            msgContent = '[共同待办到期：' + reminder.title + ']';
+        } else if (reminder.type === 'toUser') {
             msgContent = `[${roleName && myName ? roleName + '提醒' + myName : '提醒到期'}：${reminder.title}]`;
         } else if (reminder.type === 'toSelf') {
             msgContent = `[${roleName ? roleName + '的待办到期' : '待办到期'}：${reminder.title}]`;
@@ -476,7 +500,7 @@ function triggerReminder(char, reminder, options = {}) {
 }
 
 window.OvoReminderTasks = {
-    items: chat => (chat.reminders || []).filter(item => !item.done && !item.triggered && item.time)
+    items: chat => (chat.reminders || []).filter(item => item.type !== 'shared' && !item.done && !item.triggered && item.time)
         .map(({ id, date, time, title, type, repeat }) => ({ id, date, time, title, type, repeat })),
     importCreated(chat, items, serverJobId, timestamp) {
         if (!chat.charReminderEnabled) return null;
@@ -510,12 +534,55 @@ window.OvoReminderTasks = {
 };
 
 // --- AI 标签解析：从角色回复中提取提醒指令 ---
+function sharedTaskName(value) {
+    const name = String(value || '').trim();
+    return /^(你|您|你们|我|TA|他|她|用户|角色|玩家|对方)$/i.test(name) ? '' : name;
+}
+function sharedProgress(r, char) {
+    const progress = (name, at) => {
+        const status = at ? '✓ ' + new Date(at).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}) : '未完成';
+        return '<span class="'+(at?'is-done':'')+'"><b>'+escapeHtml(sharedTaskName(name) || '进度')+'</b><span>'+escapeHtml(status)+'</span></span>';
+    };
+    return progress(char.myName,r.userDoneAt) + progress(char.realName,r.roleDoneAt);
+}
+function sharedNotice(char,r,action) {
+    if (char.showReminderMsg === false) return;
+    const name = sharedTaskName(char.realName);
+    const desc = action === 'create' ? (name ? name+'添加了共同待办' : '共同待办已创建')
+        : r.done ? '共同待办已完成' : name ? name+'完成了共同待办中的个人部分' : '共同待办进度已更新';
+    const msg = {id:'msg_'+generateUUID(), role:'assistant',content:'['+desc+'：'+r.title+']',isReminderMsg:true,timestamp:Date.now()};
+    char.history.push(msg);
+    if (currentChatType === 'private' && currentChatId === char.id) addMessageBubble(msg,char.id,'private');
+}
+function parseSharedTasks(content,char) {
+    return content.replace(/\[创建共同待办[：:]\s*([^\]|\n]+)\|([^\]|\n]{1,100})\]/g,(_,when,value)=>{
+        const title=value.trim();
+        const {date,time}=parseReminderDateTime(when.trim());
+        if (!title || char.reminders.some(r=>r.type==='shared' && r.title===title && r.date===date && r.time===time)) return '';
+        const task={id:'rem_'+generateUUID(),type:'shared',createdBy:'char',title,date,time,repeat:'none',done:false,triggered:false,createdAt:Date.now()};
+        char.reminders.push(task);
+        sharedNotice(char,task,'create');
+        return '';
+    }).replace(/\[完成共同待办[：:]\s*([^\]\n]+)\]/g,(_,value)=>{
+        const tasks=char.reminders.filter(r=>r.type==='shared' && !r.roleDoneAt && !r.done);
+        const byId=tasks.find(r=>r.id===value.trim());
+        const byName=tasks.filter(r=>r.title===value.trim());
+        const r=byId || (byName.length===1 && byName[0]);
+        if (r) {
+            r.roleDoneAt=Date.now();
+            r.done=!!r.userDoneAt;
+            sharedNotice(char,r,'finish');
+        }
+        return '';
+    });
+}
+
 function parseReminderTags(content, charId) {
     const char = db.characters.find(c => c.id === charId);
     if (!char || !char.charReminderEnabled) return content;
     if (!char.reminders) char.reminders = [];
 
-    let cleaned = content;
+    let cleaned = parseSharedTasks(content, char);
 
     // [创建提醒：日期 时间|内容] 或 [创建提醒：时间|内容]（默认今天）
     const reminderRegex = /\[创建提醒[：:]\s*([^\]|]+?)\|([^\]]+?)\]/g;
@@ -653,22 +720,27 @@ function generateReminderPrompt(character) {
     if (!character.charReminderEnabled) return '';
 
     const reminders = (character.reminders || []).filter(r => !r.done);
-    const now = new Date();
-    const todayStr = formatDateStr(now);
+    const includeTime = window.OvoChatTime?.enabled(character) !== false;
 
     let prompt = '\n<reminders>\n';
     prompt += '【提醒事项】你拥有提醒事项/待办功能。你可以：\n';
     prompt += '1. 为用户创建提醒：[创建提醒：日期 时间|内容]（如 [创建提醒：今天 14:00|该上课了]）\n';
     prompt += '2. 为自己创建待办：[创建待办：日期 时间|内容]（如 [创建待办：明天 10:00|给用户准备惊喜]）\n';
     prompt += '3. 完成自己的待办：[完成待办：待办内容关键词]\n';
+    prompt += '4. 双方一起完成的事项可主动创建：[创建共同待办：明天 10:00|整理相册]。可适时询问进度。只在自己确实完成后发送 [完成共同待办：编号]，只勾选自己的部分，另一份由聊天对象亲自勾选。\n';
     prompt += '日期支持：今天、明天、后天、或 YYYY-MM-DD 格式。\n';
     prompt += '请在合适时机自然地使用，不要刻意。当用户提到需要在某个时间做某事时，可以主动创建提醒。你也可以给自己安排待办事项。\n\n';
 
     if (reminders.length > 0) {
         prompt += '当前未完成的提醒/待办：\n';
         reminders.forEach(r => {
+            if (r.type === 'shared') {
+                prompt += '  - 共同待办（编号'+r.id+'）'+(includeTime?r.date+' '+r.time+' ':'')+r.title+'，自己的部分'+(r.roleDoneAt?'已完成':'未完成')+'，另一份'+(r.userDoneAt?'已完成':'未完成')+'\n';
+                return;
+            }
             const typeLabel = r.type === 'toUser' ? '提醒用户' : r.type === 'toSelf' ? '自己的待办' : '用户提醒你';
-            prompt += `- [${r.date} ${r.time || '全天'}] ${r.title}（${typeLabel}）\n`;
+            const when = includeTime ? `[${r.date} ${r.time || '全天'}] ` : '';
+            prompt += `- ${when}${r.title}（${typeLabel}）\n`;
         });
     } else {
         prompt += '当前没有未完成的提醒或待办。\n';

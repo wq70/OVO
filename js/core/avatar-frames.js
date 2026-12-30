@@ -75,9 +75,11 @@ window.OvoAvatarFrames = (() => {
     const defaultSize = 100;
     const minSize = 60;
     const maxSize = 150;
+    const maxOffset = 30;
+    const defaultFit = { size: defaultSize, x: 0, y: 0 };
     let showPicker;
 
-    // Keep the original files out of chat records. Only IDs travel with a chat or persona.
+    // Chats and personas keep only frame IDs and adjustments, never image files.
     let library = { groups: [], frames: new Map(), revision: 0 };
     const urls = new Map();
     let store, loaded = false, storageError = false;
@@ -230,15 +232,29 @@ window.OvoAvatarFrames = (() => {
         return ids.has(id) ? id : 0;
     }
 
-    function frameSize(value) {
-        const size = Number(value?.size ?? defaultSize);
-        return Number.isFinite(size) ? Math.min(maxSize, Math.max(minSize, Math.round(size))) : defaultSize;
+    function clamp(value, min, max, fallback) {
+        const number = Number(value ?? fallback);
+        return Number.isFinite(number) ? Math.min(max, Math.max(min, Math.round(number))) : fallback;
     }
 
-    function applySize(slot, size) {
+    function frameFit(value) {
+        return {
+            size: clamp(value?.size, minSize, maxSize, defaultSize),
+            x: clamp(value?.x, -maxOffset, maxOffset, 0),
+            y: clamp(value?.y, -maxOffset, maxOffset, 0),
+        };
+    }
+
+    const sameFit = (a, b) => a.size === b.size && a.x === b.x && a.y === b.y;
+
+    // Offsets are percentages of the avatar, independent of the artwork's canvas and scale.
+    function applyFit(slot, { size, x, y }) {
         if (size === defaultSize) slot.style.removeProperty('--ovo-avatar-frame-scale');
         else slot.style.setProperty('--ovo-avatar-frame-scale', size / defaultSize);
+        slot.style.setProperty('--ovo-avatar-frame-x', x ? x / 100 : '');
+        slot.style.setProperty('--ovo-avatar-frame-y', y ? y / 100 : '');
         slot.toggleAttribute('data-frame-enlarged', size > defaultSize);
+        slot.toggleAttribute('data-frame-adjusted', !!(x || y || size > defaultSize));
     }
 
     const optionType = id => custom(id) ? '自定义' : id === staticFrameId ? '静态' : '动态';
@@ -248,7 +264,7 @@ window.OvoAvatarFrames = (() => {
     function setFrame(slot, value, lazy = false) {
         if (!slot) return null;
         const id = frameId(value);
-        applySize(slot, id ? frameSize(value) : defaultSize);
+        applyFit(slot, id ? frameFit(value) : defaultFit);
         const previous = slot.querySelector(`:scope > .${artClass}`);
         if (previous?.dataset.frameId === String(id) && (!previous.complete || previous.naturalWidth)) return previous;
         previous?.remove();
@@ -303,12 +319,50 @@ window.OvoAvatarFrames = (() => {
             const avatar = document.getElementById(`setting-${side}-avatar-preview`);
             const button = document.getElementById(`setting-${side}-avatar-frame`);
             const id = frameId(chat[field]);
-            setFrame(avatar?.parentElement?.closest(`.${slotClass}`), id);
+            setFrame(avatar?.parentElement?.closest(`.${slotClass}`), chat[field]);
             if (!button) continue;
             if (id) button.setAttribute('aria-description', '已戴上');
             else button.removeAttribute('aria-description');
             if (side === 'char') button.textContent = id ? '更换头像框' : '头像框';
             else button.querySelector('[data-frame-state]').textContent = id ? '已戴上' : '选择';
+        }
+    }
+
+    function bindFrameGestures(stage, slot, readFit, changeFit) {
+        const points = new Map();
+        let start;
+        function measure() {
+            const [a, b = a] = points.values();
+            return {
+                x: (a.clientX + b.clientX) / 2,
+                y: (a.clientY + b.clientY) / 2,
+                distance: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY),
+            };
+        }
+        // Restart from the visible position whenever a finger joins or leaves.
+        function restart() {
+            start = points.size ? { ...measure(), fit: readFit(), width: slot.getBoundingClientRect().width } : null;
+        }
+        stage.addEventListener('pointerdown', event => {
+            if (event.button !== 0 || points.size >= 2) return;
+            stage.setPointerCapture(event.pointerId);
+            points.set(event.pointerId, event);
+            restart();
+        });
+        stage.addEventListener('pointermove', event => {
+            if (!points.has(event.pointerId) || !start?.width) return;
+            points.set(event.pointerId, event);
+            const now = measure();
+            changeFit({
+                size: start.distance ? start.fit.size * now.distance / start.distance : start.fit.size,
+                x: start.fit.x + (now.x - start.x) * 100 / start.width,
+                y: start.fit.y + (now.y - start.y) * 100 / start.width,
+            });
+        });
+        for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+            stage.addEventListener(type, event => {
+                if (points.delete(event.pointerId)) restart();
+            });
         }
     }
 
@@ -329,6 +383,7 @@ window.OvoAvatarFrames = (() => {
         sizeInput.max = maxSize;
         const grid = dialog.querySelector('.ovo-avatar-frame-grid');
         const wear = dialog.querySelector('[data-frame-action="wear"]');
+        const adjust = dialog.querySelector('[data-frame-action="adjust"]');
         const remove = dialog.querySelector('[data-frame-action="remove"]');
         const options = new Map();
         const playing = new Set();
@@ -627,6 +682,10 @@ window.OvoAvatarFrames = (() => {
             run(async () => {
                 const message = await applyEdit();
                 editor.close();
+                if (origin === adjust) {
+                    dialog.close();
+                    return;
+                }
                 renderGrid(true);
                 if (session.ready) describePreview();
                 return message;
@@ -635,8 +694,14 @@ window.OvoAvatarFrames = (() => {
         tool('cancel').onclick = () => { if (!busy) editor.close(); };
         editor.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
         editor.addEventListener('close', () => {
+            if (origin === adjust) {
+                editor.classList.remove('frame-adjuster');
+                body.replaceChildren();
+                applyEdit = null;
+            }
+            if (!dialog.open) return;
             if (history.state?.frameEditor) history.back();
-            if (dialog.open) (origin.disabled ? tool('done') : origin).focus({ preventScroll: true });
+            (origin.disabled ? tool('done') : origin).focus({ preventScroll: true });
         });
         let editorBackdrop = false;
         editor.onpointerdown = event => { editorBackdrop = event.target === editor; };
@@ -729,39 +794,84 @@ window.OvoAvatarFrames = (() => {
             if (option) grid.scrollTop = Math.max(0, option.offsetTop - grid.clientHeight / 2 + option.offsetHeight / 2);
         }
 
-        function refreshActions() {
-            const { equipped, selected, ready, adjustable, size, equippedSize } = session;
-            const sameFrame = selected === equipped;
-            wear.textContent = adjustable && sameFrame && equipped ? '保存' : '戴上';
-            wear.disabled = saving || !ready || (sameFrame && size === equippedSize);
-            remove.disabled = saving || !equipped;
-            sizeInput.disabled = saving || !selected;
-            sizeReset.disabled = sizeInput.disabled || size === defaultSize;
+        function openAdjustment() {
+            if (!session.ready || mode) return;
+            let draft = session.fit;
+            const id = session.selected;
+            edit(adjust, '调整头像框', () => {
+                editor.classList.add('frame-adjuster');
+                body.append(dialog.querySelector('.frame-adjust-template').content.cloneNode(true));
+                const stage = body.querySelector('.frame-adjust-stage');
+                const slot = preview.cloneNode(true);
+                stage.append(slot);
+                const reset = body.querySelector('.ovo-avatar-frame-reset');
+                const sliders = body.querySelectorAll('input[type=range]');
+                function change(value) {
+                    if (busy) return;
+                    draft = frameFit(value);
+                    applyFit(slot, draft);
+                    reset.disabled = sameFit(draft, defaultFit);
+                    for (const slider of sliders) {
+                        const n = draft[slider.name];
+                        const text = (slider.name !== 'size' && n > 0 ? '+' : '') + n + '%';
+                        slider.value = n;
+                        slider.setAttribute('aria-valuetext', text);
+                        slider.nextElementSibling.textContent = text;
+                    }
+                }
+                for (const slider of sliders) {
+                    slider.min = slider.name === 'size' ? minSize : -maxOffset;
+                    slider.max = slider.name === 'size' ? maxSize : maxOffset;
+                    slider.addEventListener('input', () => change({ ...draft, [slider.name]: slider.valueAsNumber }));
+                }
+                reset.onclick = () => {
+                    change(defaultFit);
+                    sliders[0].focus({ preventScroll: true });
+                };
+                bindFrameGestures(stage, slot, () => draft, change);
+                change(draft);
+            }, () => saveSelection(id, draft), id === session.equipped ? '保存' : '保存并戴上');
         }
 
-        function updatePreviewSize(size) {
-            session.size = size;
-            applySize(preview, size);
+        function wearingSelection() {
+            return session.selected === session.equipped && sameFit(session.fit, session.equippedFit);
+        }
+
+        function refreshActions() {
+            const { equipped, selected, ready, fit } = session;
+            const worn = wearingSelection();
+            wear.textContent = selected && worn ? '已戴上' : selected && selected === equipped ? '保存' : '戴上';
+            wear.disabled = saving || !ready || worn;
+            adjust.disabled = saving || !ready;
+            remove.disabled = saving || !equipped;
+            sizeInput.disabled = saving || !selected;
+            sizeReset.disabled = sizeInput.disabled || sameFit(fit, defaultFit);
+        }
+
+        function updatePreviewFit(fit) {
+            session.fit = fit;
+            applyFit(preview, fit);
+            const { size } = fit;
             sizeInput.value = size;
             sizeInput.setAttribute('aria-valuetext', `${size}%`);
             sizeOutput.textContent = `${size}%`;
         }
 
         function describePreview() {
-            const { selected, equipped, size, equippedSize } = session;
-            const worn = selected === equipped && size === equippedSize;
+            const { selected } = session;
+            const worn = wearingSelection();
             const type = custom(selected) ? '' : optionType(selected) + '头像框';
             status.textContent = [worn ? '已戴上' : '试戴中', type, displayNameOf(selected)].filter(Boolean).join(' · ');
         }
 
         function choose(id) {
-            const { equipped, equippedSize } = session;
-            const size = id === session.selected ? session.size : id === equipped ? equippedSize : defaultSize;
+            const { equipped, equippedFit } = session;
+            const fit = id === session.selected ? session.fit : id === equipped ? equippedFit : frameFit(session.memory?.[id]);
             session.selected = id;
             session.ready = false;
             for (const [item, button] of options) button.setAttribute('aria-pressed', String(item === id));
-            const art = setFrame(preview, { id, size });
-            updatePreviewSize(size);
+            const art = setFrame(preview, { id, ...fit });
+            updatePreviewFit(fit);
             refreshActions();
             status.textContent = id ? '加载中…' : '点一个头像框试戴';
             if (!art) return;
@@ -781,15 +891,17 @@ window.OvoAvatarFrames = (() => {
             if (focus) option.focus();
         }
 
-        async function open({ trigger, heading, avatar, initials = '', radius = '', adjustable = false, equipped: frame, save }) {
+        async function open({ trigger, heading, avatar, initials = '', radius = '', adjustable = false, equipped: frame, memory = {}, save }) {
             await ready;
             if (session || saving || returning || busy) return;
             const equipped = frameId(frame);
-            const equippedSize = adjustable && equipped ? frameSize(frame) : defaultSize;
-            session = { equipped, equippedSize, adjustable, save, trigger, marker: ++historyMarker };
+            const equippedFit = equipped ? frameFit(frame) : defaultFit;
+            session = { equipped, equippedFit, memory, save, trigger, marker: ++historyMarker };
             title.textContent = heading;
             sizeControls.hidden = !adjustable;
-            dialog.toggleAttribute('data-adjust-frame-size', adjustable);
+            // Keep the grid still when switching between fitted and untouched choices.
+            dialog.toggleAttribute('data-adjust-frame-size', adjustable || !sameFit(equippedFit, defaultFit)
+                || Object.keys(memory || {}).length > 0);
             fallback.textContent = initials;
             photo.hidden = !avatar;
             fallback.hidden = Boolean(avatar);
@@ -808,23 +920,32 @@ window.OvoAvatarFrames = (() => {
             history.pushState({ ...history.state, [historyKey]: session.marker }, '');
         }
 
+        async function saveSelection(id, fit) {
+            // The active frame carries its own fit. Remember only adjusted, inactive frames.
+            const { equipped, equippedFit, save } = session;
+            const memory = { ...session.memory };
+            if (equipped && !sameFit(equippedFit, defaultFit)) memory[equipped] = equippedFit;
+            delete memory[id];
+            if (!await save(id ? { id, ...fit } : null, memory)) throw new Error('保存失败，请重试');
+        }
+
         async function commit(id) {
-            if (saving) return;
-            const { save, size } = session;
+            if (saving || busy) return;
             saving = true;
             refreshActions();
             status.textContent = '正在保存…';
-            let saved;
-            try { saved = await save(id, size); }
-            catch (error) { console.error('Avatar frame save failed:', error); }
-            saving = false;
-            if (!saved) {
+            try {
+                await saveSelection(id, session.fit);
+            } catch (error) {
+                console.error('Avatar frame save failed:', error);
+                saving = false;
                 if (dialog.open) {
                     status.textContent = '保存失败，请重试';
                     refreshActions();
                 } else showToast('头像框保存失败，请重试');
                 return;
             }
+            saving = false;
             if (dialog.open) dialog.close();
         }
 
@@ -839,8 +960,9 @@ window.OvoAvatarFrames = (() => {
                 const radius = room.dataset.ovoBeauty === 'live' ? '--obr-avatar' : '--chat-avatar-radius';
                 open({
                     trigger, heading, equipped: chat[field], avatar: avatar.getAttribute('src'),
+                    memory: chat[field + 'Adjustments'],
                     radius: getComputedStyle(room).getPropertyValue(radius).trim(),
-                    save: id => saveChatFrame(chat, field, id),
+                    save: (frame, memory) => saveChatFrame(chat, field, frame, memory),
                 });
             });
         }
@@ -848,14 +970,14 @@ window.OvoAvatarFrames = (() => {
             photo.hidden = true;
             fallback.hidden = false;
         });
-        function changeSize(size) {
-            updatePreviewSize(size);
+        function changeFit(fit) {
+            updatePreviewFit(fit);
             if (session.ready) describePreview();
             refreshActions();
         }
-        sizeInput.addEventListener('input', () => changeSize(Number(sizeInput.value)));
+        sizeInput.addEventListener('input', () => changeFit({ ...session.fit, size: sizeInput.valueAsNumber }));
         sizeReset.addEventListener('click', () => {
-            changeSize(defaultSize);
+            changeFit(defaultFit);
             sizeInput.focus({ preventScroll: true });
         });
         function dismiss() {
@@ -868,6 +990,7 @@ window.OvoAvatarFrames = (() => {
             if (busy || saving) { event.preventDefault(); event.stopImmediatePropagation(); }
         }, true);
         dialog.querySelector('.ovo-avatar-frame-close').addEventListener('click', dismiss);
+        adjust.addEventListener('click', openAdjustment);
         wear.addEventListener('click', () => commit(session.selected));
         remove.addEventListener('click', () => commit(0));
         grid.addEventListener('click', event => {
@@ -914,7 +1037,8 @@ window.OvoAvatarFrames = (() => {
             setFrame(preview, 0);
             if (history.state?.[historyKey] === marker) {
                 returning = true;
-                history.back();
+                // Saving from the adjustment dialog closes both layers in one action.
+                history.go(history.state.frameEditor ? -2 : -1);
             }
             trigger.focus({ preventScroll: true });
         });
@@ -934,16 +1058,22 @@ window.OvoAvatarFrames = (() => {
         return showPicker;
     }
 
-    async function saveChatFrame(chat, field, id) {
+    async function saveChatFrame(chat, field, frame, memory) {
+        const memoryField = field + 'Adjustments';
         const before = chat[field];
-        if (id) chat[field] = id;
+        const oldMemory = chat[memoryField];
+        if (frame) chat[field] = sameFit(frame, defaultFit) ? frame.id : frame;
         else delete chat[field];
+        if (Object.keys(memory).length) chat[memoryField] = memory;
+        else delete chat[memoryField];
         let saved;
         try { saved = await saveCharacter(chat.id); }
         finally {
             if (!saved) {
                 if (before === undefined) delete chat[field];
                 else chat[field] = before;
+                if (oldMemory === undefined) delete chat[memoryField];
+                else chat[memoryField] = oldMemory;
             }
         }
         if (saved && currentChatType === 'private' && currentChatId === chat.id) {

@@ -1,3 +1,34 @@
+// Repeat the original request only before any usable response is received.
+async function sendManualReplyWithRetry(send, config, signal, notify) {
+    const max = config?.enabled === true ? Math.min(5, Math.max(1, Math.floor(+config.count || 2))) : 0;
+    for (let attempt = 0; ; attempt++) {
+        signal?.throwIfAborted();
+        let response;
+        try {
+            response = await send(attempt ? '失败自动重回 ' + attempt + '/' + max : '');
+        } catch (error) {
+            if (attempt >= max || signal?.aborted || !['TypeError','NetworkError','TimeoutError'].includes(error.name)) throw error;
+        }
+        if (response) {
+            if (attempt >= max || ![408,425,429,500,502,503,504,520,521,522,523,524].includes(response.status)) return response;
+            let detail;
+            try { detail = await response.clone().text(); } catch { return response; }
+            if (/quota|insufficient|billing|credit|balance|unauth|invalid.?key|余额|额度不足|欠费|密钥|鉴权|无权限|["'](?:choices|candidates|output_text)["']/i.test(detail)) return response;
+        }
+        const retryAfter = response?.headers?.get('Retry-After');
+        const delay = Math.max(Math.min(120,Math.max(1,+config.delay || 5)), Number(retryAfter) || (Date.parse(retryAfter)-Date.now())/1000 || 0);
+        if (delay > 120) return response;
+        signal?.throwIfAborted();
+        notify(Math.ceil(delay)+' 秒后自动重回（'+(attempt+1)+'/'+max+'），可暂停调用');
+        try {
+            await new Promise((resolve,reject) => {
+                const cancel = () => { clearTimeout(timer); reject(signal.reason); };
+                const timer = setTimeout(() => { signal?.removeEventListener('abort',cancel); resolve(); }, delay*1000);
+                signal?.addEventListener('abort', cancel, { once:true });
+            });
+        } finally { notify(''); }
+    }
+}
 const OVO_REPLY_IDLE_TIMEOUT_MS = 90 * 1000;
 const OVO_REPLY_TOTAL_TIMEOUT_MS = 10 * 60 * 1000;
 const foregroundChatReplies = new Map();
@@ -49,15 +80,18 @@ function syncChatReplyControls(chatId, chatType, finishedController = null) {
 }
 
 // Shared by request sending and token preview; preserve the existing filtering and serialization order.
-function getChatRequestHistory(chat, chatType = 'private', tavernStory = null) {
+function getChatRequestHistory(chat, chatType = 'private', tavernStory = null, targetMember = null) {
+    const includeTime = window.OvoChatTime?.enabled(chat, targetMember) !== false;
     const rawLimit = Number(chat.maxMemory);
     const historyLimit = Number.isFinite(rawLimit) && rawLimit >= 1 ? Math.floor(rawLimit) : 20;
     const isRequestMessage = message => message && !message.isMomentsActivity && !message.isUserNicknameNotice
-        && message.type !== 'poll_action' && !isNodeArchiveNotice(message);
+        && message.type !== 'poll_action' && !isNodeArchiveNotice(message)
+        && (includeTime || !window.OvoChatTime.isGapNotice(message));
     const pollHistory = history => window.PollSystem?.contextHistory(chat, history) || history;
     const requestMessage = message => {
         if (chatType !== 'private') return message;
         const current = window.CharacterGroupInvites?.historyMessage(message, chat) || message;
+        if (window.OvoCoRead?.valid(current)) return window.OvoCoRead.historyMessage(current, chat);
         return window.MusicTogetherChat?.historyMessage(current, chat) || current;
     };
     const sliceHistory = history => {
@@ -141,7 +175,7 @@ function getChatRequestHistory(chat, chatType = 'private', tavernStory = null) {
     }
 
     // 使用工具函数进行过滤（包含深度克隆、屏蔽过滤、双语修正、状态栏剔除）
-    historySlice = filterHistoryForAI(chat, historySlice);
+    historySlice = filterHistoryForAI(chat, historySlice, false, includeTime);
     // MCP 状态卡只供用户查看，所有模型供应商都不得把它当作聊天上下文。
     historySlice = historySlice.filter(isOutboundHistoryMessage);
     // 【新增】过滤掉不应进入上下文的消息（如思考过程、被撤回的消息标记等）
@@ -163,17 +197,19 @@ function getOutboundChatParts(message) {
 }
 
 // 在发送前按当前时间补充进度，不把会过期的状态写进聊天记录。
-function shopExpressContext(message) {
+function shopExpressContext(message, includeTime) {
     if (message.isWithdrawn || typeof message.content !== 'string' || !message.content.includes('快递配送') ||
         !/\[[^\[\]\n]*为[^\[\]\n]*下单了[：:]\s*快递配送\s*\|[^|\]\n]+\|[^\]\n]+\]/.test(message.content)) return '';
     if (message.shopPaymentStatus === 'failed') return '\n[system: 快递订单未支付成功，未发货。]';
     const schedule = getShopExpressSchedule(message);
     if (!schedule) return '';
     const { status, detail } = getShopExpressProgress(schedule);
-    return `\n[system: 该快递订单当前进度为${status}，${detail}。]`;
+    return `\n[system: 该快递订单当前进度为${status}${includeTime ? '，' + detail : ''}。]`;
 }
 
 function serializeChatHistoryForGemini(chat, chatType, historySlice, apiConfig = {}, replyOptions = {}, latestTurnProtectionEnabled = false) {
+    const includeTime = window.OvoChatTime?.enabled(chat, replyOptions.member) !== false;
+    if (!includeTime) historySlice = historySlice.filter(message => !window.OvoChatTime.isGapNotice(message));
     let lastMsgTimeForAI = 0;
     const contents = historySlice.map(msg => {
         const role = (msg.role === 'assistant' || msg.role === 'char') && (!replyOptions.member || msg.senderId === replyOptions.member.id) ? 'model' : 'user';
@@ -182,7 +218,7 @@ function serializeChatHistoryForGemini(chat, chatType, historySlice, apiConfig =
         const timeDiff = currentMsgTime - lastMsgTimeForAI;
         const isSameDay = new Date(currentMsgTime).toDateString() === new Date(lastMsgTimeForAI).toDateString();
 
-       if (lastMsgTimeForAI === 0 || timeDiff > 20 * 60 * 1000 || !isSameDay) {
+       if (includeTime && (lastMsgTimeForAI === 0 || timeDiff > 20 * 60 * 1000 || !isSameDay)) {
            const dateObj = new Date(currentMsgTime);
            const timeStr = `${pad(dateObj.getMonth() + 1)}-${pad(dateObj.getDate())} ${pad(dateObj.getHours())}:${pad(dateObj.getMinutes())}`;
 
@@ -256,10 +292,10 @@ function serializeChatHistoryForGemini(chat, chatType, historySlice, apiConfig =
         }
 
         if (msg.role === 'user' && chatType === 'private' && chat.characterAutoFavoriteEnabled && parts.length > 0 && parts[0].text) {
-            parts[0].text = '[id:' + msg.id + ']\n' + parts[0].text;
+            parts[0].text = '[id:' + (includeTime ? msg.id : window.OvoChatTime.favoriteRef(msg.id)) + ']\n' + parts[0].text;
         }
 
-        const delivery = shopExpressContext(msg);
+        const delivery = shopExpressContext(msg, includeTime);
         if (delivery) parts.push({ text: delivery });
         parts = parts.map(part => typeof part.text === 'string' ? { text: stripOutboundImageData(part.text) } : part);
         return { role, parts, ...(latestTurnProtectionEnabled && msg.id ? { __ovoMessageId: msg.id } : {}) };
@@ -270,6 +306,8 @@ function serializeChatHistoryForGemini(chat, chatType, historySlice, apiConfig =
 
 function serializeChatHistoryMessages(chat, chatType, historySlice, apiConfig = {}, replyOptions = {}, latestTurnProtectionEnabled = false) {
     const messages = [];
+    const includeTime = window.OvoChatTime?.enabled(chat, replyOptions.member) !== false;
+    if (!includeTime) historySlice = historySlice.filter(message => !window.OvoChatTime.isGapNotice(message));
     let lastMsgTimeForAI = 0;
 
     historySlice.forEach(msg => {
@@ -280,7 +318,7 @@ function serializeChatHistoryMessages(chat, chatType, historySlice, apiConfig = 
        const timeDiff = currentMsgTime - lastMsgTimeForAI;
        const isSameDay = new Date(currentMsgTime).toDateString() === new Date(lastMsgTimeForAI).toDateString();
 
-       if (lastMsgTimeForAI === 0 || timeDiff > 20 * 60 * 1000 || !isSameDay) {
+       if (includeTime && (lastMsgTimeForAI === 0 || timeDiff > 20 * 60 * 1000 || !isSameDay)) {
            const dateObj = new Date(currentMsgTime);
            const timeStr = `${pad(dateObj.getMonth() + 1)}-${pad(dateObj.getDate())} ${pad(dateObj.getHours())}:${pad(dateObj.getMinutes())}`;
            prefix = `[system: ${timeStr}]\n`;
@@ -294,7 +332,7 @@ function serializeChatHistoryMessages(chat, chatType, historySlice, apiConfig = 
 
            let textContent = `${prefix}[${chat.myName}引用“${msg.quote.content}”并回复：${replyText}]`;
            if (chatType === 'private' && chat.characterAutoFavoriteEnabled) {
-               textContent = '[id:' + msg.id + ']\n' + textContent;
+               textContent = '[id:' + (includeTime ? msg.id : window.OvoChatTime.favoriteRef(msg.id)) + ']\n' + textContent;
            }
            content = [{type: 'text', text: textContent}];
 
@@ -350,9 +388,9 @@ function serializeChatHistoryMessages(chat, chatType, historySlice, apiConfig = 
            }
            if (msg.role === 'user' && chatType === 'private' && chat.characterAutoFavoriteEnabled) {
                if (typeof content === 'string') {
-                   content = '[id:' + msg.id + ']\n' + content;
+                   content = '[id:' + (includeTime ? msg.id : window.OvoChatTime.favoriteRef(msg.id)) + ']\n' + content;
                } else if (Array.isArray(content) && content[0] && content[0].text) {
-                   content[0].text = '[id:' + msg.id + ']\n' + content[0].text;
+                   content[0].text = '[id:' + (includeTime ? msg.id : window.OvoChatTime.favoriteRef(msg.id)) + ']\n' + content[0].text;
                }
            }
 
@@ -361,7 +399,7 @@ function serializeChatHistoryMessages(chat, chatType, historySlice, apiConfig = 
            }
        }
 
-       const delivery = shopExpressContext(msg);
+       const delivery = shopExpressContext(msg, includeTime);
        if (delivery) content.push({ type: 'text', text: delivery });
        content = content.map(part => part.type === 'text' ? { ...part, text: stripOutboundImageData(part.text) } : part);
        const role = (msg.role === 'assistant' || msg.role === 'char') && (!replyOptions.member || msg.senderId === replyOptions.member.id) ? 'assistant' : 'user';
@@ -546,10 +584,12 @@ async function requestAiReply(chatId, chatType, isBackground, isSummary, isCharB
     const backgroundReason = replyOptions.backgroundReason || 'inactivity';
     const requestScope = backgroundReason === 'reminder' ? 'reminder' : isBackground ? 'background' : isSummary ? 'summary' : 'chat';
     const backgroundSpeaker = replyOptions.member ? (replyOptions.member.groupNickname || replyOptions.member.realName) : chat.realName;
+    const includeTime = window.OvoChatTime?.enabled(chat, replyOptions.member) !== false;
     const backgroundInstruction = backgroundReason === 'followUp'
         ? `[上一轮回复暂时没有收到回应。${String(backgroundSpeaker || '').trim()}可根据最近对话、人设和关系自然追发一条简短消息。可以补充新想法或继续上一话题。避免重复、催促和提及追发规则。]`
         : backgroundReason === 'reminder' && replyOptions.serverSchedule
             ? '[提醒到期：{{OVO_DUE_REMINDER}}。结合当前会话自然回应这条提醒。]'
+            : !includeTime ? '[根据已有对话和剧情自然延续话题，或主动开启新话题。]'
             : (replyOptions.prepareOnly ? '[会话已间隔一段时间。' + (String(chat.realName || '').trim() ? String(chat.realName).trim() + '主动开启话题，或自然延续会话。' : '会话可开启新话题，或自然延续已有内容。') + ']' : `[系统通知：距离上次互动已有一段时间。请以${backgroundSpeaker}的身份主动发起新话题，或自然地延续之前的对话。]`);
     const latestTurnProtectionEnabled = !isBackground && !isSummary && !!db.apiSettings?.latestTurnProtectionEnabled;
     let latestTurnIds = [];
@@ -711,7 +751,7 @@ async function requestAiReply(chatId, chatType, isBackground, isSummary, isCharB
         if (replyOptions.beforeRequest && !await replyOptions.beforeRequest()) return false;
         if (requestAbortController.signal.aborted) throw requestAbortController.signal.reason;
         const requestChat = views?.requestChat(chat, chatViewScope) || chat;
-        let historySlice = getChatRequestHistory(requestChat, chatType, tavernStory);
+        let historySlice = getChatRequestHistory(requestChat, chatType, tavernStory, replyOptions.member);
         if (resilienceEnabled) {
             try {
                 const recoveryHistory = chatViewScope ? historySlice : chat.history || [];
@@ -753,6 +793,7 @@ async function requestAiReply(chatId, chatType, isBackground, isSummary, isCharB
 
         const historyContext = createOutboundHistoryContext(apiConfig);
         let systemPrompt;
+        let reactionIds;
         if (chatType === 'private') {
             if (chat.memoryMode === 'vector' && typeof prepareVectorMemoryContext === 'function') {
                 try {
@@ -764,10 +805,19 @@ async function requestAiReply(chatId, chatType, isBackground, isSummary, isCharB
             if (!replyOptions.prepareOnly && !serverHandoff && !isSummary && !isCharBlockedMonologue && !isPhoneControlRevokeAttempt) {
                 forwardRound = window.OvoChatForward?.prepare(chat);
             }
-            replyOptions.reactionRound = !replyOptions.prepareOnly && !serverHandoff && !isSummary &&
+            replyOptions.reactionRound = (!replyOptions.prepareOnly || (serverSchedule && backgroundReason !== 'reminder')) && !isSummary &&
                 !isCharBlockedMonologue && !isPhoneControlRevokeAttempt && !tavernStory
                 ? window.OvoMessageReactions?.prepareRound(chat, historySlice) : null;
+            if (replyOptions.reactionRound && (serverHandoff || serverSchedule)) {
+                const ids = window.OvoMessageReactions.snapshotRound(replyOptions.reactionRound);
+                if (ids && await window.OvoServerBackground?.supportsMessageReactions?.(chatId, requestAbortController?.signal)) {
+                    reactionIds = ids;
+                } else replyOptions.reactionRound = null;
+            }
+            replyOptions.allowReadingInvites = foreground && !tavernStory && !serverHandoff && !isSummary &&
+                !isCharBlockedMonologue && !isPhoneControlRevokeAttempt && !replyOptions.prepareOnly && !replyOptions.suppressAutoTasks;
             systemPrompt = generatePrivateSystemPrompt(requestChat, {
+                allowReadingInvites: replyOptions.allowReadingInvites,
                 isPhoneControlRevokeAttempt, weatherText, isBackground, enableChatFiles: allowChatFiles,
                 allowMomentsPost: replyOptions.allowMomentsPost,
                 allowMusicInvites: !replyOptions.prepareOnly && !replyOptions.suppressAutoTasks &&
@@ -776,6 +826,12 @@ async function requestAiReply(chatId, chatType, isBackground, isSummary, isCharB
                 reactionRound: replyOptions.reactionRound, historyContext,
                 relationshipHistory: !isSummary && !isCharBlockedMonologue && !isPhoneControlRevokeAttempt ? historySlice : null,
             });
+            if (replyOptions.allowReadingInvites && requestChat.coReading?.memory) {
+                try {
+                    const memory = await window.OvoCoRead?.memory(requestChat);
+                    if (memory) systemPrompt += '\n\n' + memory;
+                } catch { /* 本机书架不可用时，私聊仍可正常发送。 */ }
+            }
             // 在角色预设编译完成后，仅为当前前台私聊附加已获准、已揭晓的节日记忆。
             if (foreground && !isSummary && !isCharBlockedMonologue && !isPhoneControlRevokeAttempt &&
                 !tavernStory && !serverHandoff && !replyOptions.prepareOnly && window.NorthPolePost?.memory) {
@@ -849,6 +905,9 @@ async function requestAiReply(chatId, chatType, isBackground, isSummary, isCharB
             }
         }
 
+        if (chatType === 'private' && window.OvoLinks) {
+            historySlice = await window.OvoLinks.history(chat, historySlice, apiConfig);
+        }
         if (chatType === 'private' && window.OvoChatFiles) {
             historySlice = await window.OvoChatFiles.historyForRequest(chat, historySlice, { includeText: allowChatFiles && (!isBackground || serverSchedule) });
         }
@@ -1104,7 +1163,8 @@ async function requestAiReply(chatId, chatType, isBackground, isSummary, isCharB
             replyTask.streamEnabled = !!streamEnabled;
             await window.ReplyResilience.flush(replyTask);
         }
-        startReplyWatchdog();
+        // 网页直连的手动回复和重回可以一直等，仍可点“暂停调用”结束。
+        if (!manual || serverHandoff) startReplyWatchdog();
         let backgroundTools;
         if (!isBackground && !isSummary && window.McpChatOrchestrator && window.mcpManager) {
             const mcpHistory = chatViewScope ? historySlice : chat.history || [];
@@ -1258,6 +1318,7 @@ async function requestAiReply(chatId, chatType, isBackground, isSummary, isCharB
             const features = {
                 ...(allowChatFiles && { allowChatFiles: true }),
                 stickerRound: window.RoleStickerCollection?.snapshotRound(replyOptions.roleStickerRound),
+                reactionIds,
                 locationActor: replyOptions.allowRealLocationLookup ? chat.realName : undefined,
                 reminderContext: !isCharBlockedMonologue && chat.charReminderEnabled === true
                     ? { zone: Intl.DateTimeFormat().resolvedOptions().timeZone, showMessage: chat.showReminderMsg !== false } : undefined,
@@ -1282,7 +1343,15 @@ async function requestAiReply(chatId, chatType, isBackground, isSummary, isCharB
             } catch (error) { if (tokenRecord) tokenRecord.status = 'failed'; throw error; }
         };
         const sendCandidate = (prepared, settings, stream) => manual
-            ? sendPrepared(prepared.endpoint, prepared.headers, prepared.body, settings)
+            ? sendManualReplyWithRetry(
+                reason => sendPrepared(prepared.endpoint, prepared.headers, prepared.body, settings, reason),
+                !serverHandoff && chatType === 'private' ? chat.replyRetry : null, requestAbortController.signal,
+                indicator => {
+                    const active = foregroundChatReplies.get(replyKey);
+                    if (active?.controller !== requestAbortController) return;
+                    active.indicator = indicator;
+                    syncChatReplyControls(chatId, chatType);
+                })
             : sendWithReplyPrefillRetry(prepared,
                 next => sendPrepared(next.endpoint, next.headers, next.body, settings, next !== prepared ? '模型不支持预填，调整后重试' : ''),
                 mode => prepareAiProviderRequest(settings, unpreparedRequestBody, prepared.headers, prepared.endpoint, stream,

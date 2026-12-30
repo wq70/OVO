@@ -530,7 +530,7 @@
             const character = isOffline ? { ...target, activeNodeId: null } : target;
             if (db.magicRoom?.customPromptEnabled && mode === 'items') {
                 const { prompt, unresolved } = studio.compileItems(character, items, options);
-                return { prompt, label: '当前编辑条目', unresolved };
+                return { prompt: studio.withStatusRequirement(character, prompt), label: '当前编辑条目', unresolved };
             }
             return { prompt: generatePrivateSystemPrompt(character, options), label: '单聊系统提示词' };
         }

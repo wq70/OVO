@@ -1,6 +1,47 @@
+function loadGroupReplySettings(group) {
+    const memoryRow = document.getElementById('setting-group-max-memory').closest('.kkt-item');
+    const controls = [
+        ['setting-group-keep-regen-versions', 'keepRegenVersions', '保留重说消息', '重回前询问是否保存旧回复，可在聊天拓展的「版本」里恢复',
+            group.keepRegenVersions ?? !!window.MemberApiRuntime?.isIndependent(group)],
+        ['setting-group-show-thinking', 'showGroupThinking', '显示思维链', '点开「思考详情」查看模型返回的内容。成员独立回复时按人显示',
+            !!group.showGroupThinking]
+    ];
+    for (const [id, key, title, hint, checked] of controls) {
+        let control = document.getElementById(id);
+        if (!control) {
+            const row = document.createElement('div');
+            row.className = 'kkt-item group-reply-setting';
+            row.innerHTML = `<label class="kkt-item-label" for="${id}">${title}<span class="kkt-item-hint">${hint}</span></label>
+                <div class="kkt-item-control"><label class="kkt-switch"><input type="checkbox" id="${id}"><span class="kkt-slider"></span></label></div>`;
+            memoryRow.before(row);
+            control = row.querySelector('input');
+        }
+        // 只写这一个开关，不顺带提交其他尚在编辑的群资料。
+        control.onchange = async () => {
+            const previous = group[key];
+            const value = control.checked;
+            group[key] = value;
+            const saved = await saveGroup(group.id);
+            if (group[key] !== value) return;
+            if (saved === false) {
+                if (previous === undefined) delete group[key];
+                else group[key] = previous;
+            }
+            if (currentChatType !== 'group' || currentChatId !== group.id) return;
+            if (saved === false) {
+                control.checked = previous ?? checked;
+                showToast('群聊设置保存失败，已保留原设置');
+            }
+            if (key === 'showGroupThinking') renderMessages(false, true);
+        };
+        control.checked = checked;
+    }
+}
+
 function loadGroupSettingsToSidebar() {
     const group = db.groups.find(g => g.id === currentChatId);
     if (!group) return;
+    loadGroupReplySettings(group);
     if (window.McpManager) window.McpManager.renderPermissionEditor(document.getElementById('group-mcp-settings'), group);
     const themeSelect = document.getElementById('setting-group-theme-color');
     if (themeSelect.options.length === 0) {
@@ -691,6 +732,7 @@ function sendRenameNotification(group, newName) {
 function generateGroupSystemPrompt(group, opts) {
     opts = opts || {};
     const targetMember = opts.targetMember || null;
+    const includeTime = window.OvoChatTime?.enabled(group, targetMember) !== false;
     // 收集关联的 + 全局的世界书（去重）
     let isOfflineNode = false;
     if (group.activeNodeId && group.nodes) {
@@ -772,7 +814,7 @@ function generateGroupSystemPrompt(group, opts) {
 
                 // 过滤掉不应进入上下文的消息
                 if (typeof filterHistoryForAI === 'function') {
-                    recent = filterHistoryForAI(char, recent);
+                    recent = filterHistoryForAI(char, recent, false, includeTime);
                 }
                 recent = recent
                     .filter(m => isOutboundHistoryMessage(m) && !m.isContextDisabled)
@@ -814,7 +856,7 @@ function generateGroupSystemPrompt(group, opts) {
     prompt += `2. **群聊成员列表**: 以下是你要扮演的所有角色以及我的信息：\n`;
     
     let userAgeInfo = "";
-    if (group.me.enableDynamicAge && group.me.birthday) {
+    if (includeTime && group.me.enableDynamicAge && group.me.birthday) {
         const today = new Date();
         const birthDate = new Date(group.me.birthday);
         let age = today.getFullYear() - birthDate.getFullYear();
@@ -835,7 +877,7 @@ function generateGroupSystemPrompt(group, opts) {
         
         let ageInfo = "";
         const c = db.characters.find(char => char.id === member.originalCharId);
-        if (c && c.enableDynamicAge && c.birthday) {
+        if (includeTime && c && c.enableDynamicAge && c.birthday) {
             const { birthday, age, yearOnly, isBirthday } = window.PromptStudio.calculateCharacterAge(c.birthday);
             if (yearOnly) {
                 ageInfo = `\n     - 年龄状态: [System Notice] 出生于${birthday}，今年${age}岁。具体出生月份和日期未设定，不要自行编造。`;
@@ -968,6 +1010,7 @@ function generateGroupSystemPrompt(group, opts) {
     prompt += `   - 严格扮演每个角色的人设，不同角色之间应有明显的性格和语气差异。\n`;
     prompt += `   - 你的回复中只能包含第4点列出的合法格式的消息。绝对不能包含任何其他内容，如 \`[场景描述]\`, \`(心理活动)\`, \`*动作*\` 或任何格式之外的解释性文字。\n`;
     prompt += `   - 保持对话的持续性，不要主动结束对话。\n\n`;
+    if (!includeTime) prompt += window.OvoChatTime.guidance + '\n';
     prompt += targetMember ? `现在只以“${targetMember.realName}”的身份回复。其他角色的示例格式仅供理解，不能替他们发言。` : `现在，请根据以上设定，开始扮演群聊中的所有角色。`;
     if (group.me && group.me.nickname) {
         prompt = prompt.replace(/\{\{user\}\}/gi, group.me.nickname);

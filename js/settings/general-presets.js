@@ -1,4 +1,277 @@
+// 预设和当前使用的样式分开写入。后者失败时可以直接重试应用。
+async function saveBeautyFields(target, changes, persist) {
+    const previous = new Map(Object.keys(changes).filter(key => Object.hasOwn(target, key)).map(key => [key, target[key]]));
+    let saved = false;
+    Object.assign(target, changes);
+    try {
+        saved = await persist();
+        if (!saved) throw new Error('保存失败，请重试。');
+    } finally {
+        if (!saved) for (const key of Object.keys(changes)) {
+            if (previous.has(key)) target[key] = previous.get(key);
+            else delete target[key];
+        }
+    }
+}
+
+function nextBeautyPresetName(presets) {
+    let number = 1;
+    for (const preset of presets) {
+        const match = /^美化存档([0-9]{1,15})$/.exec(String(preset?.name || '').trim());
+        if (match) number = Math.max(number, Number(match[1]) + 1);
+    }
+    return '美化存档' + number;
+}
+
+function openBeautyPresetDialog({ trigger, key, preset, destination, isCurrent, refresh, preview, apply, notify = showToast, modeKind, chooseOnly = false }) {
+    const dialog = document.getElementById('ovo-beauty-name');
+    if (dialog.open || !isCurrent()) return;
+    const form = dialog.querySelector('form');
+    const title = dialog.querySelector('h2');
+    const input = form.elements.namedItem('name');
+    const hint = form.querySelector('.obr-import-hint');
+    const status = form.querySelector('.obr-name-status');
+    const close = form.querySelector('.obr-import-close');
+    const cancel = form.querySelector('[data-obr-action="cancel-name"]');
+    const save = form.querySelector('[value="save"]');
+    const use = form.querySelector('[value="apply"]');
+    const skip = form.querySelector('[value="preview"]');
+    const importing = Boolean(preview) || chooseOnly;
+    const modes = form.querySelector('.obr-import-mode');
+    const work = modeKind === 'work';
+    const paste = modeKind === 'paste';
+    modes.hidden = !modeKind;
+    modes.querySelector('[value="replace"]').checked = true;
+    const notes = modes.querySelectorAll('small');
+    notes[0].textContent = work
+        ? '换成整套作品。作品不带代码时，停用原来的代码，保留原文。'
+        : '启用新代码，清除美化室调整和本机位置。保留普通聊天背景。';
+    notes[1].textContent = work
+        ? '保留未改动的部件。相同项目用新作品的设置。'
+        : '启用新代码，原来的美化室调色、壁纸和位置仍优先生效。';
+    const presets = () => Array.isArray(db[key]) ? db[key] : [];
+    let savedName = '';
+    const autoArchive = importing && !chooseOnly;
+    let busy = false;
+    let hasBackEntry = false;
+    let backdropPressed = false;
+
+    dialog.toggleAttribute('data-import', importing);
+    title.textContent = chooseOnly ? (work ? '预览美化作品' : paste ? '导入代码制作' : '应用聊天样式') : importing ? '美化导入成功' : '另存方案';
+    title.autofocus = importing;
+    input.autofocus = !importing;
+    form.querySelector('label span').textContent = importing ? '存档名称' : '方案名称';
+    input.value = importing ? nextBeautyPresetName(presets()) : '';
+    input.readOnly = false;
+    input.parentElement.hidden = chooseOnly;
+    status.textContent = '';
+    hint.hidden = use.hidden = close.hidden = !importing;
+    if (chooseOnly) {
+        hint.textContent = paste ? '选择后粘贴新代码。点「应用到当前聊天」才会保存。' : '「' + preset.name + '」';
+    } else if (importing) {
+        hint.textContent = '名称可以直接修改。保存后可在「' + destination + '」中找到。';
+        if (modeKind) hint.textContent += work ? '仅保存不会改动当前聊天。' : '应用方式只在点「保存并应用」时生效。';
+    }
+    cancel.hidden = importing && !chooseOnly;
+    skip.hidden = !importing || chooseOnly;
+    skip.textContent = '仅导入，不存档';
+    save.hidden = chooseOnly;
+    save.textContent = importing ? '仅保存' : '保存';
+    save.classList.toggle('btn-neutral', importing);
+    save.classList.toggle('btn-primary', !importing);
+    use.textContent = chooseOnly ? (work ? '预览' : paste ? '继续' : '应用') : '保存并应用';
+    close.setAttribute('aria-label', '取消导入');
+
+    const events = new AbortController();
+    const options = { signal: events.signal };
+    const dismiss = () => { if (!busy) dialog.close(); };
+    cancel.addEventListener('click', dismiss, options);
+    close.addEventListener('click', dismiss, options);
+    dialog.addEventListener('cancel', event => { if (busy) event.preventDefault(); }, options);
+    dialog.addEventListener('pointerdown', event => { backdropPressed = event.target === dialog; }, options);
+    dialog.addEventListener('click', event => {
+        if (backdropPressed && event.target === dialog) dismiss();
+        backdropPressed = false;
+    }, options);
+    input.addEventListener('input', () => { status.textContent = ''; }, options);
+    async function archive(name) {
+        const previous = presets();
+        if (!name || previous.some(item => item.name !== savedName && String(item?.name || '').trim() === name)) {
+            throw new Error(name ? '已经有同名方案，请换一个名字。' : '请填写名称。');
+        }
+        const next = savedName
+            ? previous.map(item => item.name === savedName ? { ...item, name } : item)
+            : [...previous, { ...preset, name }];
+        if (savedName && !previous.some(item => item.name === savedName)) throw new Error('存档已变动，请重新导入。');
+        await saveBeautyFields(db, { [key]: next }, () => saveGlobalSettings([key]));
+        savedName = name;
+        if (isCurrent()) refresh(name);
+    }
+    form.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (busy) return;
+        if (!isCurrent()) { status.textContent = '页面已切换，请重新导入。'; return; }
+        const action = chooseOnly ? 'choose' : importing ? (event.submitter?.value || 'apply') : 'save';
+        const mode = modeKind ? form.elements.namedItem('mode').value : undefined;
+        const name = input.value.trim();
+        if (!chooseOnly && action !== 'preview' && savedName !== name &&
+            (!name || presets().some(item => String(item?.name || '').trim() === name))) {
+            status.textContent = name ? '已经有同名方案，请换一个名字。' : '请填写名称。';
+            status.scrollIntoView({ block: 'nearest' });
+            return;
+        }
+        busy = true;
+        modes.disabled = true;
+        dialog.setAttribute('aria-busy', 'true');
+        input.readOnly = true;
+        for (const button of form.querySelectorAll('button')) button.disabled = true;
+        status.textContent = '';
+        try {
+            if (chooseOnly) {
+                await apply(preset.name, mode);
+            } else if (action === 'preview') {
+                preview(mode);
+            } else {
+                if (name !== savedName) await archive(name);
+                if (action === 'apply') {
+                    if (!isCurrent()) throw new Error('页面已切换。');
+                    await apply(name, mode);
+                }
+            }
+            dialog.close();
+            if (savedName) notify('已保存「' + savedName + '」' + (action === 'apply' ? '并应用。' : '。'));
+        } catch (error) {
+            console.error('美化操作失败', error);
+            if (savedName && savedName !== name) {
+                status.textContent = '改名未成功，原存档仍保留。';
+            } else if (savedName) {
+                status.textContent = '存档已保存，应用失败。可以重试，也可以关闭窗口。';
+                use.textContent = '重试应用';
+                save.textContent = '关闭';
+                close.setAttribute('aria-label', '关闭');
+                skip.hidden = true;
+            } else {
+                status.textContent = action === 'preview' ? '导入失败，请重试。' : '未能保存，请重试。';
+            }
+            status.scrollIntoView({ block: 'nearest' });
+        } finally {
+            busy = false;
+            modes.disabled = false;
+            dialog.removeAttribute('aria-busy');
+            input.readOnly = Boolean(savedName && !autoArchive);
+            for (const button of form.querySelectorAll('button')) button.disabled = false;
+        }
+    }, options);
+
+    // 美化室已有自己的返回处理。独立的设置页面只在弹窗打开时接管一次返回。
+    const pushEntry = () => {
+        try { history.pushState({ ...history.state, ovoBeautyImport: true }, ''); return true; }
+        catch { return false; }
+    };
+    if (autoArchive) {
+        busy = true;
+        title.textContent = '正在自动存档…';
+        input.readOnly = true;
+        save.disabled = use.disabled = skip.disabled = true;
+        close.disabled = true;
+        archive(input.value).then(() => {
+            title.textContent = '已自动保存';
+            skip.textContent = work ? '预览作品' : '填入编辑区';
+            hint.textContent = '已存入「' + destination + '」。关闭会保留存档，修改名称后请点完成。';
+            save.textContent = '完成';
+            use.textContent = '应用';
+            close.setAttribute('aria-label','关闭');
+        }).catch(() => {
+            title.textContent = '自动存档失败';
+            status.textContent = '请检查存储空间，或点「仅保存」重试。';
+        }).finally(() => {
+            busy = false;
+            input.readOnly = save.disabled = use.disabled = skip.disabled = close.disabled = false;
+        });
+    }
+    dialog.showModal();
+    dialog.scrollTop = 0;
+    hasBackEntry = !document.getElementById('ovo-beauty-room').open && pushEntry();
+    if (hasBackEntry) {
+        window.addEventListener('popstate', event => {
+            event.stopImmediatePropagation();
+            if (busy) { hasBackEntry = pushEntry(); return; }
+            hasBackEntry = false;
+            if (dialog.open) dismiss();
+            else events.abort();
+        }, { capture: true, signal: events.signal });
+    }
+    dialog.addEventListener('close', () => {
+        if (hasBackEntry && history.state?.ovoBeautyImport) history.back();
+        else events.abort();
+        trigger?.focus({ preventScroll: true });
+    }, { once: true });
+}
+
+async function importBeautyDocument(input, scope) {
+    const file = input.files[0];
+    input.value = '';
+    if (!file) return;
+    const global = scope === 'global';
+    const chatId = global ? null : currentChatId;
+    const isCurrent = () => input.isConnected && input.closest('.screen')?.classList.contains('active')
+        && (global || (currentChatId === chatId && currentChatType === scope));
+    try {
+        if (!/\.(txt|docx|css)$/i.test(file.name)) {
+            return showToast('请选择文本、样式代码或 Word 文档');
+        }
+        const css = (/\.docx$/i.test(file.name) ? await parseDocxFile(file) : await file.text()).trim();
+        if (!isCurrent()) return;
+        if (!css) return showToast('文档内容为空，未导入。');
+        const group = scope === 'group';
+        const prefix = global ? 'global-css' : group ? 'group-bubble-css' : 'bubble-css';
+        const textarea = document.getElementById(global ? 'global-beautification-css'
+            : group ? 'setting-group-custom-bubble-css' : 'setting-custom-bubble-css');
+        openBeautyPresetDialog({
+            trigger: document.getElementById(prefix + '-import-doc-btn'),
+            key: global ? 'globalCssPresets' : 'bubbleCssPresets',
+            destination: global ? '全局 CSS 预设' : '聊天样式预设',
+            preset: { css },
+            modeKind: global ? undefined : 'code',
+            isCurrent,
+            refresh(name) {
+                if (global) populateGlobalCssPresetSelect();
+                else {
+                    populateBubblePresetSelect('bubble-preset-select');
+                    populateBubblePresetSelect('group-bubble-preset-select');
+                }
+                const select = document.getElementById(global ? 'global-css-preset-select'
+                    : group ? 'group-bubble-preset-select' : 'bubble-preset-select');
+                select.value = name;
+            },
+            preview() {
+                textarea.value = css;
+                // 只更新文本框自带的预览，避免触发聊天设置整页自动保存。
+                textarea.dispatchEvent(new Event('input'));
+                showToast('已导入文档内容');
+            },
+            async apply(name, mode) {
+                if (global) {
+                    await saveBeautyFields(db, { globalCss: css }, () => saveGlobalSettings(['globalCss']));
+                    textarea.value = css;
+                    applyGlobalCss(css);
+                } else {
+                    await applyBubblePreset(scope, chatId, name, css, mode);
+                }
+            }
+        });
+    } catch (error) {
+        showToast('导入失败：' + (error.message || '无法读取文档'));
+    }
+}
+
 function setupPresetFeatures() {
+    for (const [prefix, scope] of [['bubble-css', 'private'], ['group-bubble-css', 'group']]) {
+        const input = document.getElementById(prefix + '-import-file');
+        if (input) input.accept = '.txt,.docx,.css';
+        document.getElementById(prefix + '-import-doc-btn')?.addEventListener('click', () => input.click());
+        input?.addEventListener('change', () => importBeautyDocument(input, scope));
+    }
     setupChatAppearancePresets();
     const saveBtn = document.getElementById('api-save-preset');
     const manageBtn = document.getElementById('api-manage-presets');

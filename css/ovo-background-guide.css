@@ -159,6 +159,30 @@
     user-select: text;
 }
 #magic-room-screen .ovo-bg-guide-body pre code { font: inherit; }
+#magic-room-screen .ovo-bg-update {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    padding-block: 12px;
+}
+#magic-room-screen .ovo-bg-update details {
+    padding: 0 12px;
+    border: 1px solid var(--settings-line);
+    border-radius: 10px;
+}
+#magic-room-screen .ovo-bg-update summary {
+    padding-block: 11px;
+    cursor: pointer;
+}
+#magic-room-screen .ovo-bg-update details > :not(summary) { margin-bottom: 12px; }
+#magic-room-screen [data-bg-update-text] { font: inherit; -webkit-user-select: text; }
+#magic-room-screen .ovo-bg-guide [data-bg-copy-update] {
+    background: var(--settings-tint);
+    color: var(--settings-selected);
+    border-color: var(--settings-line);
+}
+#magic-room-screen [data-bg-copy-status]:empty { display: none; }
+#magic-room-screen [data-bg-copy-status] { color: var(--settings-ink); text-align: center; }
 #magic-room-screen .ovo-bg-guide-footer {
     flex: none;
     display: flex;

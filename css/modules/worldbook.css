@@ -102,7 +102,7 @@
 
 #world-book-screen .brand-box {
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) 40px;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
 }
 
@@ -984,11 +984,12 @@
 }
 
 /* OVO navigation and screen layout */
-#world-book-screen { position: relative; }
+#world-book-screen { position: relative; --wb-shelf-top: max(18px, env(safe-area-inset-top)); }
+body.has-statusbar #world-book-screen { --wb-shelf-top: calc(32px + env(safe-area-inset-top)); }
 #world-book-screen > .content {
     z-index: 1;
     min-height: 0;
-    padding: max(18px, env(safe-area-inset-top)) 20px max(32px, env(safe-area-inset-bottom));
+    padding: var(--wb-shelf-top) 20px max(32px, env(safe-area-inset-bottom));
     overscroll-behavior: contain;
 }
 #world-book-detail-screen {
@@ -997,7 +998,7 @@
     padding: max(14px, env(safe-area-inset-top)) 20px max(14px, env(safe-area-inset-bottom));
     background: color-mix(in srgb, var(--wb-bg-canvas) 64%, var(--wb-line-silver-soft));
 }
-body.has-statusbar :is(#world-book-screen > .content, #world-book-detail-screen) {
+body.has-statusbar #world-book-detail-screen {
     padding-top: calc(32px + env(safe-area-inset-top));
 }
 :is(#world-book-screen, #world-book-detail-screen, #wb-dialog) [hidden] { display: none !important; }
@@ -1025,7 +1026,7 @@ body.has-statusbar :is(#world-book-screen > .content, #world-book-detail-screen)
     cursor: pointer;
 }
 #world-book-screen .header-tools .plaque-btn { white-space: nowrap; }
-#world-book-screen .header-tools .wb-secondary {
+#world-book-screen .wb-secondary {
     background: var(--wb-bg-pure-white);
     border-color: var(--wb-line-silver);
 }
@@ -1037,7 +1038,7 @@ body.has-statusbar :is(#world-book-screen > .content, #world-book-detail-screen)
 #world-book-screen .hex-plaque-title { overflow-wrap: anywhere; }
 #world-book-screen .hex-plaque-count { flex: none; white-space: nowrap; }
 #world-book-screen .wb-group-menu { font-size: 16px; }
-#world-book-screen .draw-btn:disabled,
+#world-book-screen button:disabled,
 #world-book-detail-screen button:disabled,
 #wb-dialog button:disabled { opacity: 0.52; cursor: default; transform: none; }
 #world-book-screen .wb-tray-empty {
@@ -1059,6 +1060,110 @@ body.has-statusbar :is(#world-book-screen > .content, #world-book-detail-screen)
     cursor: pointer;
 }
 #world-book-screen .wb-open-book:focus-visible { outline-offset: -5px; }
+
+/* 书架多选只替换卡片上的操作，书内条目仍使用自己的工具栏。 */
+#world-book-screen #wb-batch-mode {
+    justify-self: end;
+    min-height: 38px;
+    padding-inline: clamp(7px, 2vw, 16px);
+    white-space: nowrap;
+}
+#world-book-screen.wb-selecting { padding-top: var(--wb-shelf-top); }
+#world-book-screen.wb-selecting > .content { padding-top: 0; scroll-padding-top: 150px; }
+#world-book-screen.wb-selecting .top-banner {
+    position: sticky;
+    top: 0;
+    z-index: 6;
+    background: var(--wb-bg-canvas);
+}
+#world-book-screen.wb-selecting .header-tools { grid-template-columns: minmax(0, 1fr) auto; }
+#world-book-screen.wb-selecting .ccs-card.is-off { opacity: 1; filter: none; }
+#world-book-screen [data-wb-pick]::after {
+    content: "";
+    position: absolute;
+    top: 9px;
+    right: 9px;
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border: 1px solid var(--wb-on-track);
+    border-radius: 7px;
+    color: white;
+    background: var(--wb-bg-pure-white);
+    font: bold 17px/1 sans-serif;
+    box-shadow: 0 1px 4px #25354d30;
+}
+#world-book-screen [data-wb-pick][aria-checked="true"] {
+    background: color-mix(in srgb, var(--wb-accent-blue-deep) 14%, transparent);
+    box-shadow: inset 0 0 0 3px var(--wb-accent-blue-deep);
+}
+#world-book-screen [data-wb-pick][aria-checked="true"]::after {
+    content: "✓";
+    background: #34637d;
+    border-color: var(--wb-bg-pure-white);
+}
+#wb-batch-bar {
+    flex: none;
+    z-index: 2;
+    padding: 5px 10px max(10px, env(safe-area-inset-bottom));
+    background: var(--wb-bg-pure-white);
+    border-top: 1px solid var(--wb-line-silver-soft);
+    box-shadow: 0 -5px 20px #25354d0c;
+}
+#wb-batch-bar > div { max-width: 650px; margin: auto; gap: 6px; }
+#wb-batch-bar .wb-batch-tools { display: flex; align-items: center; margin-bottom: 5px; }
+#wb-batch-count { flex: 1; font-size: calc(13px * var(--app-font-scale, 1)); overflow-wrap: anywhere; }
+#wb-batch-bar .wb-batch-actions { display: grid; grid-template-columns: 1.5fr repeat(4, 1fr); }
+#wb-batch-bar .plaque-btn { min-height: 41px; min-width: 0; padding: 5px 3px; }
+#wb-batch-bar .draw-btn { min-height: 36px; padding: 4px 7px; border-color: transparent; }
+#wb-batch-bar #wb-batch-delete, #wb-batch-dialog.is-delete #wb-batch-confirm {
+    color: var(--ovo-night-danger, #993449);
+    background: var(--ovo-night-danger-bg, #fce9ed);
+    border-color: var(--ovo-night-danger, #e2adbb);
+}
+#wb-batch-dialog[open] {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 18px;
+    max-height: min(86dvh, 680px);
+    font: 400 calc(14px * var(--app-font-scale, 1))/1.5 var(--font-family);
+    overscroll-behavior: contain;
+}
+#wb-batch-dialog p { margin: 0; color: var(--wb-ink-sub); }
+#wb-batch-dialog p:empty { display: none; }
+#wb-batch-dialog #wb-batch-list:focus-visible { outline: 2px solid var(--wb-accent-blue-deep); }
+#wb-batch-dialog #wb-batch-notice { color: var(--ovo-night-danger, #973851); }
+#wb-batch-dialog button { min-height: 40px; }
+#wb-batch-dialog .wb-editor-dialog-actions button { flex: 1; }
+#wb-batch-dialog[aria-busy="true"] { pointer-events: none; }
+#wb-batch-list {
+    overflow: auto;
+    overscroll-behavior: contain;
+    min-height: 66px;
+    padding-inline: 10px;
+    background: var(--wb-bg-canvas);
+    border: 1px solid var(--wb-line-silver-soft);
+    border-radius: 8px;
+    overflow-wrap: anywhere;
+}
+#wb-batch-list > * { padding: 10px 0; }
+#wb-batch-list > * + * { border-top: 1px solid var(--wb-line-silver-soft); }
+#wb-batch-list small { display: block; color: var(--wb-ink-sub); white-space: pre-line; }
+#wb-batch-list label { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+#wb-batch-list input { flex: none; width: 20px; height: 20px; accent-color: #34637d; }
+#wb-batch-list select {
+    flex: 1;
+    min-width: 0;
+    height: 42px;
+    padding: 0 8px;
+    font-size: 16px;
+    border-radius: 6px;
+    border: 1px solid var(--wb-line-silver);
+    background: var(--wb-bg-pure-white);
+    color: inherit;
+}
 :is(#world-book-screen, #world-book-detail-screen) .title-cn {
     display: -webkit-box;
     -webkit-line-clamp: 2;
@@ -1345,6 +1450,26 @@ body.night-mode-active #world-book-detail-screen .wb-entry-actions [data-delete-
     :is(#world-book-screen, #world-book-detail-screen) *::after { animation: none !important; transition: none !important; }
     #world-book-screen .ambient-layer { display: none; }
 }
+
+:is(#world-book-screen, #world-book-detail-screen) .wb-batch-more {
+    display: block;
+    min-height: 42px;
+    max-width: 100%;
+    margin: 12px auto;
+    padding-inline: 16px;
+    font-size: 13px;
+}
+html[data-wb-still] :is(#world-book-screen, #world-book-detail-screen, #world-book-reader-screen, #edit-world-book-screen, #wb-dialog),
+html[data-wb-still] :is(#world-book-screen, #world-book-detail-screen, #world-book-reader-screen, #edit-world-book-screen, #wb-dialog) *,
+html[data-wb-still] :is(#world-book-screen, #world-book-detail-screen, #world-book-reader-screen, #edit-world-book-screen, #wb-dialog) *::before,
+html[data-wb-still] :is(#world-book-screen, #world-book-detail-screen, #world-book-reader-screen, #edit-world-book-screen, #wb-dialog) *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+}
+html[data-wb-still] :is(#world-book-screen, #world-book-detail-screen) :is(.ambient-layer, .card-sparkle, .card-holo-sheen) { display: none; }
+html[data-wb-still] :is(#world-book-screen, #world-book-detail-screen) .ccs-card { will-change: auto; transform: none !important; }
+html[data-wb-still] #world-book-screen .card-gem-switch:hover { transform: none; }
 
 #wb-dialog { z-index: 201; }
 #wb-dialog .wb-dialog {

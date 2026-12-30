@@ -68,8 +68,14 @@
             const action = (label, handler) => { const button = document.createElement('button'); button.type = 'button'; button.className = 'btn btn-small'; button.textContent = label; button.addEventListener('click', handler); row.appendChild(button); };
             if (task.state === 'generating' || task.state === 'waiting' || task.state === 'ready') action('停止', () => stop(group.id, task.memberId));
             if (!runs.has(group.id) && ['failed', 'stopped'].includes(task.state)) action('重试', () => reply(group, false, { memberIds: [task.memberId], retry: true }));
-            if (!runs.has(group.id) && task.state === 'completed') action('重生成', () => regenerate(group, task.memberId));
-            if (!runs.has(group.id) && group.history.find(message => message.id === run.userMessageId)?._memberRegenVersions?.some(version => version.memberId === task.memberId)) action('历史', () => restoreVersion(group, task.memberId));
+            if (!runs.has(group.id) && task.state === 'completed') action('重生成', event => {
+                event.stopPropagation();
+                regenerate(group, task.memberId, event.currentTarget);
+            });
+            if (!runs.has(group.id) && group.history.find(message => message.id === run.userMessageId)?._memberRegenVersions?.some(version => version.memberId === task.memberId)) action('历史', event => {
+                event.stopPropagation();
+                window.GroupReplyVersions.open(group, event.currentTarget, task.memberId);
+            });
             if (task.apiUsage) { text.title = `${task.apiUsage.name} · ${task.apiUsage.model}${task.apiUsage.fallback ? '（备用）' : ''}${task.tokenUsage ? ` · 输入 ${task.tokenUsage.input} / 输出 ${task.tokenUsage.output} Tokens` : ''}`; }
             if (task.apiUsage) action('API', () => customAlert(text.title, `${task.name} · 调用详情`));
             box.appendChild(row);
@@ -93,7 +99,10 @@
         if (!node) throw new Error('调度 API 不存在或已暂停');
         const config = { ...apiNodeToConfig(node), streamEnabled: false };
         const candidates = eligible(group);
-        const prompt = `根据群聊最近公开记录选择接下来发言的成员并排序，最多 ${settings.maxParticipants} 人。只返回 JSON 数组，元素必须是给定成员 ID。成员：${JSON.stringify(candidates.map(member => ({ id: member.id, name: name(member) })))}。记录：${JSON.stringify(group.history.filter(message => !String(message.content || '').startsWith('[Private')).slice(-8).map(message => message.content))}`;
+        const publicMessages = group.history.filter(message => !message.isThinking && !message.isContextDisabled
+            && !message.excludeFromContext && !message.hiddenFromDisplay
+            && !/^\s*(?:\[Private|<think(?:ing)?>)/i.test(message.content)).slice(-8);
+        const prompt = `根据群聊最近公开记录选择接下来发言的成员并排序，最多 ${settings.maxParticipants} 人。只返回 JSON 数组，元素必须是给定成员 ID。成员：${JSON.stringify(candidates.map(member => ({ id: member.id, name: name(member) })))}。记录：${JSON.stringify(publicMessages.map(message => message.content))}`;
         const prepared = prepareAiProviderRequest(config, { model: config.model, messages: [{ role: 'user', content: prompt }], stream: false }, getApiConfigHeaders(config), getApiConfigEndpoint(config));
         const response = await fetch(prepared.endpoint, { ovoTrace: { path: '群聊 › 选择发言成员和顺序', chat: group, op }, method: 'POST', headers: prepared.headers, body: JSON.stringify(prepared.body), signal: controller.signal });
         if (!response.ok) throw new Error(`调度 API 返回 ${response.status}`);
@@ -106,14 +115,18 @@
         if (!result || active.controller.signal.aborted || active.stopped.has(member.id)) return false;
         if (!group.members.some(item => item.id === member.id)) throw new Error('成员已退出群聊');
         if (result.replyTask && group.history.some(message => message.replyRequestId === result.replyTask.id)) return true;
-        const before = new Set(group.history.map(message => message.id));
-        const responseChat = { ...group, _cotTagStart: result.runtimeChat._cotTagStart, _cotTagEnd: result.runtimeChat._cotTagEnd, _cotDisplayMode: result.runtimeChat._cotDisplayMode, history: group.history };
-        await handleAiReplyContent(result.fullResponse, responseChat, group.id, 'group', background, false, {
+        const groupRegen = active.groupRegen;
+        const history = groupRegen ? groupRegen.draft.history : group.history;
+        const before = new Set(history.map(message => message.id));
+        const responseChat = { ...group, _cotTagStart: result.runtimeChat._cotTagStart, _cotTagEnd: result.runtimeChat._cotTagEnd, _cotDisplayMode: result.runtimeChat._cotDisplayMode, history };
+        const saved = await handleAiReplyContent(result.fullResponse, responseChat, group.id, 'group', background, false, {
+            groupRegen, memberApiRoundId: active.id, requestRoundId: result.replyTask?.id,
             memberId: member.id, allowRealLocationLookup: result.allowRealLocationLookup, locationSignal: active.controller.signal,
             suppressAutoTasks: true, shouldStop: () => active.controller.signal.aborted || active.stopped.has(member.id)
         });
-        group.history = responseChat.history;
-        const messages = group.history.filter(message => !before.has(message.id));
+        if (groupRegen && (!groupRegen.committed || saved === false)) throw new Error('重生成未完成，已保留原回复');
+        if (!groupRegen) group.history = responseChat.history;
+        const messages = responseChat.history.filter(message => !before.has(message.id));
         if (!messages.length) throw new Error('成员未返回可用发言，请重试');
         messages.forEach(message => {
             message.senderId = member.id; message.memberApiRoundId = active.id;
@@ -132,6 +145,7 @@
         const settings = { participants: 'natural', execution: 'sequential', maxParticipants: 3, followUpRounds: 0, onError: 'continue', ...clone(group.memberApiSettings || {}) };
         settings.maxParticipants = Math.max(1, Math.min(50, Number(settings.maxParticipants) || 3));
         const active = { id: `member_round_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`, controller: new AbortController(), controllers: new Map(), stopped: new Set() };
+        active.groupRegen = options.groupRegen;
         if (!background) {
             active.tavernStory = window.OvoTavernBridge?.context(group, 'group', options.tavernLinkId);
             active.tavernFloor = options.tavernFloor;
@@ -160,7 +174,7 @@
                     stickerBound: !!window.RoleApiBindings.selection(context, 'stickerVision')
                 }];
             }));
-            const baseHistory = clone(group.history);
+            const baseHistory = clone(options.groupRegen?.draft.history || group.history);
             const rounds = options.retry ? 1 : 1 + Math.max(0, Math.min(3, Number(settings.followUpRounds) || 0));
             for (let round = 0; round < rounds && !active.controller.signal.aborted; round++) {
                 const tasks = members.map(member => ({ memberId: member.id, name: name(member), state: 'waiting', round }));
@@ -205,7 +219,7 @@
                         for (let offset = 0; offset < batch.length; offset++) await finish(batch[offset], tasks[index + offset], results[offset]);
                     }
                 } else {
-                    for (let index = 0; index < members.length; index++) await finish(members[index], tasks[index], await generate(members[index], tasks[index], group.history));
+                    for (let index = 0; index < members.length; index++) await finish(members[index], tasks[index], await generate(members[index], tasks[index], options.groupRegen ? baseHistory : group.history));
                 }
             }
             if (typeof checkAndTriggerAutoJournal === 'function') checkAndTriggerAutoJournal(group, active.id);
@@ -228,48 +242,23 @@
             draw(group);
         }
     }
-    async function regenerate(group, memberId) {
+    async function regenerate(group, memberId, trigger) {
         if (!isCurrentGroup(group) || runs.has(group.id) || isGenerating) return;
-        const candidates = eligible(group);
         if (!memberId) {
-            const chosen = await customPrompt(candidates.map((member, index) => `${index + 1}. ${name(member)}`).join('\n'), '1', '输入要重生成的成员序号');
-            memberId = candidates[Number(chosen) - 1]?.id;
+            memberId = await window.GroupReplyVersions.chooseMember(eligible(group));
             if (!memberId || !isCurrentGroup(group) || runs.has(group.id) || isGenerating) return;
         }
-        const latestUserIndex = group.history.findLastIndex(message => message.role === 'user');
-        const existing = group.history.slice(latestUserIndex + 1).filter(message => message.senderId === memberId && !message.isThinking);
-        const beforeIds = new Set(group.history.map(message => message.id));
-        const snapshot = clone(group.history);
-        window.PollSystem?.undoActions(group, existing);
-        group.history = group.history.filter(message => !existing.some(item => item.id === message.id));
-        const successful = await reply(group, false, { memberIds: [memberId], retry: true });
-        const replacements = group.history.filter(message => !beforeIds.has(message.id));
-        if (!successful || !replacements.length) { group.history = snapshot; await saveGroup(group.id); }
-        else {
-            const user = group.history.find(message => message.id === lastUser(group));
-            if (user && existing.length) { user._memberRegenVersions ||= []; user._memberRegenVersions.push({ memberId, at: Date.now(), messages: clone(existing) }); }
+        const anchor = group.history.findLast(message => message.role === 'user' && !message.excludeFromContext);
+        const groupRegen = await window.GroupReplyVersions.prepare(group, anchor, memberId, undefined, trigger);
+        if (!groupRegen) return;
+        const previousRun = group.memberApiRun;
+        await reply(group, false, { memberIds: [memberId], retry: true, groupRegen });
+        if (!groupRegen.committed) {
+            group.memberApiRun = previousRun;
             await saveGroup(group.id);
+            if (isCurrentGroup(group)) showToast('本次重生成未完成，已保留原回复');
+            draw(group);
         }
-        if (isCurrentGroup(group)) renderMessages(false, true);
-        draw(group);
-    }
-    async function restoreVersion(group, memberId) {
-        if (runs.has(group.id) || isGenerating) return;
-        const anchor = group.history.find(message => message.id === lastUser(group));
-        const versions = (anchor?._memberRegenVersions || []).filter(version => version.memberId === memberId);
-        if (!versions.length) return;
-        const index = await customPrompt(versions.map((version, number) => `${number + 1}. ${new Date(version.at).toLocaleString()}\n${version.messages.map(message => message.content).join('\n').slice(0, 180)}`).join('\n\n'), '', '查看历史并输入序号恢复');
-        const selected = versions[Number(index) - 1]; if (!selected) return;
-        const start = group.history.findIndex(message => message.id === anchor.id);
-        const current = group.history.slice(start + 1).filter(message => message.senderId === memberId);
-        const snapshot = clone(group.history);
-        anchor._memberRegenVersions.push({ memberId, at: Date.now(), messages: clone(current) });
-        window.PollSystem?.undoActions(group, current);
-        group.history = group.history.filter((message, position) => position <= start || message.senderId !== memberId);
-        group.history.push(...clone(selected.messages));
-        window.PollSystem?.replayActions(group, selected.messages);
-        if (await saveGroup(group.id) === false) { group.history = snapshot; return showToast('历史恢复保存失败，已保留当前回复'); }
-        renderMessages(false, true); draw(group); showToast('已恢复此成员的历史回复');
     }
     document.addEventListener('click', () => {
         if (typeof currentChatType !== 'undefined' && currentChatType === 'group') {
@@ -277,5 +266,5 @@
         } else document.getElementById('member-api-progress')?.setAttribute('hidden', '');
     });
     window.MemberApiRuntime = { reply, stop, draw, chooseMembers, visibleHistory, allowedItem, guardCommands, regenerate, isIndependent,
-        getForegroundReply: groupId => runs.get(groupId)?.foreground };
+        isBusy: groupId => runs.has(groupId), getForegroundReply: groupId => runs.get(groupId)?.foreground };
 })();

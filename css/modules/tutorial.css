@@ -2474,3 +2474,42 @@ body.night-mode-active .ovo-self-backup {
     #christmas-update-modal button,
     #christmas-update-modal .xmas-lights { transition: none; }
 }
+
+/* 教程中的本机故障排查 */
+.tutorial-troubleshooting {
+    margin:12px 0 16px; border-radius:14px; border:1px solid var(--ovo-night-line,#e5e9ef);
+    color:var(--ovo-night-text,#303c4c); background:var(--ovo-night-surface,#fff);
+    min-width:0; overflow-wrap:anywhere
+}
+.tutorial-modern-list .tutorial-troubleshooting { margin:0; border:none; border-radius:0 }
+.tutorial-rabbit-layout .tutorial-troubleshooting { border-color:var(--ovo-night-line,#f5e5ea); border-radius:16px }
+.tutorial-troubleshooting > summary {
+    display:flex; align-items:center; justify-content:space-between; cursor:pointer;
+    font:500 16px/1.5 system-ui; padding:14px 16px; list-style:none
+}
+.tutorial-troubleshooting > summary::-webkit-details-marker { display:none }
+.tutorial-troubleshooting > summary::after {
+    content:""; width:7px; height:7px; border-right:1.5px solid; border-bottom:1.5px solid;
+    transform:rotate(-45deg); opacity:.65; margin-right:3px
+}
+.tutorial-troubleshooting[open] > summary::after { transform:rotate(45deg) }
+.tutorial-troubleshooting .ovo-run-settings { padding:14px 16px; border-top:1px solid var(--ovo-night-line,#e5e9ef) }
+.tutorial-troubleshooting .appearance-section-title { font-size:16px }
+.tutorial-troubleshooting .watch-card, .tutorial-troubleshooting textarea { user-select:text; -webkit-user-select:text }
+.ovo-run-settings summary { cursor: pointer; line-height: 1.5; padding: 12px 0; font-weight: 600; }
+.ovo-run-settings .watch-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0 10px; }
+.ovo-run-settings .watch-tools button {
+    flex: auto; min-height: 42px; font: inherit; font-weight: 600; padding: 6px 9px;
+    border: 1px solid var(--ovo-night-line, #d8e0ec); background: var(--ovo-night-surface, #fff);
+    color: var(--ovo-night-accent, #345988); border-radius: 10px; cursor: pointer;
+}
+.ovo-run-settings .watch-tools [data-watch="copy"] { background: var(--ovo-night-text, #304e74); color: var(--ovo-night-surface, white); }
+.ovo-run-settings .watch-tools button:disabled { opacity: .48; cursor: default; }
+.ovo-run-settings .watch-card { padding: 12px; background: var(--ovo-night-page, #f3f6fa); border-radius: 12px; }
+.ovo-run-settings h3 { font-size: 15px; margin: 0 0 6px; }
+.ovo-run-settings :is(pre, [data-watch="detail"], [data-watch="report"]) { white-space: pre-wrap; overflow-wrap: anywhere; }
+.ovo-run-settings pre, .ovo-run-settings textarea {
+    margin: 0; padding: 8px; display: block; max-height: 40vh; width: 100%; box-sizing: border-box;
+    overflow: auto; overscroll-behavior: contain; border-radius: 8px; background: var(--ovo-night-surface, white);
+    font: inherit; line-height: 1.8; color: inherit;
+}

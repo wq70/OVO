@@ -4,7 +4,9 @@
     const style = window.OvoBeautyStyle;
     const by = selector => dialog.querySelector(selector);
     const nameDialog = document.getElementById('ovo-beauty-name');
-    const nameForm = nameDialog.querySelector('form');
+    const targetDialog = by('[data-obr-targets]');
+    const fileDialog = by('[data-obr-file-dialog]');
+    const modes = ['light', 'dark'];
     const colorEditor = by('[data-obr-color-editor]');
     const colorTitle = colorEditor.querySelector('h3');
     const colorBoard = colorEditor.querySelector('[data-obr-color-board]');
@@ -129,10 +131,11 @@
 
     const imageRatios = new Map();
     function wallSource(host, config, chat) {
-        if (config.clean && !config.wallpaper) return {url:'',settings:null};
+        if (config.clean && !config.wallpaper && !config.followWallpaper) return {url:'',settings:null};
         const personal = style.wallpaper(chat?.chatBg);
         const global = personal ? '' : style.wallpaper(db.globalChatWallpaper);
         if (config.wallpaper) return { url: style.url(config.wallpaper), settings: null };
+        if (config.followWallpaper) return { url: personal || global, settings: global ? getWallpaperAppearance('globalChatWallpaper', global) : null };
         const view = host.ownerDocument.defaultView;
         for (const node of [host.querySelector('#message-area'), host.querySelector('main.content'), host]) {
             const match = /^url\("(.*)"\)$/.exec(view.getComputedStyle(node).backgroundImage);
@@ -151,7 +154,7 @@
 
     function paintRoomWallpaper(host, surface, config, source) {
         const node = surface.querySelector('.obr-wallpaper');
-        const active = Boolean(config.wallpaper || (config.wallpaperFrame || config.layout.wallpaper || painted?.device?.wallpaper) && source.url);
+        const active = Boolean(config.wallpaper || (config.followWallpaper || config.wallpaperFrame || config.layout.wallpaper || painted?.device?.wallpaper) && source.url);
         host.toggleAttribute('data-obr-wall', active);
         if (!active) {
             paintWallpaperBackground(node, '', null);
@@ -362,7 +365,8 @@
         }
         const baseline = baselines.get(session.mode);
         sampled = variant().clean && !session.css.enabled ? style.defaults(null)[session.mode] : baseline.appearance;
-        sourceWallpaper = variant().wallpaper ? { url: style.url(variant().wallpaper), settings: null } : variant().clean ? {url:'',settings:null} : baseline.wallpaper;
+        sourceWallpaper = variant().wallpaper || variant().followWallpaper || variant().clean
+            ? wallSource(scene, variant(), currentChat()) : baseline.wallpaper;
         renderStage();
         renderControls();
     }
@@ -392,6 +396,86 @@
         let saved;
         try { saved = JSON.parse(localStorage.getItem(deviceKey(key))); } catch {}
         return { light: style.cleanLayout(saved?.light), dark: style.cleanLayout(saved?.dark) };
+    }
+    function hasLayout(layout) {
+        return modes.some(mode => Object.keys(layout[mode]).length);
+    }
+    function hasAdjustments(type, id) {
+        const key = type + ':' + id;
+        return !!currentChat()?.beautyRoomStyle || storedDrafts.has(key) || hasLayout(readDevice(key));
+    }
+    // 本机位置和聊天记录存在不同的地方。聊天保存失败时一起回退。
+    async function withLayouts(updates, persist) {
+        const previous = new Map();
+        try {
+            for (const [key, layout] of updates) {
+                const name = deviceKey(key);
+                const value = layout && hasLayout(layout) ? JSON.stringify(layout) : null;
+                const old = localStorage.getItem(name);
+                if (old === value) continue;
+                if (value === null) localStorage.removeItem(name);
+                else localStorage.setItem(name, value);
+                previous.set(name, old);
+            }
+            await persist();
+        } catch (error) {
+            for (const [name, old] of previous) {
+                if (old === null) localStorage.removeItem(name);
+                else localStorage.setItem(name, old);
+            }
+            throw error;
+        }
+    }
+    function wallpaperOverride(config, local) {
+        return config.wallpaper || config.wallpaperFrame || config.clean && !config.followWallpaper ||
+            [config.parts, config.layout, local].some(map => Object.keys(map).some(id => baseId(id) === 'wallpaper'));
+    }
+    function followChatWallpaper(config, local) {
+        config.wallpaper = '';
+        config.wallpaperFrame = null;
+        config.followWallpaper = true;
+        for (const map of [config.parts, config.layout, local]) {
+            for (const id of Object.keys(map)) if (baseId(id) === 'wallpaper') delete map[id];
+        }
+    }
+    async function saveWallpaper(chat, url) {
+        const key = 'private:' + chat.id;
+        const local = readDevice(key);
+        const changes = { chatBg: url };
+        if (chat.beautyRoomStyle || hasLayout(local)) {
+            const theme = style.normalize(chat.beautyRoomStyle, chat);
+            for (const mode of modes) {
+                const config = theme[mode];
+                if (wallpaperOverride(config, local[mode]) || config.tuned.includes('background') ||
+                    config.parts.background || config.filter.mode !== 'none') followChatWallpaper(config, local[mode]);
+            }
+            if (chat.beautyRoomStyle) changes.beautyRoomStyle = theme;
+        }
+        await withLayouts([[key, local]], () => saveBeautyFields(chat, changes, () => saveCharacter(chat.id)));
+        // 已退出但保留的草稿，也不能在下次编辑时悄悄把旧壁纸带回来。
+        const pending = storedDrafts.get(key);
+        if (pending) {
+            for (const mode of modes) followChatWallpaper(pending.draft[mode], pending.local[mode]);
+            pending.undo = [];
+            pending.redo = [];
+        }
+    }
+    async function applyCode(chat, type, changes, mode, save) {
+        const key = type + ':' + chat.id;
+        const replace = mode === 'replace';
+        if (replace) changes.beautyRoomStyle = undefined;
+        await withLayouts(replace ? [[key, null]] : [], () => saveBeautyFields(chat, changes, save));
+        if (replace) {
+            delete chat.beautyRoomStyle;
+            storedDrafts.delete(key);
+        } else {
+            const pending = storedDrafts.get(key);
+            if (pending) {
+                pending.css = { text: changes.customBubbleCss, enabled: true };
+                pending.undo = [];
+                pending.redo = [];
+            }
+        }
     }
     function positionAt(entry, width = viewport()) {
         if (!entry) return { ...noPosition, width };
@@ -432,7 +516,7 @@
     function alphaHex(value) { return Math.round(value * 255).toString(16).padStart(2,'0'); }
     function transparent(value) { return !value || value === 'transparent' || /^rgba\(.+,\s*0\)$/.test(value); }
     function commonRules(config,emit) {
-        if (config.clean) {
+        if (config.clean && !config.followWallpaper) {
             emit('main.content',{'background-image':'none'});
             emit('.message-area',{background:'transparent'});
         }
@@ -1858,7 +1942,7 @@
             }]));
         }
     }
-    function newWork(code = false) {
+    function newWork() {
         edit(()=>{
             session.draft = style.defaults(null);
             session.local = {light:{},dark:{}};
@@ -1873,12 +1957,40 @@
         });
         localMode=false;
         partId='sent';
-        if (code) {
-            for (const config of Object.values(session.draft)) config.tuned = ['background'];
-        }
-        selectTool(code?'code':'');
-        if (code) baseCode.focus();
+        selectTool('');
         announce('独立草稿 · 保存作品不会替换当前聊天。');
+    }
+
+    function startFromCode(trigger) {
+        const current = session;
+        const start = mode => {
+            edit(() => {
+                if (mode === 'replace') {
+                    session.draft = style.defaults(currentChat());
+                    session.local = { light: {}, dark: {} };
+                    session.useOriginal = true;
+                }
+                session.selected = -1;
+                session.css = { text: '', enabled: false };
+                updateCodePreview();
+                setExamples(['basic','transfer','music']);
+            });
+            localMode = false;
+            partId = 'sent';
+            selectTool('code');
+            baseCode.focus();
+            announce('请粘贴新代码，点「应用到当前聊天」后保存。');
+        };
+        if (session.useOriginal && !hasLayout(session.local)) return start('replace');
+        openBeautyPresetDialog({
+            trigger, preset: {}, chooseOnly: true, modeKind: 'paste',
+            isCurrent: () => current === session && dialog.open && currentChat()?.id === current.id && currentChatType === current.type,
+            apply(name, mode) {
+                nameDialog.addEventListener('close', () => {
+                    if (current === session && dialog.open) start(mode);
+                }, { once: true });
+            }
+        });
     }
 
     function renderContrast() {
@@ -1918,7 +2030,9 @@
         by('[data-obr-filter-controls]').hidden = filter.mode === 'none';
         by('[data-obr-filter-tint]').hidden = !custom;
         by('[data-obr-layer-editor]').hidden = !layer;
-        by('[data-obr-wallpaper-editor]').hidden = !sourceWallpaper.url;
+        const override = wallpaperOverride(config, session.local[session.mode]);
+        by('[data-obr-wallpaper-editor]').hidden = !sourceWallpaper.url && !override && !session.baseline[session.mode].wallpaper;
+        actionButton('remove-wallpaper').disabled = !override;
         by('[data-obr-picked]').hidden = !session.picked;
         for (const input of dialog.querySelectorAll('[data-obr-field]')) {
             const group = input.dataset.obrGroup;
@@ -2238,8 +2352,10 @@
         partId = 'sent';
         selectedNode = null;
         localMode = true;
-        by('[data-export-local]').checked = false;
-        by('[data-export-css]').checked = false;
+        by('[data-export-local]').checked = true;
+        by('[data-export-css]').checked = true;
+        actionButton('original').textContent = type === 'group' ? '清除当前群聊美化' : '清除当前角色美化';
+        actionButton('targets').hidden = type !== 'private';
         session = storedDrafts.get(key) || { key, type, id: chat.id, draft: structuredClone(baseline), selected: -1, mode: style.isNight() ? 'dark' : 'light', useOriginal: !chat.beautyRoomStyle, undo: [] };
         const retiredDecoration = removeBuiltInButterfly(session.draft);
         if (retiredDecoration) session.selected = -1;
@@ -2667,6 +2783,8 @@
 
     function closeRoom(reason = '') {
         if (!dialog.open) return;
+        if (fileDialog.open) fileDialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+        if (targetDialog.open) targetDialog.close();
         if (ask.open) ask.close('cancel');
         if (nameDialog.open) nameDialog.close();
         if (trial) finishTrial(false, false);
@@ -2802,6 +2920,7 @@
     function useImage(purpose, image, name) {
         if (purpose === 'wallpaper') edit(() => {
             variant().wallpaper = image;
+            variant().followWallpaper = false;
             variant().wallpaperFrame = null;
         });
         if (purpose === 'decoration') addLayer(image, name);
@@ -2856,78 +2975,188 @@
             let data;
             try { data = JSON.parse(await file.text()); }
             catch (_) { throw new Error('无法读出美化室方案。'); }
-            if (data?.format !== 'ovo-beauty-room' || data.version !== 1 || !data.theme?.light || !data.theme?.dark) {
+            if (data?.format !== 'ovo-beauty-room' || data.version !== 1 ||
+                !['light', 'dark'].every(mode => data.theme?.[mode] && typeof data.theme[mode] === 'object' && !Array.isArray(data.theme[mode]))) {
                 throw new Error('请选择从美化室导出的方案文件。');
             }
             if (session !== current) return;
-            const load = include => {
-                edit(() => {
-                    session.draft = style.normalize(data.theme, currentChat());
-                    session.local = { light: {}, dark: {} };
-                    removeBuiltInButterfly(session.draft);
-                    session.selected = -1;
-                    if (include) {
-                        session.css = { text: data.css.text, enabled: !!data.css.enabled };
-                        updateCodePreview();
+            const hasCode = typeof data.css?.text === 'string' && data.css.text.trim();
+            const offerImport = () => {
+                // 文件不带样式代码时，不把当前聊天自己的代码夹带进作品。
+                const preset = { theme: style.normalize(data.theme, currentChat()) };
+                removeBuiltInButterfly(preset.theme);
+                if (hasCode) preset.css = { text: data.css.text, enabled: !!data.css.enabled };
+                openBeautyPresetDialog({
+                    trigger: actionButton('import'), key: 'beautyRoomPresets', preset,
+                    destination: '我的作品', refresh: renderPresets, notify: announce, modeKind: 'work',
+                    isCurrent: () => session === current && dialog.open && currentChatType === current.type && currentChat()?.id === current.id,
+                    preview(mode) {
+                        loadWork(preset, mode);
+                        announce('方案已放入预览，点「应用」后生效。');
+                    },
+                    async apply(name, mode) {
+                        const before = snapshot();
+                        const undo = session.undo.slice();
+                        const redo = session.redo;
+                        try {
+                            loadWork(preset, mode);
+                            await applyDraft();
+                        } catch (error) {
+                            if (session === current) {
+                                Object.assign(session, before, { undo, redo });
+                                updateCodePreview();
+                                refreshPreview();
+                            }
+                            throw error;
+                        }
                     }
                 });
-                announce('方案已放入预览，点「应用」后生效。');
             };
-            if (typeof data.css?.text === 'string' && data.css.text.trim()) {
-                confirmChange('导入含样式代码的方案？', '原始代码可能加载外部图片或影响整个页面，请只导入信任的方案。取消会保留现有草稿。', () => load(true));
-            } else load(false);
+            if (hasCode) {
+                confirmChange('导入含样式代码的方案？', '原始代码可能加载外部图片或影响整个页面，请只导入信任的方案。取消会保留现有草稿。', offerImport);
+            } else offerImport();
         });
     });
 
-    function mixPreset(index) {
+    function overlayMode(config, incoming, local) {
+        // 默认值不代表做过调整，仅合并作品明确指定的项目。
+        for (const key of incoming.tuned) {
+            removeColorOverride(config, key);
+            config[key] = incoming[key];
+        }
+        resetShapeOverrides(config, incoming.tuned, false);
+        config.tuned = [...new Set([...config.tuned, ...incoming.tuned])];
+        if (incoming.studio) config.studio = incoming.studio;
+        if (incoming.filter.mode !== 'none') config.filter = incoming.filter;
+        if (incoming.wallpaper || incoming.followWallpaper) {
+            followChatWallpaper(config, local);
+            config.wallpaper = incoming.wallpaper;
+            config.followWallpaper = incoming.followWallpaper;
+        }
+        if (incoming.wallpaperFrame) config.wallpaperFrame = incoming.wallpaperFrame;
+        if (incoming.layers.length) {
+            config.layers = incoming.layers;
+            for (const map of [config.parts, config.layout, local]) {
+                for (const id of Object.keys(map)) if (id.startsWith('layer')) delete map[id];
+            }
+        }
+        for (const [id, fields] of Object.entries(incoming.parts)) config.parts[id] = { ...config.parts[id], ...fields };
+        for (const [id, entry] of Object.entries(incoming.layout)) {
+            config.layout[id] = entry;
+            delete local[id];
+        }
+    }
+    function loadWork(preset, mode) {
+        const theme = style.normalize(preset.theme, currentChat());
+        removeBuiltInButterfly(theme);
+        edit(() => {
+            if (mode === 'overlay') {
+                for (const key of modes) overlayMode(session.draft[key], theme[key], session.local[key]);
+            } else {
+                session.draft = theme;
+                session.local = { light: {}, dark: {} };
+            }
+            if (preset.css?.text?.trim() && (preset.css.enabled || mode !== 'overlay')) session.css = { ...preset.css };
+            else if (mode !== 'overlay') session.css = { text: session.savedCss.text, enabled: false };
+            session.selected = -1;
+            updateCodePreview();
+        });
+    }
+
+    function mixPreset(index, trigger) {
         const preset = presets()[index];
         if (!preset) return;
         const part = by('[data-obr-mix-part]').value;
+        if (part === 'all') {
+            const current = session;
+            return openBeautyPresetDialog({
+                trigger, preset, chooseOnly: true, modeKind: 'work',
+                isCurrent: () => session === current && dialog.open && currentChat()?.id === current.id && currentChatType === current.type,
+                apply(name, mode) {
+                    loadWork(preset, mode);
+                    announce('正在预览「' + name + '」，应用后生效。');
+                }
+            });
+        }
         const theme = style.normalize(preset.theme, currentChat());
         removeBuiltInButterfly(theme);
         const parts = {
-            wallpaper: ['wallpaper', 'wallpaperFrame', 'background'], bubbles: ['sent', 'received', 'sentText', 'receivedText', 'border', 'radius', 'stroke', 'opacity'],
+            wallpaper: ['wallpaper', 'wallpaperFrame', 'followWallpaper', 'background'], bubbles: ['sent', 'received', 'sentText', 'receivedText', 'border', 'radius', 'stroke', 'opacity'],
             header: ['header', 'headerText'], composer: ['composer', 'composerText'], layers: ['layers']
         };
         edit(() => {
-            if (part === 'all') {
-                session.draft = theme;
-                session.local = { light: {}, dark: {} };
-                if (preset.css) { session.css = { ...preset.css }; updateCodePreview(); }
-            }
-            else {
-                const config = variant();
-                const preset = theme[session.mode];
-                for (const key of parts[part]) config[key] = preset[key];
-                const ids = { wallpaper: ['wallpaper','background'], bubbles: ['sent','received','sentText','receivedText'],
-                    header: ['header','title','portrait','status','back','peek','settings'], composer: ['bar','composer','more','sticker','reply','send'] };
-                for (const id of Object.keys(targets)) {
-                    if (!(part === 'layers' ? id.startsWith('layer') : ids[part].includes(baseId(id)))) continue;
-                    for (const prop of ['parts','layout']) {
-                        if (preset[prop][id]) config[prop][id] = preset[prop][id];
-                        else delete config[prop][id];
-                    }
-                    delete session.local[session.mode][id];
+            const config = variant();
+            const piece = theme[session.mode];
+            for (const key of parts[part]) config[key] = piece[key];
+            const ids = { wallpaper: ['wallpaper','background'], bubbles: ['sent','received','sentText','receivedText'],
+                header: ['header','title','portrait','status','back','peek','settings'], composer: ['bar','composer','more','sticker','reply','send'] };
+            for (const id of Object.keys(targets)) {
+                if (!(part === 'layers' ? id.startsWith('layer') : ids[part].includes(baseId(id)))) continue;
+                for (const prop of ['parts','layout']) {
+                    if (piece[prop][id]) config[prop][id] = piece[prop][id];
+                    else delete config[prop][id];
                 }
-                config.tuned = [...config.tuned.filter(key => !parts[part].includes(key)), ...preset.tuned.filter(key => parts[part].includes(key))];
+                delete session.local[session.mode][id];
             }
+            config.tuned = [...config.tuned.filter(key => !parts[part].includes(key)), ...piece.tuned.filter(key => parts[part].includes(key))];
             session.selected = -1;
         });
-        announce(part === 'all' ? `正在预览「${preset.name}」。` : `已从「${preset.name}」取用所选部件。`);
+        announce(`已从「${preset.name}」取用所选部件。`);
+    }
+
+    function currentWork() {
+        const theme = structuredClone(session.draft);
+        if (by('[data-export-local]').checked) for (const mode of modes) {
+            theme[mode].layout = mergedLayout(theme[mode].layout, session.local[mode]);
+        }
+        const css = by('[data-export-css]').checked && session.css.enabled && session.css.text.trim() ? { ...session.css } : undefined;
+        return { theme, css };
+    }
+
+    // 主屏幕独立模式下，系统分享不可用时下载工具会把备用面板放在页面底层。
+    // 只在本次导出期间接住这个面板，让浏览器暂停下层美化室的操作。
+    async function saveRoomFile(file, filename) {
+        const trigger = document.activeElement;
+        const events = new AbortController();
+        const options = { signal: events.signal };
+        const mount = new MutationObserver(entries => {
+            for (const entry of entries) for (const node of entry.addedNodes) {
+                const panel = node.querySelector?.(':scope > [role="dialog"][aria-label="保存文件"]');
+                if (!panel || panel.querySelector('p')?.textContent !== filename || !node.isConnected) continue;
+                mount.disconnect();
+                const finish = panel.querySelector('button:last-child');
+                if (!finish || !dialog.open) return;
+                fileDialog.append(node);
+                fileDialog.addEventListener('cancel', event => {
+                    event.preventDefault();
+                    finish.click();
+                }, options);
+                node.addEventListener('click', event => { if (event.target === node) finish.click(); }, options);
+                fileDialog.showModal();
+                panel.querySelector('button')?.focus();
+            }
+        });
+        mount.observe(document.body, { childList: true });
+        try {
+            const result = await window.OvoFileDownload.save(file, filename);
+            if (result && dialog.open) announce('已发起保存，请在系统中确认文件。');
+        } finally {
+            mount.disconnect();
+            events.abort();
+            if (fileDialog.open) fileDialog.close();
+            if (dialog.open) trigger?.focus({ preventScroll: true });
+        }
     }
 
     function exportDraft() {
-        const theme = structuredClone(session.draft);
-        if (by('[data-export-local]').checked) for (const mode of ['light', 'dark']) {
-            theme[mode].layout = mergedLayout(theme[mode].layout, session.local[mode]);
-        }
-        const css = by('[data-export-css]').checked ? session.css : undefined;
+        const { theme, css } = currentWork();
         for (const variant of Object.values(theme)) {
             variant.wallpaper = style.url(variant.wallpaper);
             for (const layer of variant.layers) layer.image = style.url(layer.image);
         }
         const file = new Blob([JSON.stringify({ format: 'ovo-beauty-room', version: 1, theme, css })], { type: 'application/json' });
-        return window.OvoFileDownload.save(file, '美化室方案.ovo-theme');
+        if (file.size > style.maxPackage) throw new Error('这份方案超过导入大小上限，请减少图片或取消包含原始代码。');
+        return saveRoomFile(file, '美化室方案.ovo-theme');
     }
 
     async function applyDraft() {
@@ -2948,29 +3177,24 @@
             chat.useCustomBubbleCss = session.css.enabled;
         }
         const layoutChanged = !matchesSettings(session.local, session.savedLocal);
-        const storageKey = deviceKey(session.key);
-        let previousLayout, wroteLayout = false;
-        let saved = false;
         try {
-            if (layoutChanged) {
-                previousLayout = localStorage.getItem(storageKey);
-                localStorage.setItem(storageKey, JSON.stringify(session.local));
-                wroteLayout = true;
+            await withLayouts(layoutChanged ? [[session.key, session.local]] : [], async () => {
+                const saved = await (type === 'group' ? saveGroup(id) : saveCharacter(id));
+                if (!saved) throw new Error('保存失败，当前聊天样式没有更新。');
+            });
+        } catch (error) {
+            for (const key of fields) {
+                if (previous.has(key)) chat[key] = previous.get(key);
+                else delete chat[key];
             }
-            saved = await (type === 'group' ? saveGroup(id) : saveCharacter(id));
-        } finally {
-            if (!saved) {
-                for (const key of fields) {
-                    if (previous.has(key)) chat[key] = previous.get(key);
-                    else delete chat[key];
-                }
-                if (wroteLayout) {
-                    if (previousLayout === null) localStorage.removeItem(storageKey);
-                    else localStorage.setItem(storageKey, previousLayout);
-                }
-            }
+            throw error;
         }
-        if (!saved) throw new Error('保存失败，当前聊天样式没有更新。');
+        syncApplied(editingSession, chat, updateCss);
+    }
+
+    function syncApplied(editingSession, chat, updateCss) {
+        const { type, id } = editingSession;
+        const next = chat.beautyRoomStyle;
         editingSession.baseline = style.normalize(next, chat);
         editingSession.baselineOriginal = !next;
         if (session === editingSession && activeTool === 'move') preview.beforeMove = snapshot();
@@ -2984,12 +3208,143 @@
         if (currentChatType === type && currentChat()?.id === id) {
             if (updateCss) {
                 const { textarea, toggle } = cssSettings(chat, type);
-                if (textarea) { textarea.value = chat.customBubbleCss; textarea.disabled = !chat.useCustomBubbleCss; }
                 if (toggle) toggle.checked = chat.useCustomBubbleCss;
+                if (textarea) {
+                    textarea.value = chat.customBubbleCss || '';
+                    textarea.disabled = !chat.useCustomBubbleCss;
+                    textarea.dispatchEvent(new Event('input'));
+                }
             }
-
         }
         announce('已应用到当前聊天。');
+    }
+
+    async function applyToCharacters(current, ids, work) {
+        const valid = () => session === current && dialog.open && currentChatType === 'private' && currentChat()?.id === current.id;
+        if (typeof saveDataPromise !== 'undefined' && saveDataPromise) await saveDataPromise;
+        if (!valid() || window.OvoRescue?.locked) throw new Error('当前无法保存，请重新打开美化室。');
+        const selected = db.characters.filter(chat => ids.has(chat.id));
+        if (!selected.length || selected.length !== ids.size) throw new Error('角色名单已变化，请重新选择。');
+        const updates = selected.map(chat => {
+            const fields = { beautyRoomStyle: style.normalize(work.theme, chat), useCustomBubbleCss: !!work.css };
+            if (work.css) fields.customBubbleCss = work.css.text;
+            return { chat, fields, key: 'private:' + chat.id };
+        });
+        // 只更新美化字段。整批写入成功后再同步内存，任一角色写入失败则整批回退。
+        const table = dexieDB.characters;
+        await withLayouts(updates.map(({ key }) => [key, null]), () =>
+            dexieDB.transaction('rw', table, async () => {
+                for (const { chat, fields } of updates) {
+                    if (!valid() || !await table.update(chat.id, fields)) throw new Error('角色已变更，请重试。');
+                }
+            })
+        );
+        for (const { chat, fields, key } of updates) {
+            Object.assign(chat, fields);
+            storedDrafts.delete(key);
+        }
+        if (ids.has(current.id) && valid()) {
+            const chat = currentChat();
+            current.local = { light: {}, dark: {} };
+            current.css = { text: chat.customBubbleCss || '', enabled: !!chat.useCustomBubbleCss };
+            updateCodePreview();
+            syncApplied(current, chat, true);
+        }
+    }
+
+    function openTargets(trigger) {
+        if (session.type !== 'private' || targetDialog.open) return;
+        const current = session;
+        const work = currentWork();
+        const form = targetDialog.querySelector('form');
+        const list = form.querySelector('[data-obr-list]');
+        const search = form.querySelector('[type=search]');
+        const all = form.querySelector('[data-obr-all]');
+        const submit = form.querySelector('[type=submit]');
+        const error = form.querySelector('.obr-target-error');
+        const selected = new Set();
+        const rows = [];
+        const events = new AbortController();
+        const options = { signal: events.signal };
+        form.querySelector('.obr-target-hint').textContent = '将替换所选角色的美化室调整、草稿和位置。' +
+            (work.css ? '同时替换并启用样式代码。' : '原有代码将停用，保留原文。') + '普通背景和已存作品不变。';
+        search.value = error.textContent = '';
+        list.replaceChildren();
+        const update = () => {
+            const count = selected.size;
+            all.checked = count > 0 && count === rows.length;
+            all.indeterminate = count > 0 && !all.checked;
+            submit.disabled = !count;
+            submit.textContent = count ? '应用到 ' + count + ' 个角色' : '应用到所选角色';
+            form.querySelector('.obr-target-all span').textContent = count + ' / ' + rows.length;
+        };
+        for (const chat of db.characters) {
+            const name = chat.remarkName || chat.realName || chat.name || '未命名角色';
+            const label = element('label');
+            const box = element('input');
+            box.type = 'checkbox';
+            label.append(box, element('span', '', name + (chat.id === current.id ? '（当前）' : '')));
+            list.append(label);
+            rows.push({ id: chat.id, label, box, text: [name, chat.realName, chat.name].join(' ').toLocaleLowerCase() });
+            box.onchange = () => {
+                if (box.checked) selected.add(chat.id);
+                else selected.delete(chat.id);
+                update();
+            };
+        }
+        update();
+        const empty = element('p', 'obr-hint', '没有找到匹配的角色');
+        list.append(empty);
+        empty.hidden = !!rows.length;
+        search.oninput = () => {
+            const query = search.value.trim().toLocaleLowerCase();
+            for (const row of rows) row.label.hidden = !row.text.includes(query);
+            empty.hidden = rows.some(row => !row.label.hidden);
+        };
+        search.onkeydown = event => { if (event.key === 'Enter') event.preventDefault(); };
+        all.onchange = () => {
+            selected.clear();
+            for (const row of rows) {
+                row.box.checked = all.checked;
+                if (all.checked) selected.add(row.id);
+            }
+            update();
+        };
+        const cancel = () => { if (!current.busy) targetDialog.close(); };
+        form.querySelector('[type=button]').onclick = cancel;
+        targetDialog.addEventListener('cancel', event => { if (current.busy) event.preventDefault(); }, options);
+        let outside = false;
+        targetDialog.onpointerdown = event => { outside = event.target === targetDialog; };
+        targetDialog.onclick = event => { if (outside && event.target === targetDialog) cancel(); };
+        form.onsubmit = event => {
+            event.preventDefault();
+            if (!selected.size || current.busy) return;
+            const ids = new Set(selected);
+            error.textContent = '';
+            form.inert = true;
+            void busy(async () => {
+                try {
+                    await applyToCharacters(current, ids, work);
+                    if (session === current) {
+                        targetDialog.close();
+                        announce('已应用到 ' + ids.size + ' 个角色。');
+                    }
+                } catch (e) {
+                    console.error('应用美化作品失败', e);
+                    error.textContent = '保存失败，请检查存储空间或重新选择角色后重试。';
+                    error.scrollIntoView({ block: 'nearest' });
+                } finally { form.inert = false; }
+            });
+        };
+        targetDialog.addEventListener('close', () => {
+            events.abort();
+            list.replaceChildren();
+            form.onsubmit = search.oninput = all.onchange = targetDialog.onclick = targetDialog.onpointerdown = null;
+            form.querySelector('[type=button]').onclick = null;
+            if (dialog.open && session === current) trigger.focus({ preventScroll: true });
+        }, { once: true });
+        targetDialog.showModal();
+        form.querySelector('.settings-dialog-body').scrollTop = 0;
     }
 
     function showLegacy() {
@@ -3021,7 +3376,7 @@
         'close-welcome': () => closeTopLayer(true),
         'continue-work': () => selectTool(''),
         'new-work': () => newWork(),
-        'from-code': () => newWork(true),
+        'from-code': startFromCode,
         'from-preset': () => { by('[data-obr-mix-part]').value='all'; selectTool('mix'); },
         works: () => selectTool('mix'),
         'save-work': () => actions.save(),
@@ -3030,7 +3385,7 @@
             try { await navigator.clipboard.writeText(value); announce('完整代码已复制。'); }
             catch { const field=by('[data-all-css]'); field.focus(); field.select(); announce('已选中代码，请长按复制。'); }
         },
-        'export-css': () => busy(() => window.OvoFileDownload.save(new Blob([fullCode()],{type:'text/css;charset=utf-8'}),'美化室样式.css')),
+        'export-css': () => busy(() => saveRoomFile(new Blob([fullCode()],{type:'text/css;charset=utf-8'}),'美化室样式.css')),
         close: () => closeTopLayer(true),
         'open-tools': () => setPanelOpen(true),
         'toggle-tools': () => setPanelOpen(false),
@@ -3073,7 +3428,7 @@
         }),
         'reset-layers': () => edit(() => {
             const saved = session.baseline[session.mode];
-            for (const key of ['wallpaper','wallpaperFrame','layers']) variant()[key] = structuredClone(saved[key]);
+            for (const key of ['wallpaper','wallpaperFrame','followWallpaper','layers']) variant()[key] = structuredClone(saved[key]);
             session.selected = -1;
             resetPartGroup(id => id.startsWith('layer') || id === 'wallpaper');
             for (const [dest, src] of [[variant().layout,saved.layout],[session.local[session.mode],session.savedLocal[session.mode]]]) {
@@ -3100,9 +3455,17 @@
         }),
         'reset-wallpaper': () => edit(() => {
             const baseline = session.baseline[session.mode];
-            variant().wallpaper = baseline.wallpaper;
-            variant().wallpaperFrame = structuredClone(baseline.wallpaperFrame);
+            const local = session.local[session.mode];
+            followChatWallpaper(variant(), local);
+            for (const key of ['wallpaper', 'wallpaperFrame', 'followWallpaper']) variant()[key] = structuredClone(baseline[key]);
+            for (const [dest, src] of [[variant().parts, baseline.parts], [variant().layout, baseline.layout], [local, session.savedLocal[session.mode]]]) {
+                for (const [id, value] of Object.entries(src)) if (baseId(id) === 'wallpaper') dest[id] = { ...value };
+            }
         }),
+        'remove-wallpaper': () => {
+            edit(() => followChatWallpaper(variant(), session.local[session.mode]));
+            announce('已跟随聊天背景，点「应用到当前聊天」后保存。');
+        },
         contrast: () => edit(() => {
             const config = displayedConfig();
             style.improveContrast(config);
@@ -3132,32 +3495,44 @@
         'layer-back': () => moveLayer(-1),
         'layer-front': () => moveLayer(1),
         reset: () => confirmChange('清空本次更改？', '恢复上次保存的浅色、深色、代码和本机位置。不会删除已存方案。', restoreBaseline),
-        original: () => confirmChange('清除全部美化？', '清除当前聊天的美化室样式和本机修正，停用原始代码并保留原文。应用后生效。', () => {
-            edit(() => {
+        original: button => confirmChange(button.textContent + '？',
+            '立即清除美化室的浅色、深色调整、本机位置和当前草稿。保留聊天原有代码、普通背景和已保存的作品。', () => busy(async current => {
+                const before = snapshot();
                 session.draft = style.defaults(currentChat());
                 session.local = { light: {}, dark: {} };
-                session.css = { text: session.savedCss.text, enabled: false };
-                updateCodePreview();
+                session.css = { ...session.savedCss };
                 session.selected = -1;
                 session.useOriginal = true;
-            });
-            announce('已在预览中清除美化调整，点「应用到当前聊天」后生效。');
-        }),
+                try {
+                    await applyDraft();
+                } catch (error) {
+                    if (current === session) Object.assign(current, before);
+                    throw error;
+                }
+                storedDrafts.delete(current.key);
+                if (current !== session) return;
+                current.undo = [];
+                current.redo = [];
+                updateCodePreview();
+                refreshPreview();
+                announce('已清除美化室调整，保留聊天原有代码和背景。');
+            })),
+        targets: openTargets,
         legacy: showLegacy,
         import: () => importFile.click(),
-        save: () => {
-            preview.saveTrigger = document.activeElement;
-            nameForm.reset();
-            nameForm.querySelector('.obr-name-status').textContent = '';
-            nameDialog.showModal();
-        },
+        save: () => openBeautyPresetDialog({
+            trigger: document.activeElement, key: 'beautyRoomPresets',
+            preset: currentWork(),
+            isCurrent: () => dialog.open && !!session,
+            refresh: renderPresets, notify: announce
+        }),
         export: () => busy(exportDraft),
         apply: () => busy(applyDraft)
     };
 
     dialog.addEventListener('pointerdown', event => { backdropPressed = event.target === dialog; });
     dialog.addEventListener('click', event => {
-        if (!session || session.busy || colorEditor.contains(event.target) || ask.contains(event.target)) return;
+        if (!session || session.busy || colorEditor.contains(event.target) || ask.contains(event.target) || targetDialog.contains(event.target)) return;
         const button = event.target.closest('button');
         if (button?.dataset.obrMode) {
             if (session.mode === button.dataset.obrMode || activeTool === 'sample' || colorEdit) return;
@@ -3172,7 +3547,7 @@
         } else if (button?.dataset.obrTool) selectTool(button.dataset.obrTool);
         else if (button?.dataset.obrColor !== undefined) openColorPicker(button);
         else if (button?.dataset.obrSelect !== undefined) selectLayer(Number(button.dataset.obrSelect));
-        else if (button?.dataset.obrPreset !== undefined) mixPreset(Number(button.dataset.obrPreset));
+        else if (button?.dataset.obrPreset !== undefined) mixPreset(Number(button.dataset.obrPreset), button);
         else if (button?.dataset.obrAction) actions[button.dataset.obrAction]?.(button);
         else if (backdropPressed && event.target === dialog) {
             const bounds = dialog.getBoundingClientRect();
@@ -3212,11 +3587,19 @@
         if (!dialog.open || history.state?.ovoBeautyRoom) return;
         const picker = document.querySelector('.centered-select-top-layer[open]');
         if (ask.open) { ask.close('cancel'); rememberBackEntry(); }
+        else if (fileDialog.open) {
+            fileDialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+            rememberBackEntry();
+        }
+        else if (targetDialog.open) {
+            if (!session?.busy) targetDialog.close();
+            rememberBackEntry();
+        }
         else if (picker) {
             picker.dispatchEvent(new Event('cancel', { cancelable: true }));
             rememberBackEntry();
         } else if (nameDialog.open || session?.busy) {
-            if (!session?.busy) nameDialog.close();
+            if (!session?.busy && !nameDialog.hasAttribute('aria-busy')) nameDialog.close();
             rememberBackEntry();
         } else if (!floatingPanel.hidden) {
             closeTopLayer();
@@ -3225,30 +3608,6 @@
             closeTopLayer(true);
             if (dialog.open) rememberBackEntry();
         }
-    });
-
-    nameDialog.querySelector('[data-obr-action="cancel-name"]').addEventListener('click', () => {
-        if (!session?.busy) nameDialog.close();
-    });
-    nameDialog.addEventListener('cancel', event => { if (session?.busy) event.preventDefault(); });
-    nameDialog.addEventListener('close', () => { if (dialog.open) (preview.saveTrigger || actionButton('save')).focus({ preventScroll: true }); });
-    nameForm.addEventListener('submit', event => {
-        event.preventDefault();
-        const name = String(new FormData(nameForm).get('name') || '').trim();
-        if (!name || session?.busy) return;
-        const info = nameForm.querySelector('.obr-name-status');
-        if (presets().some(preset => preset.name === name)) { info.textContent = '已经有同名方案，请换一个名字。'; return; }
-        void busy(async () => {
-            const previous = db.beautyRoomPresets;
-            db.beautyRoomPresets = [...presets(), { name, theme: structuredClone(session.draft), css: { ...session.css } }];
-            let saved = false;
-            try { saved = await saveGlobalSettings(['beautyRoomPresets']); }
-            finally { if (!saved) db.beautyRoomPresets = previous; }
-            if (!saved) { info.textContent = '未能保存方案，请重试。'; return; }
-            nameDialog.close();
-            renderPresets();
-            announce(`已保存「${name}」。`);
-        });
     });
 
     function messageImage(message, wrapper) {
@@ -3280,5 +3639,5 @@
         if (preview) queueMicrotask(() => preview?.theme.apply());
         else renderChat(currentChat(), currentChatType);
     });
-    window.OvoBeautyRoom = { renderChat, messageImage, openWithImage };
+    window.OvoBeautyRoom = { renderChat, messageImage, openWithImage, saveWallpaper, hasAdjustments, applyCode };
 })();

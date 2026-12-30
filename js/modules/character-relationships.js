@@ -201,9 +201,11 @@ ${JSON.stringify(matches.slice(0, 14).map(person => relationData(person)))}
         return { name: item?.姓名, kind: item?.关系分类, label: item?.关系称呼, story: item?.认识经过, note: item?.关系寄语, linkedId: item?.关联编号 };
     }
 
-    async function request(character, instruction, context, signal, action, op) {
-        const config = getApiConfigForFeature('chat', db.apiSettings, character);
-        if (!isApiConfigReady(config)) throw new Error(config?._bindingError || '请先配置私聊使用的模型。');
+    async function request(character, feature, instruction, context, { signal, action, op }) {
+        const dedicated = db[feature + 'ApiSettings'];
+        const base = isApiConfigReady(dedicated) ? dedicated : getApiConfigForFeature('chat', db.apiSettings, character);
+        const config = getApiConfigForFeature(feature, base, character);
+        if (!isApiConfigReady(config)) throw new Error(config?._bindingError || `请先为「${API_NODE_FEATURES[feature]}」或私聊配置可用的模型。`);
         const endpoint = getApiConfigEndpoint(config, config.streamEnabled);
         const body = { model: config.model, messages: [{ role: 'system', content: instruction }, { role: 'user', content: context }], temperature: config.temperature ?? .75 };
         const output = await fetchAiResponse(config, body, getApiConfigHeaders(config), endpoint, false, { signal }, { path: '人脉 › ' + action, chat: character, op });
@@ -246,7 +248,9 @@ ${noteRule(name)}
 可关联的已有角色\n${JSON.stringify(lookupCharacters(ownerId).map(person => ({ 关联编号: person.id, 姓名: nameOf(person) })))}
 
 生成方式、人数和补充要求\n${mode === 'full' ? '生成一套关系网' : '补充现有人脉'}，最多 ${count} 位。${preference || ''}`;
-        const result = await request(character, instruction, context, signal, mode === 'full' ? '生成一套关系网' : '补充现有人脉');
+        const result = await request(character, 'relationshipGeneration', instruction, context, {
+            signal, action: mode === 'full' ? '生成一套关系网' : '补充现有人脉'
+        });
         if (!Array.isArray(result.候选)) throw new Error('模型没有返回候选人物，请重试。');
         const candidates = [];
         for (const item of result.候选) {
@@ -370,7 +374,11 @@ ${groupPlan?.prompt || ''}
             const reviewRelations = owner.auto && !owner.reviewed.includes(key);
             const groupPlan = owner.ownGroups && window.CharacterGroupInvites?.plan(character, owner, plot.find(item => item.编号 === String(anchor?.id)), newPlot, plot);
             if (!reviewRelations && !groupPlan) return;
-            const result = await request(character, autoPrompt(character, owner, plot, reviewRelations, groupPlan), `寄语规则\n${noteRule(nameOf(character))}\n\n写入内容格式\n添加人脉使用姓名、关系分类、关系称呼、认识经过、关系寄语、关联编号。改变关系可用关系分类和关系称呼。断绝关系填写断交原因。写关系寄语填写关系寄语。`, undefined, groupPlan ? '自动检查关系与群聊邀请' : '自动检查关系变化', inspectOp);
+            const instruction = autoPrompt(character, owner, plot, reviewRelations, groupPlan);
+            const context = `寄语规则\n${noteRule(nameOf(character))}\n\n写入内容格式\n添加人脉使用姓名、关系分类、关系称呼、认识经过、关系寄语、关联编号。改变关系可用关系分类和关系称呼。断绝关系填写断交原因。写关系寄语填写关系寄语。`;
+            const result = await request(character, 'relationshipReview', instruction, context, {
+                action: groupPlan ? '自动检查关系与群聊邀请' : '自动检查关系变化', op: inspectOp
+            });
             if (!Array.isArray(result.动作) || !isCurrent()) return;
             await write(id, current => {
                 if (!isCurrent() || current.revision !== owner.revision || current.autoVersion !== owner.autoVersion) return current;

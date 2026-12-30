@@ -163,6 +163,31 @@ if (retainedLegacyTagErrors.length > 1) {
 }
 
 const logicalInfo = collectDocumentInfo(logicalDocument);
+
+// Check placement before the release comparison removes individual feature additions.
+function expectSettingNeighbors(firstId, secondId, level = 'kkt-item') {
+    let first = findNodeById(logicalDocument, firstId);
+    while (first && level && !first.attrs?.some(a => a.name === 'class' && a.value.split(/\s+/).includes(level))) {
+        first = first.parentNode;
+    }
+    const siblings = first?.parentNode?.childNodes.filter(node => node.tagName) || [];
+    const next = siblings[siblings.indexOf(first) + 1];
+    if (!next || !findNodeById(next, secondId)) fail(`Expected ${secondId} immediately after ${firstId}`);
+}
+expectSettingNeighbors('setting-reply-count-enabled', 'setting-reply-count-container');
+expectSettingNeighbors('setting-reply-count-container', 'setting-reply-retry');
+expectSettingNeighbors('setting-char-sticker-groups-container', 'setting-sticker-smart-match');
+expectSettingNeighbors('setting-character-message-reactions', 'setting-poke-enabled');
+expectSettingNeighbors('setting-chat-files-enabled', 'setting-link-preview');
+expectSettingNeighbors('setting-music-together-invites', 'co-setting-invite', 'kkt-group');
+expectSettingNeighbors('setting-group-poll-enabled', 'setting-group-poke-enabled', 'ovo-poll-settings');
+expectSettingNeighbors('setting-group-auto-journal-interval', 'setting-group-auto-journal-visual-btn');
+expectSettingNeighbors('setting-group-theme-color', 'setting-group-show-timestamp');
+expectSettingNeighbors('setting-real-location-enabled', 'setting-weather-hide-location', 'kkt-group');
+expectSettingNeighbors('setting-journal-auto-favorite', 'setting-auto-journal-visual-btn');
+expectSettingNeighbors('gpt-artist-prompt', 'veo-role', 'kkt-group');
+expectSettingNeighbors('image-provider-settings', 'veo-preferences', null);
+
 const protectedDomSignature = 'acf0fdbf6941d00caf66673b3d82e527760cb7bc9fa20ccae76f48ace51ad7c1';
 // Preserve the original release structure after excluding only the additive
 // role API controls. Existing nodes, attributes and text remain protected.
@@ -240,6 +265,24 @@ const protectedDocument = parse(logicalHtml.replace(inspectorMarkup, '')
     .replace(/<link rel="stylesheet" href="css\/modules\/character-relationships\.css">/, '')
     .replace(/<link rel="stylesheet" href="css\/modules\/moments\.css">/, '')
     .replace('data-action="moments"', 'data-menu-placeholder="moments"'));
+// Check the private invitation and reader controls before comparing the older, surrounding UI.
+const coReadingSettings = ['co-setting-invite','co-setting-memory','co-prompt-invite','co-prompt-memory'];
+const coReadingControls = ['recent','style','preferences','latest','bar','partner','notes','reader-style','menu','float','bubble','avatar','selection','progress'].map(name => 'co-' + name);
+const coReadingEntry = findNodeById(protectedDocument, 'co-invite-chat');
+const coReadingGroup = findNodeById(protectedDocument, 'setting-tab-ext')?.childNodes.find(node =>
+    node.attrs?.some(a => a.name === 'class' && a.value.split(/\s+/).includes('co-settings')));
+const coReadingScripts = ['prompts.js','chat.js','entry.js'].map(name => logicalInfo.scripts.indexOf('js/modules/read-together/' + name));
+if (coReadingEntry?.tagName !== 'button' || nearestScreenId(coReadingEntry) !== 'chat-room-screen'
+    || !coReadingGroup || nearestScreenId(coReadingGroup) !== 'chat-settings-screen'
+    || collectDocumentInfo(coReadingGroup).ids.join('|') !== coReadingSettings.join('|')
+    || coReadingSettings.slice(0,2).some(id => !findNodeById(coReadingGroup,id)?.attrs.some(a => a.name === 'type' && a.value === 'checkbox'))
+    || coReadingSettings.slice(2).some(id => findNodeById(coReadingGroup,id)?.tagName !== 'button')
+    || coReadingControls.some((id,i) => nearestScreenId(findNodeById(logicalDocument,id)) !== (i < 4 ? 'read-together-app' : 'reading-reader-screen'))
+    || coReadingScripts.some((index,i) => index < 0 || (i > 0 && index <= coReadingScripts[i-1]))) {
+    fail('Co-reading requires the two private chat switches and prompt editors, shelf preferences and reader controls');
+} else {
+    for (const entry of [coReadingEntry, coReadingGroup]) entry.parentNode.childNodes = entry.parentNode.childNodes.filter(node => node !== entry);
+}
 const protectedRelationshipEntry = findNodeById(protectedDocument, relationshipEntryId);
 if (protectedRelationshipEntry) {
     const parent = protectedRelationshipEntry.parentNode;
@@ -349,6 +392,14 @@ if (storageChartPanel?.parentNode && nearestScreenId(storageChartPanel) === 'sto
 }
 // Exclude only the authorized additive TTS controls; keep the release baseline
 // protecting every old provider, field, preset and unrelated screen.
+const privacyAndVoiceIds = [
+    'clear-block-history-btn', 'setting-weather-hide-location',
+    'setting-tts-language-hint', 'setting-user-tts-language-hint',
+    ...['minimax-tts-model', 'minimax-user-tts-model', 'fish-model', 'fish-user-model', 'elevenlabs-model', 'elevenlabs-user-model']
+        .flatMap(id => [id + '-row', id + '-custom']),
+    ...['volcengine-', 'volcengine-user-'].flatMap(prefix =>
+        ['version', 'v3', 'v3-key', 'v3-voice', 'legacy'].map(key => prefix + key))
+];
 const ttsAdditionIds = ['test-user-tts-btn', ...['elevenlabs-', 'elevenlabs-user-'].flatMap(prefix =>
     ['tts-config-wrap', 'api-key', 'model', 'load-models', 'voice-id', 'select-voice', 'url', 'tag-mode', 'show-tags'].map(suffix => prefix + suffix)),
     ...['fish-', 'fish-user-'].flatMap(prefix => ['config-wrap', 'api-key', 'model', 'voice-id'].map(suffix => prefix + suffix)),
@@ -691,10 +742,11 @@ for (const [node, addedAttrs] of [
 
 const chatFileIds = ['chat-files-btn', 'setting-chat-files-enabled'];
 const fileEntry = findNodeById(protectedDocument, chatFileIds[0]);
-const fileSettings = findNodeById(protectedDocument, chatFileIds[1])?.parentNode?.parentNode?.parentNode?.parentNode;
+const fileSettings = findNodeById(protectedDocument, chatFileIds[1])?.parentNode?.parentNode?.parentNode;
 const documentHead = protectedDocument.childNodes.find(node => node.tagName === 'html')?.childNodes.find(node => node.tagName === 'head');
 const fileStyles = documentHead?.childNodes.find(node => node.tagName === 'link'
     && node.attrs.some(attr => attr.name === 'href' && attr.value === 'css/modules/chat-files.css'));
+// Only remove the file row, since forwarding and link settings share its group.
 for (const node of [fileEntry, fileSettings, fileStyles]) {
     if (!node?.parentNode) fail('Missing chat attachment controls or stylesheet');
     else node.parentNode.childNodes = node.parentNode.childNodes.filter(child => child !== node);
@@ -774,6 +826,48 @@ const beautyRoomLink = documentHead?.childNodes.find(node => node.tagName === 'l
 for (const node of [...beautyRoomRoots.map(id => findNodeById(protectedDocument, id)), beautyRoomLink]) {
     if (!node?.parentNode) fail('Missing Beauty Room entry, dialog, or stylesheet');
     else node.parentNode.childNodes = node.parentNode.childNodes.filter(child => child !== node);
+}
+// Check the new settings before reconstructing the protected layout.
+const interactionIds=['setting-link-preview','setting-reply-retry','ovo-link-setting','ovo-retry-setting','expanded-css-undo','reminder-error'];
+// Check both new relationship forms independently before comparing the surrounding release layout.
+const relationshipFields = ['api-title','api-provider','api-url','api-key','api-model','fetch-models-btn','api-save-btn',
+    'api-clear-btn','api-presets-control','api-preset-select','api-apply-preset','api-save-preset','api-manage-presets',
+    'api-import-presets','api-export-presets','api-presets-modal','api-presets-list','api-close-modal'];
+const relationshipForms = ['relationshipReview','relationshipGeneration'];
+for (const name of relationshipForms) {
+    const card=findNodeById(protectedDocument,name+'-api-title')?.parentNode?.parentNode?.parentNode;
+    if (card?.tagName!=='section' || nearestScreenId(card)!=='api-settings-screen' ||
+        collectDocumentInfo(card).ids.join('|')!==relationshipFields.map(field=>name+'-'+field).join('|')) {
+        fail('Unexpected relationship model controls: '+name);
+    } else card.parentNode.childNodes=card.parentNode.childNodes.filter(child=>child!==card);
+}
+for (const id of interactionIds) if (!findNodeById(protectedDocument,id)) fail('Missing interaction control: '+id);
+const interactionSettings=findNodeById(protectedDocument,'ovo-link-setting');
+const retrySettings=findNodeById(protectedDocument,'ovo-retry-setting');
+if (!findNodeById(interactionSettings,'setting-link-preview') || !findNodeById(retrySettings,'setting-reply-retry') ||
+    nearestScreenId(retrySettings)!=='chat-settings-screen' || findNodeById(interactionSettings,'setting-reply-retry'))
+    fail('Link recognition and reply retry must have independent controls in private chat settings');
+const interactionStyle=documentHead.childNodes.find(n=>n.attrs?.some(a=>a.name==='href' && a.value==='css/modules/chat-links.css'));
+const taskDialog=findNodeById(protectedDocument,'reminder-form-modal');
+const taskTabs=findNodeById(protectedDocument,'reminder-tabs');
+const taskRow=taskDialog.childNodes?.find(n=>n.tagName==='div')?.childNodes.find(n=>n.childNodes?.some(k=>k.attrs?.some(a=>a.value==='reminder-type-selector')));
+const taskSelector=taskRow?.childNodes.find(k=>k.attrs?.some(a=>a.value==='reminder-type-selector'));
+if (taskDialog.tagName!=='dialog' || nearestScreenId(interactionSettings)!=='chat-settings-screen') fail('Incorrect settings or shared task dialog');
+for (const added of [interactionSettings,retrySettings,interactionStyle,findNodeById(taskDialog,'reminder-error'),
+    taskTabs?.childNodes.find(n=>n.attrs?.some(a=>a.name==='data-tab' && a.value==='shared')),
+    taskSelector?.childNodes.find(n=>n.attrs?.some(a=>a.name==='data-type' && a.value==='shared'))]) {
+    if (!added?.parentNode) fail('Missing shared task, link or retry control');
+    else added.parentNode.childNodes=added.parentNode.childNodes.filter(node=>node!==added);
+}
+taskDialog.tagName=taskDialog.nodeName='div';
+taskDialog.attrs=taskDialog.attrs.filter(a=>a.name!=='aria-labelledby');
+taskDialog.attrs.push({name:'class',value:'modal-overlay'});
+for (const editorId of ['setting-custom-bubble-css','setting-group-custom-bubble-css']) {
+    const parent=findNodeById(protectedDocument,editorId)?.parentNode;
+    const heading=parent?.childNodes.find(n=>n.childNodes?.some(child=>child.tagName==='button' && child.attrs.some(a=>a.name==='data-expand-textarea' && a.value===editorId)));
+    const label=heading?.childNodes.find(n=>n.tagName==='label');
+    if (!label) fail('Missing CSS expand button: '+editorId);
+    else { parent.childNodes[parent.childNodes.indexOf(heading)]=label; label.parentNode=parent; }
 }
 for (const [editorId, previousTitle] of [['setting-custom-bubble-css', '气泡 CSS'], ['setting-group-custom-bubble-css', '']]) {
     const editor = findNodeById(protectedDocument, editorId);
@@ -939,6 +1033,70 @@ if (chatSearchOpen?.tagName !== 'button' || !chatSearchOpen.childNodes.some(node
     oldSearch.parentNode = chatStyleTab;
     chatStyleTab.childNodes.unshift(oldSearch);
 }
+// 单张删除入口默认隐藏，二次确认和全屏预览同级。其余结构继续与旧版逐项对照。
+const imageDeleteIds = [
+    'delete-full-image-btn', 'delete-image-version-modal', 'delete-image-version-title',
+    'delete-image-version-note', 'delete-image-version-cancel', 'delete-image-version-confirm',
+];
+const fullImageModal = findNodeById(protectedDocument, 'full-image-modal');
+const imageDeleteButton = fullImageModal && findNodeById(fullImageModal, imageDeleteIds[0]);
+const imageDeletePanel = findNodeById(protectedDocument, imageDeleteIds[1]);
+if (imageDeleteButton?.tagName !== 'button' || !imageDeleteButton.attrs.some(attr => attr.name === 'hidden') ||
+    !imageDeletePanel || imageDeletePanel.parentNode !== fullImageModal.parentNode ||
+    !imageDeleteIds.slice(2).every(id => findNodeById(imageDeletePanel, id))) {
+    fail('Missing or misplaced single-image deletion controls');
+} else {
+    for (const node of [imageDeleteButton, imageDeletePanel]) {
+        node.parentNode.childNodes = node.parentNode.childNodes.filter(child => child !== node);
+    }
+}
+// 单独核对私聊图片创作的入口、选项和完整控件列表。旧页面仍按原有结构比较。
+const studioIds = ['chat-create-image', 'chat-image-studio', ...[
+    'title', 'context', 'close', 'fields', 'upload', 'layout', 'prompt', 'provider', 'notice',
+    'preview', 'picture', 'result', 'edit', 'retry', 'status', 'feedback', 'return', 'generate',
+    'download', 'send', 'cancel'
+].map(key => 'studio-' + key)];
+const studioEntry = findNodeById(protectedDocument, studioIds[0]);
+const studioDialog = findNodeById(protectedDocument, studioIds[1]);
+const studioOptionValues = (node, name) => {
+    const value = node.attrs?.find(attr => attr.name === name)?.value;
+    return [...(value && node.tagName === 'button' ? [value] : []),
+        ...(node.childNodes || []).flatMap(child => studioOptionValues(child, name))];
+};
+if (studioEntry?.tagName !== 'button' || nearestScreenId(studioEntry) !== 'chat-room-screen'
+    || !studioEntry.attrs.some(attr => attr.name === 'aria-controls' && attr.value === studioIds[1])
+    || studioEntry.parentNode.childNodes.filter(child => child.tagName)[3] !== studioEntry
+    || studioDialog?.tagName !== 'dialog' || studioDialog.attrs.some(attr => attr.name === 'open')
+    || collectDocumentInfo(studioDialog).ids.join('|') !== studioIds.slice(1).join('|')
+    || studioOptionValues(studioDialog, 'data-subject').join('|') !== 'self|user|both|other'
+    || studioOptionValues(studioDialog, 'data-ref').join('|') !== 'self|user'
+    || studioOptionValues(studioDialog, 'data-layout').join('|') !== 'self|user|auto'
+    || studioOptionValues(studioDialog, 'data-aspect').join('|') !== 'auto|square|portrait|landscape'
+    || findNodeById(studioDialog, 'studio-prompt')?.tagName !== 'textarea'
+    || findNodeById(studioDialog, 'studio-provider')?.tagName !== 'select'
+    || !['generate', 'close', 'edit', 'retry', 'return', 'download', 'send', 'cancel'].every(key =>
+        findNodeById(studioDialog, 'studio-' + key)?.tagName === 'button')) {
+    fail('Missing or misplaced private image studio controls');
+} else {
+    for (const node of [studioEntry, studioDialog]) {
+        node.parentNode.childNodes = node.parentNode.childNodes.filter(child => child !== node);
+    }
+}
+// Check the shelf controls separately, keeping the existing page structure check intact.
+const shelfBatchIds = ['mode', 'all', 'bar', 'count', 'review', 'clear', 'move', 'enable', 'disable', 'export', 'delete',
+    'dialog', 'title', 'description', 'list', 'notice', 'backup', 'cancel', 'confirm'].map(key => 'wb-batch-' + key);
+const shelfBatchNodes = ['mode', 'all', 'bar', 'dialog'].map(key => findNodeById(protectedDocument, 'wb-batch-' + key));
+if (shelfBatchNodes.some((node, index) => node?.tagName !== ['button', 'button', 'footer', 'dialog'][index] ||
+    nearestScreenId(node) !== 'world-book-screen') ||
+    shelfBatchNodes.flatMap(node => collectDocumentInfo(node).ids).join('|') !== shelfBatchIds.join('|') ||
+    !shelfBatchNodes[2].attrs.some(attr => attr.name === 'hidden') ||
+    shelfBatchNodes[3].attrs.some(attr => attr.name === 'open')) {
+    fail('Missing or misplaced world book shelf batch controls');
+} else {
+    for (const node of shelfBatchNodes) {
+        node.parentNode.childNodes = node.parentNode.childNodes.filter(child => child !== node);
+    }
+}
 const actualDomSignature = getNonScriptDomSignature(protectedDocument);
 const wallpaperRedesignDomSignature = '790a7f0c9d9f6ad5099c18df59aca4cb30be46529311fdf5c34d0545b0770d6c';
 const worldBookShelfLayoutDomSignature = 'e5588dff6a673a4e94f819e9a10ccc563976c0c4c2a9cfed38ea4085f02635c3';
@@ -962,6 +1120,12 @@ const locationSourcePickerDomSignature = '7ed8a56d855ff6b2b8a6656b8a35113134ccfb
 const chatStyleSearchDomSignature = 'c84852ee8f3759033791c2eb1c6aac1ead001a11ea863edae6b81104f8bde833';
 const chatSettingsDisclosureDomSignature = 'e0d3d47cc9aebc6201397dc25d0549cdf617f43cdf947eae6cd6843298686b9e';
 const decemberReleaseIdCounts = new Map([
+    // 私聊、群聊和生图设置按用途归组，控件总数不变。
+    ['a1bc64b43fc47d7189505dd403bf9104e36684d5adbaac1b6b7683f040bee72f', 2901 + 1 + privacyAndVoiceIds.length],
+    // 26 个新增控件：拉黑历史、天气地点隐私、语音模型和语言。
+    ['a43286a9401dc1fb1f6b37e3d7bb024d3448b2d32e02d640fc3384fc58ac650b', 2901 + 1 + privacyAndVoiceIds.length],
+    // 时间感知总开关和角色选项。保留原有的加强开关。
+    ['5d7fab920850c47b6d99f3a28d7ddffeb5c7b92f6a197c504103aedd1ef82bff', 2901 + 1],
     // Dec 13: 15 new controls across image generation, video, birthdays and shop settings.
     // The checker is validated separately. TUT retains two extra wallpaper controls.
     ['4aa9ca2bd98383f52b49e516a27627fd46b04ffbb03b3ce71207894035ebf1e2', 2899 + 1],
@@ -1062,12 +1226,18 @@ const chatSettingsDisclosureIds = [
 const idsBeforeMessageReactions = textualIds.filter(id => id !== messageReactionSettingId && !momentsChatSettingIds.includes(id));
 if (textualIds.length - idsBeforeMessageReactions.length !== 1 + momentsChatSettingIds.length) fail('Expected private chat reaction and moments switches');
 // Include the retired CoT save button when comparing with historical ID counts.
-const historicalIdsBeforeMessageReactions = idsBeforeMessageReactions.length + 1 - stickerCheckIds.length;
+const separateControlCount = interactionIds.length + stickerCheckIds.length + imageDeleteIds.length + studioIds.length + shelfBatchIds.length
+    + coReadingSettings.length + 1 + relationshipForms.length * relationshipFields.length;
+const historicalIdsBeforeMessageReactions = idsBeforeMessageReactions.length + 1 - separateControlCount;
 if (historicalIdsBeforeMessageReactions - 1 - readingIds.length - tavernBridgeIds.length - mainApiTestIds.length - beautyRoomIds.length - avatarFrameIds.length - chatNarrationIds.length - chatViewIds.length !== 2636 + novelAiAdditionIds.length + statusStorageAdditionIds.length + storageChartAdditionIds.length + onlineStatusControlIds.length - retiredMomentsIds + ttsAdditionIds.length + 35 + faceLockAdditionIds.length + interactiveAdditionIds.length + magicRoomAdditionIds.length - retiredMagicRoomIds.size + musicAdditionIds.length + characterProfileAdditionIds.length + 1 + peekContextIds.length + 1 + forumClassicPromptIds.length + forumCustomPromptIds.length - retiredForumIntensityIds.length + pollAdditionIds.length + statusToolbarIds.length + cotPromptAdditionIds.length + settingsRedesignIds.length - retiredSettingsIds.length + worldBookRedesignIdDelta + imageProviderOrderIdDelta + wallpaperRedesignIdDelta + cotPresetManagerAdditionIds.length + locationAdditionIds.length + chatFileIds.length + journalAutoFavoriteIds.length + roleStickerCollectionIds.length + expandedTextEditorIds.length + chatSettingsDisclosureIds.length
-    && textualIds.length + 1 - stickerCheckIds.length !== decemberReleaseIdCounts.get(actualDomSignature)) fail(`Unexpected assembled ID count after authorized additions: ${textualIds.length - stickerCheckIds.length}`);
+    && textualIds.length + 1 - separateControlCount - coReadingControls.length !== decemberReleaseIdCounts.get(actualDomSignature)) fail(`Unexpected assembled ID count after authorized additions: ${textualIds.length - separateControlCount}`);
 if (duplicateIds.length) fail(`Duplicate assembled IDs: ${duplicateIds.join(', ')}`);
 
 const requiredIds = [
+    ...shelfBatchIds,
+    'chat-time-switch', 'time-perception-switch', 'setting-char-chat-time',
+    ...studioIds,
+    ...imageDeleteIds,
     ...stickerCheckIds,
     ...chatViewIds,
     ...chatNarrationIds,
@@ -1091,6 +1261,7 @@ const requiredIds = [
     ...magicRoomAdditionIds,
     ...faceLockAdditionIds,
     ...ttsAdditionIds,
+    ...privacyAndVoiceIds,
     ...novelAiAdditionIds,
     ...statusStorageAdditionIds,
     ...storageChartAdditionIds,
@@ -1189,6 +1360,38 @@ for (const source of expectedLoaderSources) {
 if (mounted.phone !== phoneMarkup) fail('Synchronous loader did not mount the complete phone HTML in order');
 if (mounted.body !== bodyMarkup) fail('Synchronous loader did not mount the complete body HTML in order');
 if ('__OVO_HTML_CHUNKS__' in sandbox.window) fail('Synchronous loader did not release its temporary HTML store');
+
+// 用模拟记录检查最终发给模型的两种消息格式，不访问浏览器数据库。
+{
+    const a = { id: 'a', characterAutoFavoriteEnabled: true };
+    const b = { id: 'b', chatTimeMode: 'off' };
+    const group = { members: [{ originalCharId: 'a' }, { originalCharId: 'b' }] };
+    const context = vm.createContext({ window: {}, db: { characters: [a, b], apiSettings: { timePerceptionEnabled: true } } });
+    for (const file of ['js/core/ui-and-content-utils.js', 'js/modules/chat-ai/request-and-stream.js']) {
+        vm.runInContext(read(file), context, { filename: file });
+    }
+    const { enabled } = context.window.OvoChatTime;
+    if (!enabled(a)) fail('Existing characters must keep time awareness by default');
+    const history = [
+        { role: 'system', id: 'msg_visual_timesense_1', content: '[system-display:距离上次聊天已经过去 2天]', timestamp: 1700000000000 },
+        { role: 'user', id: 'msg_1700172800000', content: '剧情时间 11:23', timestamp: 1700172800000 },
+    ];
+    for (const global of [true, false]) {
+        context.db.apiSettings.chatTimeEnabled = global;
+        for (const [mode, expected] of [['inherit', global], ['on', true], ['off', false]]) {
+            a.chatTimeMode = mode;
+            if (enabled(a) !== expected || enabled(group) || enabled(group, group.members[0]) !== expected
+                || enabled(group, group.members[1])) fail('Time awareness precedence failed for ' + mode);
+            for (const format of [context.serializeChatHistoryMessages, context.serializeChatHistoryForGemini]) {
+                const request = JSON.stringify(format(a, 'private', history));
+                if (!request.includes('剧情时间 11:23') || request.includes('[system: ') !== expected
+                    || request.includes('距离上次') !== expected || request.includes('1700172800000') !== expected) {
+                    fail('Unexpected time information in ' + format.name + ' for ' + mode);
+                }
+            }
+        }
+    }
+}
 
 const forbiddenAuthMarkers = [
     'ephone_auth', 'puppy-subscription-api', 'renderLoginOverlay',

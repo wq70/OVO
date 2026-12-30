@@ -188,6 +188,7 @@ function setupApiSettingsApp() {
     };
     const behaviorControls = [
         ['onlineRoleEnabled', document.getElementById('online-role-switch'), true],
+        ['chatTimeEnabled', document.getElementById('chat-time-switch'), true],
         ['timePerceptionEnabled', document.getElementById('time-perception-switch'), false],
         ['streamEnabled', document.getElementById('stream-switch'), true],
         ['quickReplyEnabled', document.getElementById('quick-reply-switch'), false],
@@ -262,8 +263,20 @@ function setupApiSettingsApp() {
         mainGenerationEditor?.setProtocol(apiProviderToGenerationProtocol(providerSelect.value));
         saveMainApiSettings();
     });
-    for (const control of [urlInput, keyInput, modelSelect, ...behaviorControls.map(([, input]) => input)]) {
+    // 单独绑定模型的角色也可以使用时间设置，无需先填写默认主模型。
+    for (const control of [urlInput, keyInput, modelSelect]) {
         control.addEventListener('change', saveMainApiSettings);
+    }
+    for (const [key, control, defaultValue] of behaviorControls) {
+        if (key !== 'chatTimeEnabled' && key !== 'timePerceptionEnabled') {
+            control.addEventListener('change', saveMainApiSettings);
+            continue;
+        }
+        control.addEventListener('change', async () => {
+            const checked = control.checked;
+            const saved = await saveGlobalSettings(['apiSettings'], { apiSettings: { [key]: checked } });
+            if (!saved && control.checked === checked) control.checked = db.apiSettings?.[key] ?? defaultValue;
+        });
     }
 
     // 提取为全局函数以便复用
@@ -358,6 +371,9 @@ function setupApiSettingsApp() {
     // === 副API设置：补齐人设API ===
     setupSubApiSettings('supplementPersona', 'supplementPersonaApiSettings', 'supplementPersonaApiPresets');
     
+    setupSubApiSettings('relationshipReview', 'relationshipReviewApiSettings', 'relationshipReviewApiPresets');
+    setupSubApiSettings('relationshipGeneration', 'relationshipGenerationApiSettings', 'relationshipGenerationApiPresets');
+
     // === 副API设置：偷看手机API ===
     setupSubApiSettings('peek', 'peekApiSettings', 'peekApiPresets');
 
@@ -744,6 +760,7 @@ function setupApiModelSearch() {
 
 const API_NODE_FEATURE_GROUPS = [
     ['聊天', ['chat', 'groupChat', 'background', 'call']],
+    ['人脉', ['relationshipReview', 'relationshipGeneration']],
     ['内容', ['summary', 'journal', 'forum', 'theater', 'peek', 'shop', 'pomodoro', 'battery']],
     ['图片', ['imageChat', 'stickerVision', 'avatarVision', 'callVision']],
     ['扩展', ['memorySummary', 'webSearch']]

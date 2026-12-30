@@ -168,8 +168,9 @@
 
 .moments-hero-identity > * { pointer-events: auto; }
 
-.moments-hero-identity > .ovo-avatar-frame[data-frame-enlarged] {
-    margin-block-end: calc(2px + 51.2px * (var(--ovo-avatar-frame-scale) - 1));
+.moments-hero-identity > .ovo-avatar-frame[data-frame-adjusted] {
+    --frame-width: 80px;
+    margin-block-end: max(0px, var(--frame-bottom) - 9px);
 }
 
 .moments-avatar {
@@ -273,14 +274,13 @@
     overflow-wrap: anywhere;
 }
 
-.moments-persona-option:has(> .ovo-avatar-frame[data-frame-enlarged]) {
-    padding-inline-start: 15px;
-    column-gap: 16px;
+.moments-persona-option:has(> .ovo-avatar-frame[data-frame-adjusted]) {
+    grid-template-columns: max-content minmax(0, 1fr) 20px;
 }
 
-.moments-persona-option > .ovo-avatar-frame[data-frame-enlarged] {
-    margin-block-start: calc(30.06px * (var(--ovo-avatar-frame-scale) - 1));
-    margin-block-end: calc(23.04px * (var(--ovo-avatar-frame-scale) - 1));
+:is(.moments-persona-option, .moments-post-author) > .ovo-avatar-frame[data-frame-adjusted] {
+    margin: max(0px, var(--frame-top) - 6px) max(0px, var(--frame-right) - 7px)
+            max(0px, var(--frame-bottom) - 6px) max(0px, var(--frame-left) - 8px);
 }
 
 .moments-persona-option[aria-pressed="true"], .moments-avatar-frame-button, .moments-manage-personas {
@@ -529,7 +529,7 @@ button.moments-cover-pick {
 
 .moments-post {
     display: grid;
-    grid-template-columns: 40px minmax(0, 1fr);
+    grid-template-columns: var(--moments-rail-width, 40px) minmax(0, 1fr);
     gap: 12px;
     padding: 16px;
     text-align: start;
@@ -538,14 +538,14 @@ button.moments-cover-pick {
     -webkit-font-smoothing: antialiased;
 }
 
-.moments-post:has(> .moments-post-rail > .ovo-avatar-frame[data-frame-enlarged]) {
-    column-gap: 18px;
-    padding-inline-start: 18px;
+.moments-post:has(> .moments-post-rail > .ovo-avatar-frame[data-frame-adjusted]) {
+    --moments-rail-width: max-content;
 }
 
-.moments-post-rail > .ovo-avatar-frame[data-frame-enlarged] {
-    margin-block-start: calc(33.4px * (var(--ovo-avatar-frame-scale) - 1));
-    margin-block-end: calc(25.6px * (var(--ovo-avatar-frame-scale) - 1));
+.moments-post-rail > .ovo-avatar-frame[data-frame-adjusted] {
+    --frame-width: 40px;
+    margin: max(0px, var(--frame-top) - 14px) max(0px, var(--frame-right) - 10px)
+            max(0px, var(--frame-bottom) - 6px) max(0px, var(--frame-left) - 14px);
 }
 
 .moments-post + .moments-post { border-top: 1px solid var(--ovo-night-line, #f3f4f6); }
@@ -553,7 +553,7 @@ button.moments-cover-pick {
 .moments-post-check { display: none; }
 
 .is-managing-posts .moments-post:has(> .moments-post-check) {
-    grid-template-columns: 40px minmax(0, 1fr) 44px;
+    grid-template-columns: var(--moments-rail-width, 40px) minmax(0, 1fr) 44px;
 }
 
 .is-managing-posts .moments-post-check {
@@ -796,18 +796,37 @@ button.moments-cover-pick {
 }
 
 .moments-post-like-avatars > * + * { margin-inline-start: -4px; }
-.moments-post-like-avatars:has(> .ovo-avatar-frame[data-frame-enlarged]) {
+.moments-post-like-avatars:has(> .ovo-avatar-frame[data-frame-adjusted]) {
     margin-inline-start: 4px;
     padding-block: 6px 5px;
 }
 
-.moments-post-like-avatars > :is([data-frame-enlarged] + *, * + [data-frame-enlarged]) {
+.moments-post-like-avatars > :is([data-frame-adjusted] + *, * + [data-frame-adjusted]) {
     margin-inline-start: 5px;
+}
+
+.moments-post-like-avatars > .ovo-avatar-frame[data-frame-adjusted] {
+    --frame-width: 16px;
+    margin: max(0px, var(--frame-top) - 6px) max(0px, var(--frame-right) - 2px)
+            max(0px, var(--frame-bottom) - 5px) max(0px, var(--frame-left) - 2px);
 }
 
 .moments-post-like-names { min-width: 0; }
 .moments-post-comments { display: grid; gap: 4px; font-size: 14px; line-height: 1.45; }
 .moments-post-comment { white-space: pre-wrap; }
+.moments-post-comment:has(.moments-comment-reply) {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+    touch-action: pan-y pinch-zoom;
+}
+.moments-post-comment img { -webkit-user-drag: none; }
+.moments-post-comment.is-rewriting::after {
+    content: '重说中…';
+    margin-inline-start: 6px;
+    font-size: 12px;
+    color: var(--ovo-night-accent, #465e8b);
+}
 .moments-post-reply { color: var(--ovo-night-muted, #6b7280); }
 .moments-post-comment img { width: 36px; height: 36px; object-fit: contain; vertical-align: middle; }
 
@@ -1006,6 +1025,32 @@ button.moments-cover-pick {
     margin-inline-start: auto;
 }
 #moments-confirm-text { margin: 0; }
+
+.moments-comment-menu { width: min(340px, calc(100% - 28px)); }
+.moments-comment-menu .moments-persona-panel { overflow-y: auto; overscroll-behavior: contain; }
+#moments-comment-preview {
+    margin: 0;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: var(--ovo-night-control, #edf4f7);
+    color: var(--ovo-night-text, #334155);
+    font-size: 14px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    max-height: 28dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+.moments-comment-menu .moments-confirm-actions button,
+#moments-screen:has(.moments-comment-menu[open]) #moments-confirm-window .moments-confirm-actions button {
+    min-height: 44px; min-width: 0; flex: 1; padding: 8px 4px;
+}
+#moments-screen:has(.moments-comment-menu[open]) #moments-confirm-apply {
+    background: var(--ovo-night-danger,#b43843); color: var(--ovo-night-page,#fff);
+}
+#moments-comment-delete { color: var(--ovo-night-danger, #a03d44); }
+#moments-comment-rewrite[hidden] { display: none; }
 
 .moments-publish-actions button, .moments-confirm-actions button {
     appearance: none;

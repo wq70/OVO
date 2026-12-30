@@ -15,9 +15,9 @@ if ('serviceWorker' in navigator) {
 
 const init = async () => {
     await loadData();
-    window.OvoVeo?.resume();
+    if (!window.OvoRescue?.isCopy) window.OvoVeo?.resume();
     try {
-        await applyRestoredSelfHostedPreferences();
+        if (!window.OvoRescue?.isCopy) await applyRestoredSelfHostedPreferences();
     } catch (error) {
         showToast('部分浏览器设置尚未恢复，请释放浏览器存储空间后重新打开 OVO');
         console.error('无法应用自建备份的浏览器设置', error.name);
@@ -113,7 +113,7 @@ const init = async () => {
     try { setupCustomizeApp(); } catch(e) { console.error("setupCustomizeApp failed:", e); }
     try { setupTutorialApp(); } catch(e) { console.error("setupTutorialApp failed:", e); }
     
-    checkForUpdates();
+    if (!window.OvoRescue?.isCopy) checkForUpdates();
     setupPeekFeature();
     setupMemoryJournalScreen(); 
     if (typeof setupMemoryTableScreen === 'function') setupMemoryTableScreen();
@@ -133,19 +133,22 @@ const init = async () => {
     if (window.ChatKeyboardLayout) window.ChatKeyboardLayout.init();
     if (window.BatteryInteraction) window.BatteryInteraction.init();
     if (typeof initMoreMenu === 'function') initMoreMenu();
-    window.OvoTavernBridge?.init();
+    if (!window.OvoRescue?.isCopy) window.OvoTavernBridge?.init();
     if (typeof setupPhoneScreen === 'function') setupPhoneScreen();
     if (typeof initCotSettings === 'function') initCotSettings();
     if (window.McpManager) { window.McpManager.injectPermissionContainers(); await window.McpManager.init(); }
     if (window.VideoCallModule) window.VideoCallModule.init();
     if (typeof NodeSystem !== 'undefined') NodeSystem.init();
-    if (typeof KeepAliveModule !== 'undefined') KeepAliveModule.init();
+    if (!window.OvoRescue?.isCopy && typeof KeepAliveModule !== 'undefined') KeepAliveModule.init();
     if (window.MusicApp) await window.MusicApp.init();
-    if (window.ReplyResilience) await window.ReplyResilience.init();
-    window.OvoServerBackground?.init();
+    if (!window.OvoRescue?.isCopy) {
+        if (window.ReplyResilience) await window.ReplyResilience.init();
+        window.OvoServerBackground?.init();
+    }
     if (window.PokeSystem) window.PokeSystem.init();
     if (window.PollSystem) window.PollSystem.init();
 
+    if (window.OvoRescue?.isCopy) return;
     if(window.GitHubMgr) {
         window.GitHubMgr.init();
     }
@@ -194,6 +197,7 @@ const init = async () => {
 let autoReplyCheckRunning = false;
 
 async function checkAutoReply() {
+    if (window.OvoRescue?.isCopy || window.OvoRescue?.locked || window.OvoRescue?.busy) return;
     if (autoReplyCheckRunning || typeof db === 'undefined' || !Array.isArray(db.characters)) return;
     if (window.StorageSaveHealth?.canRunBackground() === false) return;
     autoReplyCheckRunning = true;
@@ -280,15 +284,27 @@ window.addEventListener('online', () => { void checkAutoReply(); });
 
 // === 主入口 ===
 document.addEventListener('DOMContentLoaded', async () => {
+    let loaded = false;
     try {
+        // 已选副本时，救援脚本若加载失败，绝不能悄悄改回原档。
+        if (!window.OvoRescue && window.OvoAppearance?.copyMode) {
+            showToast('恢复工具未加载，已停止打开副本。请重新载入网页。', 10000);
+            return;
+        }
+        if (window.OvoRescue && !await window.OvoRescue.prepare()) return;
         initDatabase();
         await init();
+        loaded = true;
         window.OVOReading?.openLocalPreview();
-        if (typeof compactLegacyChatMedia === 'function') {
+        if (!window.OvoRescue?.isCopy && typeof compactLegacyChatMedia === 'function') {
             void compactLegacyChatMedia().catch(error => console.error('聊天媒体整理失败:', error));
         }
     } catch (error) {
         console.error('应用初始化失败:', error);
+        if (!loaded && window.OvoRescue) {
+            window.OvoRescue.protect('启动未完成，已暂停保存。请先检查数据，原档不会被救援操作覆盖。');
+            return;
+        }
         if (typeof showToast === 'function') {
             showToast('应用初始化失败，请刷新页面重试', 6000);
         }
@@ -303,9 +319,12 @@ let globalRescueLastClickTime = 0;
 function setupGlobalRescueGesture() {
     const CLICK_TIMEOUT = 400; // 400ms 间隔
     const ignoredControls = '#ovo-bg-panel, #ovo-notify-scope-picker, .ovo-tavern-dialog, .moments-publish-window, .moments-image-window, '
+        + '#ovo-avatar-frame-picker, #moments-avatar-frame-button, #setting-my-avatar-frame, #setting-char-avatar-frame, '
+        + '#storage-rescue-dialog, #storage-rescue-confirm, #storage-rescue-open, #storage-rescue-return, '
         + '#menu-check-stickers-btn, #sticker-check, #sticker-check-confirm, '
+        + '#wb-batch-mode, #wb-batch-bar, #wb-batch-dialog, #world-book-screen.wb-selecting :is(button, input), '
         + '#moments-manage-btn, .moments-manage-bar, .moments-post-check, '
-        + '#character-relationships-entry, #character-relationships-screen, .reading-dialog, .reading-shelf button, '
+        + '#character-relationships-entry, #character-relationships-screen, .reading-dialog, .reading-shelf button, .co-settings, .co-card, #co-invite-chat, '
         + '#couple-space-app button, #couple-space-dialog, #api-call-inspector-screen button, .ac-dialog, '
         + '#north-pole-post-app button, #north-pole-post-app dialog, #north-pole-post-app input, #north-pole-post-app textarea';
 

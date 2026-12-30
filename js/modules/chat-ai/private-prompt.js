@@ -4,6 +4,8 @@ function getChatReplyCountRange(character) {
 
 function generatePrivateSystemPrompt(character, opts) {
     let base = generatePrivateSystemPromptBase(character, opts);
+    base = window.PromptStudio?.withStatusRequirement?.(character, base) ?? base;
+    if (window.OvoChatTime?.enabled(character) === false) base += '\n' + window.OvoChatTime.guidance;
     if (character.narrationSettings?.enabled && !opts?.tavernStory && isChatNarrationEnabled(character)) {
         base = applyChatNarrationPrompt(base, character);
     }
@@ -21,6 +23,7 @@ function generatePrivateSystemPrompt(character, opts) {
         phoneRevoke && !base.includes(phoneRevoke) ? phoneRevoke : '',
         window.PollSystem?.prompt(character, 'private') || '',
         (opts?.allowMusicInvites || opts?.preview) && !opts?.tavernStory ? window.MusicTogetherChat?.prompt(character) : '',
+        (opts?.allowReadingInvites || opts?.preview) && !opts?.tavernStory ? window.OvoCoRead?.prompt(character) : '',
         window.OvoMessageReactions?.prompt(character, opts?.reactionRound),
         forwards?.prompt(character, forwardRound),
         (opts?.enableChatFiles || opts?.preview ? window.OvoChatFiles?.prompt(character) : ''),
@@ -77,12 +80,13 @@ function generatePrivateSystemPromptBase(character, opts) {
     let { before: worldBooksBefore, middle: worldBooksMiddle, after: worldBooksAfter } = getActiveWorldBooksContents(character);
     
     const now = new Date();
-    const roleTime = character.enableDynamicTimezone && character.charTimezone ? getLocalTimeInTimezone(character.charTimezone) : '';
+    const includeTime = window.OvoChatTime?.enabled(character) !== false;
+    const roleTime = includeTime && character.enableDynamicTimezone && character.charTimezone ? getLocalTimeInTimezone(character.charTimezone) : '';
     const roleTimeUnspecified = character.enableDynamicTimezone && !roleTime;
-    const currentTime = roleTime || (roleTimeUnspecified ? '按人设与剧情判断'
+    const currentTime = !includeTime ? '' : roleTime || (roleTimeUnspecified ? '按人设与剧情判断'
         : `${now.getFullYear()}年${pad(now.getMonth() + 1)}月${pad(now.getDate())}日 ${pad(now.getHours())}:${pad(now.getMinutes())}`);
     const timeSentence = roleTimeUnspecified ? '当地时间按人设与剧情判断。' : `现在是 ${currentTime}。`;
-    const userTimezone = character.myEnableDynamicTimezone
+    const userTimezone = includeTime && character.myEnableDynamicTimezone
         ? character.myTimezone || Intl.DateTimeFormat().resolvedOptions().timeZone : '';
     const userTime = userTimezone ? getLocalTimeInTimezone(userTimezone) : '';
     const userTimeName = window.CharacterProfile?.narrationName?.(character.myName);
@@ -145,7 +149,7 @@ function generatePrivateSystemPromptBase(character, opts) {
                     const maxGroupHistory = character.groupMemoryHistoryCount || 20;
                     let recentGroupHistory = group.history.slice(-maxGroupHistory);
                     if (typeof filterHistoryForAI === 'function') {
-                        recentGroupHistory = filterHistoryForAI(group, recentGroupHistory);
+                        recentGroupHistory = filterHistoryForAI(group, recentGroupHistory, false, includeTime);
                     }
                     recentGroupHistory = recentGroupHistory.filter(m => isOutboundHistoryMessage(m) && !m.isContextDisabled);
                     if (groupFavoritedJournalsText || recentGroupHistory.length > 0) {
@@ -241,7 +245,7 @@ function generatePrivateSystemPromptBase(character, opts) {
     if (activeNode) {
         let nodePrompt = `当前为剧情节点「${activeNode.name}」，你正在扮演一个角色。请严格遵守以下规则：\n`;
         nodePrompt += `核心规则：\n`;
-        nodePrompt += `A. 当前时间：${timeSentence}\n\n`;
+        if (includeTime) nodePrompt += `A. 当前时间：${timeSentence}\n\n`;
         
         nodePrompt += `角色和对话规则：\n`;
         if (worldBooksBefore) nodePrompt += `${worldBooksBefore}\n`;
@@ -261,7 +265,7 @@ function generatePrivateSystemPromptBase(character, opts) {
         if (character.myPersona) {
             nodePrompt += `3. 关于我的人设：${character.myPersona}\n`;
         }
-        if (character.myEnableDynamicAge && character.myBirthday) {
+        if (includeTime && character.myEnableDynamicAge && character.myBirthday) {
             const today = new Date();
             const birthDate = new Date(character.myBirthday);
             let age = today.getFullYear() - birthDate.getFullYear();
@@ -357,7 +361,7 @@ function generatePrivateSystemPromptBase(character, opts) {
                             const maxGroupHistory = character.groupMemoryHistoryCount || 20;
                             let recentGroupHistory = group.history.slice(-maxGroupHistory);
                             if (typeof filterHistoryForAI === 'function') {
-                                recentGroupHistory = filterHistoryForAI(group, recentGroupHistory);
+                                recentGroupHistory = filterHistoryForAI(group, recentGroupHistory, false, includeTime);
                             }
                             recentGroupHistory = recentGroupHistory.filter(m => isOutboundHistoryMessage(m) && !m.isContextDisabled);
                             if (groupFavoritedJournalsText || recentGroupHistory.length > 0) {
@@ -463,9 +467,9 @@ function generatePrivateSystemPromptBase(character, opts) {
 
     let prompt = `你正在一个名为“404”的线上聊天软件中扮演一个角色。请严格遵守以下规则：\n`;
     prompt += `核心规则：\n`;
-    prompt += `A. 当前时间：${timeSentence}你应知晓当前时间，但除非对话内容明确相关，否则不要主动提及或评论时间（例如，不要催促我睡觉）。\n`;
+    if (includeTime) prompt += `A. 当前时间：${timeSentence}你应知晓当前时间，但除非对话内容明确相关，否则不要主动提及或评论时间（例如，不要催促我睡觉）。\n`;
     
-    if (character.enableDynamicAge && character.birthday) {
+    if (includeTime && character.enableDynamicAge && character.birthday) {
         const { birthday, age, yearOnly, isBirthday } = window.PromptStudio.calculateCharacterAge(character.birthday, now);
         if (yearOnly) {
             prompt += `[System Notice] 你出生于${birthday}，今年${age}岁。具体出生月份和日期未设定，不要自行编造。\n`;
@@ -558,7 +562,7 @@ function generatePrivateSystemPromptBase(character, opts) {
                 }
                 const altChar = altChars.find(function(c) { return c.forumUserId === forumUserId; });
                 if (altChar && altChar.history && altChar.history.length > 0) {
-                    const recentAlt = altChar.history.filter(function(m) { return !m.isContextDisabled && !m.isMomentsActivity; }).slice(-syncLimit);
+                    const recentAlt = altChar.history.filter(function(m) { return window.includeBlockMessage?.(altChar, m) !== false && !m.isContextDisabled && !m.isMomentsActivity && (includeTime || !window.OvoChatTime.isGapNotice(m)); }).slice(-syncLimit);
                     if (recentAlt.length > 0) {
                         altBlock += '[加好友后聊天] 小号「' + (altChar.realName || altName) + '」与用户：\n';
                         recentAlt.forEach(function(m) {
@@ -576,7 +580,7 @@ function generatePrivateSystemPromptBase(character, opts) {
     } else if (enableCharAltDm && linkedChar && linkedChar.history && linkedChar.history.length > 0) {
         // 小号：注入主号与用户的最近对话（条数=主号的角色上下文）
         const mainSyncLimit = Math.max(1, (linkedChar.maxMemory != null ? parseInt(linkedChar.maxMemory, 10) : 20) || 20);
-        const mainRecent = linkedChar.history.filter(function(m) { return !m.isContextDisabled && !m.isMomentsActivity; }).slice(-mainSyncLimit);
+        const mainRecent = linkedChar.history.filter(function(m) { return window.includeBlockMessage?.(linkedChar, m) !== false && !m.isContextDisabled && !m.isMomentsActivity && (includeTime || !window.OvoChatTime.isGapNotice(m)); }).slice(-mainSyncLimit);
         if (mainRecent.length > 0) {
             let mainBlock = '\n<main_shared_memory>\n【主号记忆互通】你与主号记忆互通。主号在聊天里与用户说的最近对话你都知道。以下为主号与用户的最近互动' + mainRecent.length + '条：\n\n';
             mainRecent.forEach(function(m) {
@@ -593,7 +597,7 @@ function generatePrivateSystemPromptBase(character, opts) {
     if (character.myPersona) {
         prompt += `3. 关于我的人设：${character.myPersona}\n`;
     }
-    if (character.myEnableDynamicAge && character.myBirthday) {
+    if (includeTime && character.myEnableDynamicAge && character.myBirthday) {
         const today = new Date();
         const birthDate = new Date(character.myBirthday);
         let age = today.getFullYear() - birthDate.getFullYear();
@@ -616,7 +620,7 @@ function generatePrivateSystemPromptBase(character, opts) {
         const remaining = userCardToChar.limit - (userCardToChar.usedAmount || 0);
         let recentTx = '';
         if (userCardToChar.transactions && userCardToChar.transactions.length > 0) {
-            recentTx = userCardToChar.transactions.slice(0, 5).map(t => (t.time ? new Date(t.time).toLocaleDateString('zh-CN') : '') + ' ' + (t.scene || '') + ' ' + (t.detail || '') + ' -' + (t.amount || 0)).join('\n');
+            recentTx = userCardToChar.transactions.slice(0, 5).map(t => (includeTime && t.time ? new Date(t.time).toLocaleDateString('zh-CN') : '') + ' ' + (t.scene || '') + ' ' + (t.detail || '') + ' -' + (t.amount || 0)).join('\n');
         }
         prompt += '\n<family_card_from_user>\n';
         prompt += '【注意：以下是你从' + character.myName + '处收到的亲属卡，不是你赠出的。】\n';
@@ -630,7 +634,7 @@ function generatePrivateSystemPromptBase(character, opts) {
         const remaining = charCardToUser.limit - (charCardToUser.usedAmount || 0);
         let recentTx = '';
         if (charCardToUser.transactions && charCardToUser.transactions.length > 0) {
-            recentTx = charCardToUser.transactions.slice(0, 5).map(t => (t.time ? new Date(t.time).toLocaleDateString('zh-CN') : '') + ' ' + (t.scene || '') + ' ' + (t.detail || '') + ' -' + (t.amount || 0)).join('\n');
+            recentTx = charCardToUser.transactions.slice(0, 5).map(t => (includeTime && t.time ? new Date(t.time).toLocaleDateString('zh-CN') : '') + ' ' + (t.scene || '') + ' ' + (t.detail || '') + ' -' + (t.amount || 0)).join('\n');
         }
         prompt += '\n<family_card_to_user>\n';
         prompt += '【注意：以下是你赠给' + character.myName + '的亲属卡，不是你收到的。】\n';
@@ -646,7 +650,7 @@ function generatePrivateSystemPromptBase(character, opts) {
     if (character.walletLedger && Array.isArray(character.walletLedger.transactions) && character.walletLedger.transactions.length) {
         const walletLines = character.walletLedger.transactions.slice(0, 8).map(item => {
             const sign = item.type === 'income' ? '+' : '-';
-            return `${item.time ? new Date(item.time).toLocaleDateString('zh-CN') : ''} ${item.remark || '钱包交易'} ${sign}${item.amount || 0}元`;
+            return `${includeTime && item.time ? new Date(item.time).toLocaleDateString('zh-CN') : ''} ${item.remark || '钱包交易'} ${sign}${item.amount || 0}元`;
         }).join('\n');
         prompt += '\n<character_wallet>\n';
         if (typeof character.walletLedger.balance === 'number') prompt += `你的当前钱包余额：${character.walletLedger.balance.toFixed(2)}元。\n`;
@@ -654,7 +658,7 @@ function generatePrivateSystemPromptBase(character, opts) {
     }
 
     // 拉黑与好友申请记忆：若角色曾被拉黑并重新加回，注入申请历史与拉黑期间用户独白
-    if (typeof buildBlockMemoryContext === 'function') {
+    if (character.canBlockUser !== false && typeof buildBlockMemoryContext === 'function') {
         const blockContext = buildBlockMemoryContext(character);
         if (blockContext) prompt += '\n' + blockContext + '\n';
     }
@@ -667,7 +671,7 @@ function generatePrivateSystemPromptBase(character, opts) {
         prompt += '</char_ability>\n\n';
     }
     // 角色曾拉黑用户的记忆：解除拉黑后注入，包含拉黑期间角色自己发的话与用户申请历史
-    if (typeof buildCharBlockMemoryContext === 'function') {
+    if (character.canBlockUser !== false && typeof buildCharBlockMemoryContext === 'function') {
         const charBlockContext = buildCharBlockMemoryContext(character);
         if (charBlockContext) prompt += '\n' + charBlockContext + '\n';
     }
@@ -679,7 +683,7 @@ function generatePrivateSystemPromptBase(character, opts) {
     if (character.peekScreenSettings?.charAwarePeek && character.peekViewedByUser && character.peekViewedByUser.length > 0) {
         const lastAt = character.lastPeekViewedAt;
         let timeDesc = '曾';
-        if (lastAt && typeof lastAt === 'number') {
+        if (includeTime && lastAt && typeof lastAt === 'number') {
             const diff = Date.now() - lastAt;
             if (diff >= 0 && diff < 2 * 60 * 1000) timeDesc = '刚刚';
             else {
@@ -824,7 +828,7 @@ function generatePrivateSystemPromptBase(character, opts) {
                     
                     // 过滤掉不应进入上下文的消息
                     if (typeof filterHistoryForAI === 'function') {
-                        recentGroupHistory = filterHistoryForAI(group, recentGroupHistory);
+                        recentGroupHistory = filterHistoryForAI(group, recentGroupHistory, false, includeTime);
                     }
                     recentGroupHistory = recentGroupHistory.filter(m => isOutboundHistoryMessage(m) && !m.isContextDisabled);
                     

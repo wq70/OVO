@@ -264,7 +264,7 @@
                                     <label for="ovo-bg-url">服务器地址<input type="url" id="ovo-bg-url" placeholder="https://push.example.com" autocomplete="off" spellcheck="false"></label>
                                     <label for="ovo-bg-key">连接令牌<input type="password" id="ovo-bg-key" autocomplete="off"></label>
                                     <div class="ovo-bg-links">
-                                        <a href="./ovo-background-deployment.tar.gz" download>下载部署包</a>
+                                        <a href="./ovo-background-deployment.tar.gz?v=932763474c6c" download>下载最新版部署包</a>
                                         <button type="button" class="ovo-bg-guide-trigger" id="ovo-bg-open-guide" aria-haspopup="dialog" aria-controls="ovo-bg-guide">部署说明</button>
                                     </div>
                                 </div>
@@ -317,10 +317,58 @@
                                     <div class="settings-dialog-body ovo-bg-guide-body" role="region" aria-label="部署说明正文" tabindex="0">
                                         <div id="ovo-bg-guide-deploy" class="ovo-bg-guide-section">
                                             <details name="ovo-bg-guide-topic">
+                                                <summary class="ovo-bg-guide-note"><strong>已有后台如何更新</strong></summary>
+                                                <div class="settings-subsection ovo-bg-update">
+                                                    <p><strong>用的是公共后台？</strong>由提供后台的人更新。等对方通知更新完成，重新打开新版 OVO 就行，不用下载，也不用重新搭建。</p>
+                                                    <p><strong>自己搭的后台？</strong>等正在生成的回复收完，再点下方「下载最新版部署包」。只看下面符合自己情况的一种做法。不确定是哪种，可以把这段话发给当初帮忙的 AI（智能助手）。</p>
+                                                    <pre data-bg-update-text>请帮我把已有的 OVO 后台更新到最新版。先确认原来的搭建方式、程序目录和数据位置，告诉我怎么备份和恢复。确认备份成功后，再用我下载的新版部署包更新原服务。保留原网址、.env 配置、所有密钥、设备配对和存放数据的磁盘，不要重新初始化或删除数据。请用大白话告诉我每一步在哪里点、输入什么、看到什么算成功。不要让我发送密码、令牌或密钥。最后帮我检查后台回复和通知是否正常。</pre>
+                                                    <button type="button" data-bg-copy-update>复制给 AI 的话</button>
+                                                    <p data-bg-copy-status role="status"></p>
+                                                    <p class="ovo-bg-guide-intro"><strong>先备份，再更新。</strong>保留原来的 <code>.env</code>（藏着连接密钥的配置文件）和数据。不要再运行首次搭建时的 <code>npm run setup</code>。如果哪一步报错，先停下来，别接着覆盖文件。</p>
+                                                    <details>
+                                                        <summary><strong>安卓手机上用 Termux 运行</strong></summary>
+                                                        <p>Termux 是当时输入命令的手机应用。以下仅适用于按本教程安装的后台。</p>
+                                                        <ol>
+                                                            <li>在手机「下载」里找到刚下载的新包。把旧包移到别处，确认新包叫 <code>ovo-background-deployment.tar.gz</code>，文件名没有多出「(1)」。</li>
+                                                            <li>打开运行后台的 Termux 窗口，按住音量减键再按 C，停止旧服务。</li>
+                                                            <li>复制下面这行到 Termux，按回车。它会在手机里备份整个后台目录。看到「备份成功」再往下走。</li>
+                                                        </ol>
+                                                        <pre><code>cd ~ &amp;&amp; test -f ovo-background/.env &amp;&amp; cp -a ovo-background "ovo-backup-$(date +%Y%m%d-%H%M%S)" &amp;&amp; echo 备份成功</code></pre>
+                                                        <p>粘贴下面的命令并回车，解压新版、装好所需组件并启动。看到「OVO 推送服务已启动」后，保留这个窗口，切回 OVO。</p>
+                                                        <pre><code>cd ~ &amp;&amp; tar -xzf ~/storage/downloads/ovo-background-deployment.tar.gz &amp;&amp; cd ~/ovo-background &amp;&amp; npm ci &amp;&amp; npm start</code></pre>
+                                                    </details>
+                                                    <details>
+                                                        <summary><strong>普通云主机上用 Node.js 运行</strong></summary>
+                                                        <ol>
+                                                            <li>如果上次用 <code>npm start</code> 启动后台，通常是这种方式。先用原来的方式停止服务，备份整个程序目录和另存的数据。</li>
+                                                            <li>解压新版，把里面 <code>ovo-background</code> 文件夹里的内容覆盖到原程序目录。保留隐藏的 <code>.env</code> 和 <code>data</code> 数据文件夹，不要把整个旧目录删掉。</li>
+                                                            <li>在原程序目录运行 <code>npm ci</code> 安装所需组件。完成后用 <code>npm start</code> 启动。如果原来用管理面板启动，就回原面板启动该服务。</li>
+                                                        </ol>
+                                                    </details>
+                                                    <details>
+                                                        <summary><strong>服务器上用 Docker Compose 运行</strong></summary>
+                                                        <ol>
+                                                            <li>如果上次用 <code>sh deploy.sh</code> 搭建，选这里。先备份原目录和 <code>background-data</code>（保存后台数据的地方）。</li>
+                                                            <li>把新版 <code>ovo-background</code> 里的文件覆盖到原目录。保留原目录名、项目名、<code>.env</code> 和原数据卷。改过 <code>compose.yaml</code> 的，先核对自己的设置，别直接盖掉。</li>
+                                                            <li>在原目录运行 <code>sh deploy.sh</code>，等到显示「后台已启动」。如果提示首次部署，先检查目录和 <code>.env</code>，不要重新生成密钥。</li>
+                                                        </ol>
+                                                    </details>
+                                                    <details>
+                                                        <summary><strong>在托管平台上传程序运行</strong></summary>
+                                                        <ol>
+                                                            <li>打开平台上原来的服务，备份设置和挂载的磁盘。找不到备份入口时，请先联系平台客服。</li>
+                                                            <li>在原服务里上传新版程序，或更新原服务关联的代码。保留原网址、环境变量（平台里填的配置）和挂在 <code>/data</code> 的原磁盘。</li>
+                                                            <li>点「重新部署」或「重新发布」，等状态变成「运行中」。不同平台的按钮名称可能略有不同。</li>
+                                                        </ol>
+                                                    </details>
+                                                    <p><strong>最后试一下。</strong>重新打开新版 OVO，在「服务器后台」确认仍然已连接。找一个已启用后台的角色发消息，点「调用 API 回复」，等服务器接单后关掉网页，稍后再打开看回复。开过通知的，再发一条测试通知。角色会自己决定是否加表情，没加表情不代表更新失败。</p>
+                                                </div>
+                                            </details>
+                                            <details name="ovo-bg-guide-topic">
                                                 <summary id="ovo-bg-guide-termux" class="ovo-bg-guide-note"><strong>安卓 Termux 同机部署</strong></summary>
                                                 <div class="settings-subsection">
                                                     <p>OVO 和 Termux 在同一台安卓手机上时，可以让手机运行后台，无需云服务器。服务运行期间，手机需要联网。</p>
-                                                    <p><strong>准备环境。</strong>点本弹窗下方的「下载部署包」，把 <code>ovo-background-deployment.tar.gz</code> 保存到手机的「下载」目录。打开 Termux 执行以下命令，按提示允许访问文件。<code>node -v</code> 应显示 v22 或更高版本。</p>
+                                                    <p><strong>准备环境。</strong>点本弹窗下方的「下载最新版部署包」，把 <code>ovo-background-deployment.tar.gz</code> 保存到手机的「下载」目录。打开 Termux 执行以下命令，按提示允许访问文件。<code>node -v</code> 应显示 v22 或更高版本。</p>
                                                     <pre><code>pkg update
 pkg install nodejs-lts npm
 node -v
@@ -407,7 +455,7 @@ OVO_BACKGROUND_JOBS_FILE=/data/background-jobs.enc</code></pre>
                                         </div>
                                     </div>
                                     <footer class="ovo-bg-guide-footer">
-                                        <a href="./ovo-background-deployment.tar.gz" download>下载部署包</a>
+                                        <a href="./ovo-background-deployment.tar.gz?v=932763474c6c" download>下载最新版部署包</a>
                                         <button type="button" data-bg-guide-close>关闭</button>
                                     </footer>
                                 </div>
@@ -535,6 +583,10 @@ OVO_BACKGROUND_JOBS_FILE=/data/background-jobs.enc</code></pre>
                         style="margin: 4px 0 0 0; font-size: 24px; color: var(--ovo-night-text, #333); font-weight: 600;">---</h2>
                 </div>
                 <div id="storage-save-status" style="width: 100%; text-align: center; margin-bottom: 20px;">
+                    <button type="button" class="storage-chat-summary" data-storage-rescue-entry aria-haspopup="dialog" hidden>
+                        <span><strong>数据救援</strong><small>找不到记录？先检查本机，再恢复到新副本</small></span>
+                        <span class="storage-chat-summary-arrow" aria-hidden="true">›</span>
+                    </button>
                     <p role="status" hidden>检测到本地保存失败。请先导出备份，再重试保存。</p>
                     <button type="button" id="storage-save-retry" class="btn btn-secondary" style="width: 100%;">重试保存当前数据</button>
                 </div>

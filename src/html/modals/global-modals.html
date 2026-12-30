@@ -43,6 +43,7 @@
             <div class="ovo-avatar-frame-grid" role="group" aria-label="可选头像框"></div>
             <footer class="settings-dialog-footer ovo-avatar-frame-actions">
                 <button type="button" class="btn btn-neutral" data-frame-action="remove">卸下</button>
+                <button type="button" class="btn btn-neutral" data-frame-action="adjust" aria-haspopup="dialog">调整头像框</button>
                 <button type="button" class="btn btn-primary" data-frame-action="wear">戴上</button>
             </footer>
             <footer class="settings-dialog-footer frame-batch-actions" hidden>
@@ -53,6 +54,18 @@
                 <button type="button" class="btn btn-primary" data-tool="pack">导出压缩包</button>
             </footer>
         </section>
+        <template class="frame-adjust-template">
+            <div class="frame-adjust-stage" aria-hidden="true"></div>
+            <div class="frame-adjust-controls">
+                <div class="frame-adjust-hint">
+                    <span>拖动移位，双指缩放</span>
+                    <button type="button" class="ovo-avatar-frame-reset">恢复默认</button>
+                </div>
+                <label><span>大小</span><input type="range" name="size" aria-label="头像框大小"><output aria-hidden="true"></output></label>
+                <label><span>左右</span><input type="range" name="x" aria-label="头像框左右位置"><output aria-hidden="true"></output></label>
+                <label><span>上下</span><input type="range" name="y" aria-label="头像框上下位置"><output aria-hidden="true"></output></label>
+            </div>
+        </template>
         <dialog class="settings-dialog frame-editor" aria-label="管理头像框">
             <form class="settings-dialog-frame">
                 <header class="settings-dialog-header"><h2></h2></header>
@@ -73,6 +86,7 @@
             </header>
             <textarea id="expanded-text-editor-draft" aria-labelledby="expanded-text-editor-title"></textarea>
             <footer class="settings-dialog-footer">
+                <button type="button" class="btn btn-neutral" id="expanded-css-undo" hidden>还原</button>
                 <button type="button" class="btn btn-neutral" id="expanded-text-editor-cancel">取消</button>
                 <button type="button" class="btn btn-primary" id="expanded-text-editor-apply">完成</button>
             </footer>
@@ -106,6 +120,9 @@
             style="background: transparent; box-shadow: none; width: 100%; height: 100%; max-width: none; padding: 0; display: flex; align-items: center; justify-content: center; position: relative;">
             <img id="full-image-view" src=""
                 style="max-width: 100%; max-height: 100%; object-fit: contain; transition: transform 0.3s ease;">
+            <button type="button" id="delete-full-image-btn" title="删除这张" aria-label="删除这张" hidden>
+                <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M9 6V3h6v3M5 6l1 13a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-13M10 10v7M14 10v7"/></svg>
+            </button>
             
             <div id="full-image-version-switcher" class="image-version-switcher" style="position: absolute; bottom: 30px; left: 50%; transform: translateX(-50%); display: none; align-items: center; background: rgba(0,0,0,0.6); border-radius: 12px; padding: 4px 10px; z-index: 5;">
                 <button id="full-image-prev-version-btn" style="background:none;border:none;color:var(--ovo-night-text, #fff);font-size:16px;cursor:pointer;padding:2px 8px;">‹</button>
@@ -132,6 +149,17 @@
                     style="background: rgba(255,255,255,0.2); border: none; color: var(--ovo-night-text, white); width: 44px; height: 44px; border-radius: 50%; cursor: pointer; display: flex; align-items: center; justify-content: center; backdrop-filter: blur(5px);" title="下载图片">
                     <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                 </button>
+            </div>
+        </div>
+    </div>
+
+    <div id="delete-image-version-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="delete-image-version-title" aria-describedby="delete-image-version-note">
+        <div class="modal-window">
+            <h3 id="delete-image-version-title">删除这张图片？</h3>
+            <p id="delete-image-version-note"></p>
+            <div class="delete-image-actions">
+                <button type="button" class="btn btn-neutral" id="delete-image-version-cancel">取消</button>
+                <button type="button" class="btn btn-danger" id="delete-image-version-confirm">删除</button>
             </div>
         </div>
     </div>
@@ -985,6 +1013,23 @@
 
 
     <dialog id="ovo-beauty-room" class="settings-dialog" aria-label="美化室">
+        <dialog data-obr-file-dialog aria-label="保存美化文件"></dialog>
+        <dialog class="settings-dialog obr-targets" data-obr-targets aria-label="应用到角色">
+            <form class="settings-dialog-frame">
+                <header class="settings-dialog-header"><h2>应用到角色</h2></header>
+                <div class="settings-dialog-body">
+                    <p class="obr-target-hint"></p>
+                    <input type="search" aria-label="搜索角色" placeholder="搜索角色" autocomplete="off">
+                    <label class="obr-target-all"><input type="checkbox" data-obr-all>全部角色<span></span></label>
+                    <div data-obr-list></div>
+                    <p class="obr-target-error" role="alert"></p>
+                </div>
+                <footer class="settings-dialog-footer">
+                    <button type="button" class="btn btn-neutral" autofocus>取消</button>
+                    <button type="submit" class="btn btn-primary" disabled>应用到所选角色</button>
+                </footer>
+            </form>
+        </dialog>
         <dialog data-obr-confirm class="settings-dialog" aria-label="确认美化操作">
             <form method="dialog">
                 <h3></h3><p></p>
@@ -1013,6 +1058,7 @@
                                 <button type="button" data-obr-action="from-preset">基于方案制作</button>
                                 <button type="button" data-obr-action="from-code">导入代码制作</button>
                                 <button type="button" data-obr-action="works">我的美化作品</button>
+                                <button type="button" data-obr-action="original" class="obr-danger">清除当前角色美化</button>
                                 <button type="button" data-obr-action="close-welcome">退出美化室</button>
                             </div>
                             <nav class="obr-tool-tabs" data-obr-tool-tabs aria-label="编辑工具">
@@ -1087,7 +1133,11 @@
                                     <div class="obr-sliders" data-obr-wallpaper-controls></div>
                                 </div>
                                 <div class="obr-row obr-tools">
-                                    <button type="button" class="obr-text-button" data-obr-action="reset-wallpaper">还原壁纸</button>
+                                    <div class="obr-row obr-tools">
+                                        <button type="button" class="obr-text-button" data-obr-action="reset-wallpaper">还原上次壁纸</button>
+                                        <button type="button" class="obr-text-button obr-danger" data-obr-action="remove-wallpaper">移除壁纸</button>
+                                    </div>
+                                    <p class="obr-hint">移除后，当前模式跟随聊天背景。没有单独设置时跟随全局壁纸。</p>
                                 </div>
                                 <div class="obr-row obr-tools" data-obr-picked hidden>
                                     <span class="obr-muted">聊天图片</span><button type="button" class="btn btn-small btn-secondary" data-obr-action="use-picked-wallpaper">当壁纸</button>
@@ -1107,9 +1157,12 @@
                                 </div>
                             </section>
                             <section class="obr-section kkt-group" data-obr-tool-panel="mix" hidden>
-                                <div class="obr-row obr-tools"><button type="button" class="btn" data-obr-action="save">另存方案</button><button type="button" class="btn" data-obr-action="export">导出</button></div>
-                                <label class="obr-hint"><input type="checkbox" data-export-local> 导出时包含本机位置修正</label>
-                                <label class="obr-hint"><input type="checkbox" data-export-css> 同时导出此聊天的原始样式代码</label>
+                                <button type="button" class="obr-link kkt-item" data-obr-action="targets"><span class="kkt-item-label">应用到多个角色</span><span class="kkt-arrow" aria-hidden="true">›</span></button>
+                                <div class="obr-row obr-tools"><button type="button" class="btn" data-obr-action="save">另存方案</button><button type="button" class="btn" data-obr-action="export">导出完整方案</button></div>
+                                <p class="obr-hint">保存、导出和多选应用都使用当前预览，包括浅色和深色各自的点选调整、美化室壁纸及装饰。</p>
+                                <label class="obr-hint"><input type="checkbox" data-export-local checked> 包含本机位置修正</label>
+                                <label class="obr-hint"><input type="checkbox" data-export-css checked> 包含已启用的原始样式代码</label>
+                                <p class="obr-hint">分享前请检查图片和代码中的私人内容。普通聊天背景不会随作品分享。</p>
                                 <label class="obr-select-row" data-obr-mix-options hidden><span>取用部件</span><span class="obr-select-value"><select aria-label="取用部件" data-obr-mix-part>
                                         <option value="all">整套方案</option><option value="wallpaper">当前光线的壁纸</option>
                                         <option value="bubbles">当前光线的气泡</option><option value="header">当前光线的标题栏</option>
@@ -1122,7 +1175,6 @@
                             <details class="obr-section kkt-group" data-obr-tool-panel="mix" hidden>
                                 <summary>高级设置</summary>
                                 <p class="obr-source" data-obr-source></p>
-                                <button type="button" class="obr-link kkt-item" data-obr-action="original"><span class="kkt-item-label">清除全部美化</span><span class="kkt-arrow" aria-hidden="true">›</span></button>
                                 <button type="button" class="obr-link kkt-item" data-obr-action="legacy"><span class="kkt-item-label">查看此聊天 CSS 和文档导入</span><span class="kkt-arrow" aria-hidden="true">›</span></button>
                             </details>
                     </div>
@@ -1163,12 +1215,28 @@
     </dialog>
 
     <dialog id="ovo-beauty-name" class="settings-dialog" aria-labelledby="ovo-beauty-name-title">
-        <form class="settings-dialog-frame obr-name-form">
-            <header class="settings-dialog-header"><h2 id="ovo-beauty-name-title">另存方案</h2></header>
+        <form class="settings-dialog-frame obr-name-form" novalidate>
+            <header class="settings-dialog-header">
+                <h2 id="ovo-beauty-name-title" tabindex="-1">另存方案</h2>
+                <button type="button" class="obr-import-close" aria-label="取消导入" hidden>×</button>
+            </header>
             <div class="settings-dialog-body">
-                <label>方案名称 <input name="name" required maxlength="40" autofocus></label>
+                <label><span>方案名称</span><input name="name" required maxlength="40" autocomplete="off" autofocus></label>
+                <p class="obr-import-hint" hidden></p>
+                <fieldset class="obr-import-mode" hidden>
+                    <legend>应用方式</legend>
+                    <label><input type="radio" name="mode" value="replace" checked>替换当前美化</label>
+                    <small></small>
+                    <label><input type="radio" name="mode" value="overlay">保留原有调整并叠加</label>
+                    <small></small>
+                </fieldset>
                 <p class="obr-name-status" role="status"></p>
             </div>
-            <footer class="settings-dialog-footer obr-footer"><button type="button" class="btn btn-neutral" data-obr-action="cancel-name">取消</button><button type="submit" class="btn btn-primary">保存</button></footer>
+            <footer class="settings-dialog-footer obr-footer">
+                <button type="button" class="btn btn-neutral" data-obr-action="cancel-name">取消</button>
+                <button type="submit" class="btn btn-primary" value="apply" hidden>保存并应用</button>
+                <button type="submit" class="btn btn-primary" value="save">保存</button>
+                <button type="submit" class="obr-import-only" value="preview" hidden>仅导入，不存档</button>
+            </footer>
         </form>
     </dialog>

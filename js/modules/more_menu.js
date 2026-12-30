@@ -246,17 +246,20 @@ function setupMomentsPersonaPicker() {
             heading: '动态头像框',
             avatar,
             initials: [...name][0],
-            radius: '10%',
+            radius: '50%',
             adjustable: true,
             equipped: personaId || !preset ? getMomentsAvatarFrame(personaId) : undefined,
-            async save(id, size) {
+            memory: personaId || !preset ? db.moments?.avatarFrameAdjustments?.[momentsAvatarFrameKey(personaId)] : undefined,
+            async save(frame, memory) {
                 const key = momentsAvatarFrameKey(preset ? await ensureMomentsPersonaId(preset) : '');
-                const frame = id ? { id, size } : null;
                 await updateStoredMoments(current => {
                     const avatarFrames = { ...current.avatarFrames };
+                    const avatarFrameAdjustments = { ...current.avatarFrameAdjustments };
                     if (frame) avatarFrames[key] = frame;
                     else delete avatarFrames[key];
-                    return { ...current, avatarFrames };
+                    if (Object.keys(memory).length) avatarFrameAdjustments[key] = memory;
+                    else delete avatarFrameAdjustments[key];
+                    return { ...current, avatarFrames, avatarFrameAdjustments };
                 });
                 const portrait = portraits.get(preset);
                 if (portrait) {

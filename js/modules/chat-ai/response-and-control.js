@@ -77,7 +77,7 @@ function executePhoneControlCommands(text, controllingChar) {
                         const plain = raw.replace(/^\[.*?：([\s\S]*)\]$/, '$1').replace(/\[.*?\]/g, '').trim();
                         preview = plain.length > 25 ? plain.slice(0, 25) + '…' : plain || '…';
                     }
-                    const t = item.lastMsg && item.lastMsg.timestamp ? new Date(item.lastMsg.timestamp) : null;
+                    const t = window.OvoChatTime?.enabled(controllingChar) !== false && item.lastMsg?.timestamp ? new Date(item.lastMsg.timestamp) : null;
                     const timeStr = t ? `${pad(t.getMonth() + 1)}/${pad(t.getDate())} ${pad(t.getHours())}:${pad(t.getMinutes())}` : '';
                     listText += `- ${item.name}（${item.type === 'group' ? '群聊' : '私聊'}）：${preview} ${timeStr}\n`;
                 });
@@ -88,7 +88,8 @@ function executePhoneControlCommands(text, controllingChar) {
         } else if (action === 'read-chat' && targetName) {
             const found = findTargetChat();
             if (found) {
-                const hist = (found.chat.history || []).filter(m => !m.isContextDisabled && !m.isThinking).slice(-limit);
+                const hist = (found.chat.history || []).filter(m => !m.isContextDisabled && !m.isThinking
+                    && (window.OvoChatTime?.enabled(controllingChar) !== false || !window.OvoChatTime.isGapNotice(m))).slice(-limit);
                 const lines = hist.map(m => {
                     const role = m.role === 'user' ? '用户' : (found.chatType === 'group' ? ((m.role === 'assistant' || m.role === 'char') ? m.name || '角色' : '用户') : (found.chat.realName || found.chat.remarkName));
                     const content = (m.content || '').replace(/<thinking>[\s\S]*?<\/thinking>/, '').trim().slice(0, 200);
@@ -225,7 +226,13 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
     const notificationRuntime = window.OvoNotificationRuntime;
     const replyNotices = (!replyOptions.serverJobId || replyOptions.notifyLocally) && notificationRuntime ? [] : null;
     const importingFileReply = Boolean(replyOptions.serverJobId && replyOptions.allowChatFiles === true);
+    const groupRegen = targetChatType === 'group' && replyOptions.groupRegen;
+    const pendingBubbles = [];
     const addReplyBubble = message => {
+        if (groupRegen && !groupRegen.committed) {
+            pendingBubbles.push(message);
+            return;
+        }
         views?.tag(message, viewScope);
         if (replyOptions.serverJobId) message.replyRequestId = replyOptions.serverJobId;
         if (replyOptions.apiUsage) message.apiUsage = replyOptions.apiUsage;
@@ -251,7 +258,6 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
     const forcedMember = targetChatType === 'group' && replyOptions.memberId ? chat.members.find(member => member.id === replyOptions.memberId) : null;
     if (replyOptions.memberId && !forcedMember) throw new Error('发言成员已不存在');
     if (replyOptions.shouldStop?.()) return;
-    if (forcedMember) fullResponse = window.MemberApiRuntime.guardCommands(fullResponse, forcedMember);
     const findReplyMember = name => forcedMember
         ? [forcedMember.realName, forcedMember.groupNickname].includes(name) ? forcedMember : null
         : chat.members.find(member => member.realName === name || member.groupNickname === name);
@@ -265,6 +271,14 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
         if (chat._cotTagStart && chat._cotTagEnd && chat._cotTagStart !== '<thinking>') {
             fullResponse = fullResponse.split(chat._cotTagStart).join('<thinking>').split(chat._cotTagEnd).join('</thinking>');
         }
+        // 群聊先隔离思考文本，避免里面的示例被当成位置、投票、转账等指令。
+        let groupThinking = '';
+        if (targetChatType === 'group') {
+            const extracted = extractThinkingBlocks(fullResponse);
+            groupThinking = protectedPages ? protectedPages.restore(extracted.thinking) : extracted.thinking;
+            fullResponse = extracted.content.replace(/<(?:thinking|think)>[\s\S]*$/i, '');
+            if (forcedMember) fullResponse = window.MemberApiRuntime.guardCommands(fullResponse, forcedMember);
+        }
         const momentsReply = typeof MomentsPublishing !== 'undefined' && MomentsPublishing.readPostReply(fullResponse);
         if (momentsReply) fullResponse = momentsReply.cleaned;
         // 1. 移除 [incipere] 标签
@@ -272,6 +286,9 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
         const reactions = targetChatType === 'private' ? window.OvoMessageReactions : null;
         const reactionReply = reactions?.readReply(fullResponse);
         if (reactionReply) fullResponse = reactionReply.cleaned;
+        const readingReply = targetChatType === 'private' && /<\/?reading-invite/i.test(fullResponse)
+            ? window.OvoCoRead?.parse(fullResponse) : null;
+        if (readingReply) fullResponse = readingReply.text;
         const musicInvites = targetChatType === 'private' ? window.MusicTogetherChat : null;
         const musicReply = musicInvites?.readReply(fullResponse);
         if (musicReply) fullResponse = musicReply.text;
@@ -328,7 +345,10 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
         fullResponse = fullResponse.replace(favoriteRegex, '').replace(/\n{3,}/g, '\n\n').trim();
         if (targetChatType === 'private' && chat.characterAutoFavoriteEnabled && typeof addCharacterFavorite === 'function') {
             favoriteCommands.forEach(function(cmd) {
-                addCharacterFavorite(cmd.messageId, targetChatId, cmd.note);
+                const messageId = cmd.messageId.startsWith('msg_ref_') && window.OvoChatTime
+                    ? chat.history.find(m => m.role === 'user' && window.OvoChatTime.favoriteRef(m.id) === cmd.messageId)?.id
+                    : cmd.messageId;
+                if (messageId) addCharacterFavorite(messageId, targetChatId, cmd.note);
             });
         }
 
@@ -342,7 +362,8 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
         }
 
         // 1.7 捕获并分离 <thinking>/<think> 内容，先于摘要提取处理
-        const extractedThinking = extractThinkingBlocks(fullResponse);
+        const extractedThinking = targetChatType === 'group'
+            ? { thinking: groupThinking, content: fullResponse } : extractThinkingBlocks(fullResponse);
         if (extractedThinking.thinking) {
             const thinkingContent = protectedForwards ? protectedForwards.strip(extractedThinking.thinking) : extractedThinking.thinking;
             if (chat._cotDisplayMode !== 'hidden') {
@@ -356,7 +377,10 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
                 isContextDisabled: true, // 【关键】标记为不进入上下文
                 thinkingDisplay: chat._cotDisplayMode || ''
             };
-            if (forcedMember) thinkingMsg.senderId = forcedMember.id;
+            if (forcedMember) {
+                thinkingMsg.senderId = forcedMember.id;
+                thinkingMsg.thinkingMemberName = forcedMember.groupNickname || forcedMember.realName;
+            }
             
             // 存入历史记录
             chat.history.push(thinkingMsg);
@@ -374,7 +398,7 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
                     }
                 }
             }
-            if (idsToRemove.size > 0) {
+            if (idsToRemove.size > 0 && !groupRegen) {
                 chat.history = chat.history.filter(m => !idsToRemove.has(m.id));
             }
             
@@ -1085,6 +1109,13 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
             addReplyBubble(summaryMsg);
         }
 
+        const readingCard = readingReply?.invite && replyOptions.allowReadingInvites && !isCharBlockedMonologue &&
+            !replyOptions.suppressAutoTasks && !replyOptions.serverJobId && canUseCollection()
+            ? window.OvoCoRead?.create(chat, readingReply.invite) : null;
+        if (readingCard) {
+            views?.tag(readingCard, viewScope);
+            chat.history.push(readingCard);
+        }
         const musicInviteMessage = !isCharBlockedMonologue && !replyOptions.suppressAutoTasks &&
             !replyOptions.serverJobId && canUseCollection() ? musicInvites?.createInvite(chat, musicReply?.invite) : null;
         if (musicInviteMessage) {
@@ -1097,11 +1128,27 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
             ? reactions?.stageReply(chat, replyOptions.reactionRound, reactionReply?.choice) : null;
         let saved = false;
         try {
-            saved = await saveReplyTargetChat() !== false;
+            if (groupRegen) {
+                if (replyOptions.locationSignal?.aborted || replyOptions.shouldStop?.()) {
+                    throw new DOMException('已停止重回', 'AbortError');
+                }
+                saved = await groupRegen.commit(chat, replyOptions);
+                if (saved) {
+                    pendingBubbles.forEach(addReplyBubble);
+                    chat = groupRegen.group;
+                    if (isCurrentReplyChat(targetChatId, 'group')) {
+                        currentPage = 1;
+                        renderMessages(false, true);
+                    }
+                }
+            } else {
+                saved = await saveReplyTargetChat() !== false;
+            }
         } finally {
             messageReaction?.finish(saved);
             if (!saved && collectedSticker) stickerCollection.undoCollection(chat, collectedSticker);
             if (!saved && groupInviteMessage) chat.history = chat.history.filter(message => message !== groupInviteMessage);
+            if (!saved && readingCard) chat.history = chat.history.filter(message => message !== readingCard);
             if (!saved && musicInviteMessage) chat.history = chat.history.filter(message => message !== musicInviteMessage);
         }
         if (!saved) return false;
@@ -1120,6 +1167,7 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
             addReplyBubble(groupInviteMessage);
             if (currentChatId === targetChatId && currentChatType === 'private') renderMessages(false, true);
         }
+        if (readingCard) addReplyBubble(readingCard);
         if (musicInviteMessage) addReplyBubble(musicInviteMessage);
         const relationshipSettings = targetChatType === 'private' ? window.CharacterRelationships?.state(chat.id) : null;
         if ((relationshipSettings?.auto || relationshipSettings?.ownGroups) && !isCharBlockedMonologue &&
@@ -1194,6 +1242,9 @@ async function handleRegenerate() {
         showToast('AI尚未回复，无法重新生成。');
         return;
     }
+    if (chatType === 'group') {
+        return _doRegenerate(chat, chatType, chat.history.indexOf(anchor), undefined, { anchor, replies });
+    }
 
     // 检查是否开启了保留重说消息
     if (chat.keepRegenVersions) {
@@ -1266,7 +1317,7 @@ function findRegenerateRound(chat, chatType) {
     return { anchor: index >= 0 ? history[index] : null, replies, chatViewScope };
 }
 
-async function _doRegenerate(chat, chatType, lastUserMessageIndex, saveVersion = false, round = null) {
+async function _doRegenerate(chat, chatType, lastUserMessageIndex, saveVersion, round = null) {
     if (!isCurrentReplyChat(chat.id, chatType) || isGenerating || isChatReplyBusy(chat.id, chatType)) return;
     const seed = chat.history[lastUserMessageIndex];
     const { chatViewScope } = round || {};
@@ -1279,6 +1330,16 @@ async function _doRegenerate(chat, chatType, lastUserMessageIndex, saveVersion =
     if (tavernLink && replies.some(message => message.tavernBridgeId !== tavernLink.id)) {
         showToast('后面还有其他故事的消息，请在酒馆对应小手机里发起回复。');
         return;
+    }
+    if (chatType === 'group') {
+        const groupRegen = await window.GroupReplyVersions.prepare(chat, seed, '', saveVersion);
+        if (!groupRegen) return;
+        const accepted = await getAiReply(chat.id, 'group', false, false, false, false, {
+            workingChat: groupRegen.draft, groupRegen, manual: true, regenerate: true,
+            tavernLinkId: tavernLink?.id, tavernFloor: seed?.tavernBridgeFloor
+        });
+        if (!groupRegen.committed && isCurrentReplyChat(chat.id, 'group')) showToast('本次重回未完成，已保留原回复');
+        return accepted;
     }
     const background = !tavernLink && chatType === 'private' && window.OvoServerBackground?.active(chat.id);
     let restore = null;
@@ -1333,6 +1394,7 @@ function saveRegenerateVersion(userMessage, replies) {
         ...window.PollSystem?.versionFields(message),
         ...window.CharacterGroupInvites?.versionFields(message),
         ...window.MusicTogetherChat?.versionFields(message),
+        ...window.OvoCoRead?.versionFields(message),
         ...window.OvoTavernBridge?.versionFields(message)
     }));
     const lastSaved = versions.at(-1);

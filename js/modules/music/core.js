@@ -63,7 +63,11 @@
             ids.add(String(p.id));
             const sourceId = spotifyId(p.spotifyId);
             const entries = sourceId && Array.isArray(p.keys) ? p.keys.filter(k => byKey.has(k)).slice(0, 3000) : keys(p.keys);
-            return { id: text(p.id, 100), name: text(p.name, 100) || '我的歌单', description: text(p.description, 1000), cover: mediaUrl(p.cover), keys: entries, updatedAt: Number(p.updatedAt) || Date.now(), ...(sourceId ? { spotifyId: sourceId } : {}) };
+            return { id: text(p.id, 100), name: text(p.name, 100) || '我的歌单', description: text(p.description, 1000), cover: mediaUrl(p.cover), keys: entries, updatedAt: Number(p.updatedAt) || Date.now(), ...(sourceId ? { spotifyId: sourceId } : {}),
+                ...(typeof p.sharedWith==='string' && p.sharedWith ? {sharedWith:text(p.sharedWith,160),
+                    contributions:(Array.isArray(p.contributions)?p.contributions:[]).slice(0,3000)
+                        .filter(n=>n && entries.includes(n.key)).map(n=>({key:n.key, role:n.role==='char'?'char':'user',
+                            name:text(n.name,80),reason:text(n.reason,120),at:Number(n.at)||0}))} : {}) };
         }).filter(Boolean);
         return { version: 1, tracks: [...byKey.values()], playlists, liked: keys(raw.liked), recent: keys(raw.recent).slice(0, 200), queue: (Array.isArray(raw.queue) ? raw.queue : []).filter(k => byKey.has(k)).slice(0, 5000), current: byKey.has(raw.current) ? raw.current : '', position: Number.isFinite(Number(raw.position)) ? Math.max(0, Math.min(86400, Number(raw.position))) : 0, mode: ['order', 'loop', 'one', 'shuffle'].includes(raw.mode) ? raw.mode : 'order', volume: Number.isFinite(raw.volume) ? Math.max(0, Math.min(1, raw.volume)) : 0.8 };
     }

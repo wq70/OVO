@@ -166,7 +166,7 @@ window.OvoBeautyStyle = (() => {
             sentText: toHex(theme?.sent?.text, '#ffffff'), receivedText: toHex(theme?.received?.text, '#181818'),
             header: '#ffffff', headerText: '#161616', composer: '#ffffff', composerText: '#161616', border: '#808080',
             radius: 17, stroke: 0, opacity: 100, avatar: number(chat?.avatarRadius, shapes.avatar, 50), wallpaper: '',
-            clean: false, parts: {}, layout: {}, wallpaperFrame: null, tuned: [], layers: [], filter: { ...filterDefaults }
+            clean: false, followWallpaper: false, parts: {}, layout: {}, wallpaperFrame: null, tuned: [], layers: [], filter: { ...filterDefaults }
         };
         return { light: base, dark: {
             ...base, background: '#141414', sent: '#343434', received: '#252525', sentText: '#ffffff', receivedText: '#f5f5f5',
@@ -220,6 +220,7 @@ window.OvoBeautyStyle = (() => {
             next.tuned = Array.isArray(value.tuned) ? visualFields.filter(key => value.tuned.includes(key)) : [...visualFields];
             next.filter = normalizeFilter(value.filter);
             next.wallpaper = source(value.wallpaper);
+            next.followWallpaper = !next.wallpaper && value.followWallpaper === true;
             if (value.wallpaperFrame) next.wallpaperFrame = {
                 x: number(value.wallpaperFrame.x, wallpaperRanges.x, 50),
                 y: number(value.wallpaperFrame.y, wallpaperRanges.y, 50),

@@ -140,15 +140,6 @@ function setupCustomizeApp() {
             document.getElementById('global-css-import-file').click();
             return;
         }
-        if (target.matches('#bubble-css-import-doc-btn')) {
-            document.getElementById('bubble-css-import-file').click();
-            return;
-        }
-        if (target.matches('#group-bubble-css-import-doc-btn')) {
-            document.getElementById('group-bubble-css-import-file').click();
-            return;
-        }
-        
         if (target.matches('#reset-global-css-btn')) {
             const textarea = document.getElementById('global-beautification-css');
             textarea.value = '';
@@ -498,6 +489,15 @@ function setupCustomizeApp() {
     });
 
     customizeForm.addEventListener('change', async (e) => {
+        if (e.target.id === 'swipe-quote-enabled') {
+            try {
+                localStorage.setItem(swipeQuoteKey, String(e.target.checked));
+            } catch {
+                e.target.checked = isSwipeQuoteEnabled();
+                showToast('浏览器无法保存设置，已恢复原来的滑动引用设置');
+            }
+            return;
+        }
         if (e.target.name === 'message-menu-style') {
             try {
                 localStorage.setItem(messageMenuStyleKey, e.target.value);
@@ -514,105 +514,7 @@ function setupCustomizeApp() {
             return;
         }
         if (e.target.id === 'global-css-import-file') {
-            const file = e.target.files && e.target.files[0];
-            e.target.value = '';
-            if (!file) return;
-            const ext = (file.name.split('.').pop() || '').toLowerCase();
-            const textarea = document.getElementById('global-beautification-css');
-            if (!textarea) return;
-            try {
-                let content = '';
-                if (ext === 'txt') {
-                    content = await new Promise((resolve, reject) => {
-                        const reader = new FileReader();
-                        reader.onload = (ev) => resolve(ev.target.result || '');
-                        reader.onerror = () => reject(new Error('读取TXT失败'));
-                        reader.readAsText(file, 'UTF-8');
-                    });
-                } else if (ext === 'docx') {
-                    if (typeof mammoth === 'undefined') {
-                        showToast('mammoth.js 未加载，无法解析 DOCX');
-                        return;
-                    }
-                    content = await parseDocxFile(file);
-                } else {
-                    showToast('仅支持 .txt 或 .docx 文件');
-                    return;
-                }
-                textarea.value = (content || '').trim();
-                showToast('已导入文档内容');
-            } catch (err) {
-                console.error('导入文档失败', err);
-                showToast('导入失败：' + (err.message || '未知错误'));
-            }
-            return;
-        }
-        if (e.target.id === 'bubble-css-import-file') {
-            const file = e.target.files && e.target.files[0];
-            e.target.value = '';
-            if (!file) return;
-            const ext = (file.name.split('.').pop() || '').toLowerCase();
-            const textarea = document.getElementById('setting-custom-bubble-css');
-            if (!textarea) return;
-            try {
-                let content = '';
-                if (ext === 'txt') {
-                    content = await new Promise((resolve, reject) => {
-                        const reader = new FileReader();
-                        reader.onload = (ev) => resolve(ev.target.result || '');
-                        reader.onerror = () => reject(new Error('读取TXT失败'));
-                        reader.readAsText(file, 'UTF-8');
-                    });
-                } else if (ext === 'docx') {
-                    if (typeof mammoth === 'undefined') {
-                        showToast('mammoth.js 未加载，无法解析 DOCX');
-                        return;
-                    }
-                    content = await parseDocxFile(file);
-                } else {
-                    showToast('仅支持 .txt 或 .docx 文件');
-                    return;
-                }
-                textarea.value = (content || '').trim();
-                showToast('已导入文档内容');
-            } catch (err) {
-                console.error('导入文档失败', err);
-                showToast('导入失败：' + (err.message || '未知错误'));
-            }
-            return;
-        }
-        if (e.target.id === 'group-bubble-css-import-file') {
-            const file = e.target.files && e.target.files[0];
-            e.target.value = '';
-            if (!file) return;
-            const ext = (file.name.split('.').pop() || '').toLowerCase();
-            const textarea = document.getElementById('setting-group-custom-bubble-css');
-            if (!textarea) return;
-            try {
-                let content = '';
-                if (ext === 'txt') {
-                    content = await new Promise((resolve, reject) => {
-                        const reader = new FileReader();
-                        reader.onload = (ev) => resolve(ev.target.result || '');
-                        reader.onerror = () => reject(new Error('读取TXT失败'));
-                        reader.readAsText(file, 'UTF-8');
-                    });
-                } else if (ext === 'docx') {
-                    if (typeof mammoth === 'undefined') {
-                        showToast('mammoth.js 未加载，无法解析 DOCX');
-                        return;
-                    }
-                    content = await parseDocxFile(file);
-                } else {
-                    showToast('仅支持 .txt 或 .docx 文件');
-                    return;
-                }
-                textarea.value = (content || '').trim();
-                showToast('已导入文档内容');
-            } catch (err) {
-                console.error('导入文档失败', err);
-                showToast('导入失败：' + (err.message || '未知错误'));
-            }
+            await importBeautyDocument(e.target, 'global');
             return;
         }
         if (e.target.matches('.icon-upload-input')) {
@@ -1064,6 +966,18 @@ function renderCustomizeForm() {
                 <input type="radio" name="message-menu-style" value="classic" ${classicMenu ? 'checked' : ''}>
             </label>
         </section>
+        <section class="cust-card">
+            <div class="cust-card-header" style="gap:12px; padding-bottom:0; border-bottom:0">
+                <div>
+                    <h3 class="cust-card-title"><label for="swipe-quote-enabled">滑动引用消息</label></h3>
+                    <p class="cust-card-subtitle" id="swipe-quote-hint">在私聊或群聊中，向左或向右滑动消息，箭头变色后松手即可引用。仅在当前浏览器生效。</p>
+                </div>
+                <label class="kkt-switch" style="flex-shrink:0">
+                    <input type="checkbox" id="swipe-quote-enabled" aria-describedby="swipe-quote-hint" ${isSwipeQuoteEnabled() ? 'checked' : ''}>
+                    <span class="kkt-slider"></span>
+                </label>
+            </div>
+        </section>
         <!-- 顶栏状态栏 -->
         <div class="cust-card">
             <div class="cust-card-header">
@@ -1171,7 +1085,8 @@ function renderCustomizeForm() {
                         <button type="button" id="reset-global-css-btn" class="cust-btn" style="height:28px; padding:0 8px; font-size:12px;">重置</button>
                     </div>
                 </div>
-                <input type="file" id="global-css-import-file" accept=".txt,.docx" style="display:none;">
+                <input type="file" id="global-css-import-file" accept=".txt,.docx,.css" style="display:none;">
+                <button type="button" class="cust-btn" data-expand-textarea="global-beautification-css" aria-haspopup="dialog" aria-controls="expanded-text-editor">放大编辑</button>
                 <textarea id="global-beautification-css" class="cust-textarea" rows="8" placeholder="在此输入CSS代码..."></textarea>
             </div>
 

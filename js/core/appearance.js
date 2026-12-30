@@ -1,6 +1,9 @@
 (() => {
     const root = document.documentElement;
     const themeColor = document.querySelector('meta[name="theme-color"]');
+    // 此脚本早于数据层执行。副本不能读取原档主题后再把它写回。
+    let copyMode = false;
+    try { copyMode = !!sessionStorage.getItem('ovo:rescue:active'); } catch (_) {}
     const cacheKey = 'ovo:first-paint-appearance';
     let revision = 0;
     let active = false;
@@ -53,6 +56,7 @@
     }
 
     async function readLegacyPreference(expectedRevision) {
+        if (copyMode) return;
         const databaseName = '章鱼喷墨机DB_ee';
         const idb = window.indexedDB;
         if (!idb?.databases) return;
@@ -82,8 +86,8 @@
     }
 
     let cached = null;
-    try { cached = JSON.parse(localStorage.getItem(cacheKey)); } catch (_) {}
+    try { if (!copyMode) cached = JSON.parse(localStorage.getItem(cacheKey)); } catch (_) {}
     apply(cached);
     if (!cached) void readLegacyPreference(revision);
-    window.OvoAppearance = { apply, mountBody, remember };
+    window.OvoAppearance = { apply, mountBody, remember, copyMode };
 })();

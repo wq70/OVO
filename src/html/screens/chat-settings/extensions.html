@@ -1,38 +1,4 @@
-                            <div class="kkt-group" style="margin-top:15px;">
-                                <div class="kkt-item">
-                                    <label class="kkt-item-label" for="setting-chat-files-enabled">文件互发<p class="kkt-item-hint">开启后可以一次发送多份文件，角色也可以主动发文件或回传修改版。</p></label>
-                                    <div class="kkt-item-control"><label class="kkt-switch"><input type="checkbox" id="setting-chat-files-enabled" aria-label="文件互发"><span class="kkt-slider"></span></label></div>
-                                </div>
-                            </div>
-                            <div class="kkt-group" style="margin-top:15px;">
-                                <div class="kkt-item">
-                                    <label class="kkt-item-label" for="setting-music-together-invites">允许角色主动邀请一起听<p class="kkt-item-hint">开启后，这个角色可以在私聊中发出邀请。</p></label>
-                                    <div class="kkt-item-control"><label class="kkt-switch"><input type="checkbox" id="setting-music-together-invites"><span class="kkt-slider"></span></label></div>
-                                </div>
-                            </div>
-                            <div class="kkt-group" style="margin-top:15px;">
-                                <div class="kkt-item">
-                                    <label class="kkt-item-label" for="setting-character-moments-post">允许角色主动发动态<p class="kkt-item-hint">在私聊回复时，可以把内容发到动态页。</p></label>
-                                    <div class="kkt-item-control"><label class="kkt-switch"><input type="checkbox" id="setting-character-moments-post"><span class="kkt-slider"></span></label></div>
-                                </div>
-                                <div class="kkt-item">
-                                    <label class="kkt-item-label" for="setting-character-moments-reply">允许角色回复评论<p class="kkt-item-hint">每轮最多接一条评论，角色收到角色的回复后不会自动开始下一轮。</p></label>
-                                    <div class="kkt-item-control"><label class="kkt-switch"><input type="checkbox" id="setting-character-moments-reply"><span class="kkt-slider"></span></label></div>
-                                </div>
-                            </div>
-                            <div class="kkt-group ovo-poll-settings" style="margin-top:15px;">
-                                <div class="kkt-item">
-                                    <div class="kkt-item-label">投票互动<p class="kkt-item-hint">在聊天拓展中发起投票，和角色一起做选择</p></div>
-                                    <div class="kkt-item-control"><label class="kkt-switch"><input type="checkbox" id="setting-poll-enabled" aria-label="启用投票互动"><span class="kkt-slider"></span></label></div>
-                                </div>
-                                <div id="setting-poll-options" hidden>
-                                    <div class="kkt-item">
-                                        <div class="kkt-item-label">角色主动发起<p class="kkt-item-hint">角色可以偶尔发起投票；关闭时仍可参与已有投票</p></div>
-                                        <div class="kkt-item-control"><label class="kkt-switch"><input type="checkbox" id="setting-poll-proactive" aria-label="允许角色主动发起投票"><span class="kkt-slider"></span></label></div>
-                                    </div>
-                                    <div class="kkt-item"><p class="kkt-item-hint">仅对当前聊天生效。点击选项不会额外触发回复，角色在正常回复时参与。</p></div>
-                                </div>
-                            </div>
+                            <!-- 小剧场设置 -->
                             <div class="kkt-group" style="margin-top:15px;">
                                 <div class="kkt-item">
                                     <div class="kkt-item-label">角色主动生成小剧场</div>
@@ -500,6 +466,8 @@
                                         </label>
                                     </div>
                                 </div>
+                                <p class="api-field-tip" style="padding:0 15px 10px">关闭后，角色不能主动拉黑，聊天也不再附带双方的拉黑历史。重新开启后，未清除的历史会恢复。</p>
+                                <button type="button" class="kkt-danger-btn" id="clear-block-history-btn">清除拉黑历史记录</button>
                             </div>
                             <!-- 角色掌控模式：允许角色查看并操控用户手机 -->
                             <div class="kkt-group" style="margin-top:10px;" id="setting-phone-control-group">

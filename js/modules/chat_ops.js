@@ -3,7 +3,16 @@
 let currentMultiSelectMode = 'delete'; // 'delete' or 'capture'
 let messageReadAloudRequest = null;
 
-// 只记录当前浏览器的显示偏好，不写入会话或消息。
+// 只记录当前浏览器的聊天操作偏好，不写入会话或消息。
+const swipeQuoteKey = 'ovo.swipeQuoteEnabled';
+function isSwipeQuoteEnabled() {
+    try {
+        return localStorage.getItem(swipeQuoteKey) === 'true';
+    } catch {
+        return false;
+    }
+}
+
 const messageMenuStyleKey = 'ovo.messageMenuStyle';
 function getMessageMenuStyle() {
     try {
@@ -108,15 +117,31 @@ function createMessageReadAloudAction(chat, messageId, text) {
     };
 }
 
+// 长按和滑动共用判断。松手时重新查找，避免引用已撤回或删除的消息。
+function getMessageActionInfo(messageId) {
+    const chat = (currentChatType === 'private') ? db.characters.find(c => c.id === currentChatId) : db.groups.find(g => g.id === currentChatId);
+    const message = chat?.history?.find(m => m.id === messageId);
+    if (!message) return;
+
+    // 互动卡片的源码里可能有示例指令，不能当成系统消息。
+    const actionContent = window.InteractiveMessages?.sourceOf(message) ? '' : message.content || '';
+    const isNotice = window.PollSystem?.isNotice(message);
+    const isPoll = window.PollSystem?.isPoll(message);
+    const isFileOrForward = window.OvoChatFiles?.isBatch(message) || window.OvoChatForward?.isCard(message);
+    const isInvisibleMessage = /\[.*?(?:接收|退回).*?的转账\]|\[.*?已接收礼物\]|\[system:.*?\]|\[.*?邀请.*?加入了群聊\]|\[.*?修改群名为：.*?\]|\[system-display:.*?\]|\[avatar-action:.*?\]/.test(actionContent)
+        || (!chat.showStatusUpdateMsg && /\[.*?更新状态为：.*?\]/.test(actionContent));
+    const canQuote = !message.isWithdrawn && !message.isNodeBoundary && !isNotice && !isPoll
+        && (isFileOrForward || !isInvisibleMessage);
+    return { chat, message, actionContent, isNotice, isPoll, isFileOrForward, isInvisibleMessage, canQuote };
+}
+
 function handleMessageLongPress(messageWrapper, x, y) {
     if (isInMultiSelectMode) return;
     const messageId = messageWrapper.dataset.id;
-    const chat = (currentChatType === 'private') ? db.characters.find(c => c.id === currentChatId) : db.groups.find(g => g.id === currentChatId);
-    const message = chat.history.find(m => m.id === messageId);
-    if (!message) return;
-
-    // The menu must not interpret command examples embedded in HTML source.
-    const actionContent = window.InteractiveMessages?.sourceOf(message) ? '' : message.content;
+    const info = getMessageActionInfo(messageId);
+    if (!info) return;
+    const { chat, message, actionContent, isInvisibleMessage } = info;
+    const quoteAction = { label: '引用', action: () => startQuoteReply(messageId) };
 
     let menuItems = [];
     if (message.apiUsage) menuItems.push({ label: 'API 调用详情', action: () => {
@@ -168,19 +193,19 @@ function handleMessageLongPress(messageWrapper, x, y) {
         return;
     }
 
-    if (window.PollSystem?.isNotice(message)) {
+    if (info.isNotice) {
         createContextMenu([{ label: '删除', action: () => enterMultiSelectMode(messageId) }], x, y);
         return;
     }
-    if (window.PollSystem?.isPoll(message)) {
+    if (info.isPoll) {
         createContextMenu([
             { label: '投票详情', action: () => window.PollSystem.showDetails(message, chat) },
             { label: '删除', action: () => enterMultiSelectMode(messageId) }
         ], x, y);
         return;
     }
-    if ((window.OvoChatFiles?.isBatch(message) || window.OvoChatForward?.isCard(message)) && !message.isWithdrawn) {
-        const actions = [{ label: '引用', action: () => startQuoteReply(messageId) }];
+    if (info.isFileOrForward && info.canQuote) {
+        const actions = [quoteAction];
         if (message.role === 'user') actions.push({ label: '撤回', action: () => withdrawMessage(messageId) });
         actions.push({ label: '删除', action: () => enterMultiSelectMode(messageId) });
         if (currentChatType !== 'private' || !window.OvoMessageReactions?.openMenu(messageWrapper, chat, message, actions)) {
@@ -196,13 +221,6 @@ function handleMessageLongPress(messageWrapper, x, y) {
     const isGiftMessage = /\[.*?送来的礼物：.*?\]|\[.*?向.*?送来了礼物：.*?\]/.test(actionContent);
     const timeGapMatch = actionContent.match(/\[system-display:距离上次聊天已经过去 (.*?)\]/);
     
-    let invisibleRegex;
-    if (chat.showStatusUpdateMsg) {
-        invisibleRegex = /\[.*?(?:接收|退回).*?的转账\]|\[.*?已接收礼物\]|\[system:.*?\]|\[.*?邀请.*?加入了群聊\]|\[.*?修改群名为：.*?\]|\[system-display:.*?\]|\[avatar-action:.*?\]/;
-    } else {
-        invisibleRegex = /\[.*?(?:接收|退回).*?的转账\]|\[.*?更新状态为：.*?\]|\[.*?已接收礼物\]|\[system:.*?\]|\[.*?邀请.*?加入了群聊\]|\[.*?修改群名为：.*?\]|\[system-display:.*?\]|\[avatar-action:.*?\]/;
-    }
-    const isInvisibleMessage = invisibleRegex.test(actionContent);
     const isWithdrawn = message.isWithdrawn; 
     const canRetryLocation = window.OvoChatLocation?.canRetry(message, chat.id, currentChatType);
     const locationTrigger = canRetryLocation && messageWrapper.querySelector('.ovo-location-lookup button, .ovo-location-card-button');
@@ -232,7 +250,7 @@ function handleMessageLongPress(messageWrapper, x, y) {
                     menuItems.push({ label: '复制', requiresUserActivation: true, action: () => copyMessageText(text) });
                 }
             }
-            menuItems.push({label: '引用', action: () => startQuoteReply(messageId)});
+            if (info.canQuote) menuItems.push(quoteAction);
         }
 
         if (currentChatType === 'private' && message.role === 'assistant' && actionContent &&
@@ -341,6 +359,10 @@ function handleMessageLongPress(messageWrapper, x, y) {
         menuItems.push({
             label: isPhotoVideoMessage ? '重新生图' : '生成图片',
             action: async () => {
+                if (currentChatType === 'private' && typeof window.openChatImageStudio === 'function') {
+                    window.openChatImageStudio({ chat, message, trigger: messageWrapper });
+                    return;
+                }
                 if (!window.retryImageGen) {
                     window.showImageFailure?.('生图组件未就绪，请刷新后再试', { chat, preflight: true });
                     return;
@@ -462,9 +484,9 @@ function startDebugEdit(messageId) {
 }
 
 function startQuoteReply(messageId) {
-    const chat = (currentChatType === 'private') ? db.characters.find(c => c.id === currentChatId) : db.groups.find(g => g.id === currentChatId);
-    const message = chat.history.find(m => m.id === messageId);
-    if (!message) return;
+    const info = getMessageActionInfo(messageId);
+    if (!info?.canQuote || isInMultiSelectMode) return;
+    const { chat, message } = info;
 
     let senderName = '';
     let senderId = '';
@@ -1811,10 +1833,11 @@ async function confirmForwardMessages() {
                 newMessage.interactive.resources = JSON.parse(JSON.stringify(originalMsg.interactive?.resources || {}));
             }
 
+            if (window.OvoLinks?.valid(originalMsg)) newMessage.shareLink = structuredClone(originalMsg.shareLink);
             if (originalMsg.veo && !originalMsg.isWithdrawn) window.OvoVeo?.forward(originalMsg, newMessage, myName);
             targetChat.history.push(newMessage);
         }
-        if (messagesToForward.some(message => message.veo)) {
+        if (messagesToForward.some(message => message.veo || message.shareLink)) {
             await (targetType === 'private' ? saveCharacter(targetChat.id) : saveGroup(targetChat.id));
         }
 

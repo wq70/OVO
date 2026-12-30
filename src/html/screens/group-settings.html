@@ -217,89 +217,8 @@
                             </div>
                         </div>
 
-                        <!-- 聊天快速定位（回顶/回底） -->
-                        <div class="kkt-group" style="margin-top:15px;">
-                            <div class="kkt-item kkt-item-clickable" id="group-chat-scroll-to-top-current-btn" style="cursor:pointer;">
-                                <div class="kkt-item-label">回顶（当前已加载）</div>
-                                <div class="kkt-item-control">
-                                    <span class="kkt-arrow">›</span>
-                                </div>
-                            </div>
-                            <div class="kkt-item kkt-item-clickable" id="group-chat-scroll-to-top-all-btn" style="cursor:pointer;">
-                                <div class="kkt-item-label">回顶（全部）</div>
-                                <div class="kkt-item-control">
-                                    <span class="kkt-arrow">›</span>
-                                </div>
-                            </div>
-                            <div class="kkt-item kkt-item-clickable" id="group-chat-scroll-to-bottom-btn" style="cursor:pointer;">
-                                <div class="kkt-item-label">聊天回底</div>
-                                <div class="kkt-item-control">
-                                    <span class="kkt-arrow">›</span>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- 聊天环境分组 -->
-                        <div class="kkt-group" style="margin-top:15px;">
-                            <div class="kkt-item">
-                                <div class="kkt-item-label">聊天背景</div>
-                                <div class="kkt-item-control"
-                                    onclick="document.getElementById('setting-group-chat-bg-upload').click()">
-                                    <span>点击更换</span>
-                                    <span class="kkt-arrow">›</span>
-                                </div>
-                                <input type="file" id="setting-group-chat-bg-upload" accept="image/*"
-                                    style="display:none;">
-                            </div>
-                            <div class="kkt-item">
-                                <div class="kkt-item-label">主题颜色</div>
-                                <div class="kkt-item-control">
-                                    <select id="setting-group-theme-color"
-                                        style="border:none; background:transparent; text-align:right;"></select>
-                                    <span class="kkt-arrow">›</span>
-                                </div>
-                            </div>
-                            <div class="kkt-item">
-                                <div class="kkt-item-label">最大记忆轮数</div>
-                                <div class="kkt-item-control">
-                                    <input type="number" id="setting-group-max-memory" value="100" min="1"
-                                        style="width:50px; text-align:right; border:none;">
-                                </div>
-                            </div>
-                            <div class="kkt-item">
-                                <div class="kkt-item-label" style="min-width:0; flex-direction:column; align-items:flex-start; gap:0;">最新总结排前<p class="kkt-item-hint">按生成时间排序，收藏置顶暂不生效</p></div>
-                                <div class="kkt-item-control" style="flex-shrink:0;">
-                                    <label class="kkt-switch">
-                                        <input type="checkbox" id="setting-group-journal-newest-first">
-                                        <span class="kkt-slider"></span>
-                                    </label>
-                                </div>
-                            </div>
-                            <div class="kkt-item">
-                                <div class="kkt-item-label">收藏总结置顶</div>
-                                <div class="kkt-item-control">
-                                    <label class="kkt-switch">
-                                        <input type="checkbox" id="setting-group-journal-favorite-top">
-                                        <span class="kkt-slider"></span>
-                                    </label>
-                                </div>
-                            </div>
-                            <div class="kkt-item">
-                                <div class="kkt-item-label">自动生成总结</div>
-                                <div class="kkt-item-control">
-                                    <label class="kkt-switch">
-                                        <input type="checkbox" id="setting-group-auto-journal-enabled">
-                                        <span class="kkt-slider"></span>
-                                    </label>
-                                </div>
-                            </div>
-                            <div class="kkt-item" id="setting-group-auto-journal-interval-container" style="display: none;">
-                                <div class="kkt-item-label">自动总结间隔(条)</div>
-                                <div class="kkt-item-control">
-                                    <input type="number" id="setting-group-auto-journal-interval" value="100" min="10"
-                                        style="width:60px; text-align:right; border:none; background: rgba(0,0,0,0.05); border-radius: 4px;">
-                                </div>
-                            </div>
+                        <!-- 群聊互动 -->
+                        <div class="kkt-group">
                             <div class="ovo-poll-settings">
                                 <div class="kkt-item">
                                     <div class="kkt-item-label">群聊投票<p class="kkt-item-hint">在聊天拓展中发起投票，邀请群成员一起参与</p></div>
@@ -359,6 +278,73 @@
                                     <div class="kkt-item-control"><label class="kkt-switch"><input type="checkbox" id="setting-group-poke-context"><span class="kkt-slider"></span></label></div>
                                 </div>
                             </div>
+                        </div>
+
+                        <!-- 聊天快速定位（回顶/回底） -->
+                        <div class="kkt-group" style="margin-top:15px;">
+                            <div class="kkt-item kkt-item-clickable" id="group-chat-scroll-to-top-current-btn" style="cursor:pointer;">
+                                <div class="kkt-item-label">回顶（当前已加载）</div>
+                                <div class="kkt-item-control">
+                                    <span class="kkt-arrow">›</span>
+                                </div>
+                            </div>
+                            <div class="kkt-item kkt-item-clickable" id="group-chat-scroll-to-top-all-btn" style="cursor:pointer;">
+                                <div class="kkt-item-label">回顶（全部）</div>
+                                <div class="kkt-item-control">
+                                    <span class="kkt-arrow">›</span>
+                                </div>
+                            </div>
+                            <div class="kkt-item kkt-item-clickable" id="group-chat-scroll-to-bottom-btn" style="cursor:pointer;">
+                                <div class="kkt-item-label">聊天回底</div>
+                                <div class="kkt-item-control">
+                                    <span class="kkt-arrow">›</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 群聊回复与记忆 -->
+                        <div class="kkt-group" style="margin-top:15px;">
+                            <div class="kkt-item">
+                                <div class="kkt-item-label">最大记忆轮数</div>
+                                <div class="kkt-item-control">
+                                    <input type="number" id="setting-group-max-memory" value="100" min="1"
+                                        style="width:50px; text-align:right; border:none;">
+                                </div>
+                            </div>
+                            <div class="kkt-item">
+                                <div class="kkt-item-label" style="min-width:0; flex-direction:column; align-items:flex-start; gap:0;">最新总结排前<p class="kkt-item-hint">按生成时间排序，收藏置顶暂不生效</p></div>
+                                <div class="kkt-item-control" style="flex-shrink:0;">
+                                    <label class="kkt-switch">
+                                        <input type="checkbox" id="setting-group-journal-newest-first">
+                                        <span class="kkt-slider"></span>
+                                    </label>
+                                </div>
+                            </div>
+                            <div class="kkt-item">
+                                <div class="kkt-item-label">收藏总结置顶</div>
+                                <div class="kkt-item-control">
+                                    <label class="kkt-switch">
+                                        <input type="checkbox" id="setting-group-journal-favorite-top">
+                                        <span class="kkt-slider"></span>
+                                    </label>
+                                </div>
+                            </div>
+                            <div class="kkt-item">
+                                <div class="kkt-item-label">自动生成总结</div>
+                                <div class="kkt-item-control">
+                                    <label class="kkt-switch">
+                                        <input type="checkbox" id="setting-group-auto-journal-enabled">
+                                        <span class="kkt-slider"></span>
+                                    </label>
+                                </div>
+                            </div>
+                            <div class="kkt-item" id="setting-group-auto-journal-interval-container" style="display: none;">
+                                <div class="kkt-item-label">自动总结间隔(条)</div>
+                                <div class="kkt-item-control">
+                                    <input type="number" id="setting-group-auto-journal-interval" value="100" min="10"
+                                        style="width:60px; text-align:right; border:none; background: rgba(0,0,0,0.05); border-radius: 4px;">
+                                </div>
+                            </div>
                             <div class="kkt-item">
                                 <div class="kkt-item-label">自动总结进度</div>
                                 <div class="kkt-item-control">
@@ -387,6 +373,28 @@
                                     <button type="button" id="link-group-world-book-btn"
                                         class="btn btn-small btn-secondary"
                                         style="margin: 0; padding: 4px 8px;">设置</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 群聊外观 -->
+                        <div class="kkt-group" style="margin-top:15px;">
+                            <div class="kkt-item">
+                                <div class="kkt-item-label">聊天背景</div>
+                                <div class="kkt-item-control"
+                                    onclick="document.getElementById('setting-group-chat-bg-upload').click()">
+                                    <span>点击更换</span>
+                                    <span class="kkt-arrow">›</span>
+                                </div>
+                                <input type="file" id="setting-group-chat-bg-upload" accept="image/*"
+                                    style="display:none;">
+                            </div>
+                            <div class="kkt-item">
+                                <div class="kkt-item-label">主题颜色</div>
+                                <div class="kkt-item-control">
+                                    <select id="setting-group-theme-color"
+                                        style="border:none; background:transparent; text-align:right;"></select>
+                                    <span class="kkt-arrow">›</span>
                                 </div>
                             </div>
                             <div class="kkt-item">
@@ -459,7 +467,7 @@
                                 </div>
                             </div>
                             <div class="kkt-item" style="display:block;">
-                                <label class="kkt-item-label" for="setting-group-custom-bubble-css">此聊天 CSS</label>
+                                <div class="expanded-editor-field-heading"><label class="kkt-item-label" for="setting-group-custom-bubble-css">此聊天 CSS</label><button type="button" data-expand-textarea="setting-group-custom-bubble-css" aria-haspopup="dialog" aria-controls="expanded-text-editor">放大编辑</button></div>
                                 <div id="group-bubble-css-preview" class="bubble-css-preview"
                                     style="margin-bottom:10px;"></div>
                                 <textarea id="setting-group-custom-bubble-css" rows="4" placeholder="CSS代码..."

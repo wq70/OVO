@@ -539,6 +539,46 @@
     flex-direction: row-reverse;
 }
 
+/* 仅在引用手势期间限制横向溢出，避免右滑把整个聊天页撑宽。 */
+#message-area:has(.is-quote-swiping) {
+    overflow-x: hidden;
+}
+
+#message-area .message-bubble-row.is-quote-swiping {
+    position: relative;
+    translate: var(--quote-shift) 0;
+}
+
+#message-area .is-quote-swiping::after {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+    left: var(--quote-x);
+    top: var(--quote-y);
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    opacity: var(--quote-progress);
+    transform: translate(-50%, -50%) scale(calc(.6 + .4 * var(--quote-progress)));
+    background: var(--ovo-night-muted, #79828e) center / 18px no-repeat
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 17l-5-5 5-5m-5 5h11a5 5 0 0 1 5 5v2'/%3E%3C/svg%3E");
+    box-shadow: 0 1px 5px #0002;
+}
+
+#message-area .is-quote-ready::after {
+    background-color: #286490;
+    background-color: color-mix(in srgb, var(--primary-color, #cee4f1) 20%, #104c78);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    #message-area .message-bubble-row.is-quote-returning {
+        transition: translate 170ms cubic-bezier(.2, .8, .25, 1);
+    }
+    #message-area .is-quote-returning::after {
+        transition: opacity 100ms, transform 120ms ease-out;
+    }
+}
+
 .message-info {
     display: flex;
     flex-direction: column;
@@ -1690,6 +1730,8 @@ body:has(#full-image-modal.sticker-view) #toast-notification.simple {
     position: fixed;
     inset: 0;
     overflow: hidden;
+    /* 背景比窗口大，聚焦下载按钮时只允许放大的照片内部滚动。 */
+    overflow: clip;
     overscroll-behavior: contain;
     background: #f8fafb !important;
     color-scheme: light;
@@ -1766,6 +1808,69 @@ body:has(#full-image-modal.sticker-view) #toast-notification.simple {
     font-size: 20px !important;
 }
 
+.glass-view #delete-full-image-btn:not([hidden]) {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border: 0;
+    border-radius: 50%;
+    cursor: pointer;
+    color: #b33d45 !important;
+}
+
+.glass-view #delete-full-image-btn:not([hidden]) ~ #close-full-image-btn {
+    margin-left: 0;
+}
+
+#delete-image-version-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 20001;
+    animation: none;
+    overscroll-behavior: contain;
+}
+
+#delete-image-version-modal .modal-window {
+    padding: 22px 18px 18px;
+    border-radius: 20px;
+    text-align: center;
+}
+
+#delete-image-version-modal h3 {
+    color: var(--ovo-night-text, #253d48);
+    font-size: 18px;
+    margin: 0;
+}
+
+#delete-image-version-note {
+    margin: 10px 0 20px;
+    color: var(--ovo-night-muted, #536671);
+    font-size: 14px;
+    line-height: 1.6;
+}
+
+.delete-image-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+}
+
+.delete-image-actions .btn {
+    padding: 12px 6px;
+    min-height: 44px;
+    font-size: 15px;
+}
+
+.delete-image-actions .btn-neutral {
+    background: var(--ovo-night-surface, #edf2f4);
+    color: var(--ovo-night-text, #344b56);
+}
+
+.delete-image-actions .btn-danger {
+    background: var(--ovo-night-danger-bg, #bb3945);
+}
+
 .glass-view :is(.full-image-actions, #full-image-version-switcher) {
     position: static !important;
     transform: none !important;
@@ -1824,6 +1929,7 @@ body:has(#full-image-modal.sticker-view) #toast-notification.simple {
 /* 窄屏、横屏都让提示避开上下两排操作。 */
 body:has(#full-image-modal.glass-view) #toast-notification.simple {
     --ovo-night-text: #344b56;
+    z-index: 21000;
     top: 50%;
     bottom: auto;
     transform: translate(-50%, -50%);
@@ -1831,7 +1937,7 @@ body:has(#full-image-modal.glass-view) #toast-notification.simple {
     pointer-events: none;
 }
 
-body:has(#full-image-modal.glass-view) :is(#edit-image-prompt-modal, #image-log-modal) > .modal-window {
+body:has(#full-image-modal.glass-view) :is(#edit-image-prompt-modal, #image-log-modal, #delete-image-version-modal) > .modal-window {
     box-sizing: border-box;
     max-height: 90%;
     overflow-y: auto;
@@ -3179,6 +3285,7 @@ body:has(#full-image-modal.glass-view) :is(#edit-image-prompt-modal, #image-log-
 
 #ovo-tavern-chat-entry,
 #group-poke-expansion-btn,
+#chat-create-image,
 #chat-narration-btn {
     border: 0;
     padding: 0;
@@ -3192,6 +3299,101 @@ body:has(#full-image-modal.glass-view) :is(#edit-image-prompt-modal, #image-log-
 }
 
 #chat-narration-btn[hidden], .chat-narration-option[hidden] { display: none; }
+
+/* 私聊图片创作。标题和操作留在可视区域内，键盘弹起时中间可以单独滚动。 */
+#chat-create-image svg { fill: none; color: var(--ovo-night-secondary, #555); }
+#chat-create-image[hidden], #chat-image-studio [hidden] { display: none !important; }
+#chat-image-studio {
+    --ink: var(--ovo-night-text, #202d36);
+    --muted: var(--ovo-night-muted, #65747c);
+    --paper: var(--ovo-night-surface, #fff);
+    --tint: var(--ovo-night-raised, #f2f5f7);
+    --line: var(--ovo-night-line, #e3e9ec);
+    --accent: var(--ovo-night-accent, #28566a);
+    position: fixed; inset: var(--studio-top, 0px) 0 auto;
+    transform: translateY(-50%);
+    top: calc(var(--studio-top, 0px) + var(--studio-height, 100dvh) / 2);
+    width: min(438px, 94vw); max-width: none; max-height: none;
+    margin: 0 auto; padding: 0; border: 0; border-radius: 22px;
+    background: var(--paper); color: var(--ink); font: 14px/1.5 var(--font-family);
+    box-shadow: 0 20px 70px #07192235; overflow: hidden;
+}
+#chat-image-studio::backdrop { background: var(--ovo-night-scrim, #101e2b75); }
+#chat-image-studio * { box-sizing: border-box; }
+#chat-image-studio .studio-sheet {
+    display: flex; flex-direction: column; max-height: calc(var(--studio-height, 100dvh) - 24px);
+    --pad: clamp(12px, 4.5vw, 22px);
+}
+#chat-image-studio header, #chat-image-studio .studio-service {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+#chat-image-studio header { padding: 14px var(--pad) 12px; border-bottom: 1px solid var(--line); }
+#chat-image-studio header div { min-width: 0; }
+#chat-image-studio h3 { font: inherit; font-weight: 650; font-size: 19px; margin: 0; }
+#chat-image-studio small { display: block; font-size: 12px; color: var(--muted); }
+#studio-context { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#chat-image-studio button {
+    font: inherit; font-size: 13px; font-weight: 500; min-width: 0; min-height: 42px;
+    padding: 7px 3px; color: var(--ink); border: 1px solid transparent;
+    border-radius: 12px; background: var(--tint); touch-action: manipulation; cursor: pointer;
+}
+#chat-image-studio #studio-close {
+    width: 38px; min-height: 38px; padding: 0; flex: none; font-size: 23px; border-radius: 50%; color: var(--muted);
+}
+#chat-image-studio button:disabled { opacity: .5; cursor: default; }
+#chat-image-studio button:enabled:active { transform: scale(.98); }
+#chat-image-studio :focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+#chat-image-studio .studio-scroll {
+    min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--pad) 14px;
+}
+#studio-fields { border: 0; margin: 0; padding: 0; min-width: 0; }
+#chat-image-studio .studio-heading { display: block; margin: 14px 0 7px; font-size: 14px; font-weight: 600; }
+#chat-image-studio .studio-options, #chat-image-studio .studio-refs { display: flex; gap: 6px; }
+#chat-image-studio .studio-options button, #chat-image-studio .studio-refs button { flex: 1; }
+#chat-image-studio .studio-people svg {
+    display: block; width: 21px; height: 21px; margin: 2px auto 5px; fill: none;
+    stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round;
+}
+#chat-image-studio button[aria-pressed="true"] {
+    background: var(--ovo-night-selected, #e1f0f6); color: var(--accent); border-color: var(--accent);
+}
+#chat-image-studio .studio-refs button {
+    margin-top: 10px; padding: 8px; border-color: var(--line); background: var(--paper);
+    display: grid; grid-template-columns: auto 1fr; align-items: center; text-align: left; column-gap: 9px;
+}
+#chat-image-studio .studio-refs img { width: 46px; height: 46px; object-fit: cover; border-radius: 10px; grid-row: span 2; }
+#chat-image-studio .studio-refs small { color: var(--accent); grid-column: -2; }
+#studio-prompt, #studio-provider {
+    border: 1px solid var(--line); border-radius: 12px; padding: 9px 10px; background: var(--ovo-night-input, #fafbfc);
+    font: inherit; color: var(--ink);
+}
+#studio-prompt { display: block; width: 100%; font-size: 16px; min-height: 82px; resize: vertical; user-select: text; }
+#chat-image-studio .studio-service { font-weight: 600; margin-top: 14px; }
+#studio-provider { max-width: 68%; min-height: 40px; font-weight: 400; }
+#chat-image-studio p { margin: 10px 0 6px; font-size: 13px; overflow-wrap: anywhere; }
+#studio-notice { margin-top: 10px; }
+#chat-image-studio #studio-status { margin: 0 0 8px; color: var(--ovo-night-success, #246852); text-align: center; }
+#chat-image-studio #studio-status[data-tone="neutral"] { color: var(--muted); }
+#chat-image-studio #studio-status[data-tone="warning"] { color: var(--ovo-night-warning, #995600); }
+#chat-image-studio #studio-status[data-tone="error"],
+#chat-image-studio #studio-feedback[data-alert="true"] { color: var(--ovo-night-danger, #ac392a); }
+#studio-picture { display: block; width: 100%; max-height: 52dvh; object-fit: contain; border-radius: 12px; margin-top: 14px; background: var(--tint); }
+#chat-image-studio footer { padding: 12px var(--pad) 14px; border-top: 1px solid var(--line); }
+#chat-image-studio #studio-feedback { margin: 0 0 9px; max-height: 15dvh; overflow: auto; }
+#studio-feedback:empty { display: none; }
+#chat-image-studio footer button { font-size: 15px; min-height: 46px; }
+#chat-image-studio .studio-primary { background: var(--accent); color: var(--ovo-night-on-accent, white); font-weight: 600; }
+.ovo-image-choose {
+    display: block; width: 100%; padding: 10px; border: 0; border-radius: 12px;
+    font-size: 14px; background: var(--ovo-night-selected, #deedf5); color: var(--ovo-night-selected-text, #21485c); cursor: pointer;
+}
+@media (max-width: 360px) {
+    #chat-image-studio .studio-options button { font-size: 12px; padding-inline: 1px; }
+}
+@media (max-height: 450px) {
+    #chat-image-studio header, #chat-image-studio footer { padding-block: 5px; }
+    #studio-context { display: none; }
+}
 
 .chat-narration-dialog {
     box-sizing: border-box;

@@ -118,13 +118,14 @@ const GitHubMgr = {
     },
 
     checkAndBackup: async () => {
+        if (window.OvoRescue?.locked || window.OvoRescue?.isCopy || window.OvoRescue?.busy) return;
         if (document.visibilityState === 'hidden' || navigator.onLine === false) return;
         const due = config => config.token && config.repo && config.auto &&
             Date.now() - (config.lastTime || 0) >= config.interval * 3600000;
         if (!due(GitHubMgr.readConfig())) return;
         await GitHubMgr.withUpload(async () => {
             const config = GitHubMgr.readConfig();
-            if (!due(config) || document.visibilityState === 'hidden') return;
+            if (!due(config) || document.visibilityState === 'hidden' || window.OvoRescue?.locked || window.OvoRescue?.busy) return;
             const hours = (Date.now() - (config.lastTime || 0)) / 3600000;
             console.log(`距离上次备份已过 ${hours.toFixed(1)} 小时，触发自动备份...`);
             

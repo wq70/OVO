@@ -21,14 +21,64 @@ const LANGUAGE_BOOST_MAP = {
     tr: 'Turkish',
     nl: 'Dutch',
     uk: 'Ukrainian',
-    pl: 'Polish'
+    pl: 'Polish', ro: 'Romanian', el: 'Greek', cs: 'Czech', fi: 'Finnish', hi: 'Hindi',
+    bg: 'Bulgarian', da: 'Danish', he: 'Hebrew', ms: 'Malay', fa: 'Persian', sk: 'Slovak',
+    sv: 'Swedish', hr: 'Croatian', fil: 'Filipino', hu: 'Hungarian', no: 'Norwegian',
+    sl: 'Slovenian', ca: 'Catalan', nn: 'Nynorsk', ta: 'Tamil', af: 'Afrikaans'
 };
+
+// 仅列可显式传入的语言。不同平台的“语言”有时仅用于数字和日期的读法。
+const TTS_LANGUAGE_CODES = {
+    eleven_v4: 'ace af am gcf ar hy as ast az ban bci ba eu be bn bew bhb bik bs bg my yue ca ceb hr cs da doi nl en et ee fan fil fi fr ff gl ka de el gu ha he hi hu is ilo id ga it jam ja jv kab kam kn ks kk km rw kok ko ky lo lv lt lg luy lb mk mak mg ms ml mt zh mi mr mn mfe ne no oc or ryu pap ps fa pl pt pa ro ru sas sr sn sd si sk sl so ckb es suk su sw sv tg ta tt te th bo ti tn tr uk ur ug uz vi cy wo yo zza zu',
+    eleven_v3: 'af ar hy as ast az be bn bs bg my yue ca ceb ny hr cs da nl en et fil fi fr gl ka de el gu ha he hi hu is id ga it ja jv kn kk ky ko lv ln lt lb mk ms ml mt zh mi mr mn ne no oc or ps fa pl pt pa ro ru sr sd sk sl so es sw sv tg ta te th tr uk ur uz vi cy yo',
+    eleven_flash_v2_5: 'en ja zh de hi fr ko pt it es id nl tr fil pl sv bg ro ar cs el fi hr ms sk da ta uk ru hu no vi',
+    volc3: 'af am ar as ast az be bg bn bs ca ceb ckb cs cy da de el en en-GB es es-MX et fa fi fil fr fuv gl gu ha he hi hr hu hy id ig is it ja jv ka kam kea kk km kn ko ky lb lg ln lo lt luo lv mi mk ml mn mr ms mt my ne nl no nso ny oc ory pa pl ps pt pt-BR ro ru sd sk sl sn sq sr sv sw ta te tg th tr uk umb ur uz vi wo xh yo yue zh zh-CN-x-beijing zh-CN-x-changsha zh-CN-x-dongbei zh-CN-x-henan zh-CN-x-hubei zh-CN-x-kejia zh-CN-x-minnan zh-CN-x-nanchang zh-CN-x-nanjing zh-CN-x-shaanxi zh-CN-x-shandong zh-CN-x-shanghai zh-CN-x-sichuan zh-CN-x-taiwan zh-CN-x-tangshan zh-CN-x-tianjin zu',
+    volc2: 'zh en ja es-MX id pt-BR pt ko it de fr th vi ru fil ms ar pl tr sv nl no uk fi da cs hu el ro hi es-ES',
+    fish2: 'zh zh-TW en ja ko es es-MX fr de it pt ru ar tr fil sv ms',
+    fish3: 'zh en ja ko es fr de pt ru ar hi'
+};
+const FISH_BUILTIN_MODELS = new Set(['s3-pro-free', 's3-pro', 'drama-3', 'fish-audio/s2.1-pro-free', 'fish-audio/s2.1-pro', 'fish-audio/s2-pro']);
 
 const ELEVEN_BRACKET_TEXT = /\[([^\[\]\r\n]*)\]|［([^［］\r\n]*)］/g;
 const ELEVEN_CUSTOM_TAG = /^[a-z]+(?:[ \t,'-]+[a-z]+)*$/i;
 const ELEVEN_PRESET_TAG = /^(?:whispers?|whispering|laughs?|laughing|chuckles?|sighs?|sighing|gasps?|excited|sad|angry|curious|sarcastic|crying|shouts?|shouting|nervous|calm|happy|thoughtful|cheerfully|pauses?|short pause|long pause|hesitates?|hesitant|soft|gentle|low|embarrassed|mischievously|clears throat|exhales)$/i;
 
 const TTSService = {
+    languageOptions(cfg) {
+        const options = (codes, hint = '') => ({ codes: codes ? codes.split(' ') : [], hint });
+        if (cfg.provider === 'volcengine') {
+            return cfg.volcVersion === '3'
+                ? options(TTS_LANGUAGE_CODES.volc3, '豆包 3.0 可指定方言。混合语言建议用自动识别。')
+                : options(TTS_LANGUAGE_CODES.volc2, '部分语种仅限特定音色。指定后，其他语言的文字可能被跳过。');
+        }
+        if (cfg.provider === 'elevenlabs') {
+            const model = cfg.elevenModel || 'eleven_multilingual_v2';
+            const list = TTS_LANGUAGE_CODES;
+            if (model === 'eleven_multilingual_v2') return options('', '多语言版第二代自动识别，不能指定朗读语言。');
+            if (/^eleven_v4(?:_turbo)?$/.test(model)) return options(list.eleven_v4);
+            if (/^eleven_v3(?:_conversational)?$/.test(model)) return options(list.eleven_v3);
+            if (/^eleven_(?:flash|turbo)_v2_5$/.test(model)) return options(list.eleven_flash_v2_5);
+            if (/^eleven_(?:flash|turbo)_v2$/.test(model)) return options('en');
+            return options(list.eleven_v4, '自定义模型能否指定语言取决于服务商，建议先用自动识别。');
+        }
+        if (cfg.provider === 'fish') {
+            const model = (cfg.fishModel || '').replace(/^fish-audio\//, '');
+            const auto = '朗读根据原文自动识别语言。此处只影响数字、日期等的读法，不能指定口音。';
+            if (/^s3-pro(?:-free)?$/.test(model)) return options(TTS_LANGUAGE_CODES.fish3, 'S3 Pro 可识别 68 种语言。' + auto);
+            if (/^s2/.test(model)) return options(TTS_LANGUAGE_CODES.fish2, auto);
+            return options('', '朗读根据原文自动识别语言和口音。');
+        }
+        const old = /^speech-0[12](?:-|$)/.test(cfg.model || '');
+        return { codes: Object.keys(LANGUAGE_BOOST_MAP).filter(code => !old || !['fa', 'fil', 'ta'].includes(code)),
+            hint: '帮助海螺识别朗读语言，不会翻译原文。' };
+    },
+    modelName(cfg) {
+        if (cfg.provider === 'volcengine') return cfg.volcVersion === '3' ? 'doubao-seed-tts-3.0' : cfg.volcResourceId;
+        return cfg.provider === 'fish' ? cfg.fishModel : cfg.provider === 'elevenlabs' ? cfg.elevenModel : cfg.model;
+    },
+    fixedFishSpeed(cfg) {
+        return cfg.provider === 'fish' && /^(?:fish-audio\/)?(?:s2\.1|s3)-pro-free$/.test(cfg.fishModel);
+    },
     // 角色 TTS 配置（从 localStorage 加载）
     config: {
         enabled: false,
@@ -217,6 +267,7 @@ const TTSService = {
     isConfigComplete: function(cfg) {
         if (!cfg?.enabled) return false;
         const provider = cfg.provider || 'minimax';
+        if (provider === 'volcengine' && cfg.volcVersion === '3') return !!(cfg.volcV3Key && cfg.volcV3Voice);
         if (provider === 'volcengine') return !!(cfg.volcAppId && cfg.volcAccessToken && cfg.volcResourceId && cfg.volcVoiceType && cfg.volcUrl);
         if (provider === 'elevenlabs') return !!(cfg.elevenApiKey && cfg.elevenModel);
         if (provider === 'fish') return !!(cfg.fishApiKey && cfg.fishModel);
@@ -255,7 +306,8 @@ const TTSService = {
         }
 
         const provider = cfg.provider || 'minimax';
-        const speed = provider === 'elevenlabs'
+        if (!this.languageOptions(cfg).codes.includes(language)) language = 'auto';
+        const speed = this.fixedFishSpeed(cfg) ? 1 : provider === 'elevenlabs'
             ? Math.min(1.2, Math.max(0.7, Number(options.speed) || 1))
             : Math.min(2, Math.max(0.5, Number(options.speed) || 1));
         voiceId = this.resolveVoiceId(voiceId, cfg);
@@ -264,7 +316,7 @@ const TTSService = {
         // 检查缓存（提供商也作为 key 的一部分）
         const cacheKey = JSON.stringify([forUser, this.configGeneration, provider, cleanText, voiceId, language, speed,
             cfg.model, cfg.domain, cfg.groupId, cfg.volcUrl, cfg.volcResourceId, cfg.volcVoiceType, cfg.volcFormat,
-            cfg.elevenModel, cfg.elevenUrl]);
+            this.modelName(cfg), cfg.elevenUrl, cfg.volcV3Voice]);
         if (!options.config && this.audioCache.has(cacheKey)) {
             console.log('[TTS] 使用音频缓存');
             return this.audioCache.get(cacheKey);
@@ -273,7 +325,7 @@ const TTSService = {
         if (!options.config && this.pendingSynthesis.has(cacheKey)) return this.pendingSynthesis.get(cacheKey);
         const task = this._synthesizeAudio(cleanText, voiceId, language, speed, { ...cfg, _inspect: {
             path: '语音 › ' + (options.inspectAction || (options.config ? '试听音色' : forUser ? '合成本人语音' : '合成角色语音')) + ' › ' + provider,
-            chat: options.inspectChat, taskId: voiceId, model: cfg.elevenModel || cfg.model
+            chat: options.inspectChat, taskId: voiceId, model: this.modelName(cfg)
         } }, cacheKey, !!options.config);
         if (!options.config) this.pendingSynthesis.set(cacheKey, task);
         try {
@@ -294,7 +346,9 @@ const TTSService = {
         try {
             let audioUrl;
             
-            if (provider === 'volcengine') {
+            if (provider === 'volcengine' && cfg.volcVersion === '3') {
+                audioUrl = await this._synthesizeVolc3(cleanText, voiceId, language, speed, cfg, controller.signal);
+            } else if (provider === 'volcengine') {
                 audioUrl = await this._synthesizeVolcengine(cleanText, voiceId, language, speed, cfg, controller.signal);
             } else if (provider === 'elevenlabs') {
                 audioUrl = await this._synthesizeElevenLabs(cleanText, voiceId, language, speed, cfg, controller.signal);
@@ -403,15 +457,26 @@ const TTSService = {
     },
 
     _synthesizeFish: async function(text, voiceId, language, speed, cfg, signal) {
-        const body = { model: cfg.fishModel, input: text, voice: voiceId, response_format: 'mp3', speed };
+        // 旧预设继续使用原兼容地址。新型号使用官方原生地址，通过请求头指定模型。
+        const model = cfg.fishModel.trim();
+        const legacy = model.startsWith('fish-audio/');
+        if (!FISH_BUILTIN_MODELS.has(model) && cfg.fishConfirmedModel !== model) {
+            throw new Error('请先在语音设置中核对并确认 Fish Audio 自填模型的计费风险');
+        }
+        const body = legacy ? { model, input: text, voice: voiceId, response_format: 'mp3', speed }
+            : { text, format: 'mp3', ...(voiceId && voiceId !== 'default' ? { reference_id: voiceId } : {}),
+                ...(speed !== 1 ? { prosody: { speed } } : {}) };
         if (language && language !== 'auto') {
-            body.provider = { options: { 'fish-audio': { language } } };
+            if (legacy) body.provider = { options: { 'fish-audio': { language } } };
+            else body.language = language;
         }
         let response;
         try {
-            response = await fetch('https://api.fish.audio/compat/v1/audio/speech', { ovoTrace: cfg._inspect,
+            const url = legacy ? 'https://api.fish.audio/compat/v1/audio/speech' : 'https://api.fish.audio/v1/tts';
+            response = await fetch(url, { ovoTrace: cfg._inspect,
                 method: 'POST',
-                headers: { Authorization: `Bearer ${cfg.fishApiKey}`, 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
+                headers: { Authorization: `Bearer ${cfg.fishApiKey}`, 'Content-Type': 'application/json', Accept: 'audio/mpeg',
+                    ...(legacy ? {} : { model }) },
                 body: JSON.stringify(body), signal
             });
         } catch (err) {
@@ -452,10 +517,67 @@ const TTSService = {
         return new Error(`${message}${detail ? `：${detail.slice(0, 180)}` : ''}`);
     },
 
+    _audioChunk(encoded) {
+        return Uint8Array.from(atob(encoded), c => c.charCodeAt(0));
+    },
+
+    // v4 Turbo 使用实时对话服务。凭证只放在第一帧，不能写入网址。
+    _elevenRealtime(text, voiceId, language, cfg, signal) {
+        const url = new URL(this._elevenBaseUrl(cfg) + '/v1/text-to-dialogue/stream-input');
+        if (url.protocol !== 'https:') throw new Error('实时语音需要 HTTPS 安全地址');
+        url.protocol = 'wss:';
+        url.searchParams.set('model_id', cfg.elevenModel);
+        url.searchParams.set('output_format', 'mp3_44100_128');
+        if (language !== 'auto') url.searchParams.set('language_code', language);
+        return new Promise((resolve, reject) => {
+            if (signal.aborted) return reject(new DOMException('已取消', 'AbortError'));
+            const socket = new WebSocket(url.href);
+            const chunks = [];
+            let done = false;
+            const finish = err => {
+                if (done) return;
+                done = true;
+                signal.removeEventListener('abort', cancel);
+                socket.close();
+                if (err) return reject(err);
+                const audio = new Blob(chunks, { type: 'audio/mpeg' });
+                if (!audio.size) return reject(new Error('ElevenLabs 未返回有效音频'));
+                resolve(URL.createObjectURL(audio));
+            };
+            const cancel = () => finish(new DOMException('已取消', 'AbortError'));
+            signal.addEventListener('abort', cancel, { once: true });
+            socket.onopen = () => {
+                if (done) return;
+                try {
+                    socket.send(JSON.stringify({ voices: [voiceId], xi_api_key: cfg.elevenApiKey }));
+                    socket.send(JSON.stringify({ inputs: [{ text, voice_id: voiceId, new_turn: false }] }));
+                    socket.send(JSON.stringify({ close_socket: true }));
+                } catch (err) { finish(err); }
+            };
+            socket.onmessage = event => {
+                if (done) return;
+                try {
+                    const message = JSON.parse(event.data);
+                    if (message.error || message.detail) return finish(new Error('ElevenLabs 实时语音请求失败，请检查模型和音色权限'));
+                    if (message.audio) chunks.push(this._audioChunk(message.audio));
+                    if (message.is_final) finish();
+                } catch (err) { finish(err); }
+            };
+            socket.onerror = socket.onclose = () => finish(new Error('ElevenLabs 实时语音连接未完成，请检查网络或接口地址'));
+        });
+    },
+
     _synthesizeElevenLabs: async function(text, voiceId, language, speed, cfg, signal) {
-        const body = { text, model_id: cfg.elevenModel || 'eleven_multilingual_v2', voice_settings: { speed } };
+        if (['eleven_v4_turbo', 'eleven_v3_conversational'].includes(cfg.elevenModel)) {
+            return this._elevenRealtime(text, voiceId, language, cfg, signal);
+        }
+        const dialogue = cfg.elevenModel === 'eleven_v4';
+        const body = dialogue
+            ? { inputs: [{ text, voice_id: voiceId }], model_id: cfg.elevenModel }
+            : { text, model_id: cfg.elevenModel || 'eleven_multilingual_v2', voice_settings: { speed } };
         if (language && language !== 'auto' && body.model_id !== 'eleven_multilingual_v2') body.language_code = language;
-        const response = await fetch(`${this._elevenBaseUrl(cfg)}/v1/text-to-speech/${encodeURIComponent(voiceId)}?output_format=mp3_44100_128`, { ovoTrace: cfg._inspect,
+        const endpoint = dialogue ? 'text-to-dialogue' : 'text-to-speech/' + encodeURIComponent(voiceId);
+        const response = await fetch(`${this._elevenBaseUrl(cfg)}/v1/${endpoint}?output_format=mp3_44100_128`, { ovoTrace: cfg._inspect,
             method: 'POST', headers: { 'xi-api-key': cfg.elevenApiKey, 'Content-Type': 'application/json', 'Accept': 'audio/mpeg' },
             body: JSON.stringify(body), signal
         });
@@ -491,6 +613,34 @@ const TTSService = {
         return voices;
     },
 
+    _synthesizeVolc3: async function(text, voiceId, language, speed, cfg, signal) {
+        const voice = voiceId || cfg.volcV3Voice;
+        if (!voice || !cfg.volcV3Key) throw new Error('请填写豆包 3.0 密钥和音色编号');
+        const url = 'https://voice.cn-beijing.volces.com/api/v3/text-to-speech/' + encodeURIComponent(voice) + '/streaming';
+        const response = await fetch(url, {
+            method: 'POST', signal, ovoTrace: cfg._inspect,
+            headers: { 'Content-Type': 'application/json', 'X-Api-Key': cfg.volcV3Key },
+            body: JSON.stringify({ text, model_id: 'doubao-seed-tts-3.0', language_code: language,
+                voice_settings: { speed }, output_format: { format: 'mp3', sample_rate: 24000 } })
+        });
+        if (!response.ok) throw new Error(`豆包 3.0 请求失败（${response.status}），请检查密钥和 3.0 音色`);
+        const chunks = [];
+        let complete = false;
+        // 每行一个独立事件，分别解码，防止填充字符截断后续音频。
+        for (const line of (await response.text()).split(/\r?\n/)) {
+            if (!line.trim()) continue;
+            const item = JSON.parse(line);
+            if (item.event === 'audio' && item.audio) chunks.push(this._audioChunk(item.audio));
+            if (item.event === 'error') throw new Error('豆包 3.0 合成失败，请检查音色与语言');
+            if (item.event === 'final') {
+                complete = item.reason === 'TTS_STREAM_FINAL_REASON_CLOSED';
+                break;
+            }
+        }
+        if (!complete || !chunks.length) throw new Error('豆包 3.0 未返回完整音频');
+        return URL.createObjectURL(new Blob(chunks, { type: 'audio/mpeg' }));
+    },
+
     _synthesizeVolcengine: async function(text, voiceId, language, speed, cfg, signal) {
         const requestId = (globalThis.crypto && typeof globalThis.crypto.randomUUID === 'function')
             ? globalThis.crypto.randomUUID()
@@ -511,7 +661,8 @@ const TTSService = {
                     speech_rate: Math.round((Math.min(2, Math.max(0.5, Number(speed) || 1)) - 1) * 100),
                     loudness_rate: 0
                 },
-                additions: JSON.stringify({ disable_markdown_filter: true, enable_language_detector: language === 'auto' })
+                additions: JSON.stringify({ disable_markdown_filter: true, enable_language_detector: language === 'auto',
+                    ...(language === 'auto' ? {} : { explicit_language: language === 'zh' ? 'zh-cn' : language.toLowerCase() }) })
             }
         };
         const headers = {
@@ -569,7 +720,7 @@ const TTSService = {
     },
 
     // 播放音频。playKey 为可选，用于标识当前播放（如消息 id），便于聊天页暂停/恢复
-    play: async function(audioUrl, playKey) {
+    play: async function(audioUrl, playKey, playbackRate = 1) {
         return new Promise((resolve, reject) => {
             try {
                 // 停止当前播放
@@ -578,6 +729,7 @@ const TTSService = {
                 this.isPaused = false;
 
                 const audio = new Audio(audioUrl);
+                if (playbackRate !== 1) audio.playbackRate = playbackRate;
                 this.currentAudio = audio;
 
                 let settled = false;
@@ -677,7 +829,10 @@ const TTSService = {
             }
             // 通话模块只读取这次已合成的本地音频，不重复请求，也不阻塞播放。
             if (options.onAudioReady) options.onAudioReady(audioUrl);
-            await this.play(audioUrl, options.playKey);
+            // 对话合成不接受普通朗读的语速字段，只在播放时应用倍速。
+            const cfg = options.config || (options.forUser ? this.userConfig : this.config);
+            const localSpeed = cfg.provider === 'elevenlabs' && ['eleven_v4', 'eleven_v4_turbo', 'eleven_v3_conversational'].includes(cfg.elevenModel);
+            await this.play(audioUrl, options.playKey, localSpeed ? Math.min(1.2, Math.max(0.7, Number(options.speed) || 1)) : 1);
             return generation === this.playbackGeneration;
         } catch (err) {
             if (err.name === 'AbortError') return false;

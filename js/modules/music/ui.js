@@ -35,7 +35,7 @@
     let floatingSongMarkup = '', floatingStyleSaving = false;
     let floatingLyrics, floatingLyricLine, floatingLyricSecondLine, floatingLyricSizeHandle, floatingLyricFrame = 0, floatingLyricContent;
     let floatingLyricTranslations;
-    let importedLyricFont, importingLyricFont = false;
+    let importedLyricFont, lyricFontDialog, changingLyricFont = false;
     let karaokeColorPicker;
     const defaultKaraokeColor = '#ffd45b';
     let togetherClock, togetherCloseWatcher, musicReturn, sharedTrackMarkup;
@@ -364,6 +364,9 @@
         importedLyricFont = { name, face };
         applyLyricAppearance(lyricPreferences());
     }
+    function savedLyricFontName(font) {
+        return typeof font.name === 'string' && font.name.trim() ? font.name : '已导入字体';
+    }
     function updateLyricFontOptions() {
         const field = $('#music-lyric-font');
         if (!field) return;
@@ -373,6 +376,12 @@
         field.innerHTML = options.join('');
         const font = lyricPreferences().font;
         field.value = font === 'custom' && !importedLyricFont ? 'default' : font;
+        field.disabled = changingLyricFont;
+        const row = $('#music-lyric-imported-font');
+        const saved = db.musicSettings.lyricFont;
+        row.hidden = !saved;
+        row.querySelector('span').textContent = saved ? savedLyricFontName(saved) : '';
+        row.querySelector('button').disabled = changingLyricFont;
     }
     function showLyricFontError(message) {
         const status = $('#music-lyric-font-error');
@@ -384,8 +393,9 @@
         status.hidden = !message;
     }
     async function importLyricFont(file) {
-        if (importingLyricFont) return;
-        importingLyricFont = true;
+        if (changingLyricFont || lyricFontDialog) return;
+        changingLyricFont = true;
+        updateLyricFontOptions();
         try {
             if (!lyricFontFormats.some(extension => file.name.toLowerCase().endsWith(extension))) {
                 showLyricFontError('请选择 .ttf、.otf、.woff 或 .woff2 字体文件');
@@ -419,9 +429,89 @@
         } catch {
             showLyricFontError('无法打开这个字体文件，请换一个字体文件再试');
         } finally {
-            importingLyricFont = false;
+            changingLyricFont = false;
             updateLyricFontOptions();
         }
+    }
+    function confirmLyricFontRemoval(trigger, name) {
+        const dialog = document.createElement('dialog');
+        dialog.id = 'music-lyric-font-confirm';
+        dialog.setAttribute('aria-labelledby', 'music-lyric-font-confirm-title');
+        dialog.setAttribute('aria-describedby', 'music-lyric-font-confirm-description');
+        const fallback = lyricPreferences().font === 'custom' ? '歌词会改用默认字体。' : '';
+        dialog.innerHTML = `<section>
+            <h2 id="music-lyric-font-confirm-title">删除已导入字体？</h2>
+            <p id="music-lyric-font-confirm-description">从本机的歌词设置中删除「${e(name)}」。${fallback}设备上的原文件会保留。</p>
+            <footer><button type="button" autofocus>取消</button><button type="button" value="delete">删除</button></footer>
+        </section>`;
+        lyricFontDialog = dialog;
+        root.append(dialog);
+        return new Promise(resolve => {
+            const historyKey = Date.now();
+            let backdropDown = false, pushed = false;
+            dialog.addEventListener('pointerdown', event => { backdropDown = event.target === dialog; });
+            dialog.addEventListener('click', event => {
+                event.stopPropagation();
+                if (event.target.matches('button')) dialog.close(event.target.value);
+                else if (backdropDown && event.target === dialog) dialog.close();
+                backdropDown = false;
+            });
+            function finish() {
+                window.removeEventListener('popstate', onBack, true);
+                lyricFontDialog = null;
+                dialog.remove();
+                if (trigger.isConnected) trigger.focus({ preventScroll: true });
+                resolve(dialog.returnValue === 'delete');
+            }
+            function onBack(event) {
+                if (event.state?.ovoMusicFontDelete === historyKey) return;
+                event.stopImmediatePropagation();
+                pushed = false;
+                if (dialog.open) dialog.close();
+                else finish();
+            }
+            dialog.showModal();
+            try {
+                history.pushState({ ...history.state, ovoMusicFontDelete: historyKey }, '');
+                pushed = true;
+                window.addEventListener('popstate', onBack, true);
+            } catch { /* 浏览器不允许写历史记录时，仍可直接关闭原生弹窗。 */ }
+            dialog.addEventListener('close', () => {
+                if (pushed && history.state?.ovoMusicFontDelete === historyKey) history.back();
+                else finish();
+            }, { once: true });
+        });
+    }
+    async function deleteLyricFont(trigger) {
+        const font = db.musicSettings.lyricFont;
+        if (!font || changingLyricFont || lyricFontDialog) return;
+        if (!await confirmLyricFontRemoval(trigger, savedLyricFontName(font))) return;
+        const settings = db.musicSettings;
+        if (!trigger.isConnected || settings.lyricFont !== font) return;
+        changingLyricFont = true;
+        updateLyricFontOptions();
+        showLyricFontError('');
+        const wasSelected = settings.lyrics?.font === 'custom';
+        delete settings.lyricFont;
+        if (wasSelected) settings.lyrics.font = 'default';
+        let deleted = false;
+        try {
+            await L.save(['musicSettings']);
+            deleted = true;
+        } catch {
+            db.musicSettings.lyricFont = font;
+            if (wasSelected) db.musicSettings.lyrics.font = 'custom';
+            showLyricFontError('删除失败，已保留原字体，请重试');
+        }
+        changingLyricFont = false;
+        if (deleted) {
+            if (importedLyricFont) document.fonts.delete(importedLyricFont.face);
+            importedLyricFont = null;
+            applyLyricAppearance(lyricPreferences());
+            toast('已删除导入的歌词字体');
+        }
+        updateLyricFontOptions();
+        if (trigger.isConnected) (deleted ? $('#music-lyric-font') : trigger).focus({ preventScroll: true });
     }
     function watchLyricFontPicker() {
         const field = $('#music-lyric-font');
@@ -750,6 +840,9 @@
         modal('歌词样式', `<div class="music-lyric-appearance">
             <div class="music-lyric-group">
                 <div class="music-lyric-row"><label for="music-lyric-font">字体</label><select id="music-lyric-font" class="sp-field"></select></div>
+                <div class="music-lyric-row" id="music-lyric-imported-font" hidden>
+                    <span></span><button type="button" data-music-action="delete-lyric-font" aria-haspopup="dialog">删除已导入字体</button>
+                </div>
                 <input type="file" id="music-lyric-font-file" accept="${lyricFontFormats.join(',')}" hidden>
                 <p id="music-lyric-font-error" class="music-error" role="alert" hidden></p>
                 <div class="music-lyric-row music-lyric-size">
@@ -1009,6 +1102,7 @@
         }
     }
     function close() {
+        lyricFontDialog?.close();
         closeKaraokeColorPicker();
         clearInterval(togetherClock);
         stopWatchingTogether();
@@ -1031,7 +1125,8 @@
     const activePickerForm = () => $('#music-provider-form') || $('#music-source-form, #music-spotify-settings-form, #music-spotify-import-form');
     function dismiss() {
         if (activePickerForm()?.dataset.saving) return;
-        if (karaokeColorPicker) closeKaraokeColorPicker();
+        if (lyricFontDialog) lyricFontDialog.close();
+        else if (karaokeColorPicker) closeKaraokeColorPicker();
         else if (comments) closeComments();
         else if ($('#music-provider-picker')) closeProviderPicker();
         else if ($('#music-spotify-import-form')) actions['spotify-import-back']();
@@ -1373,6 +1468,121 @@
         if (clock && ui.together) clock.textContent = '一起听了 ' + format((Date.now() - ui.together.startedAt) / 1000);
     }
 
+    function pairName(value) {
+        const name = C.text(value,80).trim();
+        return /^(你|您|你们|我|TA|他|她|用户|角色|玩家|对方)$/i.test(name) ? '' : name;
+    }
+
+    function sharedList(c) {
+        return c && L.data().playlists.find(p => p.sharedWith === c.id);
+    }
+
+    function sharedMarkup(c) {
+        const list = sharedList(c);
+        const current = player.current();
+        const addCurrent = current && current.platform !== 'spotify' && !list?.keys.includes(current.key);
+        const rows = (list?.keys || []).map(key => {
+            const t = L.find(key);
+            if (!t) return '';
+            const note = list.contributions?.find(n => n.key === key);
+            const by = note ? pairName(note.role === 'char' ? c.realName : c.myName) : '';
+            const detail = [by && by + '添加', note?.reason].filter(Boolean).join(' · ');
+            return `<div class="sp-pair-song"><button type="button" data-music-action="pair-play" data-key="${e(key)}">
+                <strong>${e(t.name)}</strong><small>${e(t.artist)}</small><small>${e(detail)}</small></button>
+                <button type="button" data-music-action="pair-remove" data-key="${e(key)}" aria-label="移除${e(t.name)}">移除</button></div>`;
+        }).join('');
+        return `<summary>共同歌单 · ${list?.keys.length || 0} 首</summary><div class="sp-pair-body">
+            <p class="sp-muted">一起听时双方都能增删这份歌单。仅保存在 OVO，可在音乐库中找到。</p>
+            ${list ? '' : '<button type="button" class="sp-outline" data-music-action="pair-create">创建共同歌单</button>'}
+            ${addCurrent ? '<button type="button" class="sp-outline" data-music-action="pair-add">加入当前歌曲</button>' : ''}
+            <div class="sp-pair-rows">${rows}</div></div>`;
+    }
+
+    function refreshPair(c) {
+        const panel = $('#music-pair-list');
+        if (!panel || c !== character()) return;
+        const top = panel.querySelector('.sp-pair-rows')?.scrollTop || 0;
+        const focused = panel.contains(document.activeElement);
+        panel.innerHTML = sharedMarkup(c);
+        panel.querySelector('.sp-pair-rows').scrollTop = top;
+        if (focused) panel.querySelector('summary').focus({preventScroll:true});
+    }
+
+    const pairSaving = new Set();
+    async function changePair(c, action, track, actor, reason='') {
+        if (!c?.id || !db.characters.includes(c) || pairSaving.has(c.id)) return;
+        const existing = sharedList(c);
+        if (!existing && action === 'remove') return;
+        const owners = [c.myName,c.realName].map(pairName).filter(Boolean).join('和');
+        const list = existing || {id:L.uid(), sharedWith:c.id, name:owners ? owners+'的共同歌单' : '共同歌单',
+            description:'一起听 · 共同歌单', cover:'', keys:[], contributions:[]};
+        if (action === 'create' && existing) return;
+        if (action !== 'create' && (!track || track.platform === 'spotify')) return;
+        if (action === 'add' && list.keys.includes(track.key)) return '《'+track.name+'》已经在共同歌单中。';
+        if (action === 'remove' && !list.keys.includes(track.key)) return;
+        const previous = {...list};
+        const name = pairName(actor === 'char' ? c.realName : c.myName);
+        pairSaving.add(c.id);
+        try {
+            if (action !== 'create') {
+                const key = track.key;
+                list.keys = list.keys.filter(k=>k!==key);
+                list.contributions = (list.contributions||[]).filter(n=>n.key!==key);
+                if (action === 'add') {
+                    if (!L.find(key) && !L.remember([track])[0]) throw Error('歌曲不可用');
+                    list.keys.push(key);
+                    list.contributions.push({key,role:actor,name,reason:C.text(reason,120),at:Date.now()});
+                }
+            }
+            list.updatedAt=Date.now();
+            if (!existing) L.data().playlists.unshift(list);
+            await L.save();
+        } catch (error) {
+            if (!existing) L.data().playlists = L.data().playlists.filter(p=>p!==list);
+            else Object.assign(list,previous);
+            throw error;
+        } finally { pairSaving.delete(c.id); }
+        refreshPair(c);
+        if (action === 'create') return '共同歌单已创建。';
+        const title='《'+track.name+'》';
+        if (!name) return title+(action==='add'?'已加入共同歌单。':'已从共同歌单移除。');
+        return name+(action==='add'?'把'+title+'加入了共同歌单。':'从共同歌单移除了'+title+'。');
+    }
+
+    async function pairButton(action,key) {
+        const c=character(), session=ui.together;
+        const song=key?L.find(key):player.current();
+        if (!c || !session) return;
+        if (action==='play') {
+            const keys=sharedList(c)?.keys || [];
+            if (keys.includes(key)) await playSelectedTrack(key,keys.slice());
+            return;
+        }
+        const result=await changePair(c,action,song,'user');
+        if (result && session===ui.together) {
+            session.messages.push({role:'system',content:result});
+            refreshTogether(session,true);
+        }
+    }
+
+    async function rolePair(control, signal, currentSong) {
+        const c = character(), session=ui.together;
+        if (!c) return;
+        const op=control.action.slice(5);
+        const name=C.text(control.song,250).trim(), artist=C.text(control.artist,250).trim();
+        let song;
+        if (op==='remove') {
+            const choices=(sharedList(c)?.keys || []).map(L.find).filter(t=>t && t.name===name && (!artist || t.artist===artist));
+            if (choices.length!==1) return '没有唯一匹配的歌曲，共同歌单未改动。';
+            song=choices[0];
+        } else if (op==='add') {
+            if (!name || (name===currentSong?.name && (!artist || artist===currentSong.artist))) song=currentSong;
+            else song=await findSharedTrack(name,artist,{sources:['netease'],signal});
+        }
+        if (signal.aborted || session!==ui.together || character()!==c || !$('#music-together-form')) return;
+        return changePair(c,op,song,'char',control.reason);
+    }
+
     function together(trigger) {
         const c = character(), session = ui.together;
         if (!c) {
@@ -1395,6 +1605,7 @@
                 <p id="music-together-clock" class="sp-muted"></p>
             </div>
             <div class="music-together-track">${sharedTrackMarkup = togetherTrack()}</div>
+            <details id="music-pair-list">${sharedMarkup(c)}</details>
             <div class="music-conversations" role="log" aria-label="一起听聊天记录">${togetherMessages(session)}</div>
             <form id="music-together-form"><input id="music-together-question" class="sp-field" maxlength="1000" value="${e(session.draft)}" placeholder="聊聊这首歌" aria-label="一起听聊天内容"><button type="submit" class="sp-primary" ${session.busy ? 'disabled' : ''}>${session.busy ? '回复中…' : '发送'}</button></form>
             <div class="music-together-actions"><button type="button" data-music-action="share-chat">${icon('share')}<span>分享到聊天</span></button><button type="button" data-music-action="end-together"><span>结束一起听</span></button></div>
@@ -1429,7 +1640,7 @@
         submit.textContent = session.busy ? '回复中…' : '发送';
     }
 
-    const togetherControls = new Set(['pause', 'resume', 'previous', 'next', 'change']);
+    const togetherControls = new Set(['pause', 'resume', 'previous', 'next', 'change', 'pair-create', 'pair-add', 'pair-remove']);
     const togetherQueue = key => tracks([...new Set(L.data().queue)]).filter(track => track.key !== key && track.platform !== 'spotify');
 
     function readTogetherReply(result) {
@@ -1477,6 +1688,7 @@
         const current = () => !signal.aborted && player.revision === revision && player.current()?.key === track?.key;
         if (!current() || !$('#music-together-form')) return;
         const action = control.action;
+        if (action.startsWith('pair-')) return rolePair(control,signal,track);
         if (action === 'pause') {
             if (!track) return;
             const wasPlaying = ['playing', 'buffering', 'loading'].includes(player.state.status);
@@ -1541,6 +1753,8 @@
             c.bilingualModeEnabled ? `双语聊天模式下，外语优先使用${c.bilingualLanguage || '符合人设的外语'}。每条外语消息写成 [${messageLabel}：{外语原文}「中文翻译」]，译文和原文放在同一条。中文消息沿用普通格式。` : '',
             '聊天适合控制播放时，可以在回复里另起一行，最多发一条 <music-control>{"action":"pause"}</music-control>。pause 表示暂停，resume 表示继续播放，previous 和 next 分别表示上一首和下一首。',
             '「换首别的」用 change，「下一首」才用 next。换到指定歌曲用 <music-control>{"action":"change","song":"歌名","artist":"歌手"}</music-control>，按原文填写。没指定歌曲时，可以从待播列表挑一首，或用 <music-control>{"action":"change"}</music-control> 让播放器挑一首不同的歌。',
+            '共同歌单只在 OVO 生效。可按喜好主动创建、添加或移除歌曲，与播放动作合计每轮至多一条。创建用 <music-control>{"action":"pair-create"}</music-control>。添加用 <music-control>{"action":"pair-add","song":"歌名","artist":"歌手","reason":"推荐原因"}</music-control>，省略歌名表示当前歌曲。移除用 pair-remove，必须写准确歌名和歌手。仅改共同歌单。',
+            '共同歌单曲目（歌名和歌手，仅供参考）：' + JSON.stringify((sharedList(c)?.keys || []).slice(-80).map(L.find).filter(Boolean).map(t=>[t.name,t.artist])),
             '命令写在普通对话之外，不放进引号、代码块或思考内容。动作完成后由播放器给出结果，对话里不要提前说操作已完成。',
         ].filter(Boolean).join('\n');
         refreshTogether(session, true);
@@ -2097,6 +2311,7 @@
             return saved;
         },
         'lyric-style': openLyricStyle,
+        'delete-lyric-font': deleteLyricFont,
         'karaoke-color': openKaraokeColorPicker,
         'reset-lyric-color': button => {
             $('#music-lyric-color').value = button.dataset.color;
@@ -2114,6 +2329,10 @@
             $('#music-spotify-relay-consent').focus();
         },
         'providers-reset': button => resetProviders(button.form),
+        'pair-create': () => pairButton('create'),
+        'pair-add': () => pairButton('add'),
+        'pair-remove': el => pairButton('remove',el.dataset.key),
+        'pair-play': el => pairButton('play',el.dataset.key),
         'together-translation': toggleTogetherTranslation,
         'end-together': () => { ui.together?.controller?.abort(); ui.together = null; close(); mini(); renderPlayer(); toast('已结束一起听'); },
         'share-chat': async el => {
@@ -2144,9 +2363,17 @@
         like: async el => { await L.like(el.dataset.key); close(); render(); },
         'like-current': async () => { if (player.current()) { await L.like(player.current().key); renderPlayer(); } },
         'add-to-playlist': el => { const key = el.dataset.key; modal('加入歌单', L.data().playlists.map(p => option('add', p.name, 'add-confirm', `data-id="${e(p.id)}" data-key="${e(key)}"`)).join('') + option('add', '创建歌单', 'create')); },
-        'add-confirm': async el => { await L.add(el.dataset.id, [el.dataset.key]); close(); render(); toast('已加入歌单'); },
+        'add-confirm': async el => { const p=L.data().playlists.find(p=>p.id===el.dataset.id);
+            if (p?.sharedWith) {
+                const owner=db.characters.find(c=>c.id===p.sharedWith);
+                if (!owner) throw Error('没有找到共同歌单绑定的会话');
+                const result=await changePair(owner,'add',L.find(el.dataset.key),'user');
+                if (!result) throw Error('歌曲暂时不能添加');
+                close(); render(); toast(result); return;
+            }
+            await L.add(el.dataset.id, [el.dataset.key]); close(); render(); toast('已加入歌单'); },
         'play-next': async el => { const d = L.data(); d.queue.splice(player.current() ? player.state.queueIndex + 1 : 0, 0, el.dataset.key); await L.save(); close(); toast('已加入下一首播放'); },
-        'remove-from-list': async el => { const p = L.data().playlists.find(p => p.id === ui.list); if (p) { p.keys = p.keys.filter(k => k !== el.dataset.key); await L.save(); close(); render(); } },
+        'remove-from-list': async el => { const p = L.data().playlists.find(p => p.id === ui.list); if (p) { p.keys = p.keys.filter(k => k !== el.dataset.key); if (p.sharedWith) p.contributions=(p.contributions||[]).filter(n=>n.key!==el.dataset.key); await L.save(); close(); render(); } },
         'delete-local': async el => {
             const t = L.find(el.dataset.key); if (!t || !await confirm(`删除本地歌曲「${t.name}」及保存的音频？`, '删除本地歌曲')) return;
             if (player.current()?.key === t.key) { player.pause(); L.data().current = ''; ui.player = false; }
@@ -2349,7 +2576,7 @@
                 if (el.value === 'import') {
                     el.value = lyricPreferences().font;
                     syncModalInert();
-                    if (!importingLyricFont) $('#music-lyric-font-file').click();
+                    if (!changingLyricFont) $('#music-lyric-font-file').click();
                     return;
                 }
             }
@@ -2381,7 +2608,7 @@
         root.addEventListener('wheel', event => { if (event.target.closest('#music-lyrics')) ui.follow = false; }, { passive: true });
         root.addEventListener('touchstart', event => { if (event.target.closest('#music-lyrics')) ui.follow = false; }, { passive: true });
         root.addEventListener('keydown', event => {
-            if (karaokeColorPicker) return;
+            if (karaokeColorPicker || lyricFontDialog) return;
             if (comments && event.target.matches('[data-music-action="comment-sort"]') && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
                 const sort = event.key === 'Home' ? 'hot' : event.key === 'End' ? 'latest' : comments.sort === 'hot' ? 'latest' : 'hot';
                 event.preventDefault();
@@ -2409,7 +2636,11 @@
             const shared = $('.music-together-track');
             if (shared) {
                 const display = togetherTrack();
-                if (sharedTrackMarkup !== display) { sharedTrackMarkup = display; shared.innerHTML = display; }
+                if (sharedTrackMarkup !== display) {
+                    sharedTrackMarkup = display;
+                    shared.innerHTML = display;
+                    if ($('#music-pair-list') && character()) refreshPair(character());
+                }
             }
             if (ui.page === 'playlist' && root.classList.contains('active') && !ui.player && $('#music-list-tracks')) { const q = $('#music-list-query')?.value || ''; $('#music-list-tracks').innerHTML = tracks(listInfo().keys).filter(t => (t.name + t.artist + t.album).toLowerCase().includes(q.toLowerCase())).map(t => row(t)).join(''); }
         });
@@ -2417,11 +2648,16 @@
         player.state.lyricOffset = Number(db.musicSettings.lyricOffset) || 0;
         const savedLyricFont = db.musicSettings.lyricFont;
         if (savedLyricFont) {
+            changingLyricFont = true;
             try {
                 const face = await loadLyricFont(savedLyricFont);
                 useLyricFont(savedLyricFont.name, face);
             } catch {
-                delete db.musicSettings.lyricFont;
+                // 文件无法加载时仍要保留删除入口，显示继续使用内置字体。
+                if (db.musicSettings.lyrics?.font === 'custom') db.musicSettings.lyrics.font = 'default';
+            } finally {
+                changingLyricFont = false;
+                updateLyricFontOptions();
             }
         }
         render();

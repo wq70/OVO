@@ -8,11 +8,14 @@ function saveCurrentTTSAsPreset() {
     const groupId = document.getElementById('minimax-group-id')?.value || '';
     const apiKey = document.getElementById('minimax-api-key')?.value || '';
     const domain = document.getElementById('minimax-domain')?.value || 'api.minimax.cn';
-    const model = document.getElementById('minimax-tts-model')?.value || 'speech-2.8-hd';
+    let model, eleven, fish;
+    try {
+        model = TTSSettings.readModel('minimax-tts-model', 'speech-2.8-hd');
+        eleven = TTSSettings.readElevenFields('char');
+        fish = TTSSettings.readFishFields('char');
+    } catch (error) { return showToast(error.message); }
     const provider = document.getElementById('tts-provider')?.value || 'minimax';
     const volc = typeof TTSSettings !== 'undefined' ? TTSSettings.readVolcengineFields('char') : {};
-    const eleven = typeof TTSSettings !== 'undefined' ? TTSSettings.readElevenFields('char') : {};
-    const fish = typeof TTSSettings !== 'undefined' ? TTSSettings.readFishFields('char') : {};
     
     if (!db.ttsPresets) db.ttsPresets = [];
     
@@ -43,7 +46,7 @@ function applyTTSPreset(name) {
     document.getElementById('minimax-group-id').value = preset.groupId || '';
     document.getElementById('minimax-api-key').value = preset.apiKey || '';
     TTSSettings.setSelectValue(document.getElementById('minimax-domain'), preset.domain || 'api.minimax.cn');
-    document.getElementById('minimax-tts-model').value = preset.model || 'speech-2.8-hd';
+    TTSSettings.setModel(document.getElementById('minimax-tts-model'), preset.model || 'speech-2.8-hd');
     const provider = preset.provider || 'minimax';
     const providerSelect = document.getElementById('tts-provider');
     if (providerSelect) providerSelect.value = provider;
@@ -153,63 +156,15 @@ function importTTSPresets() {
 async function exportTTSPresets() {
     const presets = db.ttsPresets || [];
     if (!presets.length) return showToast('没有可导出的 TTS 预设');
-    const safePresets = presets.map(({ apiKey, volcAccessToken, elevenApiKey, fishApiKey, ...preset }) => ({ ...preset, apiKey: '', volcAccessToken: '', elevenApiKey: '', fishApiKey: '' }));
+    const safePresets = presets.map(({ apiKey, volcAccessToken, volcV3Key, elevenApiKey, fishApiKey, ...preset }) => ({ ...preset, apiKey: '', volcAccessToken: '', volcV3Key: '', elevenApiKey: '', fishApiKey: '' }));
     const blob = new Blob([JSON.stringify(safePresets, null, 2)], { type: 'application/json' });
     await OvoFileDownload.save(blob, 'tts_presets_' + Date.now() + '.json');
 
 }
 
-// 在页面加载时填充 TTS 预设列表，并绑定气泡样式「导入文档」（委托到 document，因按钮在 chat/group-settings-form 内）
 document.addEventListener('DOMContentLoaded', () => {
     populateTTSPresetSelect();
-
-    document.addEventListener('click', (e) => {
-        if (e.target.matches('#bubble-css-import-doc-btn')) {
-            const el = document.getElementById('bubble-css-import-file');
-            if (el) el.click();
-        } else if (e.target.matches('#group-bubble-css-import-doc-btn')) {
-            const el = document.getElementById('group-bubble-css-import-file');
-            if (el) el.click();
-        }
-    });
-    document.addEventListener('change', async (e) => {
-        if (e.target.id === 'bubble-css-import-file' || e.target.id === 'group-bubble-css-import-file') {
-            const file = e.target.files && e.target.files[0];
-            e.target.value = '';
-            const textareaId = e.target.id === 'bubble-css-import-file' ? 'setting-custom-bubble-css' : 'setting-group-custom-bubble-css';
-            if (!file) return;
-            const ext = (file.name.split('.').pop() || '').toLowerCase();
-            const textarea = document.getElementById(textareaId);
-            if (!textarea) return;
-            try {
-                let content = '';
-                if (ext === 'txt') {
-                    content = await new Promise((resolve, reject) => {
-                        const reader = new FileReader();
-                        reader.onload = (ev) => resolve(ev.target.result || '');
-                        reader.onerror = () => reject(new Error('读取TXT失败'));
-                        reader.readAsText(file, 'UTF-8');
-                    });
-                } else if (ext === 'docx') {
-                    if (typeof mammoth === 'undefined') {
-                        showToast('mammoth.js 未加载，无法解析 DOCX');
-                        return;
-                    }
-                    content = await parseDocxFile(file);
-                } else {
-                    showToast('仅支持 .txt 或 .docx 文件');
-                    return;
-                }
-                textarea.value = (content || '').trim();
-                showToast('已导入文档内容');
-            } catch (err) {
-                console.error('导入文档失败', err);
-                showToast('导入失败：' + (err.message || '未知错误'));
-            }
-        }
-    });
 });
-
 
 // 备份提示
 function promptForBackupIfNeeded(triggerType) {

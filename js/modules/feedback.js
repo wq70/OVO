@@ -200,7 +200,7 @@
     if (privacyTitle) privacyTitle.textContent = state.mode === 'private' ? '私密信件' : '公开信件';
     if (privacyText) privacyText.textContent = state.mode === 'private'
       ? '此信仅你与作者可见，双方可在此往来回信。'
-      : '审核通过后，信件内容将向所有读者公开展阅。';
+      : '审核通过后，文字可以公开查看。附图和文件仅投信人、管理员可见。';
 
     clearNoticeCountdown();
     const ackBtn = backdrop.querySelector('[data-action="notice-ack"]');
@@ -234,8 +234,74 @@
     }
   }
 
+  const selectedFiles = new WeakMap();
+  const acceptedFiles = '.txt,.log,.json,.jsonl,.csv,.md,.css,.pdf,.zip,.png,.jpg,.jpeg,.webp,.gif';
+  function mountFiles(form) {
+    if (!form) return;
+    const image = form.querySelector('input[name="image"]').closest('label');
+    const block = document.createElement('div');
+    block.style.cssText = 'width:100%;min-width:0;grid-column:1/-1;display:grid;gap:5px;font:inherit;line-height:1.45';
+    block.innerHTML = `<label class="sakura-file-label mini">
+      <input type="file" multiple accept="${acceptedFiles}" aria-label="添加文件">
+      <span class="sakura-file-card mini"><span class="sakura-file-tip">＋ 文件 · 可多选</span></span>
+      </label><small>最多 3 个，每个 1 MB，合计 2 MB。附图和文件仅投信人、管理员可见。</small>
+      <div aria-live="polite"></div>`;
+    image.after(block);
+    const input = block.querySelector('input');
+    const list = block.querySelector('div');
+    const files = [];
+    selectedFiles.set(form, files);
+    function update() {
+      delete form.dataset.messageId;
+      list.replaceChildren();
+      files.forEach((file, i) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'sakura-attachment-btn';
+        button.style.cssText = 'max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:left;height:auto';
+        button.textContent = file.name + ' · ' + Math.ceil(file.size / 1024) + ' KB ×';
+        button.setAttribute('aria-label', '移除 ' + file.name);
+        button.onclick = () => { files.splice(i, 1); update(); };
+        list.appendChild(button);
+      });
+    }
+    input.onchange = () => {
+      const added = [...input.files];
+      input.value = '';
+      const all = files.concat(added);
+      if (all.some(f => f.name.length > 180 || !acceptedFiles.split(',').some(ext => f.name.toLowerCase().endsWith(ext)))) {
+        return status('请选文本、日志、JSON、CSV、Markdown、CSS、PDF、ZIP 或常见图片，文件名最多 180 字。', true);
+      }
+      if (all.some(f => !f.size || f.size > MAX_IMAGE_BYTES)) return status('文件不能为空，每个最多 1 MB。', true);
+      if (all.length > 3 || all.reduce((n, f) => n + f.size, 0) > 2 * MAX_IMAGE_BYTES) {
+        return status('文件最多 3 个，合计不能超过 2 MB。', true);
+      }
+      files.push(...added);
+      status('');
+      update();
+    };
+  }
+
+  async function downloadFile(id, key, name) {
+    const owner = getCredential(id);
+    if (!owner) return status('只有投信人和管理员能下载。', true);
+    try {
+      const response = await fetch(`${apiUrl}/files/${key}`, {
+        headers: { 'X-EPhone-Feedback': '1', Authorization: `Bearer ${owner.token}` },
+        cache: 'no-store'
+      });
+      if (!response.ok) throw new Error('文件读取失败，请刷新后重试。');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(await response.blob());
+      a.download = name;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+    } catch (error) { status(error.message, true); }
+  }
+
   function formDataFrom(form) {
     const data = new FormData(form);
+    for (const file of selectedFiles.get(form) || []) data.append('files', file);
     const image = data.get('image');
     if (image && image.size > MAX_IMAGE_BYTES) throw new Error('随信附图不能超过 1 MB。');
     if (!image || !image.size) data.delete('image');
@@ -736,6 +802,7 @@
     `;
 
     tools.afterNew(draft.mode === state.mode ? draft : {});
+    mountFiles(root.querySelector('.sakura-new-form'));
     renderChallenge();
 
     const suppressedVer = localStorage.getItem(state.mode === 'private' ? NOTICE_SUPPRESS_KEY : `${NOTICE_SUPPRESS_KEY}_public`);
@@ -789,6 +856,11 @@
                       </div>
                       <div class="bubble-body">${escapeHtml(tools.messageBody(message)).replace(/\n/g, '<br>')}</div>
                       ${tools.messageControls(message, credential)}
+                      ${credential ? (message.files || []).map(file => `
+                        <button type="button" class="sakura-attachment-btn" data-action="file" data-id="${id}"
+                          data-key="${file.key}" data-name="${escapeHtml(file.name)}" style="max-width:100%;height:auto;white-space:normal;overflow-wrap:anywhere">
+                          下载 ${escapeHtml(file.name)} · ${Math.ceil(file.size/1024)} KB
+                        </button>`).join('') : ''}
                       ${message.attachment_key ? `
                         <div class="bubble-attachment">
                           <button type="button" class="sakura-attachment-btn" data-action="image" data-key="${message.attachment_key}" data-id="${id}">
@@ -853,6 +925,7 @@
       `;
 
       tools.afterThread(data);
+      mountFiles(root.querySelector('.sakura-reply-form'));
       root.querySelector('.sakura-viewport').scrollTop = scrollTop;
       if (credential) {
         const items = ownedThreads();
@@ -904,6 +977,7 @@
     if (action === 'public') return openThread(id, true);
     if (action === 'more') return loadPublic(false);
     if (action === 'image') return viewImage(id, key);
+    if (action === 'file') return downloadFile(id, key, button.dataset.name);
     if (action === 'open-notice') {
       showNoticeModal();
       return;
@@ -999,7 +1073,7 @@
       return;
     }
     if (state.page === 'thread' && state.thread) {
-      if (tools.dirty()) { await tools.checkUpdates(); return; }
+      if (tools.dirty() || selectedFiles.get(root.querySelector('.sakura-reply-form'))?.length) { await tools.checkUpdates(); return; }
       const id = state.thread.id;
       await openThread(id, !getCredential(id));
     }

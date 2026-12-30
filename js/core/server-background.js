@@ -220,6 +220,18 @@
         } catch (_) { /* The current tab still remembers the reply's view. */ }
     }
 
+    async function supportsMessageReactions(chatId, signal) {
+        if (!active(chatId)) return false;
+        const connection = settings;
+        try {
+            const info = await capabilities(connection, signal);
+            return connection === settings && info.messageReactions === true;
+        } catch (error) {
+            if (signal?.aborted) throw error;
+            return false;
+        }
+    }
+
     async function queuePrepared(chat, prepared, signal, features = {}, diagnostics) {
         const connection = settings;
         if (!connection || pendingChats.has(chat.id) || submittingChats.has(chat.id)) throw new Error('这个聊天已有一条服务器回复在处理');
@@ -349,6 +361,7 @@
                 const saved = await (content.trim() ? handleAiReplyContent(content, chat, chat.id, 'private', !!item.automatic, item.characterMonologue === true, {
                     serverJobId: item.id, notifyLocally, allowChatFiles: item.allowChatFiles === true, chatViewScope,
                     roleStickerRound: window.RoleStickerCollection?.restoreRound(chat, item.stickerRound),
+                    reactionRound: window.OvoMessageReactions?.restoreRound(item.reactionIds),
                     allowRealLocationLookup: Boolean(item.locationActor),
                     serverLocation: item.location, requestRoundId: item.id, apiStartedAt: item.startedAt || item.timestamp,
                     apiUsage: item.replyIdentity ? { ...item.replyIdentity, elapsedMs: Math.max(0, item.timestamp - item.startedAt) } : undefined
@@ -387,7 +400,11 @@
         return { endpoint: prepared.endpoint, headers: prepared.headers, body: prepared.body, provider: prepared.provider };
     }
 
-    const lastUserActivity = chat => chat.history?.findLast(message => message.role === 'user' && !message.isReminderMsg)?.id || '';
+    // 网页重新准备后台任务时，不能复用关闭时间感知前已带日期的提示。
+    const lastUserActivity = chat => {
+        const id = chat.history?.findLast(message => message.role === 'user' && !message.isReminderMsg)?.id || '';
+        return window.OvoChatTime?.enabled(chat) === false ? 'no-time_' + id : id;
+    };
     const quietRule = chat => chat.autoReply?.quietHours?.enabled
         ? { start: chat.autoReply.quietHours.start, end: chat.autoReply.quietHours.end, zone: window.OvoNotificationRuntime?.zone() } : null;
 
@@ -447,7 +464,7 @@
         // Keep a template for reminders created while offline. Only a scheduled reply needs
         // its context refreshed with every conversation change. Self-tasks never use it.
         const plan = JSON.stringify([connection.profile, enabled, zone, items, canReply, chat.showReminderMsg, appearance,
-            canReply && [chat.persona, chat.myPersona, chat.activeNodeId, chat.roleApiBindings,
+            canReply && [chat.persona, chat.myPersona, chat.activeNodeId, chat.roleApiBindings, window.OvoChatTime?.enabled(chat),
                 db.backgroundApiSettings?.url, db.backgroundApiSettings?.model, db.backgroundApiSettings?.key,
                 db.apiSettings?.url, db.apiSettings?.model, db.apiSettings?.key]]);
         const context = canReply && items.some(item => item.type !== 'toSelf')
@@ -490,6 +507,7 @@
         const signature = JSON.stringify([connection.profile, activity, stop]);
         if (acknowledgedActivity.get(chat.id) !== signature) {
             await scopedRequest(connection, 'chat-activity', { chat: chat.id, activity, stop }, { keepalive: true });
+            if (acknowledgedActivity.has(chat.id)) parkedFollowUps.delete(chat.id);
             acknowledgedActivity.set(chat.id, signature);
         }
         const pending = rule.pending;
@@ -562,9 +580,9 @@
                 const last = chat.history?.at(-1);
                 const anchor = Number(last?.timestamp || rule.serverEnabledAt) || 0;
                 const signature = notification => JSON.stringify([version, last?.id, anchor, minimum, maximum, notification, chat.persona,
-                    chat.myPersona, chat.realName, chat.remarkName, chat.history?.length,
+                    chat.myPersona, chat.realName, chat.remarkName, chat.history?.length, chat.chatTimeMode,
                     db.backgroundApiSettings, db.apiSettings, db.apiNodes, db.apiNodeRoutes, chat.roleApiBindings, rule.quietHours,
-                    chat.roleStickerCollectionEnabled, chat.roleStickerCollection?.map(item => item.id),
+                    chat.characterMessageReactionsEnabled, chat.roleStickerCollectionEnabled, chat.roleStickerCollection?.map(item => item.id),
                     chat.activeNodeId, chat.realLocation, chat.chatFilesEnabled]);
                 if (automationSignatures.get(chat.id) === signature(notificationData(chat, connection))) continue;
                 let sourceError;
@@ -788,7 +806,20 @@
             const rect = picker.getBoundingClientRect();
             if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) picker.close();
         });
+        const copyUpdate = part('copy-update');
+        const copyStatus = part('copy-status');
+        copyUpdate.onclick = async () => {
+            const text = part('update-text').textContent;
+            try {
+                await navigator.clipboard.writeText(text);
+                copyStatus.textContent = '已复制，去和 AI 聊天的地方粘贴就好。';
+            } catch {
+                copyStatus.textContent = '浏览器没能自动复制，请长按或选中上面的文字，点「复制」。';
+            }
+            copyStatus.scrollIntoView({ block: 'nearest' });
+        };
         guideTrigger.onclick = () => {
+            copyStatus.textContent = '';
             guide.showModal();
             guideBody.scrollTop = 0;
             if (!history.state?.ovoBackgroundGuide) history.pushState({ ...history.state, ovoBackgroundGuide: true }, '');
@@ -1060,7 +1091,7 @@
         void refresh();
     }
 
-    window.OvoServerBackground = { init, setup, active, queuePrepared, cancel, storeDraft, restoreDraft, refresh,
+    window.OvoServerBackground = { init, setup, active, supportsMessageReactions, queuePrepared, cancel, storeDraft, restoreDraft, refresh,
         hasPending: id => pendingChats.has(id) || submittingChats.has(id),
         syncNotification, testNotification, syncAutomatic, syncChatTasks, ownsAutomatic, feedback, explain,
         hasNotificationDevice: () => Boolean(deviceFor(settings)),

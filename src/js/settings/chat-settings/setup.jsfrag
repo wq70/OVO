@@ -1075,6 +1075,14 @@ function setupChatSettings() {
         bindImageUpload('setting-' + type + '-bg-upload', { quality: 0.85, maxWidth: 1080, maxHeight: 1920 }, async (url, state) => {
             const char = db.characters.find(c => c.id === state.id);
             if (!char) return;
+            if (type === 'chat' && window.OvoBeautyRoom) {
+                await window.OvoBeautyRoom.saveWallpaper(char, url);
+                if (isCurrent(state) && char.chatBg === url) {
+                    setWallpaperBackground(chatRoomScreen, url || db.globalChatWallpaper, url ? undefined : 'globalChatWallpaper');
+                    window.OvoBeautyRoom.renderChat(char, 'private');
+                }
+                return;
+            }
             const previous = char[field];
             char[field] = url;
             if (!await saveCharacter(char.id)) {
@@ -1436,6 +1444,26 @@ function setupChatSettings() {
             return;
         }
         if (typeof generateAndShowFriendRequest === 'function') await generateAndShowFriendRequest(character);
+    });
+    document.getElementById('clear-block-history-btn')?.addEventListener('click', async event => {
+        const button = event.currentTarget;
+        const character = db.characters.find(c => c.id === currentChatId);
+        if (!character || currentChatType !== 'private') return;
+        if (!confirm('确定清除这段聊天里双方的拉黑历史和已处理的好友申请吗？\n拉黑期间的独白和加回好友通知仍可查看，但不再发给模型。普通聊天、已有总结、当前拉黑状态和待处理申请不变。清除后无法恢复。')) {
+            button.focus({ preventScroll: true });
+            return;
+        }
+        button.disabled = true;
+        try {
+            const saved = await window.clearBlockHistory(character);
+            if (currentChatId !== character.id) return;
+            const count = document.getElementById('block-request-count');
+            if (saved && count) count.textContent = character.friendRequests.length;
+            showToast(saved ? '已清除拉黑历史记录' : '清除失败，已保留原记录');
+        } finally {
+            button.disabled = false;
+            if (currentChatId === character.id) button.focus({ preventScroll: true });
+        }
     });
     document.getElementById('unblock-character-btn')?.addEventListener('click', () => {
         const character = db.characters.find(c => c.id === currentChatId);

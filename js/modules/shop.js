@@ -1200,7 +1200,7 @@ async function confirmPurchase() {
     // 调用 chat.js 的发送逻辑
     // --- 添加时间感知逻辑 ---
     if (!chat.history) chat.history = [];
-    if (db.apiSettings && db.apiSettings.timePerceptionEnabled) {
+    if (db.apiSettings?.timePerceptionEnabled && window.OvoChatTime.enabled(chat)) {
         const now = new Date();
         const lastMessageTime = chat.lastUserMessageTimestamp;
         if (lastMessageTime) {

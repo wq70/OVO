@@ -1,5 +1,20 @@
 function initDatabase() {
-    dexieDB = new Dexie('章鱼喷墨机DB_ee');
+    const rescue = window.OvoRescue;
+    dexieDB = new Dexie(rescue?.databaseName || '章鱼喷墨机DB_ee');
+    configureOvoDatabase(dexieDB);
+    // 所有写入都经过表的事务，包括各模块直接调用的 put/delete。
+    if (rescue) dexieDB.use({
+        stack: 'dbcore',
+        create(core) {
+            return { ...core, transaction(stores, mode, options) {
+                if (mode === 'readwrite' && rescue.locked) throw new Error('资料读取异常，已暂停写入。请打开数据救援。');
+                return core.transaction(stores, mode, options);
+            } };
+        }
+    });
+}
+
+function configureOvoDatabase(dexieDB) {
     dexieDB.version(1).stores({
         storage: 'key, value'
     });
@@ -85,8 +100,8 @@ function initDatabase() {
             );
             await Promise.all(settingsPromises);
             
-            await tx.table('storage').delete('章鱼喷墨机');
-            console.log("Migration complete. Old data removed.");
+            // 保留旧记录作为只读救援来源。版本升级只执行一次。
+            console.log("Migration complete. Original data retained.");
         } else {
             console.log("No old data found to migrate.");
         }
@@ -275,6 +290,7 @@ window.StorageSaveHealth = (() => {
         },
         hasFailures() { return failures.size > 0; },
         canRunBackground() {
+            if (window.OvoRescue?.locked || window.OvoRescue?.busy) return false;
             return ![...failures.values()].some(retryAt => Date.now() < retryAt);
         }
     };
@@ -336,6 +352,7 @@ const performFullSave = async () => {
 };
 
 const saveData = async () => {
+    if (window.OvoRescue?.locked) return false;
     if (categoryCleanupStorageWrite) await waitForCategoryCleanupStorage();
     if (saveDataPromise) {
         saveDataRequestedWhileRunning = true;
@@ -367,6 +384,7 @@ const characterSaveQueues = new Map();
 const groupSaveQueues = new Map();
 
 const saveSingleChatRecord = async (table, collection, id, queueMap, label) => {
+    if (window.OvoRescue?.locked) return false;
     const existing = queueMap.get(id);
     if (existing) {
         existing.requested = true;
@@ -632,6 +650,7 @@ function persistGlobalSetting(key, value, apiSettingsChanges) {
 }
 
 const saveGlobalSettings = async (keys, { apiSettings } = {}) => {
+    if (window.OvoRescue?.locked) return false;
     try {
         if (categoryCleanupStorageWrite) await waitForCategoryCleanupStorage();
         const allSettingKeys = Array.isArray(keys) && keys.length
@@ -852,7 +871,10 @@ const loadData = async () => {
         dexieDB.globalSettings.toArray()
     ];
     if (dexieDB.archives) tables.push(dexieDB.archives.toArray());
-    const results = await Promise.all(tables);
+    const results = await Promise.all(tables).catch(error => {
+        window.OvoRescue?.protect('本机资料读取失败，已暂停保存。可以先检查旧资料或导出救援文件。');
+        throw error;
+    });
     const characters = results[0];
     const groups = results[1];
     const worldBooks = results[2];
@@ -869,7 +891,15 @@ const loadData = async () => {
     const settings = settingsArray.reduce((acc, { key, value }) => {
         acc[key] = value;
         return acc;
-    }, {});
+    }, Object.create(null));
+    if (window.OvoRescue?.isCopy) {
+        // 单独找回某次存档时可能没有原来的文件夹。避免在聊天列表中找不到它。
+        const folderIds = new Set((Array.isArray(settings.chatFolders) ? settings.chatFolders : []).map(item => item?.id));
+        for (const chat of [...characters, ...groups]) {
+            if (chat.folderId && !folderIds.has(chat.folderId)) delete chat.folderId;
+            if (chat.history == null) chat.history = [];
+        }
+    }
 
     globalSettingKeys.forEach(key => {
         const defaultValue = {
@@ -877,6 +907,8 @@ const loadData = async () => {
             summaryApiSettings: {},
             backgroundApiSettings: {},
             supplementPersonaApiSettings: {},
+            relationshipReviewApiSettings: {},
+            relationshipGenerationApiSettings: {},
             peekApiSettings: {},
             vectorApiSettings: {},
             apiNodes: [],
@@ -898,6 +930,8 @@ const loadData = async () => {
             summaryApiPresets: [],
             backgroundApiPresets: [],
             supplementPersonaApiPresets: [],
+            relationshipReviewApiPresets: [],
+            relationshipGenerationApiPresets: [],
             peekApiPresets: [],
             vectorApiPresets: [],
             imageRecognitionApiPresets: [],
@@ -1214,18 +1248,7 @@ const loadData = async () => {
         if (!g.callHistory) g.callHistory = [];
     });
     
-    // Handle old localStorage data if it exists
-    const oldLocalStorageData = localStorage.getItem('gemini-chat-app-db');
-    if(oldLocalStorageData) {
-        console.log("Found old localStorage data, migrating...");
-        const data = JSON.parse(oldLocalStorageData);
-        await dexieDB.transaction('rw', dexieDB.tables, async () => {
-            if (data.characters) await dexieDB.characters.bulkPut(data.characters);
-            if (data.groups) await dexieDB.groups.bulkPut(data.groups);
-        });
-        localStorage.removeItem('gemini-chat-app-db');
-        await loadData();
-    }
+    // 旧版整包由数据救援只读识别，不能因重开网页就覆盖同编号的会话或删掉来源。
 };
 
 // 存储分析工具

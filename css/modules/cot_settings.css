@@ -873,6 +873,38 @@
     vertical-align: middle;
 }
 
+/* Keep preset names and entry titles legible beside the editing controls on phones. */
+#cot-settings-screen .kkt-item:has(> #cot-preset-select) > div {
+    flex-wrap: wrap; gap: 8px;
+}
+#cot-settings-screen .kkt-item:has(> #cot-preset-select) > div > div:last-child {
+    flex: 1 0 auto; justify-content: flex-end; max-width: 100%;
+}
+#cot-settings-screen .kkt-item:has(> #cot-preset-select) button {
+    width: auto; margin: 0; padding: 7px 10px; min-height: 36px; white-space: nowrap;
+    color: var(--ovo-night-text,#294354); background: var(--ovo-night-raised,#f0f5f8);
+}
+#cot-settings-screen #cot-reset-preset-btn.danger { color: var(--ovo-night-danger,#ad4044); }
+@media (max-width: 480px) {
+    #cot-settings-screen > .content > .kkt-settings-container { padding: 0; gap: 10px; }
+    #cot-settings-screen .kkt-group:has(#cot-preset-select, #cot-items-list) {
+        margin-top: 0 !important; padding-inline: 0;
+    }
+    #cot-settings-screen .kkt-item:has(> #cot-preset-select) { padding-inline: 6px; }
+    #cot-settings-screen .cot-item-card {
+        display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 10px 6px; padding: 12px;
+    }
+    #cot-settings-screen .cot-item-content { grid-column: 1 / -1; grid-row: 1; gap: 6px; }
+    #cot-settings-screen .cot-item-name {
+        display: flex; align-items: flex-start; white-space: normal; overflow-wrap: anywhere; line-height: 1.55;
+    }
+    #cot-settings-screen .cot-item-name .cot-position-btn { flex: none; }
+    #cot-settings-screen .cot-item-preview { color: var(--ovo-night-secondary,#60717b); }
+    #cot-settings-screen .cot-item-card > .cot-btn-group { gap: 6px; justify-self: end; }
+    #cot-settings-screen .cot-item-card > .cot-btn-group button { width: 36px; height: 36px; border-radius: 9px; }
+    #cot-settings-screen .cot-category-tools button { flex: 1 1 auto; min-height: 38px; }
+}
+
 .cot-icon-btn.danger:hover {
     background: var(--ovo-night-hover, #fee);
     color: var(--ovo-night-danger, #d32f2f);

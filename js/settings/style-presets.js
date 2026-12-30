@@ -75,58 +75,48 @@ function collectBubbleThemeBindingsFromDOM() {
     })).filter(b => b.presetName);
 }
 
+async function applyBubblePreset(scope, chatId, name, css, mode = 'overlay') {
+    const group = scope === 'group';
+    const chat = (group ? db.groups : db.characters).find(item => item.id === chatId);
+    if (!chat || currentChatId !== chatId || currentChatType !== scope) throw new Error('请重新打开当前聊天。');
+    const changes = { customBubbleCss: css, useCustomBubbleCss: true };
+    if (!group) {
+        changes.currentBubbleCssPresetName = name;
+        changes.themeJustChangedByUser = name;
+    }
+    const save = () => group ? saveGroup(chatId) : saveCharacter(chatId);
+    if (window.OvoBeautyRoom) await window.OvoBeautyRoom.applyCode(chat, scope, changes, mode, save);
+    else await saveBeautyFields(chat, changes, save);
+    if (currentChatId !== chatId || currentChatType !== scope) return;
+    const textarea = document.getElementById(group ? 'setting-group-custom-bubble-css' : 'setting-custom-bubble-css');
+    document.getElementById(group ? 'setting-group-use-custom-css' : 'setting-use-custom-css').checked = true;
+    textarea.disabled = false;
+    textarea.value = css;
+    // 设置页只更新气泡预览，回到聊天时由页面切换逻辑加载完整样式。
+    textarea.dispatchEvent(new Event('input'));
+}
+
 async function applyPresetToCurrentChat(presetName) {
-    const presets = _getBubblePresets();
-    const preset = presets.find(p => p.name === presetName);
-    if (!preset) { showToast('未找到该预设'); return; }
-    
-    let textarea;
-    if (currentChatType === 'private') {
-        textarea = document.getElementById('setting-custom-bubble-css');
-    } else {
-        textarea = document.getElementById('setting-group-custom-bubble-css');
-    }
-    if (textarea) textarea.value = preset.css;
-
-    try {
-        const chat = (currentChatType === 'private') ? db.characters.find(c => c.id === currentChatId) : db.groups.find(g => g.id === currentChatId);
-        if (chat) {
-            chat.customBubbleCss = preset.css;
-            chat.useCustomBubbleCss = true;
-            if (currentChatType === 'private') {
-                chat.currentBubbleCssPresetName = presetName;
-                chat.themeJustChangedByUser = presetName;
+    const preset = _getBubblePresets().find(item => item.name === presetName);
+    if (!preset) return showToast('未找到该预设');
+    const scope = currentChatType, id = currentChatId;
+    if (window.OvoBeautyRoom?.hasAdjustments(scope, id)) {
+        openBeautyPresetDialog({
+            trigger: document.getElementById(scope === 'group' ? 'group-apply-preset-btn' : 'apply-preset-btn'),
+            chooseOnly: true, modeKind: 'code', preset,
+            isCurrent: () => currentChatType === scope && currentChatId === id,
+            async apply(name, mode) {
+                await applyBubblePreset(scope, id, name, preset.css, mode);
+                showToast('预设已应用到当前聊天并保存');
             }
-            if (currentChatType === 'private') {
-                document.getElementById('setting-use-custom-css').checked = true;
-                document.getElementById('setting-custom-bubble-css').disabled = false;
-            } else {
-                document.getElementById('setting-group-use-custom-css').checked = true;
-                document.getElementById('setting-group-custom-bubble-css').disabled = false;
-            }
-        }
-    } catch(e){
-        console.warn('applyPresetToCurrentChat: cannot write to db object', e);
+        });
+        return;
     }
-
     try {
-        // updateCustomBubbleStyle(window.currentChatId || null, preset.css, true);
-        
-        let previewBox;
-        if (currentChatType === 'private') {
-            previewBox = document.getElementById('private-bubble-css-preview');
-        } else {
-            previewBox = document.getElementById('group-bubble-css-preview');
-        }
-
-        if (previewBox) {
-            const themeKey = (currentChatType === 'private' ? db.characters.find(c => c.id === currentChatId).theme : db.groups.find(g => g.id === currentChatId).theme) || 'white_pink';
-            updateBubbleCssPreview(previewBox, preset.css, false, colorThemes[themeKey]);
-        }
+        await applyBubblePreset(currentChatType, currentChatId, preset.name, preset.css);
         showToast('预设已应用到当前聊天并保存');
-        await saveData();
-    } catch(e){
-        console.error('applyPresetToCurrentChat error', e);
+    } catch (error) {
+        showToast('预设应用失败，请重试。');
     }
 }
 

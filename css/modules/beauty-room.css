@@ -449,6 +449,20 @@ div:has(> .ovo-beauty-entry) .ovo-beauty-entry { background:var(--settings-accen
 #ovo-beauty-room .obr-footer [data-obr-action="apply"]:disabled { color: var(--ovo-night-disabled, #747f88); background: var(--settings-tint); cursor: default; box-shadow: none; }
 .obr-name-form label { display: grid; gap: 6px; }
 .obr-name-form input { min-height: 42px; padding: 6px 9px; border: 1px solid var(--settings-line); border-radius: 10px; background: var(--settings-tint); color: var(--settings-ink); font: inherit; }
+#ovo-beauty-name[data-import] { width: min(calc(100% - 28px), 364px); max-height: min(90dvh, 540px); overflow-y: auto; overscroll-behavior: contain; }
+#ovo-beauty-name[data-import] .obr-name-form { max-height: none; }
+#ovo-beauty-name[data-import] .settings-dialog-body { overflow: visible; }
+#ovo-beauty-name[data-import] .settings-dialog-header { position: relative; padding-inline: 46px; }
+#ovo-beauty-name-title:focus { outline: none; }
+.obr-import-close, .obr-import-only { padding: 0; border: 0; background: none; font: inherit; color: var(--settings-ink); cursor: pointer; min-height: 44px; }
+.obr-import-close { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 44px; font-size: 23px; }
+#ovo-beauty-name[data-import] input { min-width: 0; width: 100%; box-sizing: border-box; font-size: max(16px, 1em); }
+.obr-import-hint, .obr-name-status { margin: 8px 0 0; overflow-wrap: anywhere; }
+.obr-import-hint { font-size: .94em; color: var(--ovo-night-muted, #586777); }
+#ovo-beauty-name[data-import] .obr-footer { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 8px; padding: 12px 14px 4px; }
+#ovo-beauty-name[data-import] .obr-footer .btn { min-height: 44px; padding-inline: 5px; white-space: normal; }
+#ovo-beauty-name .obr-import-only { grid-column: 1 / -1; }
+#ovo-beauty-name[aria-busy="true"] button { opacity: .6; cursor: wait; }
 #ovo-beauty-room .obr-editor .obr-footer { padding: 6px 40px 6px 8px; }
 #ovo-beauty-room .obr-editor .obr-footer .btn { padding-inline: 7px; font-size: calc(13px * var(--app-font-scale)); }
 @media (pointer: coarse) {
@@ -640,6 +654,52 @@ div:has(> .ovo-beauty-entry) .ovo-beauty-entry { background:var(--settings-accen
 
 .obr-start [data-obr-action=close-welcome] { grid-column:1/-1; padding:8px 10px; color:var(--settings-muted); background:transparent; }
 .obr-start [data-obr-action=close-welcome]::after { content:none; }
+#ovo-beauty-room .obr-start [data-obr-action=original] {
+    grid-column: 1 / -1;
+    color: var(--ovo-night-danger, #9c4343);
+    background: transparent;
+    border: 1px solid var(--settings-line);
+}
+#ovo-beauty-room .obr-start [data-obr-action=original]::after { content: none; }
+#ovo-beauty-room [data-obr-file-dialog] {
+    position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none;
+    margin: 0; padding: 0; background: transparent; border: 0;
+}
+#ovo-beauty-room [data-obr-file-dialog]::backdrop { background: transparent; }
+#ovo-beauty-room [data-obr-file-dialog] [role=dialog] { max-height: 86dvh; overflow-y: auto; overscroll-behavior: contain; }
+#ovo-beauty-room .obr-targets {
+    width: min(390px, calc(100% - 28px));
+    max-height: min(82dvh, 620px);
+    font: inherit;
+}
+.obr-targets .settings-dialog-body { padding-block: 0; touch-action: pan-y; }
+.obr-targets .settings-dialog-footer .btn { flex: 1 1 auto; width: auto; min-width: 0; white-space: normal; }
+.obr-targets .obr-target-hint, #ovo-beauty-name .obr-import-mode small {
+    display: block;
+    color: var(--settings-muted);
+    line-height: 1.5;
+    font-size: .92em;
+}
+.obr-targets .obr-target-error { color: var(--ovo-night-danger, #a33535); }
+.obr-target-error:empty { display: none; }
+.obr-targets [type=search] {
+    box-sizing: border-box; width: 100%; min-height: 40px; font-size: 16px; border-radius: 10px;
+    background: var(--settings-tint); color: inherit; border: 1px solid var(--settings-line); padding: 6px 10px;
+}
+.obr-targets label, #ovo-beauty-name .obr-import-mode label {
+    display: flex; align-items: center; gap: 9px; min-height: 44px; overflow-wrap: anywhere; cursor: pointer;
+}
+.obr-targets label { border-bottom: 1px solid var(--settings-line); }
+.obr-targets .obr-target-all { font-weight: 600; background: var(--settings-surface); position: sticky; top: 0; }
+.obr-target-all span { margin-inline-start: auto; color: var(--settings-muted); }
+#ovo-beauty-name .obr-import-mode { margin: 12px 0 0; padding: 0 12px 12px; border-radius: 12px; border: 1px solid var(--settings-line); min-width: 0; }
+#ovo-beauty-name .obr-import-mode legend { padding: 0 6px; font-weight: 600; }
+#ovo-beauty-name .obr-import-mode small { margin: -4px 0 0 28px; }
+#ovo-beauty-name .obr-import-mode input[type=radio], .obr-targets input[type=checkbox] {
+    flex: 0 0 19px; width: 19px; height: 19px; min-height: 0; margin: 0; padding: 0; accent-color: var(--settings-selected);
+}
+#ovo-beauty-room [data-obr-tool-panel=mix] .obr-hint { white-space: normal; line-height: 1.5; }
+#ovo-beauty-room [data-obr-tool-panel=mix] label.obr-hint { display: flex; align-items: center; gap: 6px; min-height: 36px; }
 #ovo-beauty-room .obr-editor .obr-start button { font-size:.94em; min-height:38px; }
 #ovo-beauty-room .obr-editor .obr-current strong { max-width:40%; overflow-wrap:anywhere; }
 #ovo-beauty-room .obr-editor .obr-apply-footer .btn { white-space:nowrap; }

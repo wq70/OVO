@@ -9,6 +9,7 @@
                         <div class="brand-box">
                             <button type="button" class="back-btn wb-return" data-target="home-screen" aria-label="返回">‹</button>
                             <h1>世界书</h1>
+                            <button type="button" class="plaque-btn wb-secondary" id="wb-batch-mode" aria-pressed="false" aria-controls="wb-batch-bar">批量管理</button>
                         </div>
                         <div class="header-tools">
                             <div class="chamfer-search">
@@ -19,12 +20,38 @@
                             </div>
                             <button type="button" class="plaque-btn wb-secondary" id="export-world-book-btn">导出</button>
                             <button type="button" class="plaque-btn" id="add-world-book-btn">新建 / 导入</button>
+                            <button type="button" class="plaque-btn" id="wb-batch-all" hidden>全选当前结果</button>
                         </div>
                     </header>
                     <main class="racks-stack" id="world-book-list-container"></main>
                     <p class="placeholder-text" id="no-world-books-placeholder" hidden></p>
                 </div>
             </div>
+            <footer id="wb-batch-bar" hidden aria-label="批量管理世界书">
+                <div class="wb-batch-tools">
+                    <span id="wb-batch-count" role="status"></span>
+                    <button type="button" class="draw-btn" id="wb-batch-review" aria-haspopup="dialog">查看已选</button>
+                    <button type="button" class="draw-btn" id="wb-batch-clear">取消全选</button>
+                </div>
+                <div class="wb-batch-actions">
+                    <button type="button" class="plaque-btn" id="wb-batch-move" aria-haspopup="dialog">移动分组</button>
+                    <button type="button" class="plaque-btn wb-secondary" id="wb-batch-enable">启用</button>
+                    <button type="button" class="plaque-btn wb-secondary" id="wb-batch-disable">停用</button>
+                    <button type="button" class="plaque-btn wb-secondary" id="wb-batch-export">导出</button>
+                    <button type="button" class="plaque-btn" id="wb-batch-delete" aria-haspopup="dialog">删除</button>
+                </div>
+            </footer>
+            <dialog class="wb-editor-dialog" id="wb-batch-dialog" aria-labelledby="wb-batch-title" aria-describedby="wb-batch-description">
+                <h2 id="wb-batch-title"></h2>
+                <p id="wb-batch-description"></p>
+                <div id="wb-batch-list"></div>
+                <p id="wb-batch-notice" role="status"></p>
+                <button type="button" class="wb-editor-action" id="wb-batch-backup" hidden>导出所选世界书</button>
+                <div class="wb-editor-dialog-actions">
+                    <button type="button" class="wb-editor-action" id="wb-batch-cancel" autofocus>取消</button>
+                    <button type="button" class="wb-editor-action wb-editor-action-primary" id="wb-batch-confirm">确认</button>
+                </div>
+            </dialog>
         </div>
 
         <div id="world-book-detail-screen" class="screen">

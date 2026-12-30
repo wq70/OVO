@@ -81,6 +81,81 @@
         return providers.map(engine => capture(character, subject, engine));
     }
 
+    function subjects(subject) {
+        if (subject === 'both') return ['self', 'user'];
+        return subject === 'self' || subject === 'user' ? [subject] : [];
+    }
+
+    // 不用普通聊天里的人名、代词猜参考对象。两个人物代号与标记相矛盾时也交给本人选择。
+    function uncertain(parsed) {
+        if (!parsed?.markers.length || new Set(parsed.markers).size !== 1) return true;
+        const selected = subjects(parsed.subject);
+        return (/\bCHAR\b/.test(parsed.prompt) && !selected.includes('self')) ||
+            (/\bUSER\b/.test(parsed.prompt) && !selected.includes('user'));
+    }
+
+    function compatible(character, engine, count) {
+        const configured = db[IMAGE_PROVIDERS[engine].settingsKey] || {};
+        const settings = engine === 'novelai' && character?.novelAiOverrides?.model
+            ? { model: character.novelAiOverrides.model } : configured;
+        return !count || (count === 2 ? supportsTwoReferences : supported)(engine, settings);
+    }
+
+    // 只在本次请求副本中覆盖参考图、尺寸和站位，绝不回写角色或服务的设置。
+    function studioPlan(character, draft, prepare = false) {
+        const { subject, images, aspect, layout, service } = draft;
+        const providers = getImageProviderOrder().filter(key => (!service || service === key) && isImageProviderConfigured(key));
+        if (!providers.length) return { error: '请先在设置中开启并保存生图服务' };
+        if (!['self', 'user', 'both', 'other'].includes(subject)) return { error: '请选择出镜人物，或选择自由创作', tone: 'neutral' };
+        const targets = subjects(subject);
+        let usable = providers.filter(engine => compatible(character, engine, targets.length));
+        if (!usable.length) {
+            return { tone: 'warning', error: targets.length === 2 && providers.some(engine => compatible(character, engine, 1))
+                ? '当前模型仅支持锁定一个人。请切换支持双人参考的生图服务。'
+                : '当前模型不支持锁脸。请切换生图服务或选择自由创作。' };
+        }
+        const missing = targets.filter(key => !images[key]).map(key => key === 'user' ? '本人' : '角色');
+        if (missing.length) return { error: '请上传' + missing.join('和') + '参考图，或在本私聊设置里开启对应的生图锁脸' };
+        if (aspect !== 'auto' && usable.includes('gpt')) {
+            const gif = db.gptImageSettings.outputFormat === 'gif';
+            const squareOnly = /dall-e-2$/i.test(db.gptImageSettings.model) && aspect !== 'square';
+            if (gif || squareOnly) {
+                if (usable[0] === 'gpt') return { error: gif ? '动图的比例由模型决定，请选择「跟随设置」或切换服务。' : '当前模型仅支持正方形图片。' };
+                usable = usable.filter(engine => engine !== 'gpt');
+            }
+        }
+        // 点选时只看模型能力。等提交时再复制服务参数和图片，避免反复复制整套素材。
+        if (!prepare) return { providers: usable };
+        const attempts = captureAttempts(character, 'other', usable);
+        const sizes = {
+            square: ['1024x1024', '1024x1024', '1:1'],
+            portrait: ['1024x1536', '832x1216', '3:4'],
+            landscape: ['1536x1024', '1216x832', '4:3']
+        };
+        for (const { provider: engine, settings } of attempts) {
+            if (targets.length) {
+                settings._faceLock = { characterId: character.id,
+                    references: targets.map(key => ({ subject: key, referenceImage: images[key] })) };
+            }
+            if (engine === 'novelai') {
+                settings.nSamples = 1;
+                if (!targets.length) settings._referenceSnapshot = { vibe: { enabled: false }, precise: { enabled: false } };
+            }
+            if (!sizes[aspect]) continue;
+            const [gptSize, novelSize, ratio] = sizes[aspect];
+            if (engine === 'gpt') {
+                settings.size = gptSize;
+                settings._character.gptImageSizeOverride = '';
+            } else if (engine === 'novelai') settings.resolution = novelSize;
+            else settings.aspectRatio = ratio;
+        }
+        const placement = layout === 'user' ? 'USER on the left, CHAR on the right'
+            : layout === 'self' ? 'CHAR on the left, USER on the right' : 'natural composition';
+        const instruction = subject === 'both' ? 'Two distinct people, ' + placement + '. This layout takes priority over conflicting directions. Keep each face and hairstyle matched only to its own reference. Do not blend or swap identities.'
+            : targets.length ? 'Only ' + (subject === 'self' ? 'CHAR' : 'USER') + ' appears, one person only.' : '';
+        return { attempts, instruction };
+    }
+
     async function normalizeImage(source, signal) {
         if (!source) throw new Error('人物参考图为空，请在角色设置中上传图片');
         let blob;
@@ -242,5 +317,6 @@
         }
     }
 
-    window.OvoFaceLock = { provider, supported, parsePrompt, subjectInstruction, messageCharacter, enabledReferences, capture, captureAttempts, reference, loadSettings, saveSettings, resolveReference, supportsTwoReferences };
+    window.OvoFaceLock = { provider, supported, parsePrompt, subjectInstruction, messageCharacter, enabledReferences, capture, captureAttempts, reference, loadSettings, saveSettings, resolveReference, supportsTwoReferences,
+        subjects, uncertain, compatible, studioPlan, normalizeImage };
 })();

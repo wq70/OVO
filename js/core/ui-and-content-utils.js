@@ -119,6 +119,40 @@ function resolveChatTimezone(timezone) {
     return legacyChatTimezones.get(timezone) || timezone;
 }
 
+// 只控制聊天提供给模型的现实时间，不改变消息存储、排序和定时任务。
+window.OvoChatTime = (() => {
+    function enabled(chat, targetMember) {
+        const settings = typeof db === 'undefined' ? null : db;
+        const fallback = settings?.apiSettings?.chatTimeEnabled !== false;
+        const forCharacter = character => {
+            if (character?.chatTimeMode === 'on') return true;
+            if (character?.chatTimeMode === 'off') return false;
+            return fallback;
+        };
+        const forMember = member => forCharacter(member.originalCharId &&
+            settings?.characters?.find(character => character.id === member.originalCharId));
+        if (targetMember) return forMember(targetMember);
+        // 共用一次回复时没有办法让部分成员看不到同一段提示。
+        if (Array.isArray(chat?.members)) return chat.members.length ? chat.members.every(forMember) : fallback;
+        return forCharacter(chat);
+    }
+
+    function isGapNotice(message) {
+        return message?.role === 'system' && (String(message.id || '').startsWith('msg_visual_timesense_')
+            || /^\[system-display:距离上次聊天已经过去 /.test(message.content || ''));
+    }
+
+    // 收藏指令需要可回查的标识，原来的 msg_毫秒数会直接透露发送时间。
+    function favoriteRef(id) {
+        let value = 14695981039346656037n;
+        for (const ch of String(id)) value = BigInt.asUintN(64, (value ^ BigInt(ch.codePointAt(0))) * 1099511628211n);
+        return 'msg_ref_' + value.toString(36);
+    }
+
+    return { enabled, isGapNotice, favoriteRef,
+        guidance: '仅依据对话和剧情中明确给出的时间线索继续交流。没有新线索时延续原场景，不推测现实日期、时刻或聊天间隔。' };
+})();
+
 // 获取指定时区的当前当地时间
 function getLocalTimeInTimezone(timezone) {
     if (!timezone) return null;
@@ -879,7 +913,9 @@ function filterArchivedNodeMessages(chat, history = chat.history || []) {
     });
 }
 
-function filterHistoryForAI(chat, historySlice, ignoreContextDisabled = false) {
+function filterHistoryForAI(chat, historySlice, ignoreContextDisabled = false, includeTime = window.OvoChatTime.enabled(chat)) {
+    if (window.includeBlockMessage) historySlice = (historySlice || chat.history || []).filter(m => window.includeBlockMessage(chat, m));
+    if (!includeTime) historySlice = (historySlice || chat.history || []).filter(message => !window.OvoChatTime.isGapNotice(message));
     // 网名旁白仅用于本地展示，角色只收到当前设置生成的旁白。
     historySlice = (historySlice || chat.history || []).filter(message => !message.isUserNicknameNotice && !message.isMomentsActivity && !isNodeArchiveNotice(message));
     // Poll state (including anonymous or sealed ballots) is never serialized verbatim.
@@ -910,7 +946,7 @@ function filterHistoryForAI(chat, historySlice, ignoreContextDisabled = false) {
 
     // 为 AI 整理事件文案，聊天中的原始提示保持原样。
     filteredHistory.forEach(msg => {
-        const forwarded = window.OvoChatForward?.contextText(msg);
+        const forwarded = window.OvoChatForward?.contextText(msg, includeTime);
         if (forwarded) {
             msg.content = forwarded;
             msg.parts = [{ type: 'text', text: forwarded }];
@@ -1280,6 +1316,7 @@ function normalizeMessagesForProvider(messages, provider) {
 
 const API_NODE_FEATURES = Object.freeze({
     chat: '私聊回复', groupChat: '群聊回复', background: '后台主动消息', call: '通话回复',
+    relationshipReview: '人脉自动检查', relationshipGeneration: '人脉生成',
     summary: '对话总结', journal: '日记', forum: '论坛', theater: '小剧场', peek: '查手机',
     shop: '商店内容', pomodoro: '番茄钟互动', battery: '电量互动', imageChat: '聊天图片理解',
     stickerVision: '表情包理解', avatarVision: '头像理解', callVision: '通话画面理解',

@@ -277,6 +277,8 @@ async function generateJournal(start, end, includeFavorited = false, silent = fa
 
         let worldBooksContent = '';
         let summaryPrompt = '';
+        const includeTime = window.OvoChatTime?.enabled(chat) !== false;
+        const storyTimeRule = '按事件发生顺序记录，只保留对话和剧情中明确给出的时间，不补写现实日期或推算间隔。';
         let journalAuthored = false;
         let favoritedJournalsPrompt = '';
 
@@ -324,7 +326,7 @@ async function generateJournal(start, end, includeFavorited = false, silent = fa
 
             summaryPrompt += `请严格使用以下 XML 标签格式输出你的结果，不要输出任何其他多余的解释：\n`;
             summaryPrompt += `<journal>\n`;
-            summaryPrompt += `    <title>格式为“日期·核心事件”，例如“1月20日·讨论周末计划”</title>\n`;
+            summaryPrompt += `    <title>${includeTime ? '格式为“日期·核心事件”，例如“1月20日·讨论周末计划”' : '简述核心事件'}</title>\n`;
             summaryPrompt += `    <content>总结正文。分条列出主要讨论点或事件。</content>\n`;
             summaryPrompt += `</journal>\n\n`;
             summaryPrompt += `聊天记录如下：\n\n---\n${(() => {
@@ -335,7 +337,7 @@ async function generateJournal(start, end, includeFavorited = false, silent = fa
                     const timeDiff = currentTime - lastTime;
                     const isSameDay = new Date(currentTime).toDateString() === new Date(lastTime).toDateString();
                     
-                    if (lastTime === 0 || timeDiff > 20 * 60 * 1000 || !isSameDay) {
+                    if (includeTime && (lastTime === 0 || timeDiff > 20 * 60 * 1000 || !isSameDay)) {
                         const d = new Date(currentTime);
                         const timeStr = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
                         prefix = `\n[系统时间: ${timeStr}]\n`;
@@ -385,7 +387,7 @@ async function generateJournal(start, end, includeFavorited = false, silent = fa
                 }
 
                 summaryPrompt += `要求：
-1. **体现时间进程**：正文内容必须按时间顺序组织，并明确指出时间点。**格式规范：**请严格按照“x年x月x日，发生了[事件]”的格式进行叙述，确保时间线清晰。
+1. ${includeTime ? '**体现时间进程**：正文内容必须按时间顺序组织，并明确指出时间点。**格式规范：**请严格按照“x年x月x日，发生了[事件]”的格式进行叙述，确保时间线清晰。' : storyTimeRule}
 2. **客观平实**：使用第三人称视角，客观陈述事实。**绝对禁止使用强烈的情绪词汇**（如“极度愤怒”、“痛彻心扉”、“欣喜若狂”等），保持冷静、克制的叙述风格。
 3. **抓取重点**：识别对话中的核心事件、重要话题转折、关键决策或信息。忽略无关的闲聊和琐碎细节。
 4. **关键原话摘录（重要）**：
@@ -396,7 +398,7 @@ async function generateJournal(start, end, includeFavorited = false, silent = fa
 
 请严格使用以下 XML 标签格式输出你的结果，不要输出任何其他多余的解释：
 <journal>
-    <title>格式为“日期范围·核心事件”，例如“1月20日-1月22日·关于旅行计划的讨论”</title>
+    <title>${includeTime ? '格式为“日期范围·核心事件”，例如“1月20日-1月22日·关于旅行计划的讨论”' : '简述核心事件'}</title>
     <content>总结正文</content>
 </journal>
 
@@ -408,7 +410,7 @@ async function generateJournal(start, end, includeFavorited = false, silent = fa
                     const timeDiff = currentTime - lastTime;
                     const isSameDay = new Date(currentTime).toDateString() === new Date(lastTime).toDateString();
                     
-                    if (lastTime === 0 || timeDiff > 20 * 60 * 1000 || !isSameDay) {
+                    if (includeTime && (lastTime === 0 || timeDiff > 20 * 60 * 1000 || !isSameDay)) {
                         const d = new Date(currentTime);
                         const timeStr = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
                         prefix = `\n[系统时间: ${timeStr}]\n`;
@@ -449,7 +451,7 @@ async function generateJournal(start, end, includeFavorited = false, silent = fa
                     }
                 }
 
-                summaryPrompt += `请基于以上所有背景信息，总结以下聊天记录。请严格使用以下 XML 标签格式输出你的结果，不要输出任何其他多余的解释：\n<journal>\n    <title>年月日·一个简洁的标题</title>\n    <content>完整的日记正文</content>\n</journal>\n\n聊天记录如下：\n\n---\n${(() => {
+                summaryPrompt += `请基于以上所有背景信息，总结以下聊天记录。请严格使用以下 XML 标签格式输出你的结果，不要输出任何其他多余的解释：\n<journal>\n    <title>${includeTime ? '年月日·' : ''}一个简洁的标题</title>\n    <content>完整的日记正文</content>\n</journal>\n\n聊天记录如下：\n\n---\n${(() => {
                 let lastTime = 0;
                 return messagesToSummarize.map(m => {
                     let prefix = '';
@@ -457,7 +459,7 @@ async function generateJournal(start, end, includeFavorited = false, silent = fa
                     const timeDiff = currentTime - lastTime;
                     const isSameDay = new Date(currentTime).toDateString() === new Date(lastTime).toDateString();
                     
-                    if (lastTime === 0 || timeDiff > 20 * 60 * 1000 || !isSameDay) {
+                    if (includeTime && (lastTime === 0 || timeDiff > 20 * 60 * 1000 || !isSameDay)) {
                         const d = new Date(currentTime);
                         const timeStr = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
                         prefix = `\n[系统时间: ${timeStr}]\n`;
@@ -469,6 +471,7 @@ async function generateJournal(start, end, includeFavorited = false, silent = fa
             }
         }
 
+        if (!includeTime && (journalAuthored || targetChatType === 'group')) summaryPrompt += '\n' + storyTimeRule;
         if (journalAuthored) summaryPrompt += BilingualContent.prompt(chat, 'journal', '角色第一人称日记的标题和正文');
         const historyRequest = historyContext.finish(summaryPrompt);
         const rawContent = await requestJournalSummary(apiConfig, historyRequest.content, {

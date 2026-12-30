@@ -74,6 +74,90 @@ const expandedWorldBookEntries = new Set();
 let worldBookDetailFilter = 'all';
 let worldBookShelfScroll = 0;
 let pendingWorldBookDraw = 0;
+// A shelf selection holds collection IDs, independently of the entry picker inside a book.
+let worldBookShelfSelection = null;
+const WB_BOOK_BATCH = 20;
+const WB_ENTRY_BATCH = 30;
+let wbShelf = null;
+let wbDetail = null;
+
+function worldBookMotionOff() {
+    return document.documentElement.hasAttribute('data-wb-still') ||
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+// A button remains available when automatic loading is unavailable or a keyboard is in use.
+const wbMoreObservers = new WeakMap();
+
+function discardWorldBookMore(button) {
+    wbMoreObservers.get(button)?.disconnect();
+    wbMoreObservers.delete(button);
+    button.remove();
+}
+
+function removeWorldBookMore(container) {
+    for (const button of container.querySelectorAll('.wb-batch-more')) {
+        discardWorldBookMore(button);
+    }
+}
+
+function addWorldBookMore(container, label, next) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'draw-btn wb-batch-more';
+    button.textContent = label;
+    const load = () => {
+        if (!button.isConnected) return;
+        const focus = document.activeElement === button;
+        discardWorldBookMore(button);
+        const first = next();
+        if (focus) first?.focus({ preventScroll: true });
+    };
+    button.addEventListener('click', load);
+    container.append(button);
+    if (typeof IntersectionObserver === 'function') {
+        const shelf = container.closest('#world-book-screen');
+        const observer = new IntersectionObserver(entries => {
+            if (entries.some(e => e.isIntersecting) && button.closest('.screen.active')) load();
+        }, { root: shelf ? shelf.querySelector('.content') : worldBookDetailScroll(), rootMargin: '0px 0px 250px' });
+        wbMoreObservers.set(button, observer);
+        observer.observe(button);
+    }
+}
+
+function worldBookShelfMatches(tray) {
+    return tray ? wbShelf.groups[Number(tray.dataset.wbIndex)].cards : wbShelf.groups.flatMap(group => group.cards);
+}
+
+function updateWorldBookShelfSelection() {
+    const selected = worldBookShelfSelection;
+    if (!selected) return;
+    const shelf = document.getElementById('world-book-screen');
+    let matches = 0;
+    let checked = 0;
+    for (const {tray, cards} of wbShelf.groups) {
+        const count = cards.reduce((n, book) => n + Number(selected.has(book.id)), 0);
+        matches += cards.length;
+        checked += count;
+        if (!tray) continue;
+        for (const card of tray.querySelectorAll('[data-wb-pick]')) {
+            const picked = selected.has(card.dataset.wbPick);
+            if (card.getAttribute('aria-checked') !== String(picked)) card.setAttribute('aria-checked', String(picked));
+        }
+        const group = tray.querySelector('[data-wb-pick-group]');
+        const full = count > 0 && count === cards.length;
+        group.textContent = full ? '取消本组' : '全选本组';
+        group.setAttribute('aria-pressed', full ? 'true' : count ? 'mixed' : 'false');
+        tray.querySelector('.hex-plaque-count').textContent = count + '/' + cards.length + ' 本';
+    }
+    const hidden = selected.size - checked;
+    document.getElementById('wb-batch-count').textContent = '已选 ' + selected.size + ' 本' +
+        (hidden ? '（含其他结果 ' + hidden + ' 本）' : '');
+    const all = document.getElementById('wb-batch-all');
+    all.disabled = !matches;
+    all.textContent = checked && checked === matches ? '取消选中当前结果' : '全选当前结果';
+    for (const button of shelf.querySelectorAll('#wb-batch-bar button')) button.disabled = !selected.size;
+}
 
 function isWorldBookGroupCollapsed(groupId) {
     if (worldBookGroupCollapseFallback.has(groupId)) return worldBookGroupCollapseFallback.get(groupId);
@@ -96,6 +180,7 @@ function setWorldBookGroupCollapsed(groupId, collapsed) {
 }
 
 function renderWorldBookList() {
+    const finish = window.OvoCrashWatch?.begin('书架', { entries: db.worldBooks.length });
     const list = document.getElementById('world-book-list-container');
     const keyword = document.getElementById('world-book-search-input').value.trim().toLowerCase();
     const entriesByBook = new Map();
@@ -109,17 +194,36 @@ function renderWorldBookList() {
     for (const book of worldBookCollections()) {
         (groupsById.get(book.groupId) || groupsById.get('')).books.push(book);
     }
-    const trays = groups.map((group, index) => {
+    const previous = wbShelf?.keyword === keyword ? wbShelf : null;
+    const results = [];
+    for (const group of groups) {
         const nameMatches = group.name.toLowerCase().includes(keyword);
         const cards = group.books.filter(book => nameMatches || book.name.toLowerCase().includes(keyword) ||
             (entriesByBook.get(book.id) || []).some(entry => worldBookMatchesSearch(entry, keyword)));
-        if (group.id ? !nameMatches && !cards.length : !cards.length) return '';
+        if (group.id ? !nameMatches && !cards.length : !cards.length) continue;
         const open = Boolean(keyword) || !isWorldBookGroupCollapsed(group.id);
-        const groupId = worldBookEscape(group.id);
-        const name = worldBookEscape(group.name);
-        return `
+        results.push({ id: group.id, name: group.name, cards, open, shown: 0 });
+    }
+    const prior = new Map(previous?.groups.filter(g => g.tray).map(g => [g.id, g.shown]));
+    wbShelf = { list, groups: results, keyword, entriesByBook, cursor: 0, source: db.worldBooks,
+        books: db.worldBookCollections, sections: db.worldBookGroups, selecting: !!worldBookShelfSelection };
+    removeWorldBookMore(list);
+    list.replaceChildren();
+    appendWorldBookGroups(prior);
+    const placeholder = document.getElementById('no-world-books-placeholder');
+    placeholder.hidden = results.length > 0;
+    placeholder.textContent = keyword ? '没有匹配的世界书、分组、分类或条目' : '还没有世界书。可以新建分组、添加世界书，或从文件导入。';
+    finish?.({ groups: results.length, books: results.reduce((n, g) => n + g.cards.length, 0),
+        shown: results.reduce((n, g) => n + g.shown, 0) });
+}
+
+function worldBookTrayMarkup({id, name: title, cards, open}, index) {
+    const groupId = worldBookEscape(id);
+    const name = worldBookEscape(title);
+    const selecting = !!worldBookShelfSelection;
+    return `
             <div class="tray-wrapper">
-                <section class="card-tray${open ? '' : ' collapsed'}" aria-label="${name}">
+                <section class="card-tray${open ? '' : ' collapsed'}" data-wb-index="${index}" aria-label="${name}">
                     ${worldBookCornerClasps()}
                     <div class="tray-head">
                         <button type="button" class="hex-plaque" data-toggle-wb-group="${groupId}"
@@ -128,8 +232,9 @@ function renderWorldBookList() {
                             <span class="hex-plaque-count">${cards.length} 本</span>
                         </button>
                         <div class="tray-head-right">
+                            ${selecting ? `<button type="button" class="draw-btn" data-wb-pick-group ${cards.length ? '' : 'disabled'}>全选本组</button>` : `
                             <button type="button" class="draw-btn" data-draw-wb-group ${cards.length ? '' : 'disabled'}>随机查看</button>
-                            <button type="button" class="collapse-square wb-group-menu" data-manage-wb-group="${groupId}" aria-label="管理分组：${name}">⋯</button>
+                            <button type="button" class="collapse-square wb-group-menu" data-manage-wb-group="${groupId}" aria-label="管理分组：${name}">⋯</button>`}
                             <button type="button" class="collapse-square" data-toggle-wb-group="${groupId}"
                                 aria-controls="wb-tray-${index}" aria-expanded="${open}" aria-label="展开或收起${name}"><span aria-hidden="true">▾</span></button>
                         </div>
@@ -138,8 +243,7 @@ function renderWorldBookList() {
                         <div class="tray-surface-inner">
                             <div class="velvet-mat">
                                 <div class="deck-cards-row">
-                                    ${cards.map(book => renderWorldBookCard(book, entriesByBook.get(book.id) || [])).join('') ||
-                                        '<p class="wb-tray-empty">分组内还没有世界书</p>'}
+                                    ${cards.length ? '' : '<p class="wb-tray-empty">分组内还没有世界书</p>'}
                                 </div>
                             </div>
                         </div>
@@ -147,11 +251,64 @@ function renderWorldBookList() {
                 </section>
                 <div class="tray-stand-feet" aria-hidden="true"><span class="stand-foot"></span><span class="stand-foot"></span></div>
             </div>`;
-    }).join('');
-    list.innerHTML = trays;
-    const placeholder = document.getElementById('no-world-books-placeholder');
-    placeholder.hidden = Boolean(trays);
-    placeholder.textContent = keyword ? '没有匹配的世界书、分组、分类或条目' : '还没有世界书。可以新建分组、添加世界书，或从文件导入。';
+}
+
+function appendWorldBookCards(group, limit) {
+    const row = group.tray.querySelector('.deck-cards-row');
+    const start = group.shown;
+    const items = group.cards.slice(start, start + limit);
+    row.insertAdjacentHTML('beforeend', items.map(book =>
+        renderWorldBookCard(book, wbShelf.entriesByBook.get(book.id) || [])).join(''));
+    group.shown += items.length;
+    if (group.shown < group.cards.length) {
+        addWorldBookMore(row.parentElement, '继续显示本组 · ' + group.shown + ' / ' + group.cards.length, () => {
+            const finish = window.OvoCrashWatch?.begin('书籍分批', { shown: group.shown, total: group.cards.length });
+            const first = appendWorldBookCards(group, WB_BOOK_BATCH);
+            syncWorldBookGroupLoader();
+            finish?.({ shown: group.shown });
+            return first;
+        });
+    }
+    return row.children[start]?.querySelector('[data-open-book],[data-wb-pick]');
+}
+
+function appendWorldBookGroups(prior = new Map()) {
+    const { list, groups } = wbShelf;
+    const from = wbShelf.cursor;
+    let left = WB_BOOK_BATCH;
+    // Preserve the materialized portion when a toggle or a batch operation redraws the shelf.
+    while (wbShelf.cursor < groups.length) {
+        const index = wbShelf.cursor;
+        const group = groups[index];
+        if ((left <= 0 || index - from >= WB_BOOK_BATCH) && !prior.has(group.id)) break;
+        list.insertAdjacentHTML('beforeend', worldBookTrayMarkup(group, index));
+        group.tray = list.lastElementChild.querySelector('.card-tray');
+        wbShelf.cursor++;
+        if (group.open && group.cards.length) {
+            appendWorldBookCards(group, Math.max(left, prior.get(group.id) || 1));
+            left -= group.shown;
+        }
+    }
+    syncWorldBookGroupLoader();
+    if (worldBookShelfSelection) updateWorldBookShelfSelection();
+    return groups[from]?.tray.querySelector('.hex-plaque');
+}
+
+// Never load two batches at once when a large group is followed by another group.
+function syncWorldBookGroupLoader() {
+    const { list, groups, cursor } = wbShelf;
+    const last = groups[cursor - 1];
+    const more = list.querySelector(':scope > .wb-batch-more');
+    if (cursor === groups.length || (last?.open && last.shown < last.cards.length)) {
+        if (more) discardWorldBookMore(more);
+    } else if (!more) {
+        addWorldBookMore(list, '继续显示分组', () => {
+            const finish = window.OvoCrashWatch?.begin('分组分批', { shown: wbShelf.cursor, total: groups.length });
+            const first = appendWorldBookGroups();
+            finish?.({ shown: wbShelf.cursor });
+            return first;
+        });
+    }
 }
 
 function renderWorldBookCard(book, entries, detail = false) {
@@ -177,7 +334,9 @@ function renderWorldBookCard(book, entries, detail = false) {
         <div class="ccs-card${enabled ? '' : ' is-off'}${cover ? ' has-cover' : ''}">
             ${artwork}
             ${caption}
-            ${detail ? '' : `
+            ${detail ? '' : worldBookShelfSelection ? `
+                <button type="button" class="wb-open-book" role="checkbox" data-wb-pick="${id}"
+                    aria-label="${name}" aria-checked="${worldBookShelfSelection.has(book.id)}"></button>` : `
                 <button type="button" class="wb-open-book" data-open-book="${id}" aria-label="打开${name}"></button>
                 <button type="button" class="card-gem-switch${enabled ? ' active' : ''}" data-toggle-wb-book="${id}"
                     aria-pressed="${enabled}" aria-label="${name}整本启用" title="${enabled ? '停用整本' : '启用整本'}"></button>`}
@@ -195,16 +354,30 @@ function toggleWorldBookGroup(button, forceOpen) {
     const toggles = tray.querySelectorAll('[data-toggle-wb-group]');
     const group = toggles[0].dataset.toggleWbGroup;
     const open = forceOpen ?? tray.classList.contains('collapsed');
+    const model = wbShelf.groups[Number(tray.dataset.wbIndex)];
+    if (model.open === open) return;
+    const finish = window.OvoCrashWatch?.begin(open ? '展开分组' : '收起分组', { total: model.cards.length });
+    model.open = open;
+    if (model.cards.length) {
+        if (open) appendWorldBookCards(model, WB_BOOK_BATCH);
+        else {
+            removeWorldBookMore(tray);
+            tray.querySelector('.deck-cards-row').replaceChildren();
+            model.shown = 0;
+        }
+    }
     setWorldBookGroupCollapsed(group, !open);
     tray.classList.toggle('collapsed', !open);
     tray.querySelector('.tray-surface-wrap').inert = !open;
     toggles.forEach(toggle => toggle.setAttribute('aria-expanded', String(open)));
+    syncWorldBookGroupLoader();
+    finish?.({ shown: model.shown });
 }
 
 function revealWorldBook(button, delay = 0) {
     if (pendingWorldBookDraw) return;
     const tile = button.closest('.ccs-card');
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reduce = worldBookMotionOff();
     const open = () => {
         pendingWorldBookDraw = 0;
         tile.classList.remove('is-drawing');
@@ -230,7 +403,13 @@ function openWorldBookShelf({ restoreScroll = false } = {}) {
     const lastBook = currentWorldBookCollectionId;
     resetWorldBookSelection();
     currentWorldBookCollectionId = null;
-    renderWorldBookList();
+    if (!restoreScroll || !wbShelf || wbShelf.source !== db.worldBooks || wbShelf.books !== db.worldBookCollections ||
+        wbShelf.sections !== db.worldBookGroups || wbShelf.selecting !== !!worldBookShelfSelection ||
+        wbShelf.keyword !== document.getElementById('world-book-search-input').value.trim().toLowerCase()) renderWorldBookList();
+    wbDetail = null;
+    const oldList = document.getElementById('world-book-detail-list-container');
+    removeWorldBookMore(oldList.parentElement);
+    oldList.replaceChildren();
     switchScreen('world-book-screen');
     if (restoreScroll) {
         document.querySelector('#world-book-screen .content').scrollTop = worldBookShelfScroll;
@@ -240,10 +419,12 @@ function openWorldBookShelf({ restoreScroll = false } = {}) {
 }
 
 function openWorldBookCollection(id, keyword = '') {
+    const finish = window.OvoCrashWatch?.begin('打开世界书', { motion: !worldBookMotionOff() });
     const shelf = document.getElementById('world-book-screen');
     if (shelf.classList.contains('active')) worldBookShelfScroll = shelf.querySelector('.content').scrollTop;
     resetWorldBookSelection();
     expandedWorldBookEntries.clear();
+    wbDetail = null;
     currentWorldBookCollectionId = id;
     worldBookDetailFilter = 'all';
     document.getElementById('world-book-detail-search-input').value = keyword;
@@ -252,9 +433,12 @@ function openWorldBookCollection(id, keyword = '') {
     resetWorldBookDetailScroll();
     const flip = document.getElementById('wb-detail-flip');
     flip.classList.remove('flip-enter');
-    void flip.offsetWidth;
-    flip.classList.add('flip-enter');
+    if (!worldBookMotionOff()) {
+        void flip.offsetWidth;
+        flip.classList.add('flip-enter');
+    }
     document.getElementById('wb-detail-back').focus({ preventScroll: true });
+    finish?.({ total: wbDetail?.matches.length || 0 });
 }
 
 function worldBookDetailScroll() {
@@ -280,6 +464,7 @@ function worldBookDetailMatches() {
 function renderWorldBookDetailList() {
     const book = worldBookCollections().find(item => item.id === currentWorldBookCollectionId);
     if (!book) return;
+    const finish = window.OvoCrashWatch?.begin('条目列表');
     const allEntries = worldBookEntries();
     const constant = allEntries.filter(entry => entry.alwaysOn !== false).length;
     const groups = worldBookGroups();
@@ -307,13 +492,37 @@ function renderWorldBookDetailList() {
     back.textContent = isWorldBookMultiSelectMode ? '‹' : '×';
     back.setAttribute('aria-label', isWorldBookMultiSelectMode ? '退出多选' : '返回书架');
     const list = document.getElementById('world-book-detail-list-container');
-    list.innerHTML = matches.map(renderWorldBookEntry).join('');
+    const keyword = document.getElementById('world-book-detail-search-input').value.trim();
+    const same = wbDetail?.book === book.id && wbDetail.filter === worldBookDetailFilter && wbDetail.keyword === keyword;
+    const limit = same ? Math.max(WB_ENTRY_BATCH, wbDetail.shown) : WB_ENTRY_BATCH;
+    wbDetail = { book: book.id, keyword, filter: worldBookDetailFilter, matches, shown: 0, list };
+    removeWorldBookMore(list.parentElement);
+    list.replaceChildren();
+    appendWorldBookEntries(limit);
+    if (!same) resetWorldBookDetailScroll();
     const placeholder = document.getElementById('no-world-books-detail-placeholder');
     placeholder.hidden = matches.length > 0;
     placeholder.textContent = isFiltered ? '没有匹配的条目' : '这里还没有条目。';
     document.getElementById('wb-detail-select-btn').disabled = matches.length === 0;
     document.getElementById('world-book-detail-select-all-btn').disabled = matches.length === 0;
     updateWorldBookSelectCount();
+    finish?.({ total: allEntries.length, matches: matches.length, shown: wbDetail.shown });
+}
+
+function appendWorldBookEntries(limit = WB_ENTRY_BATCH) {
+    const { matches, list, shown } = wbDetail;
+    const rows = matches.slice(shown, shown + limit);
+    list.insertAdjacentHTML('beforeend', rows.map((entry, i) => renderWorldBookEntry(entry, shown + i)).join(''));
+    wbDetail.shown += rows.length;
+    if (wbDetail.shown < matches.length) {
+        addWorldBookMore(list.parentElement, '继续显示条目 · ' + wbDetail.shown + ' / ' + matches.length, () => {
+            const finish = window.OvoCrashWatch?.begin('条目分批', { shown: wbDetail.shown, total: matches.length });
+            const first = appendWorldBookEntries();
+            finish?.({ shown: wbDetail.shown });
+            return first;
+        });
+    }
+    return list.children[shown]?.querySelector('[data-open-entry]');
 }
 
 function worldBookEntryExcerpt(entry) {
@@ -325,6 +534,7 @@ function worldBookEntryExcerpt(entry) {
 function toggleWorldBookEntryPreview(entry, button) {
     const row = button.closest('.spell-entry');
     const open = !expandedWorldBookEntries.has(entry.id);
+    const finish = window.OvoCrashWatch?.begin(open ? '展开条目' : '收起条目', { chars: entry.content?.length || 0 });
     if (open) {
         expandedWorldBookEntries.add(entry.id);
         row.querySelector('.wb-entry-preview').innerHTML = worldBookEntryExcerpt(entry);
@@ -333,6 +543,7 @@ function toggleWorldBookEntryPreview(entry, button) {
     row.querySelector('.spell-body-wrap').inert = !open;
     button.setAttribute('aria-expanded', String(open));
     button.querySelector('.wb-entry-disclosure').firstChild.textContent = open ? '收起正文' : '查看正文';
+    finish?.({ expanded: expandedWorldBookEntries.size });
 }
 
 function renderWorldBookEntry(entry, index) {

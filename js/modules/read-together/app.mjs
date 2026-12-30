@@ -1,3 +1,6 @@
+export { openPdf } from './formats.mjs';
+export { convertOffice } from './office.mjs';
+import { createCompanion } from './companion.mjs';
 import * as library from './library.mjs';
 import { acceptedFiles, ebookPage, extension, importChoices, openDjvu, openEbook, openPdf, prepare } from './formats.mjs';
 import { getOnlineBook, getOnlineChapter, getWikiChapter, onlineBookId, searchBooks } from './sources.mjs';
@@ -43,6 +46,17 @@ let openRevision = 0;
 let readingStarted = 0;
 let queuedSeconds = 0;
 let scrollTimer;
+
+const co = createCompanion({ get, el, button, choiceControl, choiceRow, showDialog, report, page, scroller, reader, dialogs,
+    getSession: () => activeReader, savePosition, showPage, openBook });
+export const { chooseBook, memories, decorateInvite, editPrompt } = co;
+export async function fromChat(c, book) {
+    const data = await library.content(book.id);
+    if (!data) throw new Error('书架里已找不到这本书。');
+    if (currentChatId !== c.id || currentChatType !== 'private' || !get('chat-room-screen').classList.contains('active')) return;
+    selectedBook = { record: book, data, chatId: c.id };
+    switchScreen(readerId);
+}
 
 function el(tag, className, content) {
     const node = document.createElement(tag);
@@ -218,7 +232,7 @@ function confirmSelectedRemoval() {
     if (!selectedIds.size) return;
     const ids = [...selectedIds];
     const { root, contents, close } = showDialog('删除所选作品？', deleteSelected);
-    const detail = el('p', 'reading-status', `将从书架移除选中的 ${ids.length} 本作品，同时删除它们的本地内容、阅读进度和书签。`);
+    const detail = el('p', 'reading-status', `将从书架移除选中的 ${ids.length} 本作品，同时删除它们的本地内容、阅读进度、书签、批注和共读记录。`);
     const status = el('p', 'reading-status');
     status.setAttribute('role', 'status');
     const actions = el('div', 'reading-dialog-delete-actions');
@@ -259,6 +273,7 @@ async function refreshShelf() {
         if (revision !== libraryRevision) return;
         records = loaded;
         renderShelf();
+        void co.shelf(loaded);
         minutes();
         if (lastBookButton) {
             shelfScroller.scrollTop = shelfOffset;
@@ -271,6 +286,29 @@ async function refreshShelf() {
     }
 }
 
+// One history entry for the open reading stack. Returning dismisses only its top layer.
+let backKey = '', returning = false;
+function armBack() {
+    try {
+        backKey = 'reading-' + showDialog.serial;
+        history.pushState({ ...history.state, readingDialog: backKey }, '');
+    } catch { backKey = ''; }
+}
+window.addEventListener('popstate', event => {
+    if (!backKey || event.state?.readingDialog === backKey) return;
+    event.stopImmediatePropagation();
+    backKey = '';
+    if (returning) {
+        returning = false;
+        if (dialogs.some(d => d.open)) armBack();
+        return;
+    }
+    const opened = dialogs.filter(d => d.open);
+    const top = opened.at(-1);
+    if (top && !top.hasAttribute('aria-busy')) top.close();
+    if (opened.some(d => d.open)) armBack();
+}, true);
+
 function showDialog(title, trigger) {
     const root = el('dialog', 'reading-dialog');
     const header = el('header', 'reading-dialog-head');
@@ -278,7 +316,10 @@ function showDialog(title, trigger) {
     const heading = el('h2', null, title);
     heading.id = id;
     root.setAttribute('aria-labelledby', id);
-    const close = button('关闭', () => root.close());
+    const close = button('关闭', () => { if (!root.hasAttribute('aria-busy')) root.close(); });
+    root.addEventListener('cancel', event => {
+        if (root.hasAttribute('aria-busy')) event.preventDefault();
+    });
     header.append(heading, close);
     const contents = el('div');
     root.append(header, contents);
@@ -288,7 +329,17 @@ function showDialog(title, trigger) {
         if (i !== -1) dialogs.splice(i, 1);
         root.remove();
         const focus = trigger?.isConnected ? trigger : owner;
-        if (focus?.isConnected) focus.focus({ preventScroll: true });
+        const top = dialogs.findLast(d => d.open);
+        if (focus?.isConnected && (!top || top.contains(focus))) focus.focus({ preventScroll: true });
+        if (!top && backKey && history.state?.readingDialog === backKey) {
+            const expected = backKey;
+            setTimeout(() => {
+                if (!returning && backKey === expected && !dialogs.some(d => d.open) && history.state?.readingDialog === expected) {
+                    returning = true;
+                    history.back();
+                }
+            }, 0);
+        }
     }, { once: true });
     let outside = false;
     function onBackdrop(event) {
@@ -302,9 +353,59 @@ function showDialog(title, trigger) {
     document.body.append(root);
     dialogs.push(root);
     root.showModal();
+    if (!backKey && (trigger?.id?.startsWith('co-') || trigger?.closest?.('.co-card,.co-row') ||
+        trigger?.matches?.('.co-line,.co-row,.reading-choice'))) armBack();
     return { root, contents, close };
 }
 showDialog.serial = 0;
+
+function choiceRow(label, hint, selected, action) {
+    const option = button('', action);
+    option.className = 'reading-option';
+    option.setAttribute('aria-pressed', String(selected));
+    const copy = el('span', '', label);
+    if (hint) copy.append(el('small', '', hint));
+    const tick = el('span', 'reading-tick');
+    tick.setAttribute('aria-hidden', 'true');
+    option.append(copy, tick);
+    return option;
+}
+
+// All choice lists share the reader's modal stack, including lists inside the theme editor.
+function choiceControl(title, options, initial, onChange, trigger = el('button')) {
+    trigger.type = 'button';
+    trigger.className = 'reading-choice';
+    trigger.setAttribute('aria-haspopup', 'dialog');
+    trigger.setAttribute('aria-label', title);
+    trigger.addEventListener('click', open);
+    function set(value) {
+        trigger.value = value;
+        trigger.textContent = options.find(([key]) => key === value)?.[1] ?? value;
+        trigger.setAttribute('aria-description', trigger.textContent);
+    }
+    function open() {
+        const { root, contents } = showDialog(title, trigger);
+        root.classList.add('reading-sheet');
+        const parent = trigger.closest('.reading-shelf,.co-dialog,.co-studio');
+        if (parent) {
+            const source = parent.querySelector('.co-preview') || parent;
+            for (const prop of ['--co-paper','--co-ink','--co-accent','--co-desk']) {
+                root.style.setProperty(prop, source.style.getPropertyValue(prop));
+            }
+        }
+        for (const [value, label] of options) {
+            contents.append(choiceRow(label, '', trigger.value === value, () => {
+                root.close();
+                if (value === trigger.value) return;
+                set(value);
+                onChange(value);
+            }));
+        }
+        contents.querySelector('[aria-pressed=true]')?.focus();
+    }
+    set(initial);
+    return { trigger, set };
+}
 
 async function checkImportImages(pages, dialog) {
     for (const [index, page] of pages.entries()) {
@@ -487,10 +588,8 @@ export function onlineDialog(initialQuery, trigger) {
     }
     const { root, contents } = showDialog('在线搜书和漫画', trigger);
     const form = el('form');
-    const kind = el('select');
-    kind.setAttribute('aria-label', '作品类型');
-    kind.append(new Option('全部', 'all'), new Option('小说', 'book'), new Option('漫画', 'comic'));
-    kind.value = filter === 'comic' ? 'comic' : filter === 'book' ? 'book' : 'all';
+    const kind = choiceControl('作品类型', [['all','全部'], ['book','小说'], ['comic','漫画']],
+        filter === 'comic' || filter === 'book' ? filter : 'all', changeKind).trigger;
     const query = el('input');
     query.type = 'search';
     query.placeholder = '输入书名、作者或漫画名';
@@ -514,7 +613,7 @@ export function onlineDialog(initialQuery, trigger) {
     let search;
     let open;
     root.addEventListener('close', () => { search?.abort(); open?.abort(); }, { once: true });
-    kind.addEventListener('change', () => {
+    function changeKind() {
         if (query.value.trim()) {
             form.requestSubmit();
         } else {
@@ -525,7 +624,7 @@ export function onlineDialog(initialQuery, trigger) {
             results.inert = false;
             results.removeAttribute('aria-busy');
         }
-    });
+    }
     form.addEventListener('submit', async event => {
         event.preventDefault();
         const value = query.value.trim();
@@ -611,6 +710,7 @@ function readingTime(start) {
 function stopReader() {
     readingTime(false);
     savePosition();
+    co.stop();
     const previous = activeReader;
     displayRevision++;
     activeReader = null;
@@ -627,7 +727,7 @@ function stopReader() {
     selectedBook = null;
 }
 
-async function openBook(id, preview) {
+async function openBook(id, preview, chatId) {
     const revision = ++openRevision;
     const [record, data] = await Promise.all([library.book(id), library.content(id)]).catch(error => {
         report(error, get('reading-shelf-status'));
@@ -636,7 +736,7 @@ async function openBook(id, preview) {
     if (!record || !data || activeScreen !== shelfId || revision !== openRevision) return;
     shelfOffset = shelfScroller.scrollTop;
     lastBookButton = id;
-    selectedBook = { record, data, preview };
+    selectedBook = { record, data, preview, chatId };
     switchScreen(readerId);
 }
 
@@ -657,7 +757,8 @@ async function startReader(selected) {
             await session.ebook?.close();
             return;
         }
-        await showPage(session.index, record.offset || 0);
+        const start = await co.mount(session, selected.chatId);
+        if (activeReader === session) await showPage(start.position, start.offset);
     } catch (error) {
         if (activeReader === session) report(error);
     }
@@ -689,6 +790,9 @@ function savePosition() {
     const offset = Math.max(0, scrollRange > 0 ? Math.min(1, scroller.scrollTop / scrollRange) : 0);
     const fraction = data.chapters ? (scrollRange > 4 ? offset : 1) : 1;
     const change = { position: index, offset, lastRead: Date.now(), progress: Math.min(100, Math.round((index + fraction) / book.total * 100)) };
+    get('co-progress').value = change.progress;
+    session.offset = offset;
+    if (co.position(change)) return;
     Object.assign(book, change);
     library.changeBook(book.id, change).catch(error => report(error));
 }
@@ -701,6 +805,7 @@ async function showPage(index, offset = 0) {
     session.remote?.abort();
     session.render?.cancel();
     if (session.index !== index) savePosition();
+    co.pageLeaving();
     session.index = index;
     session.status = 'loading';
     setReaderControls(session);
@@ -793,6 +898,7 @@ async function showPage(index, offset = 0) {
         session.status = 'ready';
         scroller.scrollTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight) * offset;
         setReaderControls(session);
+        co.ready();
         if (!readingStarted) readingTime(true);
         savePosition();
     } catch (error) {
@@ -906,7 +1012,7 @@ function contentsDialog() {
     });
     const remove = button('从书架移除', () => {
         const confirmation = showDialog('移除这本书？', remove);
-        const detail = el('p', 'reading-status', `《${session.book.title}》的本地内容、进度和书签会被移除。`);
+        const detail = el('p', 'reading-status', `《${session.book.title}》的本地内容、进度、书签、批注和共读记录会被移除。`);
         const confirm = button('移除', async () => {
             confirm.disabled = true;
             try {
@@ -922,7 +1028,8 @@ function contentsDialog() {
 }
 
 shelfSearch.addEventListener('input', filterShelf);
-get('reading-sort').addEventListener('change', sortShelf);
+choiceControl('书架排序', [['recent','最近阅读'], ['added','添加时间'], ['progress','阅读进度']],
+    'recent', sortShelf, get('reading-sort'));
 selectMode.addEventListener('click', () => setSelectionMode(!selecting));
 selectAll.addEventListener('click', () => {
     const visible = bookTiles.filter(({ tile }) => !tile.hidden);
@@ -947,7 +1054,7 @@ get('reading-bookmark').addEventListener('click', async () => {
     const bookmarks = session.book.bookmarks;
     const existing = bookmarks.find(mark => mark.index === session.index);
     const next = existing ? bookmarks.filter(mark => mark !== existing)
-        : [...bookmarks, { index: session.index, offset: session.book.offset || 0 }];
+        : [...bookmarks, { index: session.index, offset: session.offset || 0 }];
     const control = get('reading-bookmark');
     control.disabled = true;
     try {
@@ -958,7 +1065,7 @@ get('reading-bookmark').addEventListener('click', async () => {
 });
 scroller.addEventListener('scroll', () => {
     clearTimeout(scrollTimer);
-    scrollTimer = setTimeout(savePosition, 180);
+    scrollTimer = setTimeout(() => { savePosition(); co.capture(); }, 180);
 }, { passive: true });
 document.addEventListener('visibilitychange', () => {
     if (activeReader) { readingTime(!document.hidden && activeReader.status === 'ready'); if (document.hidden) savePosition(); }

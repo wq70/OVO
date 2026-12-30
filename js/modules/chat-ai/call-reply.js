@@ -164,7 +164,8 @@ async function getCallReply(chat, callType, callContext, onStreamUpdate, options
     const historyContext = createOutboundHistoryContext(apiConfig);
     // 1. 构建 System Prompt
     const now = new Date();
-    const roleTime = chat.enableDynamicTimezone && chat.charTimezone ? getLocalTimeInTimezone(chat.charTimezone) : '';
+    const includeTime = window.OvoChatTime?.enabled(chat) !== false;
+    const roleTime = includeTime && chat.enableDynamicTimezone && chat.charTimezone ? getLocalTimeInTimezone(chat.charTimezone) : '';
     const deviceTime = `${now.getFullYear()}年${pad(now.getMonth() + 1)}月${pad(now.getDate())}日 ${pad(now.getHours())}:${pad(now.getMinutes())}`;
     const timeSentence = chat.enableDynamicTimezone && !roleTime
         ? '当地时间按人设与剧情判断。' : `现在是 ${roleTime || deviceTime}。`;
@@ -174,7 +175,7 @@ async function getCallReply(chat, callType, callContext, onStreamUpdate, options
 
     let systemPrompt = `你正在一个名为“404”的线上聊天软件中扮演一个角色，正在与${chat.myName}进行${callType === 'video' ? '视频' : '语音'}通话。请严格遵守以下规则：\n`;
     systemPrompt += `核心规则：\n`;
-    systemPrompt += `A. 当前时间：${timeSentence}你应知晓当前时间，但除非对话内容明确相关，否则不要主动提及或评论时间（例如，不要催促我睡觉）。\n`;
+    systemPrompt += includeTime ? `A. 当前时间：${timeSentence}你应知晓当前时间，但除非对话内容明确相关，否则不要主动提及或评论时间（例如，不要催促我睡觉）。\n` : window.OvoChatTime.guidance + '\n';
     if (!db.apiSettings || db.apiSettings.onlineRoleEnabled !== false) {
         systemPrompt += `B. 纯线上互动：这是一个完全虚拟的线上聊天。你扮演的角色和我之间没有任何线下关系。严禁提出任何关于线下见面、现实世界互动或转为其他非本平台联系方式的建议。你必须始终保持在线角色的身份。\n\n`;
     } else {

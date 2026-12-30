@@ -69,9 +69,13 @@
                                             <option value="speech-2.6-hd">speech-2.6-hd</option>
                                             <option value="speech-2.8-turbo">speech-2.8-turbo</option>
                                             <option value="speech-2.8-hd" selected>speech-2.8-hd (推荐)</option>
+                                            <option value="__custom__">自定义模型…</option>
                                         </select>
                                         <span class="kkt-arrow">›</span>
                                     </div>
+                                </div>
+                                <div class="tts-manual-row" id="minimax-tts-model-row" hidden>
+                                    <div class="kkt-item"><label class="kkt-item-label" for="minimax-tts-model-custom">自填模型名</label><div class="kkt-item-control"><input type="text" id="minimax-tts-model-custom" placeholder="填写完整模型名" autocomplete="off" spellcheck="false" autocapitalize="off"></div></div>
                                 </div>
                             </div>
 
@@ -87,12 +91,20 @@
                                     <label class="kkt-item-label" for="fish-model">语音模型</label>
                                     <div class="kkt-item-control">
                                         <select id="fish-model">
-                                            <option value="fish-audio/s2.1-pro-free">S2.1 Pro（免费版）</option>
+                                            <option value="s3-pro-free">S3 Pro（免费版，有使用限制）</option>
+                                            <option value="s3-pro">S3 Pro（付费）</option>
+                                            <option value="drama-3">Drama 3（情绪表演，付费）</option>
+                                            <option value="fish-audio/s2.1-pro-free" selected>S2.1 Pro（免费版）</option>
                                             <option value="fish-audio/s2.1-pro">S2.1 Pro（付费）</option>
                                             <option value="fish-audio/s2-pro">S2 Pro（付费）</option>
+                                            <option value="__custom__">自定义模型…</option>
                                         </select>
                                         <span class="kkt-arrow" aria-hidden="true">›</span>
                                     </div>
+                                </div>
+                                <div class="tts-manual-row" id="fish-model-row" hidden>
+                                    <div class="kkt-item"><label class="kkt-item-label" for="fish-model-custom">自填模型名</label><div class="kkt-item-control"><input type="text" id="fish-model-custom" placeholder="填写完整模型名" autocomplete="off" spellcheck="false" autocapitalize="off"></div></div>
+                                    <p class="api-field-tip tts-eleven-tip">请核对官方模型名。拼写错误可能按付费版 S3 Pro 计费。使用免费版建议直接从列表选择。</p>
                                 </div>
                                 <div class="kkt-item">
                                     <label class="kkt-item-label" for="fish-voice-id">默认音色</label>
@@ -105,7 +117,10 @@
 
                             <div id="elevenlabs-tts-config-wrap" class="tts-eleven-config" style="display:none;">
                                 <div class="kkt-item"><div class="kkt-item-label">API Key</div><div class="kkt-item-control"><input type="password" id="elevenlabs-api-key" autocomplete="new-password" placeholder="输入 ElevenLabs API Key"></div></div>
-                                <div class="kkt-item"><div class="kkt-item-label">语音模型</div><div class="kkt-item-control tts-eleven-control"><select id="elevenlabs-model"><option value="eleven_multilingual_v2">Multilingual v2（默认）</option><option value="eleven_flash_v2_5">Flash v2.5</option><option value="eleven_v4">Eleven v4</option><option value="eleven_v4_turbo">Eleven v4 Turbo</option><option value="eleven_v3">Eleven v3</option></select><button type="button" class="btn btn-small btn-neutral" id="elevenlabs-load-models">读取</button></div></div>
+                                <div class="kkt-item"><div class="kkt-item-label">语音模型</div><div class="kkt-item-control tts-eleven-control"><select id="elevenlabs-model"><option value="eleven_multilingual_v2">Multilingual v2（默认）</option><option value="eleven_flash_v2_5">Flash v2.5</option><option value="eleven_v4">Eleven v4</option><option value="eleven_v4_turbo">Eleven v4 Turbo</option><option value="eleven_v3">Eleven v3</option><option value="__custom__">自定义模型…</option></select><button type="button" class="btn btn-small btn-neutral" id="elevenlabs-load-models">读取</button></div></div>
+                                <div class="tts-manual-row" id="elevenlabs-model-row" hidden>
+                                    <div class="kkt-item"><label class="kkt-item-label" for="elevenlabs-model-custom">自填模型名</label><div class="kkt-item-control"><input type="text" id="elevenlabs-model-custom" placeholder="填写完整模型名" autocomplete="off" spellcheck="false" autocapitalize="off"></div></div>
+                                </div>
                                 <div class="kkt-item"><div class="kkt-item-label">默认音色</div><div class="kkt-item-control tts-eleven-control"><input type="text" id="elevenlabs-voice-id" autocomplete="off" placeholder="选择或填写 Voice ID"><button type="button" class="btn btn-small btn-secondary" id="elevenlabs-select-voice">选择</button></div></div>
                                 <p class="api-field-tip tts-eleven-tip">角色自定义音色优先；未选择时使用这里的默认音色。试听会消耗语音额度。</p>
                                 <div class="kkt-item"><label class="kkt-item-label" for="elevenlabs-tag-mode">语气标签</label><div class="kkt-item-control"><select id="elevenlabs-tag-mode"><option value="preset">预设标签（默认）</option><option value="custom">允许自定义标签</option></select></div></div>
@@ -116,12 +131,20 @@
 
                             <!-- 火山引擎 TTS 配置 -->
                             <div id="volcengine-tts-config-wrap" style="display:none;">
+                                <div class="kkt-item"><label class="kkt-item-label" for="volcengine-version">语音版本</label><div class="kkt-item-control"><select id="volcengine-version"><option value="legacy">豆包 2.0 及旧版</option><option value="3">豆包 3.0</option></select></div></div>
+                                <div id="volcengine-v3" hidden>
+                                    <div class="kkt-item"><label class="kkt-item-label" for="volcengine-v3-key">3.0 密钥</label><div class="kkt-item-control"><input type="password" id="volcengine-v3-key" placeholder="填写火山引擎 API Key" autocomplete="new-password"></div></div>
+                                    <div class="kkt-item"><label class="kkt-item-label" for="volcengine-v3-voice">3.0 默认音色</label><div class="kkt-item-control"><input type="text" id="volcengine-v3-voice" placeholder="填写 3.0 音色编号" autocomplete="off"></div></div>
+                                    <p class="api-field-tip tts-eleven-tip">使用豆包 3.0 官方服务，旧版音色不通用。可在聊天设置里选择方言，试听会消耗额度。</p>
+                                </div>
+                                <div id="volcengine-legacy">
                                 <div class="kkt-item"><div class="kkt-item-label">App ID</div><div class="kkt-item-control"><input type="text" id="volcengine-app-id" autocomplete="off" placeholder="输入 App ID"></div></div>
                                 <div class="kkt-item"><div class="kkt-item-label">Access Token</div><div class="kkt-item-control"><input type="password" id="volcengine-access-token" autocomplete="new-password" placeholder="输入 Access Token"></div></div>
                                 <div class="kkt-item"><div class="kkt-item-label">Resource ID</div><div class="kkt-item-control"><input type="text" id="volcengine-resource-id" autocomplete="off" placeholder="例如 seed-tts-2.0"></div></div>
                                 <div class="kkt-item"><div class="kkt-item-label">默认音色 ID</div><div class="kkt-item-control"><input type="text" id="volcengine-voice-type" autocomplete="off" placeholder="输入 voice_type"></div></div>
                                 <div class="kkt-item"><div class="kkt-item-label">接口地址</div><div class="kkt-item-control"><input type="text" id="volcengine-tts-url" autocomplete="off" placeholder="https://openspeech.bytedance.com/api/v3/tts/unidirectional"></div></div>
                                 <div class="kkt-item"><div class="kkt-item-label">音频格式</div><div class="kkt-item-control"><select id="volcengine-audio-format"><option value="mp3">MP3</option><option value="ogg_opus">Ogg/Opus</option><option value="pcm">PCM</option><option value="wav">WAV</option></select><span class="kkt-arrow">›</span></div></div>
+                                </div>
                                 <p class="api-field-tip" style="padding: 10px 15px 0;">角色单独设置的自定义音色优先；未填写时使用这里的默认音色 ID</p>
                             </div>
 
@@ -220,9 +243,13 @@
                                             <option value="speech-2.6-hd">speech-2.6-hd</option>
                                             <option value="speech-2.8-turbo">speech-2.8-turbo</option>
                                             <option value="speech-2.8-hd" selected>speech-2.8-hd (推荐)</option>
+                                            <option value="__custom__">自定义模型…</option>
                                         </select>
                                         <span class="kkt-arrow">›</span>
                                     </div>
+                                </div>
+                                <div class="tts-manual-row" id="minimax-user-tts-model-row" hidden>
+                                    <div class="kkt-item"><label class="kkt-item-label" for="minimax-user-tts-model-custom">自填模型名</label><div class="kkt-item-control"><input type="text" id="minimax-user-tts-model-custom" placeholder="填写完整模型名" autocomplete="off" spellcheck="false" autocapitalize="off"></div></div>
                                 </div>
                             </div>
 
@@ -238,12 +265,20 @@
                                     <label class="kkt-item-label" for="fish-user-model">语音模型</label>
                                     <div class="kkt-item-control">
                                         <select id="fish-user-model">
-                                            <option value="fish-audio/s2.1-pro-free">S2.1 Pro（免费版）</option>
+                                            <option value="s3-pro-free">S3 Pro（免费版，有使用限制）</option>
+                                            <option value="s3-pro">S3 Pro（付费）</option>
+                                            <option value="drama-3">Drama 3（情绪表演，付费）</option>
+                                            <option value="fish-audio/s2.1-pro-free" selected>S2.1 Pro（免费版）</option>
                                             <option value="fish-audio/s2.1-pro">S2.1 Pro（付费）</option>
                                             <option value="fish-audio/s2-pro">S2 Pro（付费）</option>
+                                            <option value="__custom__">自定义模型…</option>
                                         </select>
                                         <span class="kkt-arrow" aria-hidden="true">›</span>
                                     </div>
+                                </div>
+                                <div class="tts-manual-row" id="fish-user-model-row" hidden>
+                                    <div class="kkt-item"><label class="kkt-item-label" for="fish-user-model-custom">自填模型名</label><div class="kkt-item-control"><input type="text" id="fish-user-model-custom" placeholder="填写完整模型名" autocomplete="off" spellcheck="false" autocapitalize="off"></div></div>
+                                    <p class="api-field-tip tts-eleven-tip">请核对官方模型名。拼写错误可能按付费版 S3 Pro 计费。使用免费版建议直接从列表选择。</p>
                                 </div>
                                 <div class="kkt-item">
                                     <label class="kkt-item-label" for="fish-user-voice-id">默认音色</label>
@@ -256,7 +291,10 @@
 
                             <div id="elevenlabs-user-tts-config-wrap" class="tts-eleven-config" style="display:none;">
                                 <div class="kkt-item"><div class="kkt-item-label">API Key</div><div class="kkt-item-control"><input type="password" id="elevenlabs-user-api-key" autocomplete="new-password" placeholder="输入 ElevenLabs API Key"></div></div>
-                                <div class="kkt-item"><div class="kkt-item-label">语音模型</div><div class="kkt-item-control tts-eleven-control"><select id="elevenlabs-user-model"><option value="eleven_multilingual_v2">Multilingual v2（默认）</option><option value="eleven_flash_v2_5">Flash v2.5</option><option value="eleven_v4">Eleven v4</option><option value="eleven_v4_turbo">Eleven v4 Turbo</option><option value="eleven_v3">Eleven v3</option></select><button type="button" class="btn btn-small btn-neutral" id="elevenlabs-user-load-models">读取</button></div></div>
+                                <div class="kkt-item"><div class="kkt-item-label">语音模型</div><div class="kkt-item-control tts-eleven-control"><select id="elevenlabs-user-model"><option value="eleven_multilingual_v2">Multilingual v2（默认）</option><option value="eleven_flash_v2_5">Flash v2.5</option><option value="eleven_v4">Eleven v4</option><option value="eleven_v4_turbo">Eleven v4 Turbo</option><option value="eleven_v3">Eleven v3</option><option value="__custom__">自定义模型…</option></select><button type="button" class="btn btn-small btn-neutral" id="elevenlabs-user-load-models">读取</button></div></div>
+                                <div class="tts-manual-row" id="elevenlabs-user-model-row" hidden>
+                                    <div class="kkt-item"><label class="kkt-item-label" for="elevenlabs-user-model-custom">自填模型名</label><div class="kkt-item-control"><input type="text" id="elevenlabs-user-model-custom" placeholder="填写完整模型名" autocomplete="off" spellcheck="false" autocapitalize="off"></div></div>
+                                </div>
                                 <div class="kkt-item"><div class="kkt-item-label">默认音色</div><div class="kkt-item-control tts-eleven-control"><input type="text" id="elevenlabs-user-voice-id" autocomplete="off" placeholder="选择或填写 Voice ID"><button type="button" class="btn btn-small btn-secondary" id="elevenlabs-user-select-voice">选择</button></div></div>
                                 <p class="api-field-tip tts-eleven-tip">角色自定义音色优先；未选择时使用这里的默认音色。试听会消耗语音额度。</p>
                                 <div class="kkt-item"><label class="kkt-item-label" for="elevenlabs-user-tag-mode">语气标签</label><div class="kkt-item-control"><select id="elevenlabs-user-tag-mode"><option value="preset">预设标签（默认）</option><option value="custom">允许自定义标签</option></select></div></div>
@@ -266,12 +304,20 @@
                             </div>
 
                             <div id="volcengine-user-tts-config-wrap" style="display:none;">
+                                <div class="kkt-item"><label class="kkt-item-label" for="volcengine-user-version">语音版本</label><div class="kkt-item-control"><select id="volcengine-user-version"><option value="legacy">豆包 2.0 及旧版</option><option value="3">豆包 3.0</option></select></div></div>
+                                <div id="volcengine-user-v3" hidden>
+                                    <div class="kkt-item"><label class="kkt-item-label" for="volcengine-user-v3-key">3.0 密钥</label><div class="kkt-item-control"><input type="password" id="volcengine-user-v3-key" placeholder="填写火山引擎 API Key" autocomplete="new-password"></div></div>
+                                    <div class="kkt-item"><label class="kkt-item-label" for="volcengine-user-v3-voice">3.0 默认音色</label><div class="kkt-item-control"><input type="text" id="volcengine-user-v3-voice" placeholder="填写 3.0 音色编号" autocomplete="off"></div></div>
+                                    <p class="api-field-tip tts-eleven-tip">使用豆包 3.0 官方服务，旧版音色不通用。可在聊天设置里选择方言，试听会消耗额度。</p>
+                                </div>
+                                <div id="volcengine-user-legacy">
                                 <div class="kkt-item"><div class="kkt-item-label">App ID</div><div class="kkt-item-control"><input type="text" id="volcengine-user-app-id" autocomplete="off" placeholder="输入 App ID"></div></div>
                                 <div class="kkt-item"><div class="kkt-item-label">Access Token</div><div class="kkt-item-control"><input type="password" id="volcengine-user-access-token" autocomplete="new-password" placeholder="输入 Access Token"></div></div>
                                 <div class="kkt-item"><div class="kkt-item-label">Resource ID</div><div class="kkt-item-control"><input type="text" id="volcengine-user-resource-id" autocomplete="off" placeholder="例如 seed-tts-2.0"></div></div>
                                 <div class="kkt-item"><div class="kkt-item-label">默认音色 ID</div><div class="kkt-item-control"><input type="text" id="volcengine-user-voice-type" autocomplete="off" placeholder="输入 voice_type"></div></div>
                                 <div class="kkt-item"><div class="kkt-item-label">接口地址</div><div class="kkt-item-control"><input type="text" id="volcengine-user-tts-url" autocomplete="off" placeholder="https://openspeech.bytedance.com/api/v3/tts/unidirectional"></div></div>
                                 <div class="kkt-item"><div class="kkt-item-label">音频格式</div><div class="kkt-item-control"><select id="volcengine-user-audio-format"><option value="mp3">MP3</option><option value="ogg_opus">Ogg/Opus</option><option value="pcm">PCM</option><option value="wav">WAV</option></select><span class="kkt-arrow">›</span></div></div>
+                                </div>
                             </div>
                             
                             <div class="api-actions-row"><button type="button" class="btn btn-secondary" id="test-user-tts-btn">测试用户语音</button></div>

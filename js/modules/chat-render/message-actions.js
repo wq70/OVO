@@ -81,6 +81,18 @@ window.sendPayResponse = async function(msgId, action) {
 
 
 function addMessageBubble(message, targetChatId, targetChatType, replyNotices, deferSave = false) {
+    // 思考记录只允许显示，不能触发群转账、互动卡片或通知。
+    if (targetChatType === 'group' && (message.isThinking || /^\s*<think(?:ing)?>/i.test(message.content))) {
+        if (targetChatId === currentChatId && currentChatType === 'group' &&
+            document.getElementById('chat-room-screen')?.classList.contains('active')) {
+            const bubble = createMessageBubbleElement(message);
+            if (bubble) {
+                appendChatBubble(messageArea, bubble);
+                messageArea.scrollTop = messageArea.scrollHeight;
+            }
+        }
+        return;
+    }
     if (message.type === 'poll_action') return;
     if (window.PollSystem?.isNotice(message)) {
         const chat = (targetChatType === 'group' ? db.groups : db.characters).find(item => item.id === targetChatId);

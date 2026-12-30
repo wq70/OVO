@@ -105,6 +105,19 @@
                                     </div>
                                 </div>
                                 <div class="kkt-item">
+                                    <div class="kkt-item-label">
+                                        <label for="setting-char-chat-time">时间感知</label>
+                                        <p class="kkt-item-hint">单独设置优先。关闭后只按对话和剧情判断时间</p>
+                                    </div>
+                                    <div class="kkt-item-control">
+                                        <select id="setting-char-chat-time">
+                                            <option value="inherit">跟随全局</option>
+                                            <option value="on">单独开启</option>
+                                            <option value="off">单独关闭</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <div class="kkt-item">
                                     <div class="kkt-item-label"><label for="setting-char-enable-dynamic-timezone">开启动态时区提示词</label><p class="kkt-item-hint">让角色知道所在地现在几点</p></div>
                                     <div class="kkt-item-control"><label class="kkt-switch">
                                         <input type="checkbox" id="setting-char-enable-dynamic-timezone" aria-controls="chat-settings-character-timezone" data-chat-settings-disclosure>
@@ -203,6 +216,15 @@
                                     <div id="setting-char-sticker-groups-container"
                                         style="width:100%; max-height: 120px; overflow-y: auto; border: 1px solid var(--ovo-night-line, #eee); padding: 10px; border-radius: 8px;">
                                         <!-- JS populate -->
+                                    </div>
+                                </div>
+                                <div class="kkt-item">
+                                    <div class="kkt-item-label">表情包智能匹配</div>
+                                    <div class="kkt-item-control">
+                                        <label class="kkt-switch">
+                                            <input type="checkbox" id="setting-sticker-smart-match">
+                                            <span class="kkt-slider"></span>
+                                        </label>
                                     </div>
                                 </div>
                                 <div class="kkt-item">

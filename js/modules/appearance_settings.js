@@ -144,6 +144,18 @@ function renderAppearanceSettingsScreen() {
                 </div>
             </div>
 
+            <section class="appearance-section ovo-run-settings">
+                <div class="appearance-section-header">
+                    <h2 class="appearance-section-title"><label for="wb-motion-switch">世界书动态效果</label></h2>
+                    <label class="custom-css-switch">
+                        <input type="checkbox" id="wb-motion-switch" role="switch" aria-describedby="wb-motion-help">
+                        <span class="custom-css-switch-slider"></span>
+                    </label>
+                </div>
+                <p id="wb-motion-help">关闭后，花瓣、闪光、抽卡和翻书动画会停止。开启时仍遵循手机的减弱动态效果设置。</p>
+                <p id="wb-motion-status" role="status"></p>
+            </section>
+
             <!-- 预留区：壁纸设置 (未来添加) -->
             <div class="appearance-section" style="opacity: 0.5;">
                 <div class="appearance-section-header">
@@ -187,6 +199,7 @@ function renderAppearanceSettingsScreen() {
     `;
 
     screen.appendChild(inner);
+    setupWorldBookMotionSetting(inner);
 
     const items = inner.querySelectorAll('.appearance-thumbnail-item');
     items.forEach(item => {
@@ -246,6 +259,27 @@ function renderAppearanceSettingsScreen() {
         });
     }
 }
+
+function setupWorldBookMotionSetting(inner) {
+    const watch = window.OvoCrashWatch;
+    const motion = inner.querySelector('#wb-motion-switch');
+    function sync() {
+        motion.checked = !document.documentElement.hasAttribute('data-wb-still');
+    }
+    sync();
+    motion.disabled = !watch;
+    if (!watch) return;
+    motion.onchange = () => {
+        const saved = watch.setMotion(motion.checked);
+        sync();
+        inner.querySelector('#wb-motion-status').textContent = saved ? '' : '更改未保存，请检查浏览器存储权限。';
+    };
+    inner.addEventListener('ovo-watch-sync', sync);
+}
+
+window.addEventListener('ovo-crash-watch-change', () => {
+    document.querySelector('#appearance-settings-screen .appearance-settings-inner')?.dispatchEvent(new Event('ovo-watch-sync'));
+});
 
 (function initAppearanceSettings() {
     function injectWhenReady() {

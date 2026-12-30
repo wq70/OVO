@@ -28,6 +28,8 @@ function loadSettingsToSidebar() {
         remarkInput.value = remarkInput.defaultValue = e.remarkName ?? '';
         window.CharacterProfile?.loadSettings(e);
         
+        const chatTimeMode = document.getElementById('setting-char-chat-time');
+        if (chatTimeMode) chatTimeMode.value = ['on', 'off'].includes(e.chatTimeMode) ? e.chatTimeMode : 'inherit';
         const enableDynamicTimezoneEl = document.getElementById('setting-char-enable-dynamic-timezone');
         if (enableDynamicTimezoneEl) enableDynamicTimezoneEl.checked = e.enableDynamicTimezone || false;
 
@@ -494,9 +496,11 @@ function loadSettingsToSidebar() {
         if (window.PokeSystem) window.PokeSystem.ensureSettings(e);
         window.PollSystem?.loadSettings(e, 'private');
         window.MusicTogetherChat?.loadSettings(e);
+        window.OvoCoRead?.loadSettings(e);
         const reactionSetting = document.getElementById('setting-character-message-reactions');
         if (reactionSetting) reactionSetting.checked = e.characterMessageReactionsEnabled === true;
         window.OvoChatFiles?.loadSettings(e);
+        window.OvoLinks?.load(e);
         document.getElementById('setting-character-moments-post').checked = e.momentsPostEnabled === true;
         document.getElementById('setting-character-moments-reply').checked = e.momentsReplyEnabled === true;
         window.OvoChatForward?.loadSettings(e);
@@ -726,6 +730,8 @@ function loadSettingsToSidebar() {
 
         // 加载环境与天气增强设置
         const charWeatherEnabledEl = document.getElementById('setting-char-weather-enabled');
+        const hideWeatherLocationEl = document.getElementById('setting-weather-hide-location');
+        if (hideWeatherLocationEl) hideWeatherLocationEl.checked = e.weatherSettings?.hideLocation !== false;
         const charWeatherCityCont = document.getElementById('setting-char-weather-city-container');
         const charWeatherCityEl = document.getElementById('setting-char-weather-city');
         const userWeatherEnabledEl = document.getElementById('setting-user-weather-enabled');

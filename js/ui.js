@@ -899,9 +899,7 @@ function showPanel(type) {
         panelStickerArea.style.display = 'none';
         
         // 初始化功能面板的分页滑动
-        if (!document.querySelector('.function-swiper-wrapper')) {
-            setupFunctionPanelSwiper();
-        }
+        setupFunctionPanelSwiper();
 
         if (toggleExpansionBtn) toggleExpansionBtn.classList.add('rotate-45');
 
@@ -999,16 +997,29 @@ function setupPhoneScreen() {
 
 function setupFunctionPanelSwiper() {
     const panelArea = document.getElementById('panel-function-area');
-    const originalGrid = panelArea.querySelector('.expansion-grid');
-    if (!originalGrid) return; 
+    const originalGrid = panelArea.querySelector('.expansion-grid, .function-swiper-container');
+    if (!originalGrid || originalGrid.dataset.chatType === currentChatType) return;
 
-    // 获取所有 expansion-item
+    // 分页前移出私聊专属的生图按钮，群聊仍按原来的八格排列。复用原节点保留事件。
+    const studio = document.getElementById('chat-create-image');
+    if (studio) {
+        studio.hidden = currentChatType !== 'private';
+        if (studio.hidden) panelArea.append(studio);
+        else originalGrid.querySelector('#voice-message-btn').before(studio);
+    }
+    const readInvite = document.getElementById('co-invite-chat');
+    if (readInvite) {
+        readInvite.hidden = currentChatType !== 'private';
+        if (readInvite.hidden) panelArea.append(readInvite);
+        else originalGrid.querySelector('#poll-expansion-btn')?.before(readInvite);
+    }
     const items = Array.from(originalGrid.querySelectorAll('.expansion-item'));
     if (items.length === 0) return;
 
     // 创建新结构
     const swiperContainer = document.createElement('div');
     swiperContainer.className = 'function-swiper-container';
+    swiperContainer.dataset.chatType = currentChatType;
     
     const wrapper = document.createElement('div');
     wrapper.className = 'function-swiper-wrapper';

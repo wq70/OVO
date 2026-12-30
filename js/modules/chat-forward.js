@@ -140,11 +140,11 @@
     }
 
     const titleFor = card => card.owner && card.contact ? `${card.owner}与${card.contact}` : '聊天记录';
-    function contextText(message) {
+    function contextText(message, includeTime = true) {
         if (!isCard(message) || message.isWithdrawn) return '';
         const card = message.forwardedChat;
         const title = card.owner ? `${card.owner}转发了聊天记录` : '聊天记录已转发';
-        return `【${title}｜${titleFor(card)}】\n${asData(card.messages.map(({ speaker, text, time }) => ({ 发言人: speaker, 内容: text, 时间: time })))}`;
+        return `【${title}｜${titleFor(card)}】\n${asData(card.messages.map(({ speaker, text, time }) => ({ 发言人: speaker, 内容: text, 时间: includeTime ? time : undefined })))}`;
     }
 
     function element(tag, className = '', text) {

@@ -53,6 +53,13 @@
     color: var(--ovo-night-muted, #999);
 }
 
+.ovo-run-settings { padding: 18px 20px; font-size: 13px; color: var(--ovo-night-text, #303c4c); }
+.ovo-run-settings .appearance-section-header { align-items: center; padding: 0; margin-bottom: 6px; }
+.ovo-run-settings .custom-css-switch { flex: none; }
+.ovo-run-settings .custom-css-switch input:focus-visible + span { outline: 2px solid currentColor; outline-offset: 3px; }
+.ovo-run-settings p { font-size: 13px; line-height: 1.65; margin: 6px 0; color: var(--ovo-night-secondary, #586575); overflow-wrap: anywhere; }
+.ovo-run-settings [role="status"] { color: var(--ovo-night-accent, #325a91); }
+.ovo-run-settings [hidden], .ovo-run-settings p:empty { display: none !important; }
 /* 横向滚动的缩略图容器 */
 .appearance-thumbnail-container {
     display: flex;

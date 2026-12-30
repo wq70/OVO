@@ -30,6 +30,7 @@
                     <div class="reminder-tab-indicator" id="reminder-tab-indicator"></div>
                     <div class="reminder-tab active" data-tab="char">角色提醒</div>
                     <div class="reminder-tab" data-tab="user">我的提醒</div>
+                    <button type="button" class="reminder-tab" data-tab="shared">共同待办</button>
                 </div>
 
                 <!-- 3. 卡片瀑布流列表 -->
@@ -45,7 +46,7 @@
         </div>
 
         <!-- 新建提醒模态框 -->
-        <div id="reminder-form-modal" class="modal-overlay">
+        <dialog id="reminder-form-modal" aria-labelledby="reminder-form-title">
             <div class="reminder-form-sheet">
                 <h3 id="reminder-form-title">新建提醒</h3>
                 <div class="reminder-form-group">
@@ -66,6 +67,7 @@
                         <div class="reminder-type-option active" data-type="toUser">提醒我</div>
                         <div class="reminder-type-option" data-type="toSelf">TA的待办</div>
                         <div class="reminder-type-option" data-type="remindChar">提醒TA</div>
+                        <button type="button" class="reminder-type-option" data-type="shared">共同待办</button>
                     </div>
                 </div>
                 <div class="reminder-form-group">
@@ -77,12 +79,13 @@
                         <option value="monthly">每月</option>
                     </select>
                 </div>
+                <p id="reminder-error" role="alert"></p>
                 <div class="reminder-form-actions">
                     <button class="reminder-btn-cancel" id="reminder-form-cancel">取消</button>
                     <button class="reminder-btn-save" id="reminder-form-save">保存</button>
                 </div>
             </div>
-        </div>
+        </dialog>
 
         <!-- 头像识别结果弹窗（用户头像库） -->
         <div id="avatar-recognition-modal" class="ar-modal-overlay">

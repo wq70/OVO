@@ -1,5 +1,285 @@
 // --- 聊天辅助功能模块 ---
 
+// 私聊的三个入口共用一个草稿。临时照片只留在本次打开的窗口里。
+window.openChatImageStudio = function({ chat = imageChat(currentChatId, 'private'), message, trigger, closeViewer } = {}) {
+    const dialog = document.getElementById('chat-image-studio');
+    if (!dialog || dialog.open || dialog.dataset.busy || currentChatType !== 'private' || !chat || chat.id !== currentChatId) return;
+    if (message && (!chat.history.includes(message) || message.isWithdrawn || message.isNovelAiGenerating)) {
+        showToast('消息已变化或正在生图，请稍后再试');
+        return;
+    }
+    const target = message && (message.novelAiImageUrl || /^\[.*?发来的照片\/视频[：:]/.test(message.content)) ? message : null;
+    const displayed = target && currentChatImage(target);
+    const oldVersion = target?._imageVersions?.[chatImageIndex(target)];
+    const metadata = oldVersion ? oldVersion.metadata : target?.imageGenerationMeta;
+    const face = window.OvoFaceLock;
+    const draft = chatImageDraft(target, metadata);
+    if (message && !target) draft.prompt = chatImageDescription(message);
+    draft.images = Object.fromEntries(face.enabledReferences(chat, 'both').map(item => [item.subject, item.referenceImage]));
+    const id = key => dialog.querySelector('#studio-' + key);
+    const scroll = dialog.querySelector('.studio-scroll');
+    const fields = id('fields'), prompt = id('prompt'), service = id('provider'), feedback = id('feedback');
+    const labels = { self: '角色锁脸', user: '本人锁脸', both: '双人锁脸', other: '自由创作，不使用人物参考' };
+    const events = new AbortController();
+    const listen = (el, type, func, capture = false) => el?.addEventListener(type, func, { signal: events.signal, capture });
+    let selection, processing = false, task = null, started = false, saving = false, applied = false;
+    let output = null, preview = false, previousScroll = 0, fileOverlay;
+    const current = () => dialog.open && !events.signal.aborted;
+    const tell = (text = '', alert = false) => {
+        feedback.textContent = text;
+        feedback.dataset.alert = String(alert);
+    };
+    function refresh() {
+        const waiting = !!task;
+        fields.disabled = processing || waiting || saving;
+        fields.hidden = preview;
+        id('preview').hidden = !preview;
+        id('generate').hidden = preview || waiting;
+        id('return').hidden = preview || !output || waiting || processing;
+        id('download').hidden = id('send').hidden = !preview || waiting;
+        id('cancel').hidden = !waiting;
+        id('retry').disabled = id('edit').disabled = waiting || saving;
+        id('download').disabled = id('send').disabled = id('close').disabled = saving;
+        id('layout').hidden = draft.subject !== 'both';
+        for (const key of ['subject', 'layout', 'aspect']) {
+            for (const button of fields.querySelectorAll('[data-' + key + ']')) {
+                button.setAttribute('aria-pressed', String(button.dataset[key] === draft[key]));
+            }
+        }
+        for (const ref of fields.querySelectorAll('[data-ref]')) {
+            const key = ref.dataset.ref;
+            ref.hidden = !face.subjects(draft.subject).includes(key);
+            const image = ref.querySelector('img');
+            const source = !ref.hidden && draft.images[key];
+            image.hidden = !source;
+            if (!source) image.removeAttribute('src');
+            else if (image.getAttribute('src') !== source) image.src = source;
+            ref.querySelector('small').textContent = source ? '临时更换' : '上传';
+        }
+        const plan = face.studioPlan(chat, draft);
+        const status = id('status');
+        status.hidden = preview || waiting || processing;
+        status.dataset.tone = plan.tone || (plan.error ? 'error' : 'ready');
+        status.textContent = plan.error || (draft.subject === 'other' ? labels.other : '已启用' + labels[draft.subject]);
+        const providers = plan.providers?.map(engine => IMAGE_PROVIDERS[engine].label).join(' → ');
+        id('notice').textContent = (providers ? '本次服务顺序为 ' + providers + '。' : '') +
+            (draft.subject && draft.subject !== 'other' ? '生成时会把选中的参考图发给生图服务。临时更换仅本次有效。' : '') +
+            '生图可能收费，预览不会自动发送。';
+        id('generate').disabled = !!plan.error;
+    }
+    function showPreview(show) {
+        if (show && !preview) previousScroll = scroll.scrollTop;
+        preview = show;
+        refresh();
+        scroll.scrollTop = show ? 0 : previousScroll;
+        if (show) id('edit').focus({ preventScroll: true });
+        else prompt.focus({ preventScroll: true });
+    }
+    function cancelGeneration() {
+        if (!task) return;
+        task.abort();
+        task = null;
+        refresh();
+        tell(started ? '已取消等待，服务可能已接单。请先核对生成记录。' : '已取消排队。');
+    }
+    async function generate(repeat) {
+        if (!current() || task || processing || saving) return;
+        const request = repeat ? output.request : {
+            ...draft, images: { ...draft.images }, prompt: face.parsePrompt(prompt.value).prompt
+        };
+        const plan = face.studioPlan(chat, request, true);
+        if (plan.error) { tell(plan.error, true); return; }
+        if (!request.prompt) { prompt.focus(); tell('请填写画面描述', true); return; }
+        const { images, ...studio } = request;
+        const job = task = new AbortController();
+        started = false;
+        refresh();
+        tell('正在排队…');
+        id('cancel').focus({ preventScroll: true });
+        try {
+            const generated = await generateStudioImage(chat, target, plan, studio, job.signal, () => {
+                started = true;
+                tell('正在生成图片，请稍候…');
+            });
+            if (!current() || task !== job) return;
+            task = null;
+            output = { ...generated, request };
+            const { result } = output;
+            id('picture').src = result.originalImageUrl || result.imageUrl;
+            id('result').textContent = [labels[studio.subject], IMAGE_PROVIDERS[result.provider].label, result.size].filter(Boolean).join(' · ');
+            tell(result.temporary ? '这是临时链接，请尽快保存图片。' : '仅在这里预览，关闭前请保存或发送。');
+            showPreview(true);
+        } catch (error) {
+            if (!current() || task !== job) return;
+            task = null;
+            refresh();
+            tell(safeImageError(error) + (error.preflight ? '' : ' 请先核对生图记录，避免重复付费。'), true);
+        }
+    }
+
+    id('context').textContent = (chat.remarkName || chat.realName || chat.name || '私聊') + ' · ' +
+        (target ? (displayed ? '重画将保留旧版本' : '为原消息配图') : '仅在确认后发送');
+    id('send').textContent = target ? (displayed ? '应用到原图' : '放回原消息') : '发送到聊天';
+    prompt.value = draft.prompt;
+    service.replaceChildren(new Option('跟随当前设置', ''));
+    for (const key of getImageProviderOrder().filter(isImageProviderConfigured)) {
+        service.add(new Option(IMAGE_PROVIDERS[key].label, key));
+    }
+    if (draft.service && ![...service.options].some(option => option.value === draft.service)) draft.service = '';
+    service.value = draft.service;
+    listen(service, 'change', () => { draft.service = service.value; tell(); refresh(); });
+    listen(fields, 'click', event => {
+        const button = event.target.closest('button');
+        if (!button || fields.disabled) return;
+        if (button.dataset.ref) {
+            selection = button.dataset.ref;
+            id('upload').click();
+            return;
+        }
+        for (const key of ['subject', 'layout', 'aspect']) {
+            if (button.dataset[key]) draft[key] = button.dataset[key];
+        }
+        tell();
+        refresh();
+    });
+    listen(id('upload'), 'change', async event => {
+        const file = event.target.files?.[0], key = selection;
+        event.target.value = '';
+        if (!file || !key || processing) return;
+        processing = true;
+        refresh();
+        tell('正在处理参考图…');
+        try {
+            const data = await face.normalizeImage(file, events.signal);
+            if (!current()) return;
+            draft.images[key] = data;
+            tell('已更换本次参考图，私聊设置保持不变。');
+        } catch (error) {
+            if (current()) tell(safeImageError(error), true);
+        } finally {
+            processing = false;
+            if (current()) {
+                refresh();
+                fields.querySelector('[data-ref="' + key + '"]').focus({ preventScroll: true });
+            }
+        }
+    });
+    listen(id('generate'), 'click', () => generate(false));
+    listen(id('retry'), 'click', () => generate(true));
+    listen(id('edit'), 'click', () => { tell(); showPreview(false); });
+    listen(id('return'), 'click', () => { tell(); showPreview(true); });
+    listen(id('cancel'), 'click', cancelGeneration);
+    listen(id('send'), 'click', async () => {
+        if (saving || !output || task) return;
+        if (target && currentChatImage(target) !== displayed) { tell('原图已变化，请先保存本次图片。', true); return; }
+        saving = true;
+        refresh();
+        try {
+            await applyStudioImage(chat, target, output);
+            applied = true;
+            dialog.close();
+        } catch (error) { tell(safeImageError(error), true); }
+        finally { saving = false; if (current()) refresh(); }
+    });
+    listen(id('download'), 'click', async () => {
+        if (saving || !output || task) return;
+        saving = true;
+        refresh();
+        // 主屏幕版的保存文件面板原本挂在页面根部。将它放进当前对话框，避免被浏览器顶层挡住。
+        const observer = new MutationObserver(() => {
+            const panel = document.querySelector('body > div > [role="dialog"][aria-label="保存文件"]');
+            if (!panel || !current()) return;
+            fileOverlay = panel.parentElement;
+            panel.style.maxHeight = '100%';
+            panel.style.overflowY = 'auto';
+            fileOverlay.onclick = event => { if (event.target === fileOverlay) dismiss(); };
+            dialog.append(fileOverlay);
+            dialog.querySelector('.studio-sheet').inert = true;
+            panel.querySelector('button')?.focus();
+        });
+        observer.observe(document.body, { childList: true });
+        try {
+            const { result } = output;
+            const ok = await OvoFileDownload.saveImage(result.originalImageUrl || result.imageUrl, '图片创作_' + Date.now(), [output.preview]);
+            tell(ok ? '已发起保存，请在设备上确认。' : '未完成保存，可长按图片保存。', !ok);
+        } catch (error) { tell(safeImageError(error), true); }
+        finally {
+            observer.disconnect();
+            fileOverlay = null;
+            dialog.querySelector('.studio-sheet').inert = false;
+            saving = false;
+            refresh();
+            id('download').focus({ preventScroll: true });
+        }
+    });
+
+    const fit = () => {
+        const viewport = window.visualViewport;
+        dialog.style.setProperty('--studio-height', (viewport?.height || innerHeight) + 'px');
+        dialog.style.setProperty('--studio-top', (viewport?.offsetTop || 0) + 'px');
+    };
+    listen(window.visualViewport || window, 'resize', fit);
+    listen(window.visualViewport, 'scroll', fit);
+    const key = 'studio-' + Date.now();
+    let pushed = false, pressedOutside = false;
+    function dismiss() {
+        if (fileOverlay) { fileOverlay.querySelector('button:last-child')?.click(); return; }
+        if (saving) return;
+        if (task) { cancelGeneration(); return; }
+        dialog.close();
+    }
+    listen(id('close'), 'click', dismiss);
+    listen(dialog, 'cancel', event => { event.preventDefault(); dismiss(); });
+    listen(dialog, 'pointerdown', event => { pressedOutside = event.target === dialog; });
+    listen(dialog, 'click', event => {
+        event.stopPropagation();
+        if (pressedOutside && event.target === dialog) dismiss();
+        pressedOutside = false;
+    });
+    function finish() {
+        events.abort();
+        delete dialog.dataset.busy;
+        for (const image of dialog.querySelectorAll('img')) image.removeAttribute('src');
+        prompt.value = '';
+        output = null;
+        if (applied && closeViewer) { closeViewer(); return; }
+        const origin = trigger?.isConnected ? trigger : target && document.querySelector(
+            '#message-area [data-id="' + CSS.escape(target.id) + '"] .image-bubble img');
+        if (origin instanceof HTMLElement) {
+            if (origin.tabIndex < 0 && !origin.hasAttribute('tabindex')) {
+                origin.tabIndex = -1;
+                origin.addEventListener('blur', () => origin.removeAttribute('tabindex'), { once: true });
+            }
+            origin.focus({ preventScroll: true });
+        }
+    }
+    // 回退时只处理最上层。由预览打开时，消费本层的历史记录后才允许关闭父窗口。
+    listen(window, 'popstate', event => {
+        if (!pushed || event.state?.ovoImageStudio === key) return;
+        event.stopImmediatePropagation();
+        pushed = false;
+        if (!dialog.open) { finish(); return; }
+        dismiss();
+        if (dialog.open) push();
+    }, true);
+    function push() {
+        try { history.pushState({ ...history.state, ovoImageStudio: key }, ''); pushed = true; }
+        catch { pushed = false; }
+    }
+    listen(dialog, 'close', () => {
+        task?.abort();
+        if (pushed && history.state?.ovoImageStudio === key) history.back();
+        else finish();
+    });
+    tell();
+    refresh();
+    fit();
+    dialog.showModal();
+    dialog.dataset.busy = 'true';
+    scroll.scrollTop = 0;
+    push();
+};
+
 // 辅助功能
 function setupVoiceMessageSystem() {
     const voiceMessageBtn = document.getElementById('voice-message-btn');
@@ -27,7 +307,7 @@ function sendMyVoiceMessage(text) {
         if (!chat.history) chat.history = [];
 
         // --- 添加时间感知逻辑 ---
-        if (db.apiSettings && db.apiSettings.timePerceptionEnabled) {
+        if (db.apiSettings?.timePerceptionEnabled && window.OvoChatTime.enabled(chat)) {
             const now = new Date();
             const lastMessageTime = chat.lastUserMessageTimestamp;
             if (lastMessageTime) {
@@ -99,7 +379,7 @@ function sendMyPhotoVideo(text) {
         if (!chat.history) chat.history = [];
 
         // --- 添加时间感知逻辑 ---
-        if (db.apiSettings && db.apiSettings.timePerceptionEnabled) {
+        if (db.apiSettings?.timePerceptionEnabled && window.OvoChatTime.enabled(chat)) {
             const now = new Date();
             const lastMessageTime = chat.lastUserMessageTimestamp;
             if (lastMessageTime) {
@@ -212,7 +492,7 @@ async function sendImageForRecognition(base64Data) {
     if (!chat.history) chat.history = [];
 
     // --- 添加时间感知逻辑 ---
-    if (db.apiSettings && db.apiSettings.timePerceptionEnabled) {
+    if (db.apiSettings?.timePerceptionEnabled && window.OvoChatTime.enabled(chat)) {
         const now = new Date();
         const lastMessageTime = chat.lastUserMessageTimestamp;
         if (lastMessageTime) {
@@ -383,7 +663,7 @@ function sendMyTransfer(amount, remark) {
         if (!chat.history) chat.history = [];
 
         // --- 添加时间感知逻辑 ---
-        if (db.apiSettings && db.apiSettings.timePerceptionEnabled) {
+        if (db.apiSettings?.timePerceptionEnabled && window.OvoChatTime.enabled(chat)) {
             const now = new Date();
             const lastMessageTime = chat.lastUserMessageTimestamp;
             if (lastMessageTime) {
@@ -660,7 +940,7 @@ function sendMyGift(description) {
         if (!chat.history) chat.history = [];
 
         // --- 添加时间感知逻辑 ---
-        if (db.apiSettings && db.apiSettings.timePerceptionEnabled) {
+        if (db.apiSettings?.timePerceptionEnabled && window.OvoChatTime.enabled(chat)) {
             const now = new Date();
             const lastMessageTime = chat.lastUserMessageTimestamp;
             if (lastMessageTime) {
@@ -738,7 +1018,7 @@ function sendMyLocation(content, location, target = { id: currentChatId, type: c
         if (!chat.history) chat.history = [];
 
         // --- 添加时间感知逻辑 ---
-        if (db.apiSettings && db.apiSettings.timePerceptionEnabled) {
+        if (db.apiSettings?.timePerceptionEnabled && window.OvoChatTime.enabled(chat)) {
             const now = new Date();
             const lastMessageTime = chat.lastUserMessageTimestamp;
             if (lastMessageTime) {

@@ -98,6 +98,22 @@ window.OvoMessageReactions = (() => {
         }));
     }
 
+    // Keep the original numbering even if history changes before the cloud reply arrives.
+    function validReactionIds(ids) {
+        return Array.isArray(ids) && ids.length > 0 && ids.length <= recentMessageLimit
+            && ids.every(id => typeof id === 'string' && /^[a-zA-Z0-9_.:-]{1,128}$/.test(id))
+            && new Set(ids).size === ids.length;
+    }
+
+    function snapshotRound(round) {
+        const ids = round?.map(message => message.id);
+        return validReactionIds(ids) ? ids : undefined;
+    }
+
+    function restoreRound(ids) {
+        return validReactionIds(ids) ? ids.map(id => ({ id })) : null;
+    }
+
     function prompt(chat, round) {
         if (!round?.length) return '';
         const name = (chat.realName || chat.name || '').replace(/\s+/g, ' ').trim();
@@ -665,5 +681,5 @@ window.OvoMessageReactions = (() => {
         return true;
     }
 
-    return { decorate, openMenu, prepareRound, prompt, readReply, stageReply };
+    return { decorate, openMenu, prepareRound, snapshotRound, restoreRound, prompt, readReply, stageReply };
 })();

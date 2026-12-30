@@ -1380,7 +1380,7 @@ async function sendSticker(sticker) {
     if (!chat.history) chat.history = [];
 
     // --- 添加时间感知逻辑 ---
-    if (db.apiSettings && db.apiSettings.timePerceptionEnabled) {
+    if (db.apiSettings?.timePerceptionEnabled && window.OvoChatTime.enabled(chat)) {
         const now = new Date();
         const lastMessageTime = chat.lastUserMessageTimestamp;
         if (lastMessageTime) {

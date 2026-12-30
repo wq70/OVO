@@ -29,12 +29,24 @@
         }
     }
 
-    document.querySelectorAll('[data-expand-textarea]').forEach(button => {
-        button.addEventListener('click', () => {
+    const undo = document.getElementById('expanded-css-undo');
+    undo?.addEventListener('click', () => {
+        draft.focus();
+        draft.select();
+        if (!document.execCommand('insertText', false, source.value)) draft.value = source.value;
+    });
+    document.addEventListener('click', event => {
+            const button = event.target.closest('[data-expand-textarea]');
+            if (!button) return;
             if (dialog.open || returningThroughHistory) return;
             trigger = button;
             source = document.getElementById(button.dataset.expandTextarea);
-            title.textContent = source.labels[0].textContent.trim();
+            if (!source) return;
+            const css = source.id.endsWith('-css');
+            dialog.classList.toggle('ovo-css-full', css);
+            draft.spellcheck = !css;
+            if (undo) undo.hidden = !css;
+            title.textContent = source.labels?.[0]?.textContent.trim() || '全局 CSS';
             draft.value = source.value;
             draft.placeholder = source.placeholder;
             pressedBackdrop = false;
@@ -56,7 +68,6 @@
                     if (error.name !== 'SecurityError') throw error;
                 }
             }
-        });
     });
 
     document.getElementById('expanded-text-editor-apply').addEventListener('click', () => {

@@ -12,6 +12,7 @@ const MomentsPublishing = (() => {
     const selectedPostIds = new Set();
     const postChecks = new Map();
     const commentRequests = new Map();
+    const commentRewrites = new Map();
     const queuedUserComments = new Map();
     const pendingRolePosts = new Set();
     let returning = false;
@@ -784,13 +785,17 @@ const MomentsPublishing = (() => {
         if (textImage) description.scrollTop = 0;
     }
 
-    function showConfirmation(kind, trigger, postIds = []) {
+    function showConfirmation(kind, trigger, postIds = [], selection) {
         const isDraft = kind === 'draft';
-        confirmation = { kind, postIds };
+        confirmation = { kind, postIds, selection };
         el('confirm-title').textContent = isDraft ? '保留草稿？' : '删除动态？';
         let message = '删除后，这条动态会从列表移除。';
         if (isDraft) message = '下次打开「发动态」可以继续写。';
         if (kind === 'delete-selected') message = `确定删除已选的 ${postIds.length} 条动态吗？`;
+        if (kind === 'delete-comment') {
+            el('confirm-title').textContent = '删除这条评论？';
+            message = '只删除这条评论，动态和其他回复都会保留。删除后无法恢复。';
+        }
         el('confirm-text').textContent = message;
         el('confirm-discard').hidden = !isDraft;
         el('confirm-apply').textContent = isDraft ? '保留草稿' : '删除';
@@ -945,16 +950,22 @@ const MomentsPublishing = (() => {
             .map((comment, index) => [String(index + 1), { comment, name: resolve(comment) }]));
     }
 
-    function commentInstruction(character, publisher, publisherPersona, stickers, replyOnly) {
+    function commentInstruction(post, character, stickers, replyOnly, original) {
+        const publisher = postAuthor(post).name;
+        const publisherPersona = post.authorId === 'user'
+            ? db.myPersonaPresets?.find(preset => preset.id && preset.id === post.authorPersonaId)?.persona
+            : db.characters.find(item => characterActorId(item) === post.authorId)?.persona;
         const name = character.realName || characterIdentity(character).name;
         const fillNames = value => String(value || '').replace(/\{\{(char|user)\}\}/gi, (_, key) =>
             key.toLowerCase() === 'char' ? name : publisher).trim() || '（未填写）';
         const lines = [
             '【动态评论】',
-            name + '可以主动评论这条动态。可以只写文字、只发表情包，也可以一起发。',
+            name + (original ? '正在重说一条' + (original.replyTo ? '回复。' : '动态评论。') : '可以主动评论这条动态。')
+                + '可以只写文字、只发表情包，也可以一起发。',
             '',
             '表情包从「可用表情包」列表里选，填写对应编号，格式为 [表情包：编号]。',
-            '只输出方括号括起的评论列表，每项是一条评论。',
+            original ? '换一种自然的说法，不能照抄原文。只输出含一条新内容的字符串数组，不要解释或添加回复编号。'
+                : '只输出方括号括起的评论列表，每项是一条评论。',
             '',
             '示例：["这张拍得真好[表情包：12]"]',
             '',
@@ -964,7 +975,9 @@ const MomentsPublishing = (() => {
             '',
             stickerPrompt(stickers, character.stickerDescriptionEnabled)
         ];
-        if (character.momentsReplyEnabled === true) {
+        if (original) {
+            lines.push(original.replyTo ? '只回复原来的那条评论，不要更换回复对象。' : '只评论动态本身，不要回复其他评论。');
+        } else if (character.momentsReplyEnabled === true) {
             lines.push(
                 '',
                 '可以回复这条动态下已有的评论。如果有想接的话，本次最多选一条来回复。已经回复过的评论跳过。',
@@ -977,19 +990,11 @@ const MomentsPublishing = (() => {
         return lines.join('\n');
     }
 
-    async function generateComments(post, character, publisher, publisherPersona, signal, requestedIds) {
-        const actorId = characterActorId(character);
-        const replyOnly = Boolean(requestedIds) || post.authorId !== 'user';
-        const targets = replyContext(post, character, requestedIds);
-        if (replyOnly && !targets.size) return;
-        const stickers = availableStickers(character);
-        const instruction = commentInstruction(character, publisher, publisherPersona, stickers, replyOnly);
+    async function requestCommentTexts(post, character, signal, instruction, context, action) {
         const chatConfig = getApiConfigForFeature('chat', db.apiSettings, character);
         const config = getApiConfigForFeature('moments', chatConfig, character);
         if (!isApiConfigReady(config)) throw new Error('模型设置不完整');
         const media = commentMedia(post, config);
-        const context = targets.size ? '\n\n可回复的评论：\n' + Array.from(targets, ([id, { comment, name }]) =>
-            JSON.stringify({ 编号: id, 姓名: name, 正文: comment.text, 表情包: comment.sticker?.name })).join('\n') : '';
         const userContent = Array.isArray(media) ? [{ ...media[0], text: media[0].text + context }, ...media.slice(1)] : media + context;
         const body = {
             model: config.model,
@@ -997,23 +1002,41 @@ const MomentsPublishing = (() => {
             temperature: config.temperature ?? 0.85
         };
         const response = await fetchAiResponse(config, body, getApiConfigHeaders(config),
-            getApiConfigEndpoint(config, config.streamEnabled), false, { allowRoleFallback: false, signal }, { path: '朋友圈 › ' + (replyOnly ? '回复动态评论' : '生成动态评论'), chat: character, taskId: post.id });
+            getApiConfigEndpoint(config, config.streamEnabled), false, { allowRoleFallback: false, signal }, { path: '朋友圈 › ' + action, chat: character, taskId: post.id });
         signal.throwIfAborted();
         if (!response?.trim()) throw new Error('没有收到评论正文');
+        return readCommentTexts(response);
+    }
+
+    function commentContent(message, stickers) {
+        const tags = [...message.matchAll(/\[表情包[：:]\s*([^\]\r\n]+)\]/g)];
+        const sticker = tags.map(tag => stickers.get(tag[1].trim())).find(Boolean);
+        const text = message.replace(/\[(?:表情包|回复评论)[：:][^\]\r\n]*\]/g, '').trim();
+        return text || sticker ? { text, sticker } : null;
+    }
+
+    async function generateComments(post, character, signal, requestedIds) {
+        const actorId = characterActorId(character);
+        const replyOnly = Boolean(requestedIds) || post.authorId !== 'user';
+        const targets = replyContext(post, character, requestedIds);
+        if (replyOnly && !targets.size) return;
+        const stickers = availableStickers(character);
+        const instruction = commentInstruction(post, character, stickers, replyOnly);
+        const context = targets.size ? '\n\n可回复的评论：\n' + Array.from(targets, ([id, { comment, name }]) =>
+            JSON.stringify({ 编号: id, 姓名: name, 正文: comment.text, 表情包: comment.sticker?.name })).join('\n') : '';
+        const values = await requestCommentTexts(post, character, signal, instruction, context, replyOnly ? '回复动态评论' : '生成动态评论');
         const comments = [];
         let hasReply = false;
-        for (const value of readCommentTexts(response)) {
+        for (const value of values) {
             const reply = /^\[回复评论[：:]\s*([^\]\r\n]+)\]/.exec(value);
             const target = reply && targets.get(reply[1].trim());
             if ((reply && (!target || hasReply)) || (replyOnly && !target)) continue;
             const message = reply ? value.slice(reply[0].length) : value;
-            const tags = [...message.matchAll(/\[表情包[：:]\s*([^\]\r\n]+)\]/g)];
-            const sticker = tags.map(tag => stickers.get(tag[1].trim())).find(Boolean);
-            const text = message.replace(/\[(?:表情包|回复评论)[：:][^\]\r\n]*\]/g, '').trim();
-            if (!text && !sticker) continue;
+            const content = commentContent(message, stickers);
+            if (!content) continue;
             comments.push({
                 id: generateUUID(), authorId: actorId, authorSnapshot: characterIdentity(character),
-                text, sticker, replyTo: target?.comment.id, createdAt: Date.now()
+                ...content, replyTo: target?.comment.id, createdAt: Date.now()
             });
             if (target) hasReply = true;
         }
@@ -1082,12 +1105,8 @@ const MomentsPublishing = (() => {
         const { signal } = controller;
         commentRequests.set(post.id, controller);
         try {
-            const publisher = postAuthor(post).name;
-            const publisherPersona = post.authorId === 'user'
-                ? db.myPersonaPresets?.find(preset => preset.id && preset.id === post.authorPersonaId)?.persona
-                : db.characters.find(character => characterActorId(character) === post.authorId)?.persona;
             const results = await Promise.allSettled(characters.map(character =>
-                generateComments(post, character, publisher, publisherPersona, signal, requestedFor?.(character))));
+                generateComments(post, character, signal, requestedFor?.(character))));
             const failed = results.filter(result => result.status === 'rejected');
             if (!signal.aborted && failed.length && postList(db.moments).some(item => item?.id === post.id && !item.deletedAt)) {
                 showToast(failed.length + ' 个角色的评论未生成。');
@@ -1125,6 +1144,10 @@ const MomentsPublishing = (() => {
 
     function confirm(discard = false) {
         const { kind, postIds } = confirmation;
+        if (kind === 'delete-comment') {
+            deleteComment(confirmation.selection);
+            return;
+        }
         if (kind === 'delete' || kind === 'delete-selected') {
             const isBatch = kind === 'delete-selected';
             const ids = new Set(postIds);
@@ -1369,6 +1392,219 @@ const MomentsPublishing = (() => {
             (post.authorId === 'user' || post.audienceIds?.includes?.('user'));
     }
 
+    function commentKey(postId, commentId) {
+        return JSON.stringify([postId, commentId]);
+    }
+
+    function commentTrigger(postId, commentId) {
+        return el('feed').querySelector(`[data-post-id="${CSS.escape(postId)}"] [data-comment-id="${CSS.escape(commentId)}"]`);
+    }
+
+    function selectedComment(moments, { postId, original }) {
+        const post = postList(moments).find(item => item?.id === postId);
+        if (!canInteract(post)) return {};
+        const comment = liveComments(post).find(item => item.id === original.id && item.authorId === original.authorId);
+        return { post, comment };
+    }
+
+    function deleteComment(selection) {
+        const { postId, original } = selection;
+        let updated;
+        void store(current => {
+            const { post, comment } = selectedComment(current, selection);
+            if (!comment) return;
+            // Keep only the recipient identity when another reply still points here.
+            const hasReplies = liveComments(post).some(item => item.replyTo === comment.id);
+            const comments = post.comments.slice();
+            const index = comments.indexOf(comment);
+            if (hasReplies) {
+                const { id, authorId, authorPersonaId, authorSnapshot } = comment;
+                comments[index] = { id, authorId, authorPersonaId, authorSnapshot: { name: authorSnapshot?.name }, deletedAt: Date.now() };
+            } else comments.splice(index, 1);
+            updated = { ...post, comments };
+            current.posts = postList(current).map(item => item === post ? updated : item);
+        }, 'confirm-feedback', () => {
+            commentRewrites.get(commentKey(postId, original.id))?.abort();
+            closeWindows(2);
+            if (updated) refreshPostInteractions(updated);
+            else renderFeed();
+            showToast(updated ? '已删除这条评论。' : '这条评论已不存在。');
+        });
+    }
+
+    function rewriteContext(post, original) {
+        const describe = comment => ({ 正文: comment.text, 表情包: comment.sticker?.name });
+        const context = { 原内容: describe(original) };
+        if (original.replyTo) {
+            const parent = liveComments(post).find(item => item.id === original.replyTo);
+            context.回复对象 = parent ? {
+                姓名: feedAuthor(parent.authorId, parent.authorPersonaId, parent.authorSnapshot)?.name,
+                ...describe(parent)
+            } : '原评论已删除';
+        }
+        return '\n\n本次重说的内容：\n' + JSON.stringify(context);
+    }
+
+    function setRewriteStatus(selection, message = '') {
+        const { postId, original } = selection;
+        const pending = commentRewrites.has(commentKey(postId, original.id));
+        const row = commentTrigger(postId, original.id)?.closest('.moments-post-comment');
+        row?.classList.toggle('is-rewriting', pending);
+        const menu = dialogs.find(entry => entry.name === 'comment-menu');
+        if (menu?.selection?.postId === postId && menu.selection.original.id === original.id) {
+            const { comment } = selectedComment(db.moments, selection);
+            const name = row?.querySelector('.moments-post-person').textContent;
+            if (comment && name) {
+                el('comment-preview').textContent = name + '：' + (comment.text || '') + (comment.sticker ? ' [表情包]' : '');
+            }
+            const control = el('comment-rewrite');
+            control.textContent = pending ? '重说中…' : '重说';
+            control.disabled = pending;
+            feedback('comment-menu-feedback', message);
+        } else if (message) showToast(message);
+    }
+
+    async function rewriteComment(selection) {
+        const { postId, original } = selection;
+        const key = commentKey(postId, original.id);
+        if (busy || returning || original.authorId === 'user' || commentRewrites.has(key)) return;
+        const { post, comment } = selectedComment(db.moments, selection);
+        const character = audienceCharacters().find(item => characterActorId(item) === original.authorId);
+        if (!comment || !character || !post.audienceIds?.includes(original.authorId)) {
+            feedback('comment-menu-feedback', '找不到原评论、原角色或角色已无法查看这条动态。');
+            return;
+        }
+        const controller = new AbortController();
+        const { signal } = controller;
+        commentRewrites.set(key, controller);
+        closeWindows();
+        setRewriteStatus(selection);
+        let message = '';
+        try {
+            const stickers = availableStickers(character);
+            const instruction = commentInstruction(post, character, stickers, false, comment);
+            const values = await requestCommentTexts(post, character, signal, instruction, rewriteContext(post, comment), '重说动态评论');
+            const replacement = values.map(value => commentContent(value, stickers)).find(Boolean);
+            if (!replacement) throw new Error('没有收到有效的评论');
+            if (replacement.text === (comment.text || '') && replacement.sticker?.data === comment.sticker?.data) {
+                message = '这次内容和原来一样，可以再试一次。';
+                return;
+            }
+            let updated;
+            await updateStoredMoments(current => {
+                signal.throwIfAborted();
+                // Re-read inside the transaction so a late result cannot restore a deletion or overwrite a newer edit.
+                const { post: latest, comment: target } = selectedComment(current, selection);
+                if (!target || !db.characters.includes(character) || !latest.audienceIds?.includes(target.authorId)
+                    || target.replyTo !== comment.replyTo || target.text !== comment.text
+                    || target.sticker?.data !== comment.sticker?.data) return current;
+                const comments = latest.comments.map(item => item === target ? { ...item, ...replacement } : item);
+                updated = { ...latest, comments };
+                return { ...current, posts: postList(current).map(item => item === latest ? updated : item) };
+            });
+            if (updated) refreshPostInteractions(updated);
+            else message = '原评论或可见范围已变化，未替换。';
+        } catch (error) {
+            if (!signal.aborted) message = '重说失败，已保留原评论。请重试。';
+        } finally {
+            commentRewrites.delete(key);
+            setRewriteStatus(selection, message);
+        }
+    }
+
+    function openCommentMenu(row) {
+        if (busy || returning || dialogs.length || !row.isConnected || !el('manage-bar').hidden) return;
+        const trigger = row.querySelector('.moments-comment-reply');
+        if (!trigger) return;
+        const postId = row.closest('.moments-post').dataset.postId;
+        const post = postList(db.moments).find(item => item?.id === postId);
+        if (!canInteract(post)) return;
+        const original = liveComments(post).find(item => item.id === trigger.dataset.commentId);
+        if (!original) return;
+        const selection = { postId, original };
+        el('comment-preview').textContent = '';
+        el('comment-rewrite').hidden = original.authorId === 'user';
+        if (!openWindow('comment-menu', trigger)) return;
+        dialogs.at(-1).selection = selection;
+        setRewriteStatus(selection);
+        el('comment-preview').scrollTop = 0;
+    }
+
+    function setUpCommentMenu() {
+        const menu = element('dialog', 'moments-persona-dialog moments-publish-window moments-comment-menu');
+        menu.id = 'moments-comment-menu-window';
+        menu.setAttribute('aria-labelledby', 'moments-comment-menu-title');
+        menu.setAttribute('aria-describedby', 'moments-comment-preview');
+        menu.innerHTML = `<div class="moments-persona-panel">
+            <header class="moments-persona-header"><h2 id="moments-comment-menu-title">评论操作</h2></header>
+            <p id="moments-comment-preview"></p>
+            <p id="moments-comment-menu-feedback" class="moments-feedback" role="status" hidden></p>
+            <footer class="moments-confirm-actions">
+                <button type="button" data-moments-close autofocus>取消</button>
+                <button type="button" id="moments-comment-delete">删除</button>
+                <button type="button" id="moments-comment-rewrite" class="moments-action-primary">重说</button>
+            </footer>
+        </div>`;
+        el('screen').append(menu);
+        setUpWindow('comment-menu');
+        // A touch that started on a comment may end over a newly opened action.
+        // Only a fresh press inside this dialog can activate a button. Keyboard clicks have detail 0.
+        let menuPressed = false;
+        menu.addEventListener('pointerdown', () => { menuPressed = true; }, true);
+        menu.addEventListener('close', () => { menuPressed = false; });
+        menu.addEventListener('click', event => {
+            if (event.detail && !menuPressed) {
+                event.preventDefault();
+                event.stopImmediatePropagation();
+            }
+            menuPressed = false;
+        }, true);
+        el('comment-delete').addEventListener('click', event => {
+            showConfirmation('delete-comment', event.currentTarget, [], dialogs.at(-1).selection);
+        });
+        el('comment-rewrite').addEventListener('click', () => void rewriteComment(dialogs.at(-1).selection));
+
+        const feed = el('feed');
+        let press;
+        function cancelPress() {
+            clearTimeout(press?.timer);
+            press = null;
+        }
+        feed.addEventListener('pointerdown', event => {
+            cancelPress();
+            const row = event.target.closest('.moments-post-comment');
+            if (!row || !event.isPrimary || event.button !== 0) return;
+            const { pointerId, clientX, clientY } = event;
+            const timer = setTimeout(() => {
+                cancelPress();
+                openCommentMenu(row);
+            }, 500);
+            press = { pointerId, clientX, clientY, timer };
+        });
+        feed.addEventListener('pointermove', event => {
+            if (press && (press.pointerId !== event.pointerId ||
+                Math.hypot(event.clientX - press.clientX, event.clientY - press.clientY) > 10)) cancelPress();
+        });
+        for (const type of ['pointerup', 'pointercancel', 'pointerleave']) feed.addEventListener(type, cancelPress);
+        feed.closest('.moments-scroll').addEventListener('scroll', cancelPress, { passive: true });
+        window.addEventListener('blur', cancelPress);
+        feed.addEventListener('contextmenu', event => {
+            const row = event.target.closest('.moments-post-comment');
+            if (!row) return;
+            event.preventDefault();
+            if (event.pointerType !== 'touch') {
+                cancelPress();
+                openCommentMenu(row);
+            }
+        });
+        feed.addEventListener('keydown', event => {
+            const row = event.target.closest('.moments-post-comment');
+            if (!row || !(event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))) return;
+            event.preventDefault();
+            openCommentMenu(row);
+        });
+    }
+
     function commentForm(content, postId) {
         const form = element('form', 'moments-comment-form');
         const input = element('textarea');
@@ -1464,7 +1700,7 @@ const MomentsPublishing = (() => {
             const speaker = resolve(comment.authorId, comment.authorPersonaId, comment.authorSnapshot);
             const sticker = displayedMedia([{ ...comment.sticker, type: 'sticker' }])[0];
             if (!speaker || (!comment.text && !sticker)) continue;
-            const reply = comment.replyTo ? comments.find(item => item.id === comment.replyTo) : null;
+            const reply = comment.replyTo ? post.comments.find(item => item?.id === comment.replyTo) : null;
             const recipient = reply && resolve(reply.authorId, reply.authorPersonaId, reply.authorSnapshot);
             const row = element('div', 'moments-post-comment');
             row.append(element('span', 'moments-post-person', speaker.name));
@@ -1472,10 +1708,13 @@ const MomentsPublishing = (() => {
             row.append(document.createTextNode(`：${comment.text || ''}`));
             if (sticker) row.append(mediaImage(sticker));
             if (canInteract(post) && comment.id) {
+                row.title = '长按或右键打开评论操作';
+                row.classList.toggle('is-rewriting', commentRewrites.has(commentKey(post.id, comment.id)));
                 const replyButton = button('回复', () => openCommentForm(post, replyButton, comment.id, speaker.name));
                 replyButton.className = 'moments-comment-reply';
                 replyButton.dataset.commentId = comment.id;
                 replyButton.setAttribute('aria-label', '回复 ' + speaker.name + ' 的评论');
+                replyButton.setAttribute('aria-keyshortcuts', 'Shift+F10');
                 row.append(replyButton);
             }
             rows.append(row);
@@ -1510,7 +1749,10 @@ const MomentsPublishing = (() => {
         const content = card.querySelector('.moments-post-content');
         const focused = content.contains(document.activeElement) ? document.activeElement.dataset.commentId : '';
         renderPostInteractions(content, post, postAuthor(post));
-        if (focused) content.querySelector('[data-comment-id="' + CSS.escape(focused) + '"]')?.focus({ preventScroll: true });
+        const menu = dialogs.find(entry => entry.name === 'comment-menu');
+        const fallback = content.querySelector('.moments-post-comment-open');
+        if (menu?.selection.postId === post.id) menu.trigger = commentTrigger(post.id, menu.selection.original.id) || fallback;
+        if (focused) (commentTrigger(post.id, focused) || fallback)?.focus({ preventScroll: true });
     }
 
     function appendPostMedia(content, media) {
@@ -1603,6 +1845,7 @@ const MomentsPublishing = (() => {
 
     function init() {
         if (!el('camera-btn')) return;
+        setUpCommentMenu();
         for (const name of ['signature', 'cover', 'publish', 'audience', 'text-image', 'sticker', 'post-menu', 'confirm', 'image']) setUpWindow(name);
         if (history.state?.[historyKey]) {
             const state = { ...history.state };

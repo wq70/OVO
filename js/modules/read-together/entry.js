@@ -55,6 +55,9 @@
     });
 
     window.OVOReading = {
+        load() {
+            return app ||= loadApp().catch(error => { app = null; throw error; });
+        },
         onScreen(screen) {
             if (!app && screen !== shelf && screen !== reader) return;
             const opening = !app;

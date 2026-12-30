@@ -38,42 +38,10 @@
                                         </label>
                                     </div>
                                 </div>
-                                <div class="kkt-item">
-                                    <label class="kkt-item-label" for="setting-chat-forward-enabled">允许角色转发聊天记录</label>
-                                    <div class="kkt-item-control">
-                                        <label class="kkt-switch">
-                                            <input type="checkbox" id="setting-chat-forward-enabled">
-                                            <span class="kkt-slider"></span>
-                                        </label>
-                                    </div>
-                                </div>
-                                <div class="kkt-item">
-                                    <div class="kkt-item-label">与所在群聊记忆互通</div>
-                                    <div class="kkt-item-control">
-                                        <label class="kkt-switch">
-                                            <input type="checkbox" id="setting-sync-group-memory">
-                                            <span class="kkt-slider"></span>
-                                        </label>
-                                    </div>
-                                </div>
-                                <div id="setting-sync-group-list"
-                                    style="display:none; padding: 10px 15px; background-color: var(--ovo-night-surface, #f9f9f9); border-top: 1px solid var(--ovo-night-line, #f0f0f0); border-bottom: 1px solid var(--ovo-night-line, #f0f0f0);"></div>
-                                <div class="kkt-item" id="setting-group-memory-container" style="display: none;">
-                                    <div class="kkt-item-label">群聊聊天记录条数</div>
-                                    <div class="kkt-item-control">
-                                        <input type="number" id="setting-group-memory-history-count" value="20" min="1"
-                                            max="100" style="width:50px; text-align:right; border:none;"
-                                            title="从每个群聊读取的最近聊天记录条数">
-                                    </div>
-                                </div>
-                                <div class="kkt-item" id="setting-group-summary-container" style="display: none;">
-                                    <div class="kkt-item-label">群聊总结数量</div>
-                                    <div class="kkt-item-control">
-                                        <input type="number" id="setting-group-memory-summary-count" value="0" min="0"
-                                            max="50" style="width:50px; text-align:right; border:none;"
-                                            title="0表示读取全部已收藏的总结，大于0则只读取最近的N条">
-                                    </div>
-                                </div>
+                            </div>
+
+                            <!-- 回复与翻译 -->
+                            <div class="kkt-group">
                                 <div class="kkt-item">
                                     <div class="kkt-item-label">双语聊天模式</div>
                                     <div class="kkt-item-control">
@@ -136,15 +104,6 @@
                                         </label>
                                     </div>
                                 </div>
-                                <div class="kkt-item">
-                                    <div class="kkt-item-label">表情包智能匹配</div>
-                                    <div class="kkt-item-control">
-                                        <label class="kkt-switch">
-                                            <input type="checkbox" id="setting-sticker-smart-match">
-                                            <span class="kkt-slider"></span>
-                                        </label>
-                                    </div>
-                                </div>
                                 <div class="kkt-item" id="setting-reply-count-container" style="display: none;">
                                     <div class="kkt-item-label">回复条数范围</div>
                                     <div class="kkt-item-control" style="gap: 5px;">
@@ -155,58 +114,41 @@
                                             style="width:30px; text-align:center; border:none; background: rgba(0,0,0,0.05); border-radius: 4px;">
                                     </div>
                                 </div>
+                                <div class="kkt-item ovo-chat-choice" id="ovo-retry-setting">
+                                    <button type="button" class="ovo-choice-details" aria-haspopup="dialog" data-choice="reply-retry">
+                                        <span class="kkt-item-label">失败自动重回</span>
+                                        <small>网络异常或服务繁忙时自动重试</small>
+                                    </button>
+                                    <label class="kkt-switch"><input type="checkbox" role="switch" id="setting-reply-retry" aria-label="失败自动重回"><span class="kkt-slider"></span></label>
+                                </div>
+                            </div>
 
+                            <!-- 消息转发、文件与链接 -->
+                            <div class="kkt-group">
                                 <div class="kkt-item">
-                                    <div class="kkt-item-label">自动生成日记总结</div>
+                                    <label class="kkt-item-label" for="setting-chat-forward-enabled">允许角色转发聊天记录</label>
                                     <div class="kkt-item-control">
                                         <label class="kkt-switch">
-                                            <input type="checkbox" id="setting-auto-journal-enabled">
-                                            <span class="kkt-slider"></span>
-                                        </label>
-                                    </div>
-                                </div>
-                                <div class="kkt-item" id="setting-auto-journal-interval-container" style="display: none;">
-                                    <div class="kkt-item-label">自动总结间隔(条)</div>
-                                    <div class="kkt-item-control">
-                                        <input type="number" id="setting-auto-journal-interval" value="100" min="10"
-                                            style="width:60px; text-align:right; border:none; background: rgba(0,0,0,0.05); border-radius: 4px;">
-                                    </div>
-                                </div>
-                                <div class="kkt-item">
-                                    <div class="kkt-item-label">
-                                        <label for="setting-journal-auto-favorite">生成日记后自动收藏</label>
-                                        <p class="kkt-item-hint" id="setting-journal-auto-favorite-hint">日记模式会在后续聊天中读取已收藏的日记</p>
-                                    </div>
-                                    <div class="kkt-item-control">
-                                        <label class="kkt-switch">
-                                            <input type="checkbox" id="setting-journal-auto-favorite" aria-describedby="setting-journal-auto-favorite-hint">
+                                            <input type="checkbox" id="setting-chat-forward-enabled">
                                             <span class="kkt-slider"></span>
                                         </label>
                                     </div>
                                 </div>
                                 <div class="kkt-item">
-                                    <div class="kkt-item-label">长期记忆模式</div>
-                                    <div class="kkt-item-control">
-                                        <select id="setting-memory-mode" style="border:none; background:transparent; text-align:right;">
-                                            <option value="journal">日记模式</option>
-                                            <option value="table">表格模式</option>
-                                            <option value="vector">向量模式</option>
-                                        </select>
-                                        <span class="kkt-arrow">›</span>
-                                    </div>
+                                    <label class="kkt-item-label" for="setting-chat-files-enabled">文件互发<p class="kkt-item-hint">开启后可以一次发送多份文件，角色也可以主动发文件或回传修改版。</p></label>
+                                    <div class="kkt-item-control"><label class="kkt-switch"><input type="checkbox" id="setting-chat-files-enabled" aria-label="文件互发"><span class="kkt-slider"></span></label></div>
                                 </div>
-                                <div class="kkt-item">
-                                    <div class="kkt-item-label">向量记忆面板</div>
-                                    <div class="kkt-item-control">
-                                        <button type="button" id="setting-open-vector-memory-btn" class="btn btn-small btn-secondary" style="min-width: 132px;">打开向量记忆</button>
-                                    </div>
+                                <div class="kkt-item ovo-chat-choice" id="ovo-link-setting">
+                                    <button type="button" class="ovo-choice-details" aria-haspopup="dialog" data-choice="link-preview">
+                                        <span class="kkt-item-label">分享链接识别</span>
+                                        <small>读取公开网页，和角色聊聊分享的内容</small>
+                                    </button>
+                                    <label class="kkt-switch"><input type="checkbox" role="switch" id="setting-link-preview" aria-label="分享链接识别"><span class="kkt-slider"></span></label>
                                 </div>
-                                <div class="kkt-item">
-                                    <div class="kkt-item-label">结构化记忆面板</div>
-                                    <div class="kkt-item-control">
-                                        <button type="button" id="setting-open-memory-table-btn" class="btn btn-small btn-secondary" style="min-width: 132px;">打开结构记忆</button>
-                                    </div>
-                                </div>
+                            </div>
+
+                            <!-- 消息互动 -->
+                            <div class="kkt-group">
                                 <div class="kkt-item">
                                     <label class="kkt-item-label" for="setting-character-message-reactions">允许角色给消息表态<span class="kkt-item-hint">开启后，角色可以在正常回复时给消息加表情。</span></label>
                                     <div class="kkt-item-control">
@@ -271,6 +213,115 @@
                                         <div class="kkt-item-control"><label class="kkt-switch"><input type="checkbox" id="setting-poke-context"><span class="kkt-slider"></span></label></div>
                                     </div>
                                 </div>
+                            </div>
+                            <div class="kkt-group ovo-poll-settings" style="margin-top:15px;">
+                                <div class="kkt-item">
+                                    <div class="kkt-item-label">投票互动<p class="kkt-item-hint">在聊天拓展中发起投票，和角色一起做选择</p></div>
+                                    <div class="kkt-item-control"><label class="kkt-switch"><input type="checkbox" id="setting-poll-enabled" aria-label="启用投票互动"><span class="kkt-slider"></span></label></div>
+                                </div>
+                                <div id="setting-poll-options" hidden>
+                                    <div class="kkt-item">
+                                        <div class="kkt-item-label">角色主动发起<p class="kkt-item-hint">角色可以偶尔发起投票；关闭时仍可参与已有投票</p></div>
+                                        <div class="kkt-item-control"><label class="kkt-switch"><input type="checkbox" id="setting-poll-proactive" aria-label="允许角色主动发起投票"><span class="kkt-slider"></span></label></div>
+                                    </div>
+                                    <div class="kkt-item"><p class="kkt-item-hint">仅对当前聊天生效。点击选项不会额外触发回复，角色在正常回复时参与。</p></div>
+                                </div>
+                            </div>
+                            <div class="kkt-group" style="margin-top:15px;">
+                                <div class="kkt-item">
+                                    <label class="kkt-item-label" for="setting-character-moments-post">允许角色主动发动态<p class="kkt-item-hint">在私聊回复时，可以把内容发到动态页。</p></label>
+                                    <div class="kkt-item-control"><label class="kkt-switch"><input type="checkbox" id="setting-character-moments-post"><span class="kkt-slider"></span></label></div>
+                                </div>
+                                <div class="kkt-item">
+                                    <label class="kkt-item-label" for="setting-character-moments-reply">允许角色回复评论<p class="kkt-item-hint">每轮最多接一条评论，角色收到角色的回复后不会自动开始下一轮。</p></label>
+                                    <div class="kkt-item-control"><label class="kkt-switch"><input type="checkbox" id="setting-character-moments-reply"><span class="kkt-slider"></span></label></div>
+                                </div>
+                            </div>
+
+                            <!-- 聊天记忆 -->
+                            <div class="kkt-group">
+                                <div class="kkt-item">
+                                    <div class="kkt-item-label">与所在群聊记忆互通</div>
+                                    <div class="kkt-item-control">
+                                        <label class="kkt-switch">
+                                            <input type="checkbox" id="setting-sync-group-memory">
+                                            <span class="kkt-slider"></span>
+                                        </label>
+                                    </div>
+                                </div>
+                                <div id="setting-sync-group-list"
+                                    style="display:none; padding: 10px 15px; background-color: var(--ovo-night-surface, #f9f9f9); border-top: 1px solid var(--ovo-night-line, #f0f0f0); border-bottom: 1px solid var(--ovo-night-line, #f0f0f0);"></div>
+                                <div class="kkt-item" id="setting-group-memory-container" style="display: none;">
+                                    <div class="kkt-item-label">群聊聊天记录条数</div>
+                                    <div class="kkt-item-control">
+                                        <input type="number" id="setting-group-memory-history-count" value="20" min="1"
+                                            max="100" style="width:50px; text-align:right; border:none;"
+                                            title="从每个群聊读取的最近聊天记录条数">
+                                    </div>
+                                </div>
+                                <div class="kkt-item" id="setting-group-summary-container" style="display: none;">
+                                    <div class="kkt-item-label">群聊总结数量</div>
+                                    <div class="kkt-item-control">
+                                        <input type="number" id="setting-group-memory-summary-count" value="0" min="0"
+                                            max="50" style="width:50px; text-align:right; border:none;"
+                                            title="0表示读取全部已收藏的总结，大于0则只读取最近的N条">
+                                    </div>
+                                </div>
+                                <div class="kkt-item">
+                                    <div class="kkt-item-label">长期记忆模式</div>
+                                    <div class="kkt-item-control">
+                                        <select id="setting-memory-mode" style="border:none; background:transparent; text-align:right;">
+                                            <option value="journal">日记模式</option>
+                                            <option value="table">表格模式</option>
+                                            <option value="vector">向量模式</option>
+                                        </select>
+                                        <span class="kkt-arrow">›</span>
+                                    </div>
+                                </div>
+                                <div class="kkt-item">
+                                    <div class="kkt-item-label">向量记忆面板</div>
+                                    <div class="kkt-item-control">
+                                        <button type="button" id="setting-open-vector-memory-btn" class="btn btn-small btn-secondary" style="min-width: 132px;">打开向量记忆</button>
+                                    </div>
+                                </div>
+                                <div class="kkt-item">
+                                    <div class="kkt-item-label">结构化记忆面板</div>
+                                    <div class="kkt-item-control">
+                                        <button type="button" id="setting-open-memory-table-btn" class="btn btn-small btn-secondary" style="min-width: 132px;">打开结构记忆</button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- 日记总结 -->
+                            <div class="kkt-group">
+                                <div class="kkt-item">
+                                    <div class="kkt-item-label">自动生成日记总结</div>
+                                    <div class="kkt-item-control">
+                                        <label class="kkt-switch">
+                                            <input type="checkbox" id="setting-auto-journal-enabled">
+                                            <span class="kkt-slider"></span>
+                                        </label>
+                                    </div>
+                                </div>
+                                <div class="kkt-item" id="setting-auto-journal-interval-container" style="display: none;">
+                                    <div class="kkt-item-label">自动总结间隔(条)</div>
+                                    <div class="kkt-item-control">
+                                        <input type="number" id="setting-auto-journal-interval" value="100" min="10"
+                                            style="width:60px; text-align:right; border:none; background: rgba(0,0,0,0.05); border-radius: 4px;">
+                                    </div>
+                                </div>
+                                <div class="kkt-item">
+                                    <div class="kkt-item-label">
+                                        <label for="setting-journal-auto-favorite">生成日记后自动收藏</label>
+                                        <p class="kkt-item-hint" id="setting-journal-auto-favorite-hint">日记模式会在后续聊天中读取已收藏的日记</p>
+                                    </div>
+                                    <div class="kkt-item-control">
+                                        <label class="kkt-switch">
+                                            <input type="checkbox" id="setting-journal-auto-favorite" aria-describedby="setting-journal-auto-favorite-hint">
+                                            <span class="kkt-slider"></span>
+                                        </label>
+                                    </div>
+                                </div>
                                 <div class="kkt-item">
                                     <div class="kkt-item-label">自动总结进度</div>
                                     <div class="kkt-item-control">
@@ -312,6 +363,10 @@
                                         </label>
                                     </div>
                                 </div>
+                            </div>
+
+                            <!-- 消息收藏 -->
+                            <div class="kkt-group">
                                 <div class="kkt-item">
                                     <div class="kkt-item-label">角色自主收藏</div>
                                     <div class="kkt-item-control">
@@ -650,5 +705,3 @@
                                     开启后，通话因闪退、退后台或刷新等非正常挂断中断时，仍会自动保存通话记录并生成总结。
                                 </div>
                             </div>
-
-                            <!-- 小剧场设置 -->

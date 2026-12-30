@@ -1,0 +1,68 @@
+.ovo-link-bubble { max-width: min(72vw, 330px); }
+.ovo-link-preview { width:min(62vw,280px); max-width:100%; overflow-wrap:anywhere; text-align:left; }
+.ovo-link-preview p { margin:0 0 8px; white-space:pre-wrap; }
+.ovo-link-paper { display:flex; flex-direction:column; border:1px solid #84949d36; background:var(--ovo-night-card,#fff); color:var(--ovo-night-text,#25343c); border-radius:14px; overflow:hidden; cursor:pointer; }
+.ovo-link-paper img { width:100%; max-height:185px; object-fit:cover; }
+.ovo-link-paper > div { display:grid; gap:6px; padding:12px; }
+.ovo-link-paper strong,.ovo-link-paper span,.ovo-link-paper small { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; line-height:1.45; }
+.ovo-link-paper span { font-size:13px; -webkit-line-clamp:3; opacity:.78; }
+.ovo-link-paper small { font-size:12px; opacity:.7; }
+.ovo-link-paper button { background:transparent; color:inherit; font-size:13px; border:0; padding:6px 0 2px; text-align:left; cursor:pointer; }
+/* Each setting has its own hit target and a switch that cannot collapse. */
+.kkt-item.ovo-chat-choice { gap: 14px; padding: 12px 15px; }
+.ovo-choice-details {
+    flex: 1; min-width: 0; display: grid; gap: 3px; min-height: 44px; align-content: center;
+    color: var(--settings-ink); font: inherit; text-align: left; background: none; padding: 0; border: 0; cursor: pointer;
+}
+.ovo-choice-details small, #ovo-choice-dialog small {
+    display: block; color: var(--settings-muted); font-size: calc(12px * var(--app-font-scale, 1));
+    line-height: 1.55; font-weight: 400; overflow-wrap: anywhere;
+}
+.ovo-choice-details.is-enabled small { color: var(--settings-selected); }
+.ovo-chat-choice .kkt-switch { flex: 0 0 44px; }
+.ovo-chat-choice .kkt-switch input { position: absolute; inset: -10px 0; width: 44px; height: 44px; margin: 0; }
+.ovo-chat-choice input:focus-visible + .kkt-slider { outline: 2px solid var(--settings-selected); outline-offset: 3px; }
+#ovo-choice-dialog {
+    margin: auto; width: min(400px, 100% - 28px); max-height: min(88dvh, 690px);
+    font-size: calc(14px * var(--app-font-scale, 1)); text-align: left; overflow-wrap: anywhere;
+}
+#ovo-choice-dialog h2:focus { outline: none; }
+#ovo-choice-dialog .settings-dialog-body { padding: 16px 18px; }
+#ovo-choice-dialog .settings-dialog-footer .btn { flex: 1; min-width: 0; padding: 9px 5px; min-height: 44px; }
+#ovo-choice-dialog [data-plain] + .btn { flex: 1.25; }
+#ovo-choice-dialog [data-cancel]:has(+ [data-plain]) { flex: .7; }
+#ovo-choice-dialog .btn-primary { background: var(--settings-selected); color: var(--ovo-night-page,#fff); }
+.ovo-privacy { display: grid; gap: 10px; }
+.ovo-privacy p, .ovo-choice-note {
+    color: var(--settings-muted); font-size: calc(13px * var(--app-font-scale, 1)); line-height: 1.65; margin: 0;
+}
+.ovo-privacy b, .ovo-choice-note b { color: var(--settings-ink); margin-right: 7px; }
+.ovo-mode-pick { border: none; padding: 0; margin: 16px 0 10px; min-width: 0; display: grid; gap: 8px; }
+.ovo-mode-pick legend { padding: 0 0 8px; font-weight: 600; }
+.ovo-mode-pick label, .ovo-video-choice { display: flex; gap: 10px; padding: 10px 12px; align-items: center; cursor: pointer; }
+.ovo-mode-pick label { border-radius: 12px; border: 1px solid var(--settings-line); }
+.ovo-mode-pick label:has(:checked) { background: var(--settings-tint); border-color: var(--settings-selected); }
+.ovo-video-choice { padding-bottom: 0; align-items: flex-start; }
+.ovo-mode-pick input, .ovo-video-choice input {
+    margin: 0; width: 17px; height: 17px; flex: none; accent-color: var(--settings-selected);
+}
+.ovo-video-choice input { margin-top: 3px; }
+.ovo-step-row {
+    display: flex; gap: 10px; flex-wrap: wrap; justify-content: space-between; align-items: center;
+    padding: 5px 0 14px;
+}
+.ovo-step-row + .ovo-step-row { border-top: 1px solid var(--settings-line); padding-top: 14px; }
+.ovo-stepper { display: flex; align-items: center; background: var(--settings-tint); border-radius: 12px; }
+.ovo-stepper button, .ovo-stepper input {
+    box-sizing: border-box; padding: 0; min-height: 42px; width: 42px; border: none; background: none;
+    border-radius: 10px; font-size: 20px; color: var(--settings-selected); text-align: center; cursor: pointer;
+}
+.ovo-stepper button:disabled { opacity: .35; cursor: default; }
+.ovo-stepper input { color: var(--settings-ink); font-size: 16px; font-weight: 600; appearance: textfield; cursor: text; }
+.ovo-stepper input::-webkit-inner-spin-button, .ovo-stepper input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+.ovo-step-error { color: var(--ovo-night-danger,#b33142); margin: 0 0 8px; }
+.ovo-step-error:empty { display: none; }
+.ovo-step-row ~ .ovo-choice-note, .ovo-link-destination {
+    background: var(--settings-tint); padding: 11px 12px; border-radius: 12px;
+}
+.ovo-link-destination { margin-bottom: 12px; text-align: center; color: var(--settings-selected); font-weight: 600; }

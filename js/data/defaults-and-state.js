@@ -214,8 +214,8 @@ const DEFAULT_COT_PRESETS = [
 ];
 
 const globalSettingKeys = [
-    'apiSettings', 'summaryApiSettings', 'backgroundApiSettings', 'supplementPersonaApiSettings', 'peekApiSettings', 'vectorApiSettings', 'apiNodes', 'apiNodeRoutes', 'imageRecognitionEnabled', 'imageRecognitionApiSettings', 'stickerRecognitionApiSettings', 'wallpaper', 'globalChatWallpaper', 'globalCallWallpaper', 'wallpaperAppearance', 'homeScreenMode', 'fontUrl', 'localFontName', 'customIcons', 'customAppNames', 'namePresets',
-    'apiPresets', 'summaryApiPresets', 'backgroundApiPresets', 'supplementPersonaApiPresets', 'peekApiPresets', 'vectorApiPresets', 'imageRecognitionApiPresets', 'stickerRecognitionApiPresets', 'bubbleCssPresets', 'chatAppearancePresets', 'beautyRoomPresets', 'myPersonaPresets', 'globalCss',
+    'apiSettings', 'summaryApiSettings', 'backgroundApiSettings', 'supplementPersonaApiSettings', 'relationshipReviewApiSettings', 'relationshipGenerationApiSettings', 'peekApiSettings', 'vectorApiSettings', 'apiNodes', 'apiNodeRoutes', 'imageRecognitionEnabled', 'imageRecognitionApiSettings', 'stickerRecognitionApiSettings', 'wallpaper', 'globalChatWallpaper', 'globalCallWallpaper', 'wallpaperAppearance', 'homeScreenMode', 'fontUrl', 'localFontName', 'customIcons', 'customAppNames', 'namePresets',
+    'apiPresets', 'summaryApiPresets', 'backgroundApiPresets', 'supplementPersonaApiPresets', 'relationshipReviewApiPresets', 'relationshipGenerationApiPresets', 'peekApiPresets', 'vectorApiPresets', 'imageRecognitionApiPresets', 'stickerRecognitionApiPresets', 'bubbleCssPresets', 'chatAppearancePresets', 'beautyRoomPresets', 'myPersonaPresets', 'globalCss',
     'globalCssPresets', 'fontPresets', 'homeSignature', 'forumPosts', 'forumBindings', 'forumUserProfile', 'forumSettings', 'forumApiSettings', 'forumMessages', 'forumStrangerProfiles', 'forumFriendRequests', 'forumPendingRequestFromUser', 'forumAltAccounts', 'forumActiveAccountId', 'forumAccountStates', 'forumRelationships', 'forumKnowledge', 'forumSocialEdges', 'forumStoryThreads', 'forumEvents', 'forumNotifications', 'forumDrafts', 'forumSchemaVersion', 'pomodoroTasks', 'pomodoroSettings', 'pomodoroRecords', 'pomodoroActiveSession', 'insWidgetSettings', 'homeWidgetSettings',
     'chatFolders', 'moments', 'characterRelationships', 'fontSizeScale', 'activePersonaId', 'momentsPersonaId', 'moreProfileCardBg', 'statusBarPresets', 'regexFilterPresets', 'themeSettings', 'themePresets', 'savedKeyboardHeight', 'chatKeyboardSettings',
     'globalSendSound', 'globalReceiveSound', 'globalMessageSentSound', 'globalIncomingCallSound', 'multiMsgSoundEnabled', 'soundPresets', 'galleryPresets', 'iconPresets', 'homeWidgetPresets', 'widgetWallpaperPresets', 'voicePresets', 'fontBuffer',
@@ -238,6 +238,49 @@ if (typeof window !== 'undefined') window.globalSettingKeysForBackup = globalSet
 
 const appVersion = "6.9.6";
 const updateLog = [
+    {
+        version: "6.9.6",
+        date: "2026-12-26",
+        revision: "2026-12-26.1",
+        notes: [
+            "## 聊天与互动",
+            "1. 取消手动调用的自动暂停限制。 网页直接请求回复时，可以一直等待模型返回，仍然可以手动暂停调用。",
+            "2. 新增失败自动重回功能。 遇到网络异常、服务繁忙等情况时可以自动重试，支持自定义重试次数和间隔时间。",
+            "3. 新增滑动引用消息。 私聊和群聊均支持左滑、右滑引用消息，可自行开启。",
+            "4. 新增时间感知开关。 支持全局关闭，也可以为单个角色独立设置。关闭后，角色将根据聊天内容和剧情判断时间。",
+            "5. 新增清除拉黑历史功能。 可以清除双方的拉黑历史及已处理的好友申请记录，保留原有聊天内容。",
+            "6. 天气功能新增隐藏所在地。 默认隐藏双方的天气所在地，只向聊天模型提供天气状况和气温。",
+            "7. 新增分享链接识别。 支持识别小红书、抖音、微博、知乎、哔哩哔哩等平台的公开分享链接，可以和角色一起讨论分享的内容。",
+            "8. 升级文件互发功能。 新增对电子文档、表格、演示文稿等更多文件格式的读取支持，角色也可以回传修改后的文件。",
+            "9. 群聊新增「保留重说消息」和「显示思维链」。 可以查看、切换和恢复历史回复，成员独立回复时也可以分别查看模型返回的思考详情。",
+            "10. 修复开启服务器后台回复后，角色无法对消息进行表情表态的问题。",
+            "## 生图与个性化",
+            "11. 私聊新增独立生图入口。 支持角色单人照、本人单人照、双人合照及自由创作，可以自行调整画面描述、图片比例和合照站位，生成后可先预览，再决定是否发送。",
+            "12. 优化生图锁脸功能。 改进人物识别和双人合照的参考图匹配逻辑，减少锁错脸、人物混淆等情况。",
+            "13. 支持单独删除某张生成图片。 可以只删除不满意的那一张，保留其他版本和原聊天消息。",
+            "14. 头像框支持自由调整。 可以拖动位置、双指缩放，也可以手动调整大小及上下左右偏移。",
+            "15. 全面优化美化室。 支持美化方案另存、导入导出、叠加使用、一键应用到多个角色，以及恢复壁纸、清除当前美化等操作。",
+            "16. 优化自定义聊天样式。 新增放大编辑和导入自动存档功能，方便保存、管理和切换喜欢的美化方案。",
+            "17. 音乐新增删除已导入歌词字体功能。 可以单独移除自定义字体，恢复默认显示。",
+            "## 陪伴与日常",
+            "18. 「一起读」迎来大更新！ 可以邀请角色一起看书，边看边聊、划线、写批注。角色也可以主动发起共读邀请、发表感想、留下批注，还能保存专属于两个人的共读回忆和纪念卡。",
+            "19. 一起读新增独立美化室。 支持自定义书架背景、阅读壁纸、纸张、字体、聊天气泡及批注样式等，也可以保存和分享主题。",
+            "20. 一起听新增共同歌单。 现在可以和角色一起创建歌单、添加和移除歌曲，慢慢攒出一份属于两个人的歌单。",
+            "21. 新增共同待办。 可以和角色一起制定计划，分别完成属于自己的部分，随时查看双方的完成进度。",
+            "## 世界书、动态与人脉",
+            "22. 世界书新增批量管理。 支持多选、全选、批量移动分组、启用、停用、导出和删除。",
+            "23. 世界书动态效果支持关闭。 不喜欢花瓣、闪光、抽卡和翻书动画的宝宝，可以在「外观设置」中自行关闭。",
+            "24. 优化世界书加载方式。 大量世界书及条目改为分批加载，减少一次性加载过多内容带来的卡顿和内存压力。",
+            "25. 动态评论支持单独删除和重说。 长按某条评论即可操作，重说时只重新生成选中的那条角色评论，不影响其他评论和回复。",
+            "26. 人脉功能新增独立 API（模型调用接口）。 人脉生成和人脉自动检查可以分别设置专用模型，也可以继续沿用原来的私聊设置。",
+            "27. 优化思维链预设管理。 支持自定义分类、分类管理、全部展开和折叠，方便整理大量预设条目。",
+            "## 语音与数据安全",
+            "28. 四大语音服务同步更新。 海螺、豆包、Fish Audio 和 ElevenLabs 均更新了模型选项，新增朗读语言设置，豆包 3.0 还支持选择方言。具体支持范围以所选模型为准。",
+            "29. 新增「数据救援」功能。 如果原来的网址里仍有数据，但打开小手机后发现聊天记录或角色不见了，可以前往「存储分析 → 数据救援」检查本机资料，尝试导出或恢复到新副本，原有数据不会被覆盖。",
+            "30. 新增 iOS（苹果手机系统）崩溃观察功能。 经常出现白屏、闪退或页面自动刷新的宝宝，可以在「教程 → 故障排查」中手动开启，方便后续排查问题。观察记录仅保存在本机，不记录聊天正文和密钥。",
+            "31. 新增服务器后台更新教程。 已经搭建过后台的宝宝，可以直接查看对应的更新方法，不需要重新搭建。"
+        ]
+    },
     {
         version: "6.9.6",
         date: "2026-12-24",
@@ -1137,6 +1180,8 @@ var db = {
     summaryApiSettings: {},
     backgroundApiSettings: {},
     supplementPersonaApiSettings: {},
+    relationshipReviewApiSettings: {},
+    relationshipGenerationApiSettings: {},
     peekApiSettings: {},
     vectorApiSettings: {},
     apiNodes: [],
@@ -1156,6 +1201,8 @@ var db = {
     summaryApiPresets: [],
     backgroundApiPresets: [],
     supplementPersonaApiPresets: [],
+    relationshipReviewApiPresets: [],
+    relationshipGenerationApiPresets: [],
     peekApiPresets: [],
     vectorApiPresets: [],
     bubbleCssPresets: [],

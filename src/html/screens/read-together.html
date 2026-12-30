@@ -5,6 +5,15 @@
                         <button type="button" class="back-btn reading-icon" data-target="home-screen" aria-label="返回桌面">‹</button>
                         <div><h1>一起读 · 书架</h1><p id="reading-today">今日阅读 0 分钟</p></div>
                     </div>
+                    <div class="co-shelf-nav">
+                        <button class="reading-pill" id="co-recent" type="button">共读回忆</button>
+                        <button class="reading-pill" id="co-style" type="button">美化室</button>
+                        <button class="reading-pill" id="co-preferences" type="button" aria-haspopup="dialog">
+                            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+                                <path d="M3 7h4m5 0h9M3 17h9m5 0h4"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/>
+                            </svg>共读设置
+                        </button>
+                    </div>
                     <form class="reading-tools" id="reading-search-form" role="search">
                         <label class="reading-search-field">
                             <span class="reading-search-icon" aria-hidden="true"></span>
@@ -17,6 +26,7 @@
             </header>
             <div class="reading-scroll">
                 <main class="reading-width">
+                    <section id="co-latest" hidden></section>
                     <section id="reading-feature" class="reading-feature" aria-label="最近在读" hidden></section>
                     <div class="reading-filters">
                         <div role="group" aria-label="书架分类">
@@ -26,11 +36,7 @@
                             <button type="button" data-reading-filter="done" aria-pressed="false">已读完</button>
                         </div>
                         <div class="reading-filter-actions">
-                            <select id="reading-sort" aria-label="书架排序">
-                                <option value="recent">最近阅读</option>
-                                <option value="added">添加时间</option>
-                                <option value="progress">阅读进度</option>
-                            </select>
+                            <button type="button" class="reading-choice" id="reading-sort" aria-label="书架排序" value="recent">最近阅读</button>
                             <button type="button" class="reading-pill" id="reading-select-mode" aria-expanded="false" aria-controls="reading-selection" disabled>多选</button>
                         </div>
                     </div>
@@ -65,11 +71,22 @@
                     </div>
                 </div>
             </header>
+            <div id="co-bar">
+                <button type="button" id="co-partner" class="reading-pill">邀请共读</button>
+                <button type="button" id="co-notes" class="reading-pill">批注</button>
+                <button type="button" id="co-reader-style" class="reading-pill">美化</button>
+                <button type="button" id="co-menu" class="reading-pill" hidden>共读选项</button>
+            </div>
             <div id="reading-page-scroll" class="reading-scroll reading-desk">
                 <p id="reading-page-status" role="status" class="reading-status"></p>
                 <article id="reading-page" class="reading-paper" aria-label="当前页"></article>
             </div>
+            <div id="co-float" hidden><button id="co-bubble" type="button" hidden></button><button id="co-avatar" aria-label="共读聊天" type="button"></button></div>
+            <div id="co-selection" hidden role="toolbar" aria-label="选中文字">
+                <button type="button">复制</button><button type="button">划线</button><button type="button">写批注</button><button type="button">和角色聊聊</button>
+            </div>
             <footer class="reading-footer">
+                <progress id="co-progress" aria-label="当前阅读进度" max="100" value="0"></progress>
                 <button type="button" class="reading-pill" id="reading-prev">上一页</button>
                 <span id="reading-page-count"></span>
                 <button type="button" class="reading-pill" id="reading-next">下一页</button>

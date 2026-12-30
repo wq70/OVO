@@ -169,6 +169,23 @@ function refreshShopExpressReceipts() {
     document.querySelectorAll('.receipt-express-progress[data-ordered-at]').forEach(updateShopExpressReceipt);
 }
 
+// 切换或删除生图时只更新这一条，保留聊天里已翻出的旧消息和滚动位置。
+function updateChatImageBubble(message, chatId, type) {
+    if (currentChatId !== chatId || currentChatType !== type) return;
+    const wrapper = document.querySelector('#message-area .message-wrapper[data-id="' + CSS.escape(message.id) + '"]');
+    if (!wrapper) return;
+    const image = wrapper.querySelector('.image-bubble img');
+    if (image && message.novelAiImageUrl) {
+        image.src = currentChatImage(message);
+        return;
+    }
+    const replacement = createMessageBubbleElement(message);
+    if (replacement) {
+        image?.removeAttribute('src');
+        (wrapper.closest('.greeting-switcher-container') || wrapper).replaceWith(replacement);
+    }
+}
+
 function createMessageBubbleElement(message, isContinuous = false, transferResult = message.transferResult) {
     const chat = currentChatType === 'private'
         ? db.characters.find(character => character.id === currentChatId)
@@ -182,6 +199,7 @@ function createMessageBubbleElement(message, isContinuous = false, transferResul
 }
 
 function renderMessageBubble(message, isContinuous, transferResult, chat) {
+    if (currentChatType === 'private' && window.OvoCoRead?.valid(message)) return window.OvoCoRead.render(message, chat);
     const musicCard = currentChatType === 'private' && window.MusicTogetherChat?.cardData(message);
     if (musicCard) return window.MusicTogetherChat.render(message, chat, musicCard);
     if (currentChatType === 'private' && window.CharacterGroupInvites?.isInvite(message, chat)) {
@@ -215,22 +233,31 @@ function renderMessageBubble(message, isContinuous, transferResult, chat) {
     }
     // 【新增补丁】如果内容以 <thinking> 开头，强制标记为 isThinking
     // 防止因为数据库加载导致 isThinking 属性丢失，或者正则没匹配到的情况
-    if (content && typeof content === 'string' && content.trim().startsWith('<thinking>')) {
+    if (content && typeof content === 'string' && (content.trim().startsWith('<thinking>') ||
+        (currentChatType === 'group' && /^\s*<think(?:ing)?>/i.test(content)))) {
         isThinking = true;
     }
 
-    if (isThinking && !showDebugContent && (message.thinkingDisplay === 'summary' || message.thinkingDisplay === 'detail')) {
+    const groupThought = isThinking && currentChatType === 'group';
+    const displayThought = groupThought && chat.showGroupThinking != null
+        ? chat.showGroupThinking : message.thinkingDisplay === 'summary' || message.thinkingDisplay === 'detail';
+    if (isThinking && !showDebugContent && displayThought) {
         const wrapper = document.createElement('div');
         wrapper.className = 'message-wrapper received cot-thinking-visible';
         wrapper.dataset.id = id || '';
         const details = document.createElement('details');
         details.className = 'cot-thinking-details';
         const summary = document.createElement('summary');
-        summary.textContent = message.thinkingDisplay === 'summary' ? '思考摘要' : '思考详情';
+        const abbreviated = message.thinkingDisplay === 'summary' && !(groupThought && chat.showGroupThinking);
+        const member = groupThought && senderId && chat.members.find(item => item.id === senderId);
+        const name = member?.groupNickname || member?.realName || message.thinkingMemberName;
+        const prefix = groupThought ? (name ? name + '的' : '本轮') : '';
+        summary.textContent = prefix + (abbreviated ? '思考摘要' : '思考详情');
         const body = document.createElement('div');
         body.className = 'cot-thinking-body';
-        const plain = String(content || '').replace(/^\s*<thinking>|<\/thinking>\s*$/g, '').trim();
-        body.textContent = message.thinkingDisplay === 'summary' && plain.length > 180 ? `${plain.slice(0, 180)}…` : plain;
+        const plain = String(content || '').replace(/^\s*<think(?:ing)?>|<\/think(?:ing)?>\s*$/gi, '').trim();
+        if (groupThought && !plain) return null;
+        body.textContent = abbreviated && plain.length > 180 ? `${plain.slice(0, 180)}…` : plain;
         details.append(summary, body);
         wrapper.appendChild(details);
         return wrapper;
@@ -502,7 +529,7 @@ function renderMessageBubble(message, isContinuous, transferResult, chat) {
     const updateStatusRegex = /\[(.*?)更新状态为[：:](.*?)\]/;
     const callInviteRegex = /\[(.*?)向(.*?)发起了(视频|语音)通话\]/;
     const callRejectRegex = /\[(.*?)拒绝了(.*?)的(视频|语音)通话\]/;
-    const reminderMsgRegex = /\[(.*?)(?:创建了提醒|添加了待办|完成了待办|提醒你|的待办到期|待办到期|提醒.*?)[：:]([\s\S]*)\]/;
+    const reminderMsgRegex = /\[(.*?)(?:共同待办.*?|创建了提醒|添加了待办|完成了待办|提醒你|的待办到期|待办到期|提醒.*?)[：:]([\s\S]*)\]/;
 
     const timeSkipMatch = content.match(timeSkipRegex);
     const inviteMatch = content.match(inviteRegex);
@@ -784,6 +811,10 @@ function renderMessageBubble(message, isContinuous, transferResult, chat) {
         }
     } else if (!isWithdrawn && message.veo && window.OvoVeo) {
         bubbleElement = window.OvoVeo.bubble(chat, message);
+    } else if (window.OvoLinks?.valid(message)) {
+        bubbleElement = document.createElement('div');
+        bubbleElement.className = 'message-bubble sent ovo-link-bubble';
+        bubbleElement.append(window.OvoLinks.card(message));
     } else if (isFileBatch) {
         bubbleElement = window.OvoChatFiles.render(message);
     } else if (isForwardedChat) {
@@ -1181,12 +1212,7 @@ function renderMessageBubble(message, isContinuous, transferResult, chat) {
                 // 后台生图进行中...
                 let bgStyle = '';
                 let bgOverlay = '';
-                let currentUrl = message.novelAiImageUrl;
-                if (message._imageVersions && message._currentImageIndex !== undefined) {
-                    if (message._currentImageIndex < message._imageVersions.length) {
-                        currentUrl = message._imageVersions[message._currentImageIndex].imageUrl;
-                    }
-                }
+                const currentUrl = currentChatImage(message);
                 if (currentUrl) {
                     bgStyle = 'background-size: cover; background-position: center;';
                     bgOverlay = `<div style="position: absolute; top:0; left:0; right:0; bottom:0; background: var(--ovo-night-surface, rgba(255,255,255,0.7)); backdrop-filter: blur(4px);"></div>`;
@@ -1204,22 +1230,14 @@ function renderMessageBubble(message, isContinuous, transferResult, chat) {
                 if (currentUrl) bubbleElement.firstElementChild.style.backgroundImage = 'url(' + JSON.stringify(currentUrl) + ')';
             } else if (message.novelAiImageUrl) {
                 // 已有生成好的图片
-                let currentUrl = message.novelAiImageUrl;
-                let versionsCount = (message._imageVersions ? message._imageVersions.length : 0) + 1;
-                let currentIdx = message._currentImageIndex !== undefined ? message._currentImageIndex : versionsCount - 1;
-                
-                if (message._imageVersions && currentIdx < message._imageVersions.length) {
-                    currentUrl = message._imageVersions[currentIdx].imageUrl;
-                }
-
                 bubbleElement = document.createElement('div');
                 bubbleElement.className = 'image-bubble';
 
                 const image = document.createElement('img');
-                image.src = currentUrl;
+                image.src = currentChatImage(message);
                 image.alt = pvContent;
                 image.style.cssText = 'cursor:zoom-in;display:block';
-                image.onclick = () => openImageViewer(image.src, message.id);
+                image.onclick = () => openImageViewer(image.getAttribute('src'), message.id);
                 bubbleElement.appendChild(image);
             } else {
                 // 保留文字卡片，错误入口独立显示，展开描述时不会隐藏。

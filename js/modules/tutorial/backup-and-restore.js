@@ -85,6 +85,8 @@ const PARTIAL_BACKUP_GROUPS = [
         ['summaryApi', '总结 API（含密钥）', ['summaryApiSettings', 'summaryApiPresets']],
         ['backgroundApi', '后台消息 API（含密钥）', ['backgroundApiSettings', 'backgroundApiPresets']],
         ['personaApi', '补充人设 API（含密钥）', ['supplementPersonaApiSettings', 'supplementPersonaApiPresets']],
+        ['relationshipReviewApi', '人脉自动检查 API（含密钥）', ['relationshipReviewApiSettings', 'relationshipReviewApiPresets']],
+        ['relationshipGenerationApi', '人脉生成 API（含密钥）', ['relationshipGenerationApiSettings', 'relationshipGenerationApiPresets']],
         ['peekApi', '查手机 API（含密钥）', ['peekApiSettings', 'peekApiPresets']],
         ['vectorApi', '向量 API（含密钥）', ['vectorApiSettings', 'vectorApiPresets']],
         ['recognitionApis', '识图与表情识别 API（含密钥）', ['imageRecognitionEnabled', 'imageRecognitionApiSettings', 'imageRecognitionApiPresets',
@@ -576,7 +578,13 @@ function loadBackupCodec() {
     return backupCodecPromise;
 }
 
-async function compressBackupWithCodec(recordStream, signal) {
+function encodeBackupLine(encoder, record, policy) {
+    const bytes = encoder.encode(JSON.stringify(record, policy?.replacer) + '\n');
+    policy?.checkSize(bytes.length);
+    return bytes;
+}
+
+async function compressBackupWithCodec(recordStream, signal, policy) {
     const { Deflate } = await loadBackupCodec();
     const gzip = new Deflate({ gzip: true, level: 1, chunkSize: 64 * 1024 });
     const chunks = [];
@@ -588,7 +596,7 @@ async function compressBackupWithCodec(recordStream, signal) {
     };
     checkCancelled();
     for await (const record of recordStream) {
-        const bytes = encoder.encode(JSON.stringify(record) + '\n');
+        const bytes = encodeBackupLine(encoder, record, policy);
         for (let start = 0; start < bytes.length; start += 65536) {
             checkCancelled();
             if (!gzip.push(bytes.subarray(start, start + 65536), false)) throw new Error('备份压缩失败');
@@ -640,12 +648,12 @@ async function readLegacyBackup(file) {
     return JSON.parse(await new Response(await openBackupStream(file)).text());
 }
 
-async function compressBackupRecordsOnMainThread(recordStream, signal) {
+async function compressBackupRecordsOnMainThread(recordStream, signal, policy) {
     let gzip;
     try {
         if (typeof CompressionStream === 'function') gzip = new CompressionStream('gzip');
     } catch (_) { /* Fall through to the bundled codec. */ }
-    if (!gzip) return compressBackupWithCodec(recordStream, signal);
+    if (!gzip) return compressBackupWithCodec(recordStream, signal, policy);
     const encoder = new TextEncoder();
     const iterator = recordStream[Symbol.asyncIterator]();
     const readable = new ReadableStream({
@@ -656,7 +664,7 @@ async function compressBackupRecordsOnMainThread(recordStream, signal) {
             }
             const result = await iterator.next();
             if (result.done) controller.close();
-            else controller.enqueue(encoder.encode(JSON.stringify(result.value) + '\n'));
+            else controller.enqueue(encodeBackupLine(encoder, result.value, policy));
         },
         async cancel() {
             if (iterator.return) await iterator.return();
@@ -691,22 +699,30 @@ async function createCompressedBackupBlob(options = {}) {
     }
 }
 
-async function* readGzipBackupLines(file) {
+async function* readGzipBackupLines(file, limits) {
     const stream = await openBackupStream(file);
     const reader = stream.getReader();
-    const decoder = new TextDecoder();
+    const decoder = new TextDecoder('utf-8', { fatal: !!limits });
+    let bytesRead = 0;
     let buffer = '';
     try {
         while (true) {
+            if (limits?.signal?.aborted) throw new DOMException('已取消', 'AbortError');
             const result = await reader.read();
             if (result.done) break;
+            bytesRead += result.value.byteLength;
+            if (bytesRead > limits?.maxBytes) throw new Error('救援文件解压后过大，已停止读取。');
+            let offset = buffer.length;
             buffer += decoder.decode(result.value, { stream: true });
             let newlineIndex;
-            while ((newlineIndex = buffer.indexOf('\n')) !== -1) {
+            while ((newlineIndex = buffer.indexOf('\n', offset)) !== -1) {
+                if (newlineIndex > limits?.maxLine) throw new Error('救援文件单条记录过大，已停止读取。');
+                offset = 0;
                 const line = buffer.slice(0, newlineIndex);
                 buffer = buffer.slice(newlineIndex + 1);
                 if (line.trim()) yield line;
             }
+            if (buffer.length > limits?.maxLine) throw new Error('救援文件单条记录过大，已停止读取。');
         }
         buffer += decoder.decode();
         if (buffer.trim()) yield buffer;
@@ -715,6 +731,218 @@ async function* readGzipBackupLines(file) {
         reader.releaseLock();
     }
 }
+
+// 救援文件有独立标记，不能进入普通备份的覆盖式导入流程。
+// 这里仅将外部提供的记录流与本地文件互转，不打开任何数据库。
+(() => {
+    const tables = new Set(['characters', 'groups', 'worldBooks', 'myStickers', 'archives',
+        'globalSettings', ...BACKUP_ASSET_KEYS, 'chatFileAssets', 'callAudio']);
+    const limits = { maxBytes: 4 * 1024 ** 3, maxLine: 64 * 1024 ** 2 };
+    const maxRows = 1_000_000;
+    const maxItems = 2_000_000;
+    const invalid = () => { throw new Error('救援文件不完整或记录格式不正确，请重新选择原文件。'); };
+    const abort = () => new DOMException('已取消', 'AbortError');
+    const validId = id => (typeof id === 'string' && !!id && !RESERVED_SELF_HOSTED_KEYS.has(id))
+        || Number.isSafeInteger(id);
+    function safeKey(key, value) {
+        if (RESERVED_SELF_HOSTED_KEYS.has(key)) invalid();
+        return value;
+    }
+
+    function checkRow(table, value) {
+        if (!tables.has(table) || !value || typeof value !== 'object' || Array.isArray(value)) invalid();
+        if (table === 'globalSettings') {
+            if (!window.globalSettingKeysForBackup?.includes(value.key) || value.value === undefined) invalid();
+        } else if (table === 'callAudio') {
+            if (!validId(value.chatId) || !validId(value.recordId) || !validId(value.line)
+                    || !(value.blob instanceof Blob)) invalid();
+        } else if (!validId(value.id)) invalid();
+        if (table === 'characters' || table === 'groups') {
+            if (value.history != null && !Array.isArray(value.history)) invalid();
+        }
+    }
+
+    // 大会话、存档与数组型设置按条切片。二进制字段复用现有的文件/字节数组编码。
+    function splitTarget(table, value) {
+        if (table === 'globalSettings') return [value, 'value'];
+        if (table === 'archives') return [value.snapshot, 'history'];
+        if (table === 'characters' || table === 'groups') return [value, 'history'];
+        return [];
+    }
+
+    async function* records(rows, signal, onProgress) {
+        let count = 0;
+        yield { type: 'header', format: 'ovo-rescue', version: 1 };
+        for await (const { table, value } of rows) {
+            if (signal?.aborted) throw abort();
+            checkRow(table, value);
+            if (++count > maxRows) invalid();
+            const [object, field] = splitTarget(table, value);
+            const items = object?.[field];
+            if (!Array.isArray(items) || !items.length) {
+                yield OVOSelfBackupFormat.encodeRecord({ type: 'row', table, value });
+            } else {
+                if (items.length > maxItems) invalid();
+                const empty = { ...object, [field]: [] };
+                const metadata = object === value ? empty : { ...value, snapshot: empty };
+                yield OVOSelfBackupFormat.encodeRecord({ type: 'row', table, value: metadata, length: items.length });
+                let start = 0;
+                while (start < items.length) {
+                    if (signal?.aborted) throw abort();
+                    let end = start, size = 0;
+                    while (end < items.length && end - start < OVO_STREAM_HISTORY_BATCH_COUNT
+                            && size < OVO_STREAM_HISTORY_BATCH_BYTES) {
+                        size += estimateBackupValueBytes(items[end++]);
+                    }
+                    yield OVOSelfBackupFormat.encodeRecord({ type: 'items', start, value: items.slice(start, end) });
+                    start = end;
+                }
+            }
+            if (count % 50 === 0) {
+                onProgress?.('正在打包救援资料，已处理 ' + count + ' 条记录…');
+                await yieldBackupTask();
+            }
+        }
+        if (!count) throw new Error('未找到可导出的记录。');
+        yield { type: 'footer', count };
+    }
+
+    // 既有保存面板挂在页面上，苹果桌面版需在当前顶层弹窗内完成第二次点按。
+    async function saveFile(blob, filename, signal, onProgress) {
+        const mount = document.getElementById('storage-rescue-download');
+        const standalone = navigator.standalone === true ||
+            ((/iPad|iPhone|iPod/.test(navigator.userAgent) ||
+                (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) &&
+                window.matchMedia?.('(display-mode: standalone)').matches);
+        if (!standalone || !mount) {
+            if (!await window.OvoFileDownload.save(blob, filename)) throw abort();
+            return true;
+        }
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = filename;
+        link.textContent = '直接下载';
+        link.className = 'rescue-action';
+        link.style.cssText = 'text-align:center;text-decoration:none;box-sizing:border-box';
+        const share = document.createElement('button');
+        share.type = 'button';
+        share.className = 'rescue-action rescue-primary';
+        share.textContent = '保存到文件';
+        let file;
+        try {
+            const candidate = new File([blob], filename, { type: 'application/octet-stream' });
+            if (navigator.share && navigator.canShare?.({ files: [candidate] })) file = candidate;
+        } catch (_) { /* 仍可直接下载。 */ }
+        const previous = document.activeElement;
+        let cancel;
+        try {
+            onProgress?.('救援文件已准备好，请选择保存方式。');
+            mount.classList.add('rescue-actions');
+            if (file) mount.append(share);
+            mount.append(link);
+            (file ? share : link).focus();
+            return await new Promise((resolve, reject) => {
+                cancel = () => reject(abort());
+                if (signal?.aborted) return cancel();
+                signal?.addEventListener('abort', cancel, { once: true });
+                link.onclick = () => setTimeout(() => resolve(true), 0);
+                share.onclick = async () => {
+                    share.disabled = true;
+                    try {
+                        await navigator.share({ files: [file] });
+                        resolve(true);
+                    } catch (error) {
+                        if (error.name === 'AbortError') cancel();
+                        else if (!signal?.aborted) onProgress?.('系统保存未完成，请选择直接下载。');
+                    } finally { share.disabled = false; }
+                };
+            });
+        } finally {
+            signal?.removeEventListener('abort', cancel);
+            link.remove();
+            share.remove();
+            mount.classList.remove('rescue-actions');
+            setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+            if (previous?.isConnected) previous.focus?.({ preventScroll: true });
+        }
+    }
+
+    window.exportRescueBackup = async (rows, { signal, onProgress } = {}) => {
+        if (signal?.aborted) throw abort();
+        if (!window.OVOSelfBackupFormat) throw new Error('救援文件工具没有加载，请重新打开页面。');
+        const source = records(rows, signal, onProgress);
+        let total = 0;
+        try {
+            const blob = await compressBackupRecordsOnMainThread(source, signal, {
+                replacer: safeKey,
+                checkSize(bytes) {
+                    total += bytes;
+                    if (bytes > limits.maxLine || total > limits.maxBytes)
+                        throw new Error('救援资料过大，无法安全导出。请改用本机恢复副本。');
+                }
+            });
+            if (signal?.aborted) throw abort();
+            return await saveFile(blob, 'OVO-数据救援-' + Date.now() + '.ovorescue', signal, onProgress);
+        } finally {
+            await source.return();
+        }
+    };
+
+    // 仅允许本版本生成的表与设置。读到文件末尾并核对计数之前，副本不得开放。
+    window.readRescueBackup = async function* (file, { signal, onProgress } = {}) {
+        if (signal?.aborted) throw abort();
+        if (!(file instanceof Blob) || !file.size || file.size > limits.maxBytes) invalid();
+        if (!window.OVOSelfBackupFormat) throw new Error('救援文件工具没有加载，请重新打开页面。');
+        let header = false, footer = false, pending = null, count = 0;
+        for await (const line of readGzipBackupLines(file, { ...limits, signal })) {
+            if (footer) invalid();
+            let record;
+            try { record = JSON.parse(line, safeKey); }
+            catch (_) { invalid(); }
+            if (!record || typeof record !== 'object' || Array.isArray(record)) invalid();
+            if (!header) {
+                if (record.type !== 'header' || record.format !== 'ovo-rescue' || record.version !== 1)
+                    throw new Error('请选择通过「数据救援」导出的 .ovorescue 文件。');
+                header = true;
+                continue;
+            }
+            if (!pending && record.type === 'footer') {
+                if (!count || record.count !== count) invalid();
+                footer = true;
+                continue;
+            }
+            if (pending) {
+                if (record.type !== 'items' || record.start !== pending.items.length ||
+                        !Array.isArray(record.value) || !record.value.length ||
+                        record.value.length > OVO_STREAM_HISTORY_BATCH_COUNT ||
+                        record.start + record.value.length > pending.length) invalid();
+                pending.items.push(...OVOSelfBackupFormat.decodeRecord(record).value);
+                if (pending.items.length < pending.length) continue;
+                yield { table: pending.table, value: pending.value };
+                pending = null;
+            } else {
+                if (record.type !== 'row' || !tables.has(record.table) || ++count > maxRows) invalid();
+                const { table, value, length } = OVOSelfBackupFormat.decodeRecord(record);
+                checkRow(table, value);
+                if (length === undefined) {
+                    yield { table, value };
+                } else {
+                    const [object, field] = splitTarget(table, value);
+                    const items = object?.[field];
+                    if (!Number.isSafeInteger(length) || length < 1 || length > maxItems ||
+                            !Array.isArray(items) || items.length) invalid();
+                    pending = { table, value, items, length };
+                    continue;
+                }
+            }
+            if (count % 50 === 0) {
+                onProgress?.('正在读取救援文件，已核对 ' + count + ' 条记录…');
+                await yieldBackupTask();
+            }
+        }
+        if (!footer) invalid();
+    };
+})();
 
 async function inspectBackupArchive(file) {
     try {

@@ -92,7 +92,7 @@ function formatUserPhoneStateForPrompt(character) {
     if (history.length > 0) {
         out += '\n【你近期的操控记录】\n';
         history.slice(-15).forEach(h => {
-            const t = h.timestamp ? new Date(h.timestamp) : null;
+            const t = window.OvoChatTime?.enabled(character) !== false && h.timestamp ? new Date(h.timestamp) : null;
             const timeStr = t ? `${pad(t.getMonth() + 1)}/${pad(t.getDate())} ${pad(t.getHours())}:${pad(t.getMinutes())}` : '';
             out += `- ${timeStr} ${h.type === 'view' ? '查看' : '操作'}：${h.action || ''} ${h.target ? '(' + h.target + ')' : ''} ${h.detail ? '— ' + (String(h.detail).slice(0, 80)) : ''}\n`;
         });
@@ -272,6 +272,7 @@ function getOnlineOutputFormats(character, worldBooksBefore, worldBooksAfter, ro
     const userFaceLockEnabled = character.userImageFaceLock?.enabled;
     if (_imgEnabled && (character.imageFaceLock?.enabled || userFaceLockEnabled) && window.OvoFaceLock) {
         photoVideoFormat += '\n' + window.OvoFaceLock.subjectInstruction(true);
+        photoVideoFormat += '\n判断照片里实际出现的人，拍摄者不一定出镜。拍摄私聊对象的单人照写 {{USER solo portrait, ovo_subject_user}}，双方合影写 {{CHAR on the left, USER on the right, ovo_subject_both}}，纯景物写 {{sunset over the sea, ovo_subject_other}}。不要把标记写到双花括号外，也不要合并多个标记。';
     }
     let outputFormats = `
 a) 普通消息: [${character.realName}的消息：{消息内容}]
@@ -397,7 +398,11 @@ function getInjectedFormatsPrompt(character, formats) {
     formats.forEach(f => {
         switch(f) {
             case 'voice': prompt += `\n- 语音消息: [${character.realName}的语音：{语音内容}]`; break;
-            case 'photo': prompt += `\n- 照片/视频: [${character.realName}发来的照片/视频：{描述}]`; break;
+            case 'photo':
+                prompt += (character.imageFaceLock?.enabled || character.userImageFaceLock?.enabled) && getImageProviderOrder().some(isImageProviderConfigured)
+                    ? '\n- 照片/视频沿用上述照片格式，生图时必须附一个出镜标记。'
+                    : `\n- 照片/视频: [${character.realName}发来的照片/视频：{描述}]`;
+                break;
             case 'sticker': prompt += `\n- 表情包: [${character.realName}的表情包：{表情包名称}]`; break;
             case 'transfer': prompt += `\n- 转账: [${character.realName}的转账：{金额}元；备注：{备注}]`; break;
             case 'shop': prompt += `\n- 主动下单: [${character.realName}为${character.myName}下单了：配送方式|金额|商品清单]（配送方式可填“快递配送”，预计 2～5 天送达）\n- 求代付: [${character.realName}向${character.myName}发起了代付请求:金额|商品清单]`; break;

@@ -51,6 +51,8 @@ async function saveSettingsFromSidebar(state) {
         
         if (document.getElementById('setting-char-timezone-preset')) e.charTimezone = getChatSettingsTimezone('char');
         
+        const chatTimeMode = document.getElementById('setting-char-chat-time');
+        if (chatTimeMode) e.chatTimeMode = chatTimeMode.value;
         const enableDynamicTimezoneInput = document.getElementById('setting-char-enable-dynamic-timezone');
         if (enableDynamicTimezoneInput) e.enableDynamicTimezone = enableDynamicTimezoneInput.checked;
         
@@ -335,6 +337,7 @@ async function saveSettingsFromSidebar(state) {
 
         // 保存环境与天气增强设置
         if (!e.weatherSettings) e.weatherSettings = {};
+        e.weatherSettings.hideLocation = document.getElementById('setting-weather-hide-location')?.checked !== false;
         e.weatherSettings.charEnabled = document.getElementById('setting-char-weather-enabled')?.checked || false;
         e.weatherSettings.charCity = (document.getElementById('setting-char-weather-city')?.value || '').trim();
         e.weatherSettings.userEnabled = document.getElementById('setting-user-weather-enabled')?.checked || false;
@@ -484,10 +487,13 @@ async function saveSettingsFromSidebar(state) {
         const previousChatForwardEnabled = e.chatForwardEnabled;
         const previousMusicTogetherInvites = e.musicTogetherInvitesEnabled;
         window.OvoChatFiles?.readSettings(e);
+        const restoreLinkSettings = window.OvoLinks?.save(e);
         e.momentsPostEnabled = document.getElementById('setting-character-moments-post').checked;
         e.momentsReplyEnabled = document.getElementById('setting-character-moments-reply').checked;
         window.OvoChatForward?.readSettings(e);
         window.MusicTogetherChat?.readSettings(e);
+        const previousCoReading = e.coReading;
+        window.OvoCoRead?.readSettings(e);
         window.TTSSettings?.readChatTTSConfig(e);
         // 移除后立即写入，仍允许在本次设置页中点“撤销”恢复原表情。
         if (state && Array.isArray(e.roleStickerCollection)) {
@@ -506,9 +512,11 @@ async function saveSettingsFromSidebar(state) {
         const persist = state ? () => saveCharacter(e.id) : saveData;
         if (!(await window.CharacterProfile.saveRemarkSettings(e, editedRemark, notifyRemarkChange, persist))) {
             e.chatFilesEnabled = previousChatFilesEnabled;
+            restoreLinkSettings?.();
             e.chatForwardEnabled = previousChatForwardEnabled;
             e.characterMessageReactionsEnabled = previousReactionSetting;
             e.musicTogetherInvitesEnabled = previousMusicTogetherInvites;
+            e.coReading = previousCoReading;
             restoreRoleStickerSettings?.();
             showToast('聊天设置未能保存，请重试');
             return false;

@@ -118,7 +118,7 @@
             if (summaryCount > 0) journals = journals.slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, summaryCount);
             const journalText = journals.map(entry => `标题：${entry.title}\n内容：${entry.content}`).join('\n\n---\n\n');
             let history = (group.history || []).slice(-(Number(character.groupMemoryHistoryCount) || 20));
-            if (typeof filterHistoryForAI === 'function') history = filterHistoryForAI(group, history);
+            if (typeof filterHistoryForAI === 'function') history = filterHistoryForAI(group, history, false, window.OvoChatTime?.enabled(character));
             history = history.filter(message => isOutboundHistoryMessage(message) && !message.isContextDisabled);
             if (!journalText && !history.length) return;
             result += `\n【群聊“${group.name}”的背景信息】\n`;
@@ -155,13 +155,14 @@
     }
 
     function buildAltAccountContext(character) {
+        const includeTime = window.OvoChatTime?.enabled(character) !== false;
         if (!db.forumSettings?.enableCharAltDm) return '';
         const linkedChar = character.source === 'forum' && character.linkedCharId
             ? (db.characters || []).find(entry => entry.id === character.linkedCharId)
             : null;
         const limit = Math.max(1, Number((linkedChar || character).maxMemory) || 20);
         if (linkedChar) {
-            const history = (linkedChar.history || []).filter(message => !message.isContextDisabled && !message.isMomentsActivity).slice(-limit);
+            const history = (linkedChar.history || []).filter(message => window.includeBlockMessage?.(linkedChar, message) !== false && !message.isContextDisabled && !message.isMomentsActivity && (includeTime || !window.OvoChatTime.isGapNotice(message))).slice(-limit);
             if (!history.length) return '';
             const lines = history.map(message => `${message.role === 'user' ? '用户' : `主号(${linkedChar.realName || ''})`}：${(message.content || '').trim().slice(0, 200)}`).join('\n');
             return `<main_shared_memory>\n你与主号记忆互通。主号与用户最近的互动：\n${lines}\n</main_shared_memory>`;
@@ -174,7 +175,7 @@
                 (message.fromUserId === 'user' && message.toUserId === alt.forumUserId)
                 || (message.fromUserId === alt.forumUserId && message.toUserId === 'user')
             ).sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0)).slice(-limit);
-            const chatMessages = (alt.history || []).filter(message => !message.isContextDisabled && !message.isMomentsActivity).slice(-limit);
+            const chatMessages = (alt.history || []).filter(message => window.includeBlockMessage?.(alt, message) !== false && !message.isContextDisabled && !message.isMomentsActivity && (includeTime || !window.OvoChatTime.isGapNotice(message))).slice(-limit);
             const lines = [];
             forumMessages.forEach(message => lines.push(`- ${message.fromUserId === 'user' ? '用户论坛账号' : '角色小号'}：${(message.content || '').trim().slice(0, 200)}`));
             chatMessages.forEach(message => lines.push(`- ${message.role === 'user' ? '用户' : '小号'}：${(message.content || '').trim().slice(0, 200)}`));
@@ -184,13 +185,14 @@
     }
 
     function buildFamilyCards(character) {
+        const includeTime = window.OvoChatTime?.enabled(character) !== false;
         const familyCards = db.piggyBank?.familyCards || [];
         const receivedCards = db.piggyBank?.receivedFamilyCards || [];
         const fromUser = familyCards.find(card => card.targetCharId === character.id && card.status === 'active');
         const toUser = receivedCards.find(card => card.fromCharId === character.id && card.status === 'active');
         const blocks = [];
         function transactions(card) {
-            return (card.transactions || []).slice(0, 5).map(entry => `${entry.time ? new Date(entry.time).toLocaleDateString('zh-CN') : ''} ${entry.scene || ''} ${entry.detail || ''} -${entry.amount || 0}`).join('\n');
+            return (card.transactions || []).slice(0, 5).map(entry => `${includeTime && entry.time ? new Date(entry.time).toLocaleDateString('zh-CN') : ''} ${entry.scene || ''} ${entry.detail || ''} -${entry.amount || 0}`).join('\n');
         }
         if (fromUser) {
             const recent = transactions(fromUser);
@@ -241,9 +243,9 @@
         if (recentUserMessages.some(message => message.sentByCharControl)) blocks.push('<subtle_hint>\n用户最近的某些消息可能不太像平时的说话风格，你可根据自己的判断决定是否相信是用户本人发的。\n</subtle_hint>');
         blocks.push(buildAltAccountContext(character));
         blocks.push(buildFamilyCards(character));
-        if (typeof buildBlockMemoryContext === 'function') blocks.push(buildBlockMemoryContext(character) || '');
+        if (character.canBlockUser !== false && typeof buildBlockMemoryContext === 'function') blocks.push(buildBlockMemoryContext(character) || '');
         if (character.canBlockUser !== false) blocks.push('<char_ability>\n你拥有拉黑用户的能力。只在极度愤怒、伤心或不想再对话时，可以在回复末尾添加 [char-action:block-user|reason:你的拉黑理由]。\n</char_ability>');
-        if (typeof buildCharBlockMemoryContext === 'function') blocks.push(buildCharBlockMemoryContext(character) || '');
+        if (character.canBlockUser !== false && typeof buildCharBlockMemoryContext === 'function') blocks.push(buildCharBlockMemoryContext(character) || '');
         blocks.push(buildPeekContext(character));
         if (character.phoneControlEnabled && typeof formatUserPhoneStateForPrompt === 'function') {
             let phone = formatUserPhoneStateForPrompt(character) || '';
@@ -274,14 +276,15 @@
         const world = getActiveWorldBooksContents(character);
         const charAge = calculateCharacterAge(character.birthday, now);
         const userAge = calculateAge(character.myBirthday);
-        const charLocalTime = character.enableDynamicTimezone && character.charTimezone ? (getLocalTimeInTimezone(character.charTimezone) || '') : '';
-        const userTimezone = character.myEnableDynamicTimezone
+        const includeTime = window.OvoChatTime?.enabled(character) !== false;
+        const charLocalTime = includeTime && character.enableDynamicTimezone && character.charTimezone ? (getLocalTimeInTimezone(character.charTimezone) || '') : '';
+        const userTimezone = includeTime && character.myEnableDynamicTimezone
             ? character.myTimezone || Intl.DateTimeFormat().resolvedOptions().timeZone : '';
         const userLocalTime = userTimezone ? (getLocalTimeInTimezone(userTimezone) || '') : '';
-        const currentTime = charLocalTime || (character.enableDynamicTimezone ? '按人设与剧情判断'
+        const currentTime = !includeTime ? '' : charLocalTime || (character.enableDynamicTimezone ? '按人设与剧情判断'
             : `${now.getFullYear()}年${pad(now.getMonth() + 1)}月${pad(now.getDate())}日 ${pad(now.getHours())}:${pad(now.getMinutes())}`);
         const charNotice = [];
-        if (character.enableDynamicAge && charAge.age) {
+        if (includeTime && character.enableDynamicAge && charAge.age) {
             charNotice.push(charAge.yearOnly
                 ? `[系统提示] 你出生于${charAge.birthday}，今年${charAge.age}岁。具体出生月份和日期未设定，不要自行编造。`
                 : `[系统提示] 你的出生日期是${charAge.birthday}，${charAge.isBirthday ? `今天是你${charAge.age}岁的生日` : `你现在${charAge.age}岁`}。`);
@@ -291,7 +294,7 @@
             charNotice.push(`[系统提示] ${name || ''}当地时间：${charLocalTime} (${character.charTimezone})。`);
         }
         const userNotice = [];
-        if (character.myEnableDynamicAge && userAge.age) userNotice.push(`[系统提示] 与你对话的用户出生于${userAge.birthday}，${userAge.isBirthday ? `今天是其${userAge.age}岁生日` : `现在${userAge.age}岁`}。`);
+        if (includeTime && character.myEnableDynamicAge && userAge.age) userNotice.push(`[系统提示] 与你对话的用户出生于${userAge.birthday}，${userAge.isBirthday ? `今天是其${userAge.age}岁生日` : `现在${userAge.age}岁`}。`);
         if (userLocalTime) {
             const name = window.CharacterProfile?.narrationName?.(character.myName);
             userNotice.push(`[系统提示] ${name || ''}当地时间：${userLocalTime} (${userTimezone})。`);
@@ -307,7 +310,7 @@
         const autoFavorite = character.characterAutoFavoriteEnabled ? `【消息收藏功能】\n你可以主动收藏用户发送的重要消息。使用 [FAVORITE:消息ID:收藏寄语]，只收藏用户消息，不要过度收藏，且不在对话中提及收藏行为。` : '';
         return {
             '当前时间': currentTime,
-            '当前日期': `${now.getFullYear()}年${pad(now.getMonth() + 1)}月${pad(now.getDate())}日`,
+            '当前日期': !includeTime ? '' : `${now.getFullYear()}年${pad(now.getMonth() + 1)}月${pad(now.getDate())}日`,
             '角色当地时间': charLocalTime,
             '用户当地时间': userLocalTime,
             '天气信息': opts.weatherText || '',
@@ -317,9 +320,9 @@
             '角色人设': getEffectivePersona(character) || '',
             '用户人设': character.myPersona || '',
             '角色生日': charAge.birthday,
-            '角色年龄': charAge.age,
+            '角色年龄': includeTime ? charAge.age : '',
             '用户生日': userAge.birthday,
-            '用户年龄': userAge.age,
+            '用户年龄': includeTime ? userAge.age : '',
             '角色时间年龄通知': charNotice.join('\n'),
             '用户时间年龄通知': userNotice.join('\n'),
             '世界书_前': world.before || '',
@@ -365,6 +368,10 @@
 
     function renderTemplate(content, variables, unresolved) {
         let template = String(content || '');
+        // 旧整段模板中也带有内置的当前时间指令。仅删除这条指令，保留手写的剧情。
+        if (variables['当前时间'] === '') {
+            template = template.replace(/A\. 当前时间：现在是 \{\{\s*当前时间\s*\}\}。你应知晓当前时间，但除非对话内容明确相关，否则不要主动提及或评论时间(?:（例如，不要催促我睡觉）)?。/g, '');
+        }
         if (variables['角色状态'] === '') {
             template = template.replace(/你的当前状态是[：:]\s*\{\{\s*角色状态\s*\}\}[。.]?/g, '')
                 .replaceAll('、更新状态、引用、定位', '、引用、定位');
@@ -510,7 +517,16 @@
         return changed;
     }
 
+    // Older source templates and imported item sets may not include this variable.
+    function withStatusRequirement(character, prompt) {
+        const panel = character.statusPanel;
+        const rule = panel?.enabled && panel.promptSuffix?.trim();
+        if (!rule || prompt.includes(rule)) return prompt;
+        return prompt + '\n\n额外输出要求：' + rule;
+    }
+
     window.PromptStudio = {
+        withStatusRequirement,
         calculateCharacterAge,
         CATEGORY_LABELS,
         VARIABLE_CATALOG,

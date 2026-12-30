@@ -14,27 +14,77 @@
         return Math.floor(diff / 86400000) + '天前';
     }
 
+    // 旧版好友申请通过通知只有展示文本。仅匹配系统消息，避免误伤聊天原文。
+    function isBlockEvent(message) {
+        return message?.sentWhileBlocked || message?.sentWhileCharBlocked || message?.isBlockNotice ||
+            (message?.role === 'system' && /^\[system-display:(?:.+ 已重新添加为好友|.+通过了.+的好友申请，可以继续聊天)\]$/.test(message.content || ''));
+    }
+    function includeBlockMessage(char, message) {
+        return !message?.blockMemoryCleared && (char.canBlockUser !== false || !isBlockEvent(message));
+    }
+    window.includeBlockMessage = includeBlockMessage;
+
+    window.clearBlockHistory = async function (char) {
+        const previous = {
+            blockHistory: char.blockHistory, charBlockHistory: char.charBlockHistory,
+            friendRequests: char.friendRequests, userFriendRequests: char.userFriendRequests,
+            blockedByCharReason: char.blockedByCharReason
+        };
+        const pendingId = char.isBlocked && char.blockReapply?.pendingRequestId;
+        char.blockHistory = [];
+        char.charBlockHistory = [];
+        char.friendRequests = (char.friendRequests || []).filter(r => pendingId && r.id === pendingId && r.status === 'pending');
+        char.userFriendRequests = (char.userFriendRequests || []).filter(r => r.status === 'pending' && char.isBlockedByChar);
+        if (!char.isBlockedByChar) char.blockedByCharReason = '';
+        // 消息仍保留在时间线上，清除特殊标记，防止下次拉黑时再次收集。
+        const changed = [];
+        for (const message of char.history || []) {
+            if (!isBlockEvent(message) || message.blockMemoryCleared) continue;
+            changed.push([message, message.sentWhileBlocked, message.sentWhileCharBlocked, message.excludeFromContext]);
+            delete message.sentWhileBlocked;
+            delete message.sentWhileCharBlocked;
+            message.blockMemoryCleared = true;
+            message.excludeFromContext = true;
+        }
+        try {
+            if (await saveCharacter(char.id)) return true;
+        } catch (error) {
+            console.error('清除拉黑历史保存失败', error);
+        }
+        Object.assign(char, previous);
+        for (const [message, sent, received, excluded] of changed) {
+            delete message.blockMemoryCleared;
+            if (excluded === undefined) delete message.excludeFromContext;
+            else message.excludeFromContext = excluded;
+            if (sent) message.sentWhileBlocked = sent;
+            if (received) message.sentWhileCharBlocked = received;
+        }
+        return false;
+    };
+
     function getBlockMemoryContext(character) {
+        if (character.canBlockUser === false) return '';
         if (!character.blockHistory || character.blockHistory.length === 0) return '';
         var context = '\n## 拉黑与好友申请记忆\n';
-        context += '你曾被用户拉黑 ' + character.blockHistory.length + ' 次。\n';
+        const name = window.CharacterProfile?.narrationName?.(character.realName);
+        const owner = window.CharacterProfile?.narrationName?.(character.myName);
+        context += (name && owner ? owner + '曾拉黑' + name : '拉黑记录共') + ' ' + character.blockHistory.length + ' 次。\n';
         if (character.friendRequests && character.friendRequests.length > 0) {
-            context += '你发送过的好友申请：\n';
+            context += (name ? name + '发出的' : '') + '好友申请：\n';
             character.friendRequests.forEach(function (req, i) {
-                var statusText = req.status === 'accepted' ? '被接受' : '被拒绝';
+                var statusText = req.status === 'pending' ? '待处理' : req.status === 'accepted' ? '已接受' : '已拒绝';
                 context += '  第' + (i + 1) + '次："' + (req.reason || '') + '" → ' + statusText + '\n';
             });
         }
-        var blockedMessages = (character.history || []).filter(function (m) { return m.sentWhileBlocked; });
+        var blockedMessages = (character.history || []).filter(m => m.sentWhileBlocked && !m.isContextDisabled && !m.excludeFromContext && !m.blockMemoryCleared);
         if (blockedMessages.length > 0) {
-            context += '\n用户在拉黑你之后，独自在对话框中写下了这些话：\n';
+            context += '\n拉黑期间' + (owner ? owner + '的' : '') + '独白：\n';
             blockedMessages.forEach(function (m) {
                 var text = (m.content || '').replace(/\[.*?的消息：/, '').replace(/\]$/, '').trim();
                 if (text) context += '  "' + text.slice(0, 200) + (text.length > 200 ? '…' : '') + '"\n';
             });
-            context += '这些话是用户在拉黑你、你无法回复的时候写的。你现在知道了这些内容。\n';
         }
-        context += '\n你应该记得这段经历。它会影响你的情绪和态度，但你不需要每句话都提起——像真人一样自然地体现就好。\n';
+        context += '\n这段经历可能影响情绪和态度，无需反复提起。\n';
         return context;
     }
 
@@ -44,35 +94,37 @@
 
     // 角色拉黑用户后的记忆：解除拉黑后注入
     function getCharBlockMemoryContext(character) {
+        if (character.canBlockUser === false) return '';
         if (!character.charBlockHistory || character.charBlockHistory.length === 0) return '';
-        var context = '\n## 你曾拉黑用户的记忆\n';
-        context += '你曾主动拉黑用户 ' + character.charBlockHistory.length + ' 次。\n';
+        var context = '\n## 主动拉黑记录\n';
+        const name = window.CharacterProfile?.narrationName?.(character.realName);
+        const owner = window.CharacterProfile?.narrationName?.(character.myName);
+        context += (name && owner ? name + '曾主动拉黑' + owner : '主动拉黑记录共') + ' ' + character.charBlockHistory.length + ' 次。\n';
         if (character.charBlockHistory.length > 0) {
             character.charBlockHistory.forEach(function (entry, i) {
                 var reason = (entry.reason || '').slice(0, 100);
                 context += '  第' + (i + 1) + '次拉黑理由：' + (reason || '（未记录）') + '\n';
             });
         }
-        var charBlockedMessages = (character.history || []).filter(function (m) { return m.sentWhileCharBlocked; });
+        var charBlockedMessages = (character.history || []).filter(m => m.sentWhileCharBlocked && !m.isContextDisabled && !m.excludeFromContext && !m.blockMemoryCleared);
         if (charBlockedMessages.length > 0) {
-            context += '\n你在拉黑用户期间，在对话框里说过这些话：\n';
+            context += '\n拉黑期间' + (name ? name + '的' : '') + '独白：\n';
             charBlockedMessages.forEach(function (m) {
                 var text = (m.content || '').replace(/\[.*?的消息：/, '').replace(/\]$/, '').trim();
                 if (text) context += '  "' + text.slice(0, 200) + (text.length > 200 ? '…' : '') + '"\n';
             });
-            context += '这些是你拉黑用户后自己发的，你都记得。\n';
         }
         if (character.userFriendRequests && character.userFriendRequests.length > 0) {
-            context += '\n用户发给你的好友申请：\n';
+            context += '\n' + (owner ? owner + '发出的' : '') + '好友申请：\n';
             character.userFriendRequests.forEach(function (req, i) {
-                var statusText = req.status === 'accepted' ? '你接受了' : '你拒绝了';
+                var statusText = req.status === 'pending' ? '待处理' : req.status === 'accepted' ? '已接受' : '已拒绝';
                 var reason = (req.reason || '').slice(0, 80);
                 context += '  第' + (i + 1) + '次申请理由："' + reason + '" → ' + statusText;
                 if (req.status === 'rejected' && (req.rejectReason || '').trim()) context += '，拒绝理由："' + (req.rejectReason || '').trim().slice(0, 80) + '"';
                 context += '\n';
             });
         }
-        context += '\n你应该记得这段经历，会影响你对用户的态度。\n';
+        context += '\n这段经历可能影响情绪和态度，无需反复提起。\n';
         return context;
     }
     if (typeof window.buildCharBlockMemoryContext === 'undefined') {
@@ -130,9 +182,10 @@
     }
 
     async function generateFriendRequestReason(char) {
-        var rejectedRequests = (char.friendRequests || []).filter(function (r) { return r.status === 'rejected'; });
+        var rejectedRequests = char.canBlockUser === false ? [] : (char.friendRequests || []).filter(r => r.status === 'rejected');
         var lastMessages = (char.history || [])
-            .filter(function (m) { return !m.isContextDisabled; })
+            .filter(m => includeBlockMessage(char, m))
+            .filter(function (m) { return !m.isContextDisabled && (window.OvoChatTime?.enabled(char) !== false || !window.OvoChatTime.isGapNotice(m)); })
             .slice(-10)
             .map(function (m) {
                 var prefix = m.sentWhileBlocked ? '[拉黑后用户独白]' : (m.role === 'user' ? '用户' : (char.realName || ''));
@@ -142,7 +195,8 @@
 
         var prompt = '你是「' + (char.realName || char.remarkName || '角色') + '」，你的人设：\n' + getEffectivePersonaForBlock(char) + '\n\n';
         prompt += '当前状态：\n';
-        prompt += '- 用户在 ' + formatTimeAgo(char.blockedAt) + ' 把你拉黑了\n';
+        prompt += window.OvoChatTime?.enabled(char) === false
+            ? '- 用户把你拉黑了\n' : '- 用户在 ' + formatTimeAgo(char.blockedAt) + ' 把你拉黑了\n';
         prompt += '- 你已发过 ' + rejectedRequests.length + ' 次好友申请，全部被拒\n';
         if (rejectedRequests.length > 0) {
             rejectedRequests.forEach(function (r, i) {
@@ -166,12 +220,13 @@
     }
 
     async function aiDecideAndMaybeSendRequest(char) {
-        var rejectedRequests = (char.friendRequests || []).filter(function (r) { return r.status === 'rejected'; });
+        var rejectedRequests = char.canBlockUser === false ? [] : (char.friendRequests || []).filter(r => r.status === 'rejected');
         var lastRejectedAt = rejectedRequests.length > 0 ? Math.max.apply(null, rejectedRequests.map(function (r) { return r.respondedAt || 0; })) : char.blockedAt;
         var minutesSince = Math.floor((Date.now() - lastRejectedAt) / 60000);
 
         var prompt = '你是「' + (char.realName || char.remarkName || '角色') + '」，你的人设：\n' + getEffectivePersonaForBlock(char) + '\n\n';
-        prompt += '你被用户拉黑了。已发过 ' + rejectedRequests.length + ' 次好友申请且都被拒。距离上次被拒绝已过 ' + minutesSince + ' 分钟。\n';
+        prompt += '你被用户拉黑了。已发过 ' + rejectedRequests.length + ' 次好友申请且都被拒。'
+            + (window.OvoChatTime?.enabled(char) === false ? '' : '距离上次被拒绝已过 ' + minutesSince + ' 分钟。') + '\n';
         prompt += '请以 JSON 格式回复，且只输出这一行：\n';
         prompt += '{"shouldSendNow":true或false,"reason":"若shouldSendNow为true则写申请理由(50字内)","nextCheckMinutes":数字}\n';
         prompt += 'nextCheckMinutes 表示多少分钟后再来问你（心急角色可填1~5，慢热可填60~180）。';
@@ -279,6 +334,7 @@
         char.history.push({
             id: 'msg_system_' + Date.now(),
             role: 'system',
+            isBlockNotice: true,
             content: '[system-display:' + (char.realName || char.remarkName) + ' 已重新添加为好友]',
             parts: [],
             timestamp: Date.now()
@@ -387,7 +443,7 @@
         if (!char || !char.isBlockedByChar) return { ok: false, error: '当前未被该角色拉黑' };
         const characterName = char.realName?.trim() || '角色';
         const userName = char.myName?.trim() || '用户';
-        var userRequests = char.userFriendRequests || [];
+        var userRequests = char.canBlockUser === false ? [] : char.userFriendRequests || [];
         var lastRejects = userRequests.filter(function (r) { return r.status === 'rejected'; });
         var prompt = '你是「' + (char.realName || char.remarkName || '角色') + '」，你的人设：\n' + getEffectivePersonaForBlock(char) + '\n\n';
         prompt += '你之前拉黑了用户。用户现在发来好友申请，申请理由：「' + (reason || '').trim().slice(0, 200) + '」。\n';
@@ -436,6 +492,7 @@
             char.history.push({
                 id: 'msg_system_' + Date.now(),
                 role: 'system',
+                isBlockNotice: true,
                 content: `[system-display:${characterName}通过了${userName}的好友申请，可以继续聊天]`,
                 parts: [],
                 timestamp: Date.now()

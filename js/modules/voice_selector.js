@@ -375,6 +375,15 @@ const VoiceSelector = {
 
             const isUser = mode === 'user';
             const cfg = isUser ? MinimaxTTSService.userConfig : MinimaxTTSService.config;
+            if (cfg.provider === 'volcengine') {
+                const isV3 = cfg.volcVersion === '3';
+                const key = isV3 ? (isUser ? 'userVolcV3Voice' : 'volcV3Voice') : (isUser ? 'userCustomVoiceId' : 'customVoiceId');
+                return {
+                    voiceId: chat.ttsConfig[key]?.trim() || (isV3 ? cfg.volcV3Voice : cfg.volcVoiceType) || '',
+                    language: chat.ttsConfig[isUser ? 'userLanguage' : 'language'] || 'auto',
+                    speed: Math.min(2, Math.max(0.5, Number(chat.ttsConfig[isUser ? 'userSpeed' : 'speed']) || 1))
+                };
+            }
             if (cfg.provider === 'fish') {
                 return {
                     voiceId: chat.ttsConfig[isUser ? 'userFishVoiceId' : 'fishVoiceId']?.trim() || cfg.fishVoiceId || 'default',

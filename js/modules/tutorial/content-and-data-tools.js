@@ -45,6 +45,7 @@ function renderTutorialContent() {
 
     renderUpdateLog(docsContainer);
     renderTutorialGuideEntries(docsContainer, mode);
+    renderCrashTroubleshooting(docsContainer);
 
     const createActionItem = (tag, text, classicClass, isDanger = false) => {
         const el = document.createElement(tag);
@@ -67,6 +68,10 @@ function renderTutorialContent() {
     clearDataBtn.disabled = loadingBtn;
 
     clearDataBtn.addEventListener('click', async () => {
+        if (window.OvoRescue?.isCopy || window.OvoRescue?.locked) {
+            showToast('救援期间不能清空原档。');
+            return;
+        }
         const msg = '确定要清除本项目的所有本地数据吗？\n\n将清除：聊天记录、角色、设置等（仅限本小手机项目）。\n不会影响浏览器中其他网站的数据。\n\n此操作不可恢复，请确认已备份重要数据。';
         let confirmed = await customConfirm(msg, '清除所有数据');
         if (!confirmed) return;
@@ -478,7 +483,7 @@ function renderTutorialContent() {
         });
     }
 
-    if(window.GitHubMgr) {
+    if(window.GitHubMgr && !window.OvoRescue?.isCopy && !window.OvoRescue?.locked) {
         window.GitHubMgr.init();
     }
 }
@@ -2434,4 +2439,151 @@ function getTutorialCleanupDialog() {
     return tutorialCleanupDialog;
 }
 
-// 创建完整的备份数据（确保主题预设、屏幕预设等 globalSettingKeys 全部导出）
+function renderCrashTroubleshooting(container) {
+    const inner = document.createElement('details');
+    inner.className = 'tutorial-troubleshooting';
+    inner.setAttribute('data-crash-panel', '');
+    inner.innerHTML = `
+        <summary>故障排查</summary>
+        <div class="ovo-run-settings">
+        <div class="appearance-section-header">
+            <h2 class="appearance-section-title"><label for="ios-watch-switch">苹果手机崩溃观察</label></h2>
+            <label class="custom-css-switch">
+                <input type="checkbox" id="ios-watch-switch" role="switch" aria-describedby="ios-watch-help">
+                <span class="custom-css-switch-slider"></span>
+            </label>
+        </div>
+        <p id="ios-watch-help">手动开启后，记录关键操作、页面状态和报错位置。仅在本机保留最近 8 次，每次最多 72 条操作和最近 8 条报错。不记录聊天、书名、正文或密钥。</p>
+        <p id="ios-watch-status" role="status"></p>
+        <details id="ios-watch-history">
+            <summary>查看观察记录与苹果报告</summary>
+            <div class="watch-tools">
+                <button type="button" data-watch="older">较早</button>
+                <span data-watch="position"></span>
+                <button type="button" data-watch="newer">较新</button>
+                <button type="button" data-watch="refresh">刷新</button>
+            </div>
+            <p data-watch="notice" hidden></p>
+            <div class="watch-card">
+                <h3 data-watch="title"></h3>
+                <p data-watch="detail"></p>
+                <details data-watch="timeline">
+                    <summary>按时间查看操作</summary>
+                    <pre data-watch="events" tabindex="0"></pre>
+                </details>
+            </div>
+            <details class="watch-guide">
+                <summary>怎样找到苹果系统报告？</summary>
+                <p>在苹果手机的「设置 → 隐私与安全性 → 分析与改进 → 分析数据」里找接近白屏时间的文件。</p>
+                <p>JetsamEvent 是系统回收内存时的报告，WebKit 或 Safari 是苹果网页引擎或浏览器的报告。点开文件，通过分享按钮存到「文件」，再回这里选择。系统不一定会生成报告。</p>
+                <p>只在本页读取所选文件，不保存或上传原件。请勿直接分享系统原件。</p>
+            </details>
+            <input type="file" data-watch="file" hidden>
+            <div class="watch-tools">
+                <button type="button" data-watch="import">导入苹果系统报告</button>
+                <button type="button" data-watch="copy">复制这份记录</button>
+            </div>
+            <p class="watch-card" data-watch="report" hidden></p>
+            <p role="status" data-watch="feedback"></p>
+            <textarea readonly rows="6" aria-label="可手动复制的观察记录" data-watch="manual" hidden></textarea>
+        </details>
+        </div>`;
+    container.appendChild(inner);
+    const watch = window.OvoCrashWatch;
+    const toggle = inner.querySelector('#ios-watch-switch');
+    const status = inner.querySelector('#ios-watch-status');
+    const history = inner.querySelector('#ios-watch-history');
+    const part = name => history.querySelector('[data-watch="' + name + '"]');
+    let records = [], index = 0, report = null, text = '';
+    function sync() {
+        toggle.checked = !!watch?.enabled;
+        status.textContent = !watch ? '观察功能加载失败，请重新打开网页。' :
+            watch.failed ? '无法保存观察记录，已停止。请检查浏览器存储权限和剩余空间。' :
+            toggle.checked ? '正在观察 · 重新打开网页后也会继续。' : '观察已关闭 · 不再记录新操作。';
+    }
+    function display() {
+        const record = records[index];
+        const { title, detail, events } = watch.describe(record);
+        part('older').disabled = index >= records.length - 1;
+        part('newer').disabled = !index;
+        part('position').textContent = records.length ? (index + 1) + ' / ' + records.length : '0 / 0';
+        const incomplete = records.findIndex(item => item.id !== watch.activeId && !item.end &&
+            (item.pending?.length || item.failures || !item.state.background));
+        const notice = part('notice');
+        notice.hidden = incomplete === -1 || incomplete === index;
+        notice.textContent = notice.hidden ? '' : '第 ' + (incomplete + 1) + ' 份记录没有离开信号，可点「' +
+            (incomplete > index ? '较早' : '较新') + '」查看。';
+        part('title').textContent = title;
+        part('detail').textContent = detail;
+        part('events').textContent = events;
+        part('events').scrollTop = 0;
+        part('timeline').hidden = !events;
+        const summary = watch.reportSummary(report, record);
+        part('report').hidden = !summary;
+        part('report').textContent = summary;
+        text = [record && title, record && detail, events, summary].filter(Boolean).join('\n\n');
+        part('copy').disabled = !text;
+        part('manual').hidden = true;
+        part('manual').value = '';
+        part('feedback').textContent = '';
+    }
+    function refresh(preferPrevious = false) {
+        const id = records[index]?.id;
+        records = watch.runs();
+        const current = records.findIndex(item => item.id === (preferPrevious ? watch.activeId : id));
+        index = preferPrevious ? (current === 0 && records.length > 1 ? 1 : 0) : Math.max(0, current);
+        display();
+    }
+    sync();
+    if (!watch) {
+        toggle.disabled = history.hidden = true;
+        return;
+    }
+    toggle.onchange = () => {
+        watch.setEnabled(toggle.checked);
+        sync();
+        if (history.open) refresh();
+    };
+    history.ontoggle = () => { if (history.open) refresh(true); };
+    part('older').onclick = () => { index++; display(); };
+    part('newer').onclick = () => { index--; display(); };
+    part('refresh').onclick = () => { sync(); refresh(); };
+    part('import').onclick = () => part('file').click();
+    part('file').onchange = async event => {
+        const file = event.target.files?.[0];
+        event.target.value = '';
+        if (!file) return;
+        report = null;
+        display();
+        if (file.size > 8 * 1024 * 1024) {
+            part('feedback').textContent = '报告超过 8 兆字节，为避免网页负担过大，未读取。';
+            return;
+        }
+        part('import').disabled = true;
+        try {
+            report = watch.parseReport(await file.text());
+            display();
+            part('feedback').textContent = '报告只在本页显示。复制时会附上系统摘要，请核对时间。';
+        } catch {
+            part('feedback').textContent = '无法识别这份文件，请选择苹果分析数据里的系统回收或崩溃报告。';
+        } finally { part('import').disabled = false; }
+    };
+    part('copy').onclick = async () => {
+        try {
+            await navigator.clipboard.writeText(text);
+            part('feedback').textContent = '已复制当前记录，可以粘贴给开发者。';
+        } catch {
+            const area = part('manual');
+            area.value = text;
+            area.hidden = false;
+            area.focus();
+            area.select();
+            part('feedback').textContent = '浏览器不允许直接复制，请长按下方文字复制。';
+        }
+    };
+    inner.addEventListener('ovo-watch-sync', () => { sync(); if (history.open) refresh(); });
+}
+
+window.addEventListener('ovo-crash-watch-change', () => {
+    document.querySelector('#tutorial-content-area [data-crash-panel]')?.dispatchEvent(new Event('ovo-watch-sync'));
+});

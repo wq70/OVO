@@ -1,11 +1,20 @@
 const openDatabase = new Promise((resolve, reject) => {
-    const request = indexedDB.open('ovo-reading', 1);
-    request.onupgradeneeded = () => {
+    const request = indexedDB.open('ovo-reading', 2);
+    request.onupgradeneeded = event => {
+        const pairs = request.result.createObjectStore('pairs', { keyPath: ['bookId', 'chatId'] });
+        pairs.createIndex('book', 'bookId');
+        pairs.createIndex('chat', 'chatId');
+        request.result.createObjectStore('styles');
+        if (event.oldVersion >= 1) return;
         request.result.createObjectStore('books', { keyPath: 'id' });
         request.result.createObjectStore('contents', { keyPath: 'id' });
         request.result.createObjectStore('days', { keyPath: 'id' });
     };
-    request.onsuccess = () => resolve(request.result);
+    request.onsuccess = () => {
+        request.result.onversionchange = () => request.result.close();
+        resolve(request.result);
+    };
+    request.onblocked = () => reject(new Error('请先关闭其他打开旧书架的页面，再刷新这里。'));
     request.onerror = () => reject(request.error);
 });
 
@@ -86,7 +95,12 @@ export function removeBook(id) {
 }
 
 export function removeBooks(ids) {
-    return commit(['books', 'contents'], transaction => {
+    return commit(['books', 'contents', 'pairs'], transaction => {
+        const pairs = transaction.objectStore('pairs');
+        for (const id of ids) {
+            const keys = pairs.index('book').getAllKeys(id);
+            keys.onsuccess = () => keys.result.forEach(key => pairs.delete(key));
+        }
         const books = transaction.objectStore('books');
         const contents = transaction.objectStore('contents');
         for (const id of ids) {
@@ -95,3 +109,23 @@ export function removeBooks(ids) {
         }
     });
 }
+
+export const pair = (bookId, chatId) => read('pairs', [bookId, chatId]);
+export async function pairsFor(chatId) {
+    const db = await openDatabase;
+    const store = db.transaction('pairs').objectStore('pairs');
+    const rows = await result(chatId == null ? store.getAll() : store.index('chat').getAll(chatId));
+    return rows.sort((a, b) => b.updated - a.updated);
+}
+export function savePair(pair) {
+    pair.updated = Date.now();
+    const snapshot = structuredClone(pair);
+    return commit(['books', 'pairs'], transaction => {
+        const key = transaction.objectStore('books').getKey(snapshot.bookId);
+        key.onsuccess = () => {
+            if (key.result != null) transaction.objectStore('pairs').put(snapshot);
+        };
+    });
+}
+export const readStyles = () => read('styles', 'preferences');
+export const saveStyles = value => commit(['styles'], tx => tx.objectStore('styles').put(value, 'preferences'));

@@ -578,6 +578,68 @@
                 </form>
             </div>
         </div>
+        <dialog id="chat-image-studio" aria-labelledby="studio-title">
+            <section class="studio-sheet">
+                <header>
+                    <div><h3 id="studio-title">图片创作</h3><small id="studio-context"></small></div>
+                    <button type="button" id="studio-close" aria-label="关闭图片创作" autofocus>×</button>
+                </header>
+                <div class="studio-scroll">
+                    <fieldset id="studio-fields">
+                        <div class="studio-heading">出镜人物</div>
+                        <div class="studio-options studio-people" role="group" aria-label="出镜人物">
+                            <button type="button" data-subject="self"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M5 21a7 7 0 0 1 14 0"/></svg>角色单人</button>
+                            <button type="button" data-subject="user"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="10" r="3.5"/><path d="M5 19a8 8 0 0 1 14 0"/></svg>我的单人</button>
+                            <button type="button" data-subject="both"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M16 4a4 4 0 0 1 0 8m2 3q4 1 4 6"/></svg>双人合照</button>
+                            <button type="button" data-subject="other"><svg viewBox="0 0 24 24"><path d="m4 17 13-14a2.8 2.8 0 0 1 4 4L7 20l-5 2zM15 6l3 3M6 2v6M3 5h6M18 15v6M15 18h6"/></svg>自由创作</button>
+                        </div>
+                        <div class="studio-refs">
+                            <button type="button" data-ref="self" hidden><img alt="" hidden><span>角色参考</span><small>上传</small></button>
+                            <button type="button" data-ref="user" hidden><img alt="" hidden><span>本人参考</span><small>上传</small></button>
+                        </div>
+                        <input id="studio-upload" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+                        <div id="studio-layout" hidden>
+                            <div class="studio-heading">合照站位</div>
+                            <div class="studio-options" role="group" aria-label="合照站位">
+                                <button type="button" data-layout="self">角色在左</button>
+                                <button type="button" data-layout="user">我在左</button>
+                                <button type="button" data-layout="auto">自由构图</button>
+                            </div>
+                        </div>
+                        <label class="studio-heading" for="studio-prompt">画面描述</label>
+                        <textarea id="studio-prompt" rows="3" placeholder="例如，傍晚的海边，微风吹起头发，胶片质感"></textarea>
+                        <div class="studio-heading">图片比例</div>
+                        <div class="studio-options" role="group" aria-label="图片比例">
+                            <button type="button" data-aspect="auto">跟随设置</button>
+                            <button type="button" data-aspect="square">正方形</button>
+                            <button type="button" data-aspect="portrait">竖图</button>
+                            <button type="button" data-aspect="landscape">横图</button>
+                        </div>
+                        <label class="studio-service">生图服务<select id="studio-provider" data-native-select="true"></select></label>
+                        <small id="studio-notice"></small>
+                    </fieldset>
+                    <div id="studio-preview" hidden>
+                        <img id="studio-picture" alt="本次生成的图片">
+                        <p id="studio-result"></p>
+                        <div class="studio-options">
+                            <button id="studio-edit" type="button">修改描述</button>
+                            <button id="studio-retry" type="button">重新生成</button>
+                        </div>
+                    </div>
+                </div>
+                <footer>
+                    <p id="studio-status" role="status"></p>
+                    <p id="studio-feedback" role="status"></p>
+                    <div class="studio-options">
+                        <button type="button" id="studio-return" hidden>返回预览</button>
+                        <button type="button" id="studio-generate" class="studio-primary">开始生成</button>
+                        <button type="button" id="studio-download" hidden>保存图片</button>
+                        <button type="button" id="studio-send" class="studio-primary" hidden>发送到聊天</button>
+                        <button type="button" id="studio-cancel" hidden>取消生成</button>
+                    </div>
+                </footer>
+            </section>
+        </dialog>
         <div id="send-pv-modal" class="modal-overlay">
             <div class="modal-window">
                 <h3>分享照片/视频</h3>

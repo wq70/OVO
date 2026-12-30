@@ -220,6 +220,27 @@
     color: #192914;
     white-space: nowrap;
 }
+#music-pair-list { border:1px solid var(--music-line,#8883); border-radius:13px; min-width:0; }
+#music-pair-list summary { cursor:pointer; font-size:14px; font-weight:600; padding:11px 14px; }
+#music-pair-list .sp-pair-body { padding:0 12px 8px; font-size:13px; }
+#music-screen .music-together-sheet:has(#music-pair-list) .sp-sheet-heading {
+    position: sticky; top: -12px; z-index: 1; padding: 4px 0;
+    background: var(--music-bg); border-bottom: 1px solid var(--music-line,#8883);
+}
+#music-screen #music-pair-list .sp-pair-body {
+    display: grid; grid-template-columns: repeat(auto-fit,minmax(116px,1fr)); gap: 8px;
+}
+#music-screen #music-pair-list :is(.sp-muted,.sp-pair-rows) { grid-column: 1 / -1; margin: 0; }
+#music-screen #music-pair-list .sp-pair-rows:empty { display: none; }
+#music-screen #music-pair-list .sp-outline { margin: 0; padding: 6px; min-height: 40px; }
+#music-screen #music-pair-list [data-music-action="pair-remove"] {
+    min-width: 44px; text-align: center; color: var(--music-muted); flex: none;
+}
+#music-pair-list .sp-pair-rows { max-height:30dvh; overflow:auto; overscroll-behavior:contain; }
+#music-pair-list .sp-pair-song { display:flex; align-items:center; gap:6px; border-top:1px solid var(--music-line,#8883); }
+#music-pair-list .sp-pair-song button { min-height:44px; padding:7px 4px; color:inherit; text-align:left; font:inherit; }
+#music-pair-list .sp-pair-song button:first-child { flex:1; min-width:0; overflow-wrap:anywhere; }
+#music-pair-list .sp-pair-song small { display:block; color:var(--music-muted); margin-top:3px; }
 #music-screen .music-together-actions { display: flex; justify-content: space-between; gap: 8px; }
 #music-screen .music-together-actions button { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; padding: 0 3px; color: var(--music-muted); font-size: 12px; }
 #music-screen .music-together-actions svg { flex: 0 0 16px; width: 16px; height: 16px; }
@@ -379,10 +400,14 @@ body.has-statusbar #music-screen{--music-top-inset:calc(35px + env(safe-area-ins
 #music-screen .music-lyrics p{white-space:pre-wrap;font-family:var(--music-lyrics-font,inherit);color:var(--music-lyrics-color,var(--music-muted));font-size:14px;line-height:2}
 #music-screen .sp-sheet:has(.music-lyric-appearance){overscroll-behavior:contain;padding-inline:clamp(14px,5vw,24px)}
 #music-screen .music-lyric-appearance{display:grid;gap:12px}
-#music-screen .music-lyric-group{padding:0 12px;border:1px solid color-mix(in srgb,var(--music-ink) 9%,transparent);border-radius:13px;background:var(--music-soft)}
+#music-screen .music-lyric-group{min-width:0;padding:0 12px;border:1px solid color-mix(in srgb,var(--music-ink) 9%,transparent);border-radius:13px;background:var(--music-soft)}
 #music-screen .music-lyric-row{position:relative;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:49px;color:var(--music-ink)}
 #music-screen .music-lyric-row+.music-lyric-row{border-top:1px solid color-mix(in srgb,var(--music-ink) 10%,transparent)}
 #music-screen .music-lyric-row select{width:auto;max-width:63%;min-height:44px;margin:0;padding:6px 24px 6px 10px;background:none;text-align:right;cursor:pointer}
+#music-screen #music-lyric-imported-font span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--music-muted);font-size:13px}
+#music-screen #music-lyric-imported-font button{flex:none;min-height:44px;padding:0 4px;color:#ae3030;font-size:13px}
+#music-screen[data-theme="dark"] #music-lyric-imported-font button{color:#ff9f9f}
+#music-screen #music-lyric-imported-font button:disabled{opacity:.5;cursor:wait}
 #music-screen .music-lyric-row.music-lyric-size{display:grid;gap:0;padding-bottom:8px;border-top:1px solid color-mix(in srgb,var(--music-ink) 10%,transparent)}
 #music-screen .music-lyric-size-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
 #music-screen #music-lyric-size-reset{min-height:44px;padding:0 4px;color:var(--music-muted);font-size:12px}
@@ -408,8 +433,15 @@ body.has-statusbar #music-screen{--music-top-inset:calc(35px + env(safe-area-ins
 #music-screen .music-lyric-appearance .music-lyric-preview{--music-lyric-default-color:var(--music-ink);background:var(--music-soft);padding:15px 12px;border:1px solid color-mix(in srgb,var(--music-ink) 9%,transparent);border-radius:13px;text-align:center;font-family:var(--music-lyrics-font,inherit);color:var(--music-lyrics-color,var(--music-ink));font-size:var(--music-floating-lyric-size,17px);font-weight:700}
 #music-screen .music-lyric-preview.music-lyrics-transparent{background:transparent}
 #music-screen .music-lyric-preview .music-lyric-next{font-size:calc(var(--music-floating-lyric-size,17px) - 2px);font-weight:500;opacity:.75}
-#music-screen #music-karaoke-picker{position:fixed;inset:0;width:min(360px,calc(100vw - 24px));max-height:calc(100dvh - 24px);margin:auto;padding:16px;border:1px solid color-mix(in srgb,var(--music-ink) 13%,transparent);border-radius:17px;background:var(--music-bg);color:var(--music-ink);box-shadow:0 18px 60px #0005;overflow:auto;overscroll-behavior:contain}
-#music-screen #music-karaoke-picker::backdrop{background:#0c130e87}
+#music-screen :is(#music-karaoke-picker,#music-lyric-font-confirm){position:fixed;inset:0;width:min(360px,calc(100vw - 24px));max-height:calc(100dvh - 24px);margin:auto;padding:16px;border:1px solid color-mix(in srgb,var(--music-ink) 13%,transparent);border-radius:17px;background:var(--music-bg);color:var(--music-ink);box-shadow:0 18px 60px #0005;overflow:auto;overscroll-behavior:contain}
+#music-screen :is(#music-karaoke-picker,#music-lyric-font-confirm)::backdrop{background:#0c130e87}
+#music-screen #music-lyric-font-confirm{padding:0}
+#music-screen #music-lyric-font-confirm section{padding:20px;display:grid;gap:14px}
+#music-screen #music-lyric-font-confirm h2{font-size:18px}
+#music-screen #music-lyric-font-confirm p{overflow-wrap:anywhere;line-height:1.6}
+#music-screen #music-lyric-font-confirm footer{display:flex;gap:10px}
+#music-screen #music-lyric-font-confirm button{flex:1;min-height:44px;border-radius:9px;background:var(--music-soft)}
+#music-screen #music-lyric-font-confirm button[value="delete"]{background:#ae3030;color:#fff}
 #music-screen #music-karaoke-picker form{display:grid;gap:12px}
 #music-screen .music-karaoke-picker-heading{display:flex;align-items:center;justify-content:space-between}
 #music-screen .music-karaoke-picker-heading h2{font-size:19px}

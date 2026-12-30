@@ -1075,6 +1075,14 @@ function setupChatSettings() {
         bindImageUpload('setting-' + type + '-bg-upload', { quality: 0.85, maxWidth: 1080, maxHeight: 1920 }, async (url, state) => {
             const char = db.characters.find(c => c.id === state.id);
             if (!char) return;
+            if (type === 'chat' && window.OvoBeautyRoom) {
+                await window.OvoBeautyRoom.saveWallpaper(char, url);
+                if (isCurrent(state) && char.chatBg === url) {
+                    setWallpaperBackground(chatRoomScreen, url || db.globalChatWallpaper, url ? undefined : 'globalChatWallpaper');
+                    window.OvoBeautyRoom.renderChat(char, 'private');
+                }
+                return;
+            }
             const previous = char[field];
             char[field] = url;
             if (!await saveCharacter(char.id)) {
@@ -1436,6 +1444,26 @@ function setupChatSettings() {
             return;
         }
         if (typeof generateAndShowFriendRequest === 'function') await generateAndShowFriendRequest(character);
+    });
+    document.getElementById('clear-block-history-btn')?.addEventListener('click', async event => {
+        const button = event.currentTarget;
+        const character = db.characters.find(c => c.id === currentChatId);
+        if (!character || currentChatType !== 'private') return;
+        if (!confirm('确定清除这段聊天里双方的拉黑历史和已处理的好友申请吗？\n拉黑期间的独白和加回好友通知仍可查看，但不再发给模型。普通聊天、已有总结、当前拉黑状态和待处理申请不变。清除后无法恢复。')) {
+            button.focus({ preventScroll: true });
+            return;
+        }
+        button.disabled = true;
+        try {
+            const saved = await window.clearBlockHistory(character);
+            if (currentChatId !== character.id) return;
+            const count = document.getElementById('block-request-count');
+            if (saved && count) count.textContent = character.friendRequests.length;
+            showToast(saved ? '已清除拉黑历史记录' : '清除失败，已保留原记录');
+        } finally {
+            button.disabled = false;
+            if (currentChatId === character.id) button.focus({ preventScroll: true });
+        }
     });
     document.getElementById('unblock-character-btn')?.addEventListener('click', () => {
         const character = db.characters.find(c => c.id === currentChatId);
@@ -2159,6 +2187,8 @@ function loadSettingsToSidebar() {
         remarkInput.value = remarkInput.defaultValue = e.remarkName ?? '';
         window.CharacterProfile?.loadSettings(e);
         
+        const chatTimeMode = document.getElementById('setting-char-chat-time');
+        if (chatTimeMode) chatTimeMode.value = ['on', 'off'].includes(e.chatTimeMode) ? e.chatTimeMode : 'inherit';
         const enableDynamicTimezoneEl = document.getElementById('setting-char-enable-dynamic-timezone');
         if (enableDynamicTimezoneEl) enableDynamicTimezoneEl.checked = e.enableDynamicTimezone || false;
 
@@ -2625,9 +2655,11 @@ function loadSettingsToSidebar() {
         if (window.PokeSystem) window.PokeSystem.ensureSettings(e);
         window.PollSystem?.loadSettings(e, 'private');
         window.MusicTogetherChat?.loadSettings(e);
+        window.OvoCoRead?.loadSettings(e);
         const reactionSetting = document.getElementById('setting-character-message-reactions');
         if (reactionSetting) reactionSetting.checked = e.characterMessageReactionsEnabled === true;
         window.OvoChatFiles?.loadSettings(e);
+        window.OvoLinks?.load(e);
         document.getElementById('setting-character-moments-post').checked = e.momentsPostEnabled === true;
         document.getElementById('setting-character-moments-reply').checked = e.momentsReplyEnabled === true;
         window.OvoChatForward?.loadSettings(e);
@@ -2857,6 +2889,8 @@ function loadSettingsToSidebar() {
 
         // 加载环境与天气增强设置
         const charWeatherEnabledEl = document.getElementById('setting-char-weather-enabled');
+        const hideWeatherLocationEl = document.getElementById('setting-weather-hide-location');
+        if (hideWeatherLocationEl) hideWeatherLocationEl.checked = e.weatherSettings?.hideLocation !== false;
         const charWeatherCityCont = document.getElementById('setting-char-weather-city-container');
         const charWeatherCityEl = document.getElementById('setting-char-weather-city');
         const userWeatherEnabledEl = document.getElementById('setting-user-weather-enabled');
@@ -3239,6 +3273,8 @@ async function saveSettingsFromSidebar(state) {
         
         if (document.getElementById('setting-char-timezone-preset')) e.charTimezone = getChatSettingsTimezone('char');
         
+        const chatTimeMode = document.getElementById('setting-char-chat-time');
+        if (chatTimeMode) e.chatTimeMode = chatTimeMode.value;
         const enableDynamicTimezoneInput = document.getElementById('setting-char-enable-dynamic-timezone');
         if (enableDynamicTimezoneInput) e.enableDynamicTimezone = enableDynamicTimezoneInput.checked;
         
@@ -3523,6 +3559,7 @@ async function saveSettingsFromSidebar(state) {
 
         // 保存环境与天气增强设置
         if (!e.weatherSettings) e.weatherSettings = {};
+        e.weatherSettings.hideLocation = document.getElementById('setting-weather-hide-location')?.checked !== false;
         e.weatherSettings.charEnabled = document.getElementById('setting-char-weather-enabled')?.checked || false;
         e.weatherSettings.charCity = (document.getElementById('setting-char-weather-city')?.value || '').trim();
         e.weatherSettings.userEnabled = document.getElementById('setting-user-weather-enabled')?.checked || false;
@@ -3672,10 +3709,13 @@ async function saveSettingsFromSidebar(state) {
         const previousChatForwardEnabled = e.chatForwardEnabled;
         const previousMusicTogetherInvites = e.musicTogetherInvitesEnabled;
         window.OvoChatFiles?.readSettings(e);
+        const restoreLinkSettings = window.OvoLinks?.save(e);
         e.momentsPostEnabled = document.getElementById('setting-character-moments-post').checked;
         e.momentsReplyEnabled = document.getElementById('setting-character-moments-reply').checked;
         window.OvoChatForward?.readSettings(e);
         window.MusicTogetherChat?.readSettings(e);
+        const previousCoReading = e.coReading;
+        window.OvoCoRead?.readSettings(e);
         window.TTSSettings?.readChatTTSConfig(e);
         // 移除后立即写入，仍允许在本次设置页中点“撤销”恢复原表情。
         if (state && Array.isArray(e.roleStickerCollection)) {
@@ -3694,9 +3734,11 @@ async function saveSettingsFromSidebar(state) {
         const persist = state ? () => saveCharacter(e.id) : saveData;
         if (!(await window.CharacterProfile.saveRemarkSettings(e, editedRemark, notifyRemarkChange, persist))) {
             e.chatFilesEnabled = previousChatFilesEnabled;
+            restoreLinkSettings?.();
             e.chatForwardEnabled = previousChatForwardEnabled;
             e.characterMessageReactionsEnabled = previousReactionSetting;
             e.musicTogetherInvitesEnabled = previousMusicTogetherInvites;
+            e.coReading = previousCoReading;
             restoreRoleStickerSettings?.();
             showToast('聊天设置未能保存，请重试');
             return false;

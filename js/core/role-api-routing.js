@@ -6,6 +6,7 @@
     const groups = () => [
         ['聊天', ['chat', 'groupChat']],
         ['对话扩展', ['background', 'followUp', 'call']],
+        ['人脉', ['relationshipReview', 'relationshipGeneration']],
         ['记忆', ['summary', 'memorySummary', 'journal']],
         ['内容与互动', ['forum', 'theater', 'peek', 'shop', 'pomodoro', 'battery']],
         ['理解与搜索', ['imageChat', 'stickerVision', 'avatarVision', 'callVision', 'webSearch']]

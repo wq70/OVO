@@ -6,6 +6,7 @@ async function runWorldBookAction(action) {
     try {
         return await action();
     } catch (error) {
+        window.OvoCrashWatch?.fault(error, '世界书操作');
         console.error('世界书操作失败', error);
         showToast('世界书操作失败，可以重试');
     } finally {
@@ -308,30 +309,47 @@ function setupWorldBookApp() {
     click('wb-method-group-btn', () => { hide('add-world-book-actionsheet'); editGroup(); });
     click('wb-method-manual-btn', () => { hide('add-world-book-actionsheet'); addBook(); });
     click('wb-method-import-btn', () => { hide('add-world-book-actionsheet'); chooseFile(); });
-    on('world-book-search-input', 'input', renderWorldBookList);
+    setupWorldBookShelfBatch(get, click, option);
+    on('world-book-search-input', 'input', () => {
+        renderWorldBookList();
+        get('world-book-screen').querySelector('.content').scrollTop = 0;
+    });
     click('world-book-list-container', event => {
         const button = event.target.closest('button');
         if (!button) return;
         if ('toggleWbGroup' in button.dataset) return toggleWorldBookGroup(button);
+        if (worldBookShelfSelection) {
+            if ('wbPick' in button.dataset) toggleWorldBookShelfPicks([button.dataset.wbPick]);
+            if ('wbPickGroup' in button.dataset) toggleWorldBookShelfPicks(worldBookShelfMatches(button.closest('.card-tray')).map(book => book.id));
+            return;
+        }
         if ('manageWbGroup' in button.dataset) return showGroupActions(button.dataset.manageWbGroup);
         if ('openBook' in button.dataset) return revealWorldBook(button);
         if ('toggleWbBook' in button.dataset) return changeBookState(button.dataset.toggleWbBook);
         if ('drawWbGroup' in button.dataset) {
             const tray = button.closest('.card-tray');
-            const books = [...tray.querySelectorAll('[data-open-book]')];
-            const enabled = books.filter(card => !card.closest('.ccs-card').classList.contains('is-off'));
+            if (pendingWorldBookDraw) return;
+            const books = worldBookShelfMatches(tray);
+            const enabled = books.filter(book => book.disabled !== true);
             const pool = enabled.length ? enabled : books;
             if (!pool.length) return;
             const closed = tray.classList.contains('collapsed');
             if (closed) toggleWorldBookGroup(button, true);
-            revealWorldBook(pool[Math.floor(Math.random() * pool.length)], closed ? 210 : 0);
+            const book = pool[Math.floor(Math.random() * pool.length)];
+            const card = [...tray.querySelectorAll('[data-open-book]')].find(item => item.dataset.openBook === book.id);
+            if (card) revealWorldBook(card, closed ? 210 : 0);
+            else {
+                const query = get('world-book-search-input').value.trim();
+                const match = query && worldBookEntries(book.id).some(entry => worldBookMatchesSearch(entry, query.toLowerCase()));
+                openWorldBookCollection(book.id, match ? query : '');
+            }
         }
     });
 
     const canTilt = window.matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
     on('world-book-list-container', 'pointermove', event => {
         const card = event.target.closest('.ccs-card');
-        if (!card || !canTilt.matches || pendingWorldBookDraw) return;
+        if (!card || !canTilt.matches || worldBookMotionOff() || pendingWorldBookDraw || worldBookShelfSelection) return;
         const rect = card.parentElement.getBoundingClientRect();
         const x = (event.clientX - rect.left) / rect.width - 0.5;
         const y = 0.5 - (event.clientY - rect.top) / rect.height;
@@ -484,6 +502,7 @@ function setupWorldBookApp() {
     let readerReturnOffset;
 
     function openEntryReader(entry, button) {
+        const finish = window.OvoCrashWatch?.begin('阅读全文', { chars: entry.content.length });
         readerTrigger = button;
         readerReturnOffset = worldBookDetailScroll().scrollTop;
         get('wb-reader-title').textContent = entry.name || '未命名条目';
@@ -492,6 +511,7 @@ function setupWorldBookApp() {
         switchScreen(reader.id);
         reader.querySelector('.wb-reader-scroll').scrollTop = 0;
         get('wb-reader-title').focus({ preventScroll: true });
+        finish?.();
     }
 
     click('wb-reader-back', event => {
@@ -499,6 +519,7 @@ function setupWorldBookApp() {
         switchScreen(detail.id);
         worldBookDetailScroll().scrollTop = readerReturnOffset;
         readerTrigger.focus({ preventScroll: true });
+        readerTrigger = null;
         readerContent.textContent = '';
     });
 
@@ -650,7 +671,7 @@ function setupWorldBookApp() {
         renderWorldBookDetailList();
     });
     click('world-book-detail-select-all-btn', () => {
-        const ids = [...get('world-book-detail-list-container').querySelectorAll('[data-open-entry]')].map(button => button.dataset.openEntry);
+        const ids = worldBookDetailMatches().map(entry => entry.id);
         if (ids.every(id => selectedWorldBookIds.has(id))) selectedWorldBookIds.clear();
         else ids.forEach(id => selectedWorldBookIds.add(id));
         renderWorldBookDetailList();
@@ -744,4 +765,250 @@ function setupWorldBookApp() {
 
     // Give back the book view after other screens return through a global navigation action.
     if (detail.classList.contains('active') && currentWorldBookCollectionId) renderWorldBookDetailList();
+}
+
+function toggleWorldBookShelfPicks(ids) {
+    const selected = worldBookShelfSelection;
+    if (!selected || worldBookActionPending) return;
+    const remove = ids.every(id => selected.has(id));
+    for (const id of ids) {
+        if (remove) selected.delete(id);
+        else selected.add(id);
+    }
+    updateWorldBookShelfSelection();
+}
+
+function setupWorldBookShelfBatch(get, click, option) {
+    const shelf = get('world-book-screen');
+    const content = shelf.querySelector('.content');
+    const bar = get('wb-batch-bar');
+    const mode = get('wb-batch-mode');
+    const modal = get('wb-batch-dialog');
+    const list = get('wb-batch-list');
+    const notice = get('wb-batch-notice');
+    const confirm = get('wb-batch-confirm');
+    const cancel = get('wb-batch-cancel');
+    const backup = get('wb-batch-backup');
+    let trigger;
+    let submit;
+    let deletePlan;
+
+    function setMode(active) {
+        worldBookShelfSelection = active ? new Set() : null;
+        shelf.classList.toggle('wb-selecting', active);
+        mode.setAttribute('aria-pressed', String(active));
+        mode.textContent = active ? '完成' : '批量管理';
+        get('export-world-book-btn').hidden = get('add-world-book-btn').hidden = active;
+        bar.hidden = get('wb-batch-all').hidden = !active;
+        renderWorldBookList();
+        mode.focus({ preventScroll: true });
+    }
+    click('wb-batch-mode', () => {
+        if (!worldBookActionPending && !pendingWorldBookDraw) setMode(!worldBookShelfSelection);
+    });
+    shelf.querySelector('.wb-return').addEventListener('click', event => {
+        if (!worldBookShelfSelection) return;
+        event.stopPropagation();
+        if (!worldBookActionPending) setMode(false);
+    });
+    shelf.addEventListener('keydown', event => {
+        if (event.key !== 'Escape' || !worldBookShelfSelection || trigger || worldBookActionPending) return;
+        if (event.target.type === 'search' && event.target.value) return;
+        event.preventDefault();
+        setMode(false);
+    });
+    click('wb-batch-all', () => toggleWorldBookShelfPicks(worldBookShelfMatches().map(book => book.id)));
+    click('wb-batch-clear', () => {
+        worldBookShelfSelection.clear();
+        updateWorldBookShelfSelection();
+    });
+
+    function dismiss(fromHistory = false) {
+        if (!trigger) return;
+        modal.close();
+        trigger.focus({ preventScroll: true });
+        trigger = submit = deletePlan = null;
+        list.replaceChildren();
+        window.removeEventListener('popstate', onBack);
+        if (!fromHistory && history.state?.wbBatchDialog) history.back();
+    }
+    function watchBack() {
+        try {
+            history.pushState({ wbBatchDialog: true }, '');
+            window.addEventListener('popstate', onBack);
+        } catch { /* Embedded views may disallow history entries. */ }
+    }
+    function onBack() {
+        if (worldBookActionPending || window.closeCenteredSelectInDialog?.(modal)) watchBack();
+        else dismiss(true);
+    }
+    function requestCancel(event) {
+        event.preventDefault();
+        if (!worldBookActionPending) dismiss();
+    }
+    cancel.addEventListener('click', requestCancel);
+    modal.addEventListener('cancel', requestCancel);
+    modal.addEventListener('click', event => {
+        if (event.target !== modal) return;
+        const rect = modal.getBoundingClientRect();
+        if (event.clientX < rect.left || event.clientX > rect.right ||
+            event.clientY < rect.top || event.clientY > rect.bottom) requestCancel(event);
+    });
+    function openDialog(button, { title, description, body, label, plan }, action) {
+        trigger = button;
+        submit = action;
+        backup.hidden = !plan;
+        list.tabIndex = plan ? 0 : -1;
+        modal.classList.toggle('is-delete', Boolean(plan));
+        if (plan) showDeletePlan(plan);
+        else {
+            get('wb-batch-title').textContent = title;
+            get('wb-batch-description').textContent = description;
+            list.innerHTML = body;
+            list.scrollTop = 0;
+            notice.textContent = '';
+            confirm.textContent = label;
+            confirm.disabled = false;
+        }
+        modal.showModal();
+        modal.scrollTop = 0;
+        watchBack();
+    }
+    function runBatch(action) {
+        return runWorldBookAction(async () => {
+            content.inert = bar.inert = true;
+            modal.setAttribute('aria-busy', 'true');
+            const focus = document.activeElement;
+            const returnTo = trigger;
+            try {
+                await action();
+            } catch (error) {
+                if (!modal.open) throw error;
+                console.error('批量管理世界书失败', error);
+                notice.textContent = '操作未完成，请重试。';
+            } finally {
+                content.inert = bar.inert = false;
+                modal.removeAttribute('aria-busy');
+                const target = modal.open ? (focus === confirm && deletePlan ? cancel : focus) : returnTo || focus;
+                if (!target?.disabled && target?.isConnected && target.getClientRects().length) target.focus({ preventScroll: true });
+                else (modal.open ? cancel : mode).focus({ preventScroll: true });
+            }
+        });
+    }
+    click('wb-batch-confirm', () => runBatch(() => submit()));
+    function finish(message) {
+        dismiss();
+        setMode(false);
+        showToast(message);
+    }
+
+    click('wb-batch-review', event => {
+        const groups = new Map(worldBookGroups().map(group => [group.id, group.name]));
+        const books = worldBookCollections().filter(book => worldBookShelfSelection.has(book.id));
+        const rows = books.map(book => `<label>
+            <input type="checkbox" value="${worldBookEscape(book.id)}" checked>
+            <span>${worldBookEscape(book.name)}<small>${worldBookEscape(groups.get(book.groupId) || '未分组')}</small></span>
+        </label>`).join('');
+        openDialog(event.currentTarget, {
+            title: '已选 ' + books.length + ' 本世界书', description: '取消勾选可从本次选择中移除。', body: rows, label: '完成'
+        }, () => {
+            worldBookShelfSelection = new Set(Array.from(list.querySelectorAll('input:checked'), box => box.value));
+            dismiss();
+            updateWorldBookShelfSelection();
+        });
+    });
+
+    click('wb-batch-move', event => {
+        const selected = worldBookShelfSelection;
+        const field = '<label>目标分组<select>' + option('', '未分组') +
+            worldBookGroups().map(group => option(group.id, group.name)).join('') + '</select></label>';
+        openDialog(event.currentTarget, {
+            title: '移动 ' + selected.size + ' 本世界书', description: '书内条目和原有关联会保留。', body: field, label: '确认移动'
+        }, async () => {
+            const target = list.querySelector('select').value;
+            const collections = worldBookCollections();
+            const moving = collections.filter(book => selected.has(book.id) && worldBookGroupId(book) !== target);
+            if (!moving.length) {
+                notice.textContent = '所选世界书已在这个分组。';
+                return;
+            }
+            const moved = new Set(moving);
+            const updated = collections.filter(book => !moved.has(book));
+            for (const { groupId, ...book } of moving) updated.push(target ? { ...book, groupId: target } : book);
+            if (!await saveWorldBookChanges({ collections: updated })) {
+                notice.textContent = '移动失败，请重试。';
+                return;
+            }
+            setWorldBookGroupCollapsed(target, false);
+            finish('已移动 ' + moving.length + ' 本世界书');
+        });
+    });
+    function setEnabled(enabled) {
+        return runBatch(async () => {
+            const selected = worldBookShelfSelection;
+            const collections = worldBookCollections().map(book => selected.has(book.id) ? { ...book, disabled: !enabled } : book);
+            if (await saveWorldBookChanges({ collections })) finish((enabled ? '已启用 ' : '已停用 ') + selected.size + ' 本世界书');
+        });
+    }
+    click('wb-batch-enable', () => setEnabled(true));
+    click('wb-batch-disable', () => setEnabled(false));
+    click('wb-batch-export', () => runBatch(() => {
+        const selected = worldBookShelfSelection;
+        return exportWorldBooks(db.worldBooks.filter(entry => selected.has(worldBookCollectionId(entry))),
+            '所选世界书', worldBookCollections().filter(book => selected.has(book.id)));
+    }));
+
+    // Use the same reviewed snapshot and atomic binding cleanup as "按类别清理".
+    function showDeletePlan(plan, changed = false) {
+        deletePlan = plan;
+        const section = plan.sections[0];
+        const items = section?.items || [];
+        const title = get('wb-batch-title');
+        const description = get('wb-batch-description');
+        const prefix = section?.allBooks ? '全部 ' : '';
+        title.textContent = items.length ? '确认删除 ' + prefix + items.length + ' 本世界书？' : '没有可删除的世界书';
+        const ids = new Set(items.flatMap(({ row }) => row.records.map(entry => entry.id)));
+        const characters = new Set();
+        for (const binding of tutorialCleanupWorldBookBindings(db)) {
+            if (binding.parent?.table === 'characters' && binding.keys.some(key => binding.record[key]?.some(id => ids.has(id)))) {
+                characters.add(binding.parent.id);
+            }
+        }
+        const linked = !changed && characters.size ? '，涉及 ' + characters.size + ' 个角色的关联' : '';
+        description.textContent = items.length ? '共 ' + ids.size + ' 条条目' + linked + '。删除后无法撤销，相关绑定会解除，重新导入后需重新设置绑定。' : '';
+        list.innerHTML = items.map(({ row, detail }) => `<div><strong>${worldBookEscape(row.name)}</strong><small>${worldBookEscape(detail)}</small></div>`).join('');
+        list.scrollTop = 0;
+        notice.textContent = changed ? '数据有变化，请核对最新范围。' : '';
+        backup.hidden = !items.length;
+        confirm.textContent = items.length ? '删除 ' + prefix + items.length + ' 本' : '确认删除';
+        confirm.disabled = !items.length;
+    }
+    click('wb-batch-delete', event => {
+        const requested = new Map();
+        for (const id of worldBookShelfSelection) requested.set(tutorialCategoryRow('worldBooks', id).key, new Set(['delete']));
+        const selection = new Map([['worldBooks', requested]]);
+        const plan = tutorialCleanupCategoryPlan(selection);
+        openDialog(event.currentTarget, { plan }, async () => {
+            const result = await clearTutorialCategorySelection(selection, deletePlan);
+            if (result.review) {
+                showDeletePlan(result.review, true);
+                return;
+            }
+            if (result.changed) window.ChatTokenStats?.changed(null);
+            finish(result.message);
+        });
+    });
+    click('wb-batch-backup', () => runBatch(async () => {
+        const items = deletePlan.sections[0].items;
+        // The standalone Apple save panel is mounted on body, outside the modal top layer.
+        const scroll = list.scrollTop;
+        modal.close();
+        try {
+            const saved = await exportWorldBooks(items.flatMap(({ row }) => row.records), '所选世界书', items.map(({ row }) => row.book));
+            notice.textContent = saved ? '已发起导出，请确认文件已保存后再删除。' : '未完成导出，请重试或取消删除。';
+        } finally {
+            modal.showModal();
+            list.scrollTop = scroll;
+        }
+    }));
 }

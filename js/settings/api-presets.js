@@ -43,6 +43,7 @@ function saveCurrentApiAsPreset() {
             : (typeof db !== 'undefined' ? normalizeApiGenerationParams(db.apiSettings?.generationParams, false, db.apiSettings?.temperature) : null),
         behavior: {
             onlineRoleEnabled: document.getElementById('online-role-switch')?.checked !== false,
+            chatTimeEnabled: document.getElementById('chat-time-switch')?.checked !== false,
             timePerceptionEnabled: !!document.getElementById('time-perception-switch')?.checked,
             streamEnabled: !!document.getElementById('stream-switch')?.checked,
             quickReplyEnabled: !!document.getElementById('quick-reply-switch')?.checked,
@@ -83,7 +84,8 @@ async function applyApiPreset(name) {
         }
         if (p.data?.behavior) {
             const behaviorFields = {
-                onlineRoleEnabled: 'online-role-switch', timePerceptionEnabled: 'time-perception-switch', streamEnabled: 'stream-switch',
+                onlineRoleEnabled: 'online-role-switch', chatTimeEnabled: 'chat-time-switch',
+                timePerceptionEnabled: 'time-perception-switch', streamEnabled: 'stream-switch',
                 quickReplyEnabled: 'quick-reply-switch', latestTurnProtectionEnabled: 'latest-turn-protection-switch'
             };
             Object.entries(behaviorFields).forEach(([key, id]) => {
@@ -117,6 +119,21 @@ function openApiPresetDialog(content) {
     if (!dialog.open) {
         trigger?.focus({ preventScroll: true });
         dialog.showModal();
+        if (/^relationship(Review|Generation)-api-presets-modal$/.test(content.id)) {
+            const marker = content.id;
+            const onBack = event => {
+                if (dialog.open && event.state?.ovoRelationPresets !== marker) dialog.close();
+            };
+            dialog.addEventListener('close', () => {
+                window.removeEventListener('popstate', onBack);
+                if (history.state?.ovoRelationPresets === marker) history.back();
+                trigger?.focus({ preventScroll: true });
+            }, {once:true});
+            try {
+                history.pushState({...history.state, ovoRelationPresets:marker}, '');
+                window.addEventListener('popstate', onBack);
+            } catch { /* The native dialog still handles cancellation. */ }
+        }
     }
 }
 
@@ -201,8 +218,60 @@ function importApiPresets() {
 }
 
     // === 副API通用设置函数 ===
-    var subApiDisplayNames = { summary: '总结', background: '后台活动', vector: '向量记忆', supplementPersona: '补齐人设', peek: '偷看手机', imageRecognition: '自动识图', stickerRecognition: '表情包识图' };
+    var subApiDisplayNames = { summary: '总结', background: '后台活动', vector: '向量记忆', supplementPersona: '补齐人设', relationshipReview: '人脉自动检查', relationshipGeneration: '人脉生成', peek: '偷看手机', imageRecognition: '自动识图', stickerRecognition: '表情包识图' };
+
+function isRelationshipApi(prefix) {
+    return prefix === 'relationshipReview' || prefix === 'relationshipGeneration';
+}
+
+// 预设管理已经是原生弹窗，删除确认需要在它上方打开。
+function askRelationshipApi(trigger, title, message, action, askName = false) {
+    const dialog = document.createElement('dialog');
+    dialog.className = 'settings-dialog';
+    dialog.setAttribute('aria-label', title);
+    dialog.innerHTML = `<form method="dialog" class="settings-dialog-frame">
+        <header class="settings-dialog-header"><h2></h2></header>
+        <div class="settings-dialog-body"><label class="settings-field"><span></span></label></div>
+        <footer class="settings-dialog-footer">
+            <button type="button" class="btn btn-neutral">取消</button>
+            <button type="submit" class="btn btn-primary" value="accept"></button>
+        </footer>
+    </form>`;
+    dialog.querySelector('h2').textContent = title;
+    dialog.querySelector('span').textContent = message;
+    const cancel = dialog.querySelector('button');
+    cancel.onclick = () => dialog.close();
+    dialog.querySelector('[type="submit"]').textContent = action;
+    const input = askName ? document.createElement('input') : null;
+    if (input) {
+        input.required = true;
+        input.autocomplete = 'off';
+        dialog.querySelector('label').append(input);
+    }
+    (input || cancel).autofocus = true;
+    dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
+    document.body.append(dialog);
+    trigger.focus({ preventScroll: true });
+    dialog.showModal();
+    return new Promise(resolve => {
+        dialog.addEventListener('close', () => {
+            dialog.remove();
+            trigger.focus({ preventScroll: true });
+            resolve(dialog.returnValue === 'accept' ? (input ? input.value.trim() : true) : null);
+        }, { once: true });
+    });
+}
+
+async function saveRelationshipApiValue(key, value) {
+    const previous = db[key];
+    db[key] = value;
+    if (await saveGlobalSettings([key]) !== false) return true;
+    if (db[key] === value) db[key] = previous;
+    return false;
+}
+
 function setupSubApiSettings(prefix, dbKey, presetsKey) {
+    const relationshipApi = isRelationshipApi(prefix);
     const displayName = subApiDisplayNames[prefix] || prefix;
     const providerEl = document.getElementById(`${prefix}-api-provider`);
     const urlEl = document.getElementById(`${prefix}-api-url`);
@@ -238,6 +307,30 @@ function setupSubApiSettings(prefix, dbKey, presetsKey) {
         model: getModelValue()
     });
     
+    // 更换服务或应用预设后忽略之前的拉取结果，避免把旧模型填回新配置。
+    let modelRequest = 0;
+    function resetModelList() {
+        modelRequest++;
+        modelEl.replaceChildren(new Option('请先拉取', ''));
+        fetchBtn.disabled = false;
+        fetchBtn.classList.remove('loading');
+    }
+    if (relationshipApi) {
+        for (const input of [urlEl, keyEl]) input.addEventListener('input', resetModelList);
+        providerEl.addEventListener('change', resetModelList);
+        const clearBtn = document.getElementById(`${prefix}-api-clear-btn`);
+        clearBtn.addEventListener('click', async () => {
+            if (!await askRelationshipApi(clearBtn, '清空' + displayName + '专用 API 设置？',
+                '只清空这张卡的设置，已另存的预设会保留。', '清空')) return;
+            if (!await saveRelationshipApiValue(dbKey, {})) return showToast('未能清空设置，请重试');
+            resetModelList();
+            providerEl.value = 'newapi';
+            urlEl.value = keyEl.value = '';
+            document.getElementById(`${prefix}-api-preset-select`).value = '';
+            showToast(displayName + '专用 API 设置已清空');
+        });
+    }
+
     // 加载保存的设置
     if (db[dbKey]) {
         providerEl.value = db[dbKey].provider || 'newapi';
@@ -295,16 +388,19 @@ function setupSubApiSettings(prefix, dbKey, presetsKey) {
         
         if (apiUrl.endsWith('/')) apiUrl = apiUrl.slice(0, -1);
         
+        const requestId = relationshipApi ? ++modelRequest : modelRequest;
         const endpointBase = prefix === 'vector' && window.VectorMemoryCore
             ? window.VectorMemoryCore.buildVectorEndpoint({ provider, url: apiUrl }, 'models')
             : (provider === 'gemini' ? `${apiUrl}/v1beta/models` : `${apiUrl}/v1/models`);
-        const endpoint = provider === 'gemini' ? `${endpointBase}?key=${getRandomValue(apiKey)}` : endpointBase;
+        const endpoint = provider === 'gemini' ? `${endpointBase}?key=${relationshipApi ? encodeURIComponent(getRandomValue(apiKey)) : getRandomValue(apiKey)}` : endpointBase;
         
         fetchBtn.classList.add('loading');
         fetchBtn.disabled = true;
         
         try {
-            const headers = provider === 'gemini' || keyOptional ? {} : { Authorization: `Bearer ${apiKey}` };
+            const headers = relationshipApi
+                ? buildApiNodeHeaders({ protocol: apiProviderToGenerationProtocol(provider), key: apiKey }, false)
+                : provider === 'gemini' || keyOptional ? {} : { Authorization: `Bearer ${apiKey}` };
             const response = await fetch(endpoint, { ovoTrace: { path: '接口预设 › 读取模型列表' }, method: 'GET', headers });
             
             if (!response.ok) {
@@ -312,6 +408,7 @@ function setupSubApiSettings(prefix, dbKey, presetsKey) {
             }
             
             const data = await response.json();
+            if (requestId !== modelRequest) return;
             let models = [];
             
             if (provider === 'ollama' && Array.isArray(data.models)) {
@@ -320,7 +417,7 @@ function setupSubApiSettings(prefix, dbKey, presetsKey) {
                 models = data.data.map(e => e.id);
             } else if (provider === 'gemini' && data.models) {
                 models = data.models
-                    .filter(item => !Array.isArray(item.supportedGenerationMethods) || item.supportedGenerationMethods.includes('embedContent'))
+                    .filter(item => !Array.isArray(item.supportedGenerationMethods) || item.supportedGenerationMethods.includes(relationshipApi ? 'generateContent' : 'embedContent'))
                     .map(e => e.name.replace('models/', ''));
             }
             
@@ -340,12 +437,15 @@ function setupSubApiSettings(prefix, dbKey, presetsKey) {
                 showToast('未找到任何模型');
             }
         } catch (err) {
+            if (requestId !== modelRequest) return;
             console.error(err);
             showApiError(err);
             modelEl.innerHTML = '<option value="">拉取失败</option>';
         } finally {
-            fetchBtn.classList.remove('loading');
-            fetchBtn.disabled = false;
+            if (requestId === modelRequest) {
+                fetchBtn.classList.remove('loading');
+                fetchBtn.disabled = false;
+            }
         }
     });
 
@@ -401,6 +501,14 @@ function setupSubApiSettings(prefix, dbKey, presetsKey) {
             return;
         }
 
+        if (relationshipApi) {
+            const config = buildCurrentConfig();
+            if (!isApiConfigReady(config)) return showToast('请填写地址和密钥并选择模型，取消专用配置请点「清空设置」');
+            config.apiProtocol = apiProviderToGenerationProtocol(config.provider);
+            if (!await saveRelationshipApiValue(dbKey, config)) return showToast('保存失败，仍使用原有设置');
+            showToast(displayName + '专用 API 设置已保存');
+            return;
+        }
         const settingKeys = [dbKey, presetsKey];
         if (prefix === 'imageRecognition') {
             db.imageRecognitionEnabled = document.getElementById('imageRecognition-enabled-switch').checked;
@@ -438,11 +546,21 @@ function setupSubApiSettings(prefix, dbKey, presetsKey) {
     });
     
     // 预设管理
-    setupSubApiPresets(prefix, dbKey, presetsKey);
+    setupSubApiPresets(prefix, dbKey, presetsKey, relationshipApi ? resetModelList : null);
 }
 
 // === 副API预设管理 ===
-function setupSubApiPresets(prefix, dbKey, presetsKey) {
+function setupSubApiPresets(prefix, dbKey, presetsKey, resetModelList) {
+    const relationshipApi = isRelationshipApi(prefix);
+    async function storePresets(presets) {
+        if (relationshipApi) {
+            const saved = await saveRelationshipApiValue(presetsKey, presets);
+            if (!saved && !modal.closest('dialog[open]')) showToast('保存预设失败，请重试');
+            return saved;
+        }
+        db[presetsKey] = presets;
+        return saveApiPresetSettings([dbKey, presetsKey]);
+    }
     const presetSelect = document.getElementById(`${prefix}-api-preset-select`);
     const applyBtn = document.getElementById(`${prefix}-api-apply-preset`);
     const savePresetBtn = document.getElementById(`${prefix}-api-save-preset`);
@@ -452,6 +570,7 @@ function setupSubApiPresets(prefix, dbKey, presetsKey) {
     const modal = document.getElementById(`${prefix}-api-presets-modal`);
     const closeModalBtn = document.getElementById(`${prefix}-api-close-modal`);
     const presetsList = document.getElementById(`${prefix}-api-presets-list`);
+    const status = relationshipApi ? modal.querySelector('[role="status"]') : null;
     
     // 填充预设列表
     function populatePresets() {
@@ -483,6 +602,16 @@ function setupSubApiPresets(prefix, dbKey, presetsKey) {
             const modelEl = document.getElementById(`${prefix}-api-model`);
             const customModelEl = document.getElementById(`${prefix}-api-model-custom`);
             
+            if (relationshipApi) {
+                resetModelList();
+                providerEl.value = preset.data.provider || 'newapi';
+                urlEl.value = preset.data.apiUrl || '';
+                keyEl.value = preset.data.apiKey || '';
+                const model = preset.data.model;
+                if (model) modelEl.replaceChildren(new Option(model, model));
+                showToast('预设已填入，点击「保存设置」后生效');
+                return;
+            }
             if (providerEl && preset.data.provider) providerEl.value = preset.data.provider;
             if (urlEl && preset.data.apiUrl) urlEl.value = preset.data.apiUrl;
             if (keyEl && preset.data.apiKey) keyEl.value = preset.data.apiKey;
@@ -513,24 +642,28 @@ function setupSubApiPresets(prefix, dbKey, presetsKey) {
             model: customModelEl?.value || (modelEl ? modelEl.value : '')
         };
         
-        let name = prompt('为该预设填写名称（会覆盖同名预设）：');
+        const message = '为该预设填写名称（会覆盖同名预设）：';
+        const name = relationshipApi
+            ? await askRelationshipApi(savePresetBtn, subApiDisplayNames[prefix] + '预设', message, '保存', true)
+            : prompt(message);
         if (!name) return;
-        
-        const presets = db[presetsKey] || [];
+
+        const presets = [...(db[presetsKey] || [])];
         const idx = presets.findIndex(p => p.name === name);
         const preset = { name: name, data: data };
         
         if (idx >= 0) presets[idx] = preset;
         else presets.push(preset);
         
-        db[presetsKey] = presets;
-        if (!await saveApiPresetSettings([dbKey, presetsKey])) return;
+        if (!await storePresets(presets)) return;
         populatePresets();
+        if (relationshipApi) presetSelect.value = name;
         showToast('预设已保存');
     });
     
     // 管理预设
     manageBtn?.addEventListener('click', () => {
+        if (status) status.hidden = true;
         renderPresetsList();
         openApiPresetDialog(modal);
     });
@@ -557,13 +690,25 @@ function setupSubApiPresets(prefix, dbKey, presetsKey) {
             delBtn.className = 'btn btn-small';
             delBtn.style.cssText = 'background:#ff4444;color:white;padding:4px 12px;';
             delBtn.onclick = async () => {
-                if (confirm(`确定删除预设"${preset.name}"吗？`)) {
-                    presets.splice(idx, 1);
-                    db[presetsKey] = presets;
-                    if (!await saveApiPresetSettings([dbKey, presetsKey])) return;
+                const question = `确定删除预设"${preset.name}"吗？`;
+                const accepted = relationshipApi
+                    ? await askRelationshipApi(delBtn, '删除' + subApiDisplayNames[prefix] + '预设', question, '删除')
+                    : confirm(question);
+                if (accepted) {
+                    const saved = await storePresets(presets.filter((_, i) => i !== idx));
+                    if (status) {
+                        status.hidden = false;
+                        status.textContent = saved ? '预设已删除' : '删除失败，请重试';
+                    }
+                    if (!saved) return;
+                    const scrollTop = presetsList.scrollTop;
                     renderPresetsList();
                     populatePresets();
-                    showToast('预设已删除');
+                    if (relationshipApi) {
+                        presetsList.scrollTop = scrollTop;
+                        const buttons = presetsList.querySelectorAll('button');
+                        (buttons[idx] || buttons[idx - 1] || closeModalBtn).focus({ preventScroll: true });
+                    } else showToast('预设已删除');
                 }
             };
             
@@ -595,14 +740,19 @@ function setupSubApiPresets(prefix, dbKey, presetsKey) {
                     return;
                 }
                 
-                db[presetsKey] = db[presetsKey] || [];
-                imported.forEach(preset => {
-                    const idx = db[presetsKey].findIndex(p => p.name === preset.name);
-                    if (idx >= 0) db[presetsKey][idx] = preset;
-                    else db[presetsKey].push(preset);
-                });
-                
-                if (!await saveApiPresetSettings([dbKey, presetsKey])) return;
+                const presets = [...(db[presetsKey] || [])];
+                for (const preset of imported) {
+                    if (relationshipApi && (typeof preset?.name !== 'string' || !preset.name.trim() ||
+                        !['newapi', 'deepseek', 'claude', 'gemini'].includes(preset.data?.provider) ||
+                        ['apiUrl', 'apiKey', 'model'].some(key => typeof preset.data[key] !== 'string'))) {
+                        return showToast('文件中的 API 预设格式有误，未导入');
+                    }
+                    const idx = presets.findIndex(p => p.name === preset.name);
+                    if (idx >= 0) presets[idx] = preset;
+                    else presets.push(preset);
+                }
+
+                if (!await storePresets(presets)) return;
                 populatePresets();
                 showToast('预设已导入');
             } catch (err) {

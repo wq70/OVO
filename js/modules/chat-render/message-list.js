@@ -147,6 +147,11 @@ function renderMessages(isLoadMore = false, forceScrollToBottom = false) {
             ? message.transferResult.view === selectedView : visibleMessages.has(message));
     }
     if (!views && currentChatType === 'private' && !chat.momentsSettings?.showActivityNarration) displayHistory = displayHistory.filter(message => !message.isMomentsActivity);
+    // 隐藏的思考不要占用分页条数，也不要留下单独的时间分隔线。
+    if (currentChatType === 'group' && !isDebugMode && !chat.showGroupThinking) {
+        displayHistory = displayHistory.filter(message => !(message.isThinking || /^\s*<think(?:ing)?>/i.test(message.content))
+            || (chat.showGroupThinking == null && ['summary', 'detail'].includes(message.thinkingDisplay)));
+    }
     const legacyTransferResults = collectLegacyTransferResults(displayHistory, chat, currentChatType);
 
     const totalMessages = displayHistory.length;

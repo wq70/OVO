@@ -80,6 +80,172 @@
                             </div>
                         </section>
 
+                        <!-- 人脉自动检查专用 API -->
+                        <section class="kkt-group api-section-card" aria-labelledby="relationshipReview-api-title">
+                            <div class="api-card-header">
+                                <div>
+                                    <h2 id="relationshipReview-api-title" class="api-card-title">人脉自动检查专用 API</h2>
+                                    <p class="api-card-desc">用于检查关系变化和群聊邀请。角色和多节点设置优先，留空沿用私聊。</p>
+                                </div>
+                            </div>
+
+                            <div class="kkt-item">
+                                <div class="kkt-item-label">服务商</div>
+                                <div class="kkt-item-control">
+                                    <select id="relationshipReview-api-provider" aria-label="服务商">
+                                        <option value="newapi">NewAPI (自定义)</option>
+                                        <option value="deepseek">DeepSeek</option>
+                                        <option value="claude">Claude</option>
+                                        <option value="gemini">Gemini</option>
+                                    </select>
+                                    <span class="kkt-arrow">›</span>
+                                </div>
+                            </div>
+
+                            <div class="kkt-item">
+                                <div class="kkt-item-label">API 地址</div>
+                                <div class="kkt-item-control">
+                                    <input type="text" id="relationshipReview-api-url" aria-label="API 地址" autocomplete="off" placeholder="https://...">
+                                </div>
+                            </div>
+
+                            <div class="kkt-item">
+                                <div class="kkt-item-label">密钥 (Key)</div>
+                                <div class="kkt-item-control">
+                                    <input type="password" id="relationshipReview-api-key" aria-label="密钥" autocomplete="new-password" placeholder="sk-...">
+                                </div>
+                            </div>
+
+                            <div class="kkt-item">
+                                <div class="kkt-item-label">选择模型</div>
+                                <div class="kkt-item-control">
+                                    <select id="relationshipReview-api-model" aria-label="选择模型">
+                                        <option value="">请先拉取</option>
+                                    </select>
+                                    <button type="button" class="btn btn-small btn-secondary api-fetch-btn" id="relationshipReview-fetch-models-btn">
+                                        <span class="btn-text">拉取</span>
+                                        <div class="spinner"></div>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="api-actions-row">
+                                <button type="button" class="btn btn-primary" id="relationshipReview-api-save-btn">
+                                    <span class="btn-text">保存设置</span>
+                                    <div class="spinner"></div>
+                                </button>
+                                <button type="button" class="btn btn-neutral" id="relationshipReview-api-clear-btn">清空设置</button>
+                            </div>
+
+                            <!-- 人脉自动检查预设紧凑条 -->
+                            <div class="api-sub-presets-strip" id="relationshipReview-api-presets-control">
+                                <span class="api-sub-presets-label">预设:</span>
+                                <select id="relationshipReview-api-preset-select" aria-label="预设" class="api-sub-preset-select">
+                                    <option value="">— 选择 —</option>
+                                </select>
+                                <div class="api-sub-preset-btns">
+                                    <button type="button" id="relationshipReview-api-apply-preset" class="btn btn-small btn-primary">应用</button>
+                                    <button type="button" id="relationshipReview-api-save-preset" class="btn btn-small btn-secondary">另存</button>
+                                    <button type="button" id="relationshipReview-api-manage-presets" class="btn btn-small btn-neutral">管理</button>
+                                    <button type="button" id="relationshipReview-api-import-presets" class="btn btn-small btn-neutral">导入</button>
+                                    <button type="button" id="relationshipReview-api-export-presets" class="btn btn-small btn-neutral">导出</button>
+                                </div>
+                            </div>
+                            <div id="relationshipReview-api-presets-modal" class="api-modal-backdrop">
+                                <div class="api-clean-modal">
+                                    <h3>人脉自动检查预设管理</h3>
+                                    <div id="relationshipReview-api-presets-list" class="api-modal-scroll-list"></div>
+                                    <p role="status" class="api-card-desc" hidden></p>
+                                    <div class="api-modal-footer">
+                                        <button type="button" id="relationshipReview-api-close-modal" class="btn btn-neutral" autofocus>完成</button>
+                                    </div>
+                                </div>
+                            </div>
+                        </section>
+
+                        <!-- 人脉生成专用 API -->
+                        <section class="kkt-group api-section-card" aria-labelledby="relationshipGeneration-api-title">
+                            <div class="api-card-header">
+                                <div>
+                                    <h2 id="relationshipGeneration-api-title" class="api-card-title">人脉生成专用 API</h2>
+                                    <p class="api-card-desc">用于生成关系网和补充现有人脉。角色和多节点设置优先，留空沿用私聊。</p>
+                                </div>
+                            </div>
+
+                            <div class="kkt-item">
+                                <div class="kkt-item-label">服务商</div>
+                                <div class="kkt-item-control">
+                                    <select id="relationshipGeneration-api-provider" aria-label="服务商">
+                                        <option value="newapi">NewAPI (自定义)</option>
+                                        <option value="deepseek">DeepSeek</option>
+                                        <option value="claude">Claude</option>
+                                        <option value="gemini">Gemini</option>
+                                    </select>
+                                    <span class="kkt-arrow">›</span>
+                                </div>
+                            </div>
+
+                            <div class="kkt-item">
+                                <div class="kkt-item-label">API 地址</div>
+                                <div class="kkt-item-control">
+                                    <input type="text" id="relationshipGeneration-api-url" aria-label="API 地址" autocomplete="off" placeholder="https://...">
+                                </div>
+                            </div>
+
+                            <div class="kkt-item">
+                                <div class="kkt-item-label">密钥 (Key)</div>
+                                <div class="kkt-item-control">
+                                    <input type="password" id="relationshipGeneration-api-key" aria-label="密钥" autocomplete="new-password" placeholder="sk-...">
+                                </div>
+                            </div>
+
+                            <div class="kkt-item">
+                                <div class="kkt-item-label">选择模型</div>
+                                <div class="kkt-item-control">
+                                    <select id="relationshipGeneration-api-model" aria-label="选择模型">
+                                        <option value="">请先拉取</option>
+                                    </select>
+                                    <button type="button" class="btn btn-small btn-secondary api-fetch-btn" id="relationshipGeneration-fetch-models-btn">
+                                        <span class="btn-text">拉取</span>
+                                        <div class="spinner"></div>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="api-actions-row">
+                                <button type="button" class="btn btn-primary" id="relationshipGeneration-api-save-btn">
+                                    <span class="btn-text">保存设置</span>
+                                    <div class="spinner"></div>
+                                </button>
+                                <button type="button" class="btn btn-neutral" id="relationshipGeneration-api-clear-btn">清空设置</button>
+                            </div>
+
+                            <!-- 人脉生成预设紧凑条 -->
+                            <div class="api-sub-presets-strip" id="relationshipGeneration-api-presets-control">
+                                <span class="api-sub-presets-label">预设:</span>
+                                <select id="relationshipGeneration-api-preset-select" aria-label="预设" class="api-sub-preset-select">
+                                    <option value="">— 选择 —</option>
+                                </select>
+                                <div class="api-sub-preset-btns">
+                                    <button type="button" id="relationshipGeneration-api-apply-preset" class="btn btn-small btn-primary">应用</button>
+                                    <button type="button" id="relationshipGeneration-api-save-preset" class="btn btn-small btn-secondary">另存</button>
+                                    <button type="button" id="relationshipGeneration-api-manage-presets" class="btn btn-small btn-neutral">管理</button>
+                                    <button type="button" id="relationshipGeneration-api-import-presets" class="btn btn-small btn-neutral">导入</button>
+                                    <button type="button" id="relationshipGeneration-api-export-presets" class="btn btn-small btn-neutral">导出</button>
+                                </div>
+                            </div>
+                            <div id="relationshipGeneration-api-presets-modal" class="api-modal-backdrop">
+                                <div class="api-clean-modal">
+                                    <h3>人脉生成预设管理</h3>
+                                    <div id="relationshipGeneration-api-presets-list" class="api-modal-scroll-list"></div>
+                                    <p role="status" class="api-card-desc" hidden></p>
+                                    <div class="api-modal-footer">
+                                        <button type="button" id="relationshipGeneration-api-close-modal" class="btn btn-neutral" autofocus>完成</button>
+                                    </div>
+                                </div>
+                            </div>
+                        </section>
+
                         <!-- 偷看手机专用 API -->
                         <section class="kkt-group api-section-card">
                             <div class="api-card-header">

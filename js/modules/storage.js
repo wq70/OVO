@@ -191,8 +191,13 @@ function setupStorageAnalysisScreen() {
     window.addEventListener('ovo-storage-save-health', updateSaveStatus);
     updateSaveStatus();
     saveRetry?.addEventListener('click', async () => {
+        if (window.OvoRescue?.locked) {
+            window.OvoRescueUI?.open('读取异常，已暂停保存。');
+            return;
+        }
         saveRetry.disabled = true;
         try {
+            if (window.OvoRescue && !await window.OvoRescue.allowRetry()) return;
             if (await saveData() === true) showToast('当前数据已保存到本机。');
         } finally {
             saveRetry.disabled = false;
@@ -1212,3 +1217,325 @@ function showPersistencePrompt() {
 // 导出函数供 main.js 使用
 window.checkAndRequestPersistence = checkAndRequestPersistence;
 window.setupStorageAnalysisScreen = setupStorageAnalysisScreen; // 确保原函数也被导出（虽然它已经是全局的）
+
+// 即使聊天资料读取失败、常规存储页尚未启动，也能从独立弹窗检查本机。
+(function setupRescueEntry() {
+    if (typeof document === 'undefined') return;
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', setupRescueEntry, { once: true });
+        return;
+    }
+    const rescue = window.OvoRescue;
+    if (!rescue) return;
+    const entry = document.querySelector('[data-storage-rescue-entry]');
+    const get = name => document.getElementById('storage-rescue-' + name);
+    function el(tag, text, className) {
+        const item = document.createElement(tag);
+        if (text !== undefined) item.textContent = text;
+        if (className) item.className = className;
+        return item;
+    }
+    function action(label, name, onClick) {
+        const button = el('button', label, 'rescue-action');
+        button.type = 'button';
+        button.dataset.action = name;
+        button.addEventListener('click', () => onClick(button));
+        return button;
+    }
+    const main = el('dialog', undefined, 'settings-dialog rescue-dialog');
+    main.id = 'storage-rescue-dialog';
+    main.setAttribute('aria-labelledby', 'storage-rescue-title');
+    main.innerHTML = `
+      <div class="settings-dialog-frame">
+        <header class="settings-dialog-header">
+          <h2 id="storage-rescue-title">数据救援</h2>
+          <button type="button" id="storage-rescue-close" class="storage-modal-close" aria-label="关闭数据救援">×</button>
+        </header>
+        <div class="settings-dialog-body" id="storage-rescue-scroll">
+          <p id="storage-rescue-warning" class="rescue-warning" hidden></p>
+          <p id="storage-rescue-intro">只读检查本机的空间用量、旧聊天和存档。找到资料后，可以先导出，或恢复到一份新副本。原档保持不变。</p>
+          <div id="storage-rescue-copies"></div>
+          <div id="storage-rescue-report"></div>
+          <div id="storage-rescue-sources"></div>
+          <p class="rescue-note">请在原来使用的浏览器和网址检查。无法读取其他浏览器或已彻底删除的资料。只打开自己导出并信任的救援文件。</p>
+          <input type="file" id="storage-rescue-file" accept=".ovorescue" hidden>
+        </div>
+        <footer class="settings-dialog-footer">
+          <p id="storage-rescue-status" role="status" aria-live="polite"></p>
+          <div id="storage-rescue-download"></div>
+          <div class="rescue-actions">
+            <button type="button" id="storage-rescue-retry" class="rescue-action" hidden>重试原档</button>
+            <button type="button" id="storage-rescue-file-open" class="rescue-action">打开救援文件</button>
+            <button type="button" id="storage-rescue-scan" class="rescue-action rescue-primary" autofocus>开始检查</button>
+            <button type="button" id="storage-rescue-cancel" class="rescue-action" hidden>取消操作</button>
+          </div>
+        </footer>
+      </div>`;
+    const confirm = el('dialog', undefined, 'settings-dialog rescue-dialog');
+    confirm.id = 'storage-rescue-confirm';
+    confirm.setAttribute('aria-labelledby', 'storage-rescue-confirm-title');
+    confirm.setAttribute('aria-describedby', 'storage-rescue-confirm-message');
+    confirm.innerHTML = `
+      <div class="settings-dialog-frame">
+        <header class="settings-dialog-header"><h2 id="storage-rescue-confirm-title"></h2></header>
+        <div id="storage-rescue-confirm-message" class="settings-dialog-body"></div>
+        <footer class="settings-dialog-footer rescue-actions">
+          <button type="button" id="storage-rescue-confirm-cancel" class="rescue-action" autofocus>取消</button>
+          <button type="button" id="storage-rescue-confirm-ok" class="rescue-action rescue-primary"></button>
+        </footer>
+      </div>`;
+    document.body.append(main, confirm);
+    const scroll = get('scroll');
+    let reason = '';
+    let pending = null;
+    let controller = null;
+    const locked = () => Boolean(reason || rescue.locked);
+    const status = (message, error = false) => {
+        get('status').textContent = message;
+        get('status').classList.toggle('rescue-warning', error);
+    };
+    function syncControls() {
+        const busy = !!controller;
+        get('close').hidden = locked() || busy;
+        get('warning').hidden = !locked();
+        get('warning').textContent = reason || '本机资料读取异常，已暂停保存。请先检查和导出数据。';
+        get('retry').hidden = busy || !locked();
+        get('scan').hidden = get('file-open').hidden = busy;
+        get('cancel').hidden = !busy;
+        get('cancel').disabled = Boolean(controller?.signal.aborted);
+        scroll.querySelectorAll('button').forEach(button => { button.disabled = busy; });
+    }
+
+    // 每层各占一个返回位置，按返回键只处理最上层。保护状态下不露出未初始化的页面。
+    const triggers = new Map();
+    if (history.state?.ovoRescueDialog) {
+        const clean = { ...history.state };
+        delete clean.ovoRescueDialog;
+        try { history.replaceState(clean, ''); } catch (_) {}
+    }
+    function record(dialog) {
+        try { history.pushState({ ...history.state, ovoRescueDialog: dialog.id }, ''); } catch (_) {}
+    }
+    function show(dialog, trigger) {
+        triggers.set(dialog, trigger || document.activeElement);
+        dialog.showModal();
+        record(dialog);
+    }
+    function dismiss(dialog, fromBack = false) {
+        if (!dialog.open) return;
+        if (dialog === main && (controller || locked())) {
+            if (controller) cancel();
+            if (fromBack) record(dialog);
+            return;
+        }
+        if (dialog === confirm) pending = null;
+        dialog.close();
+        triggers.get(dialog)?.focus({ preventScroll: true });
+        triggers.delete(dialog);
+        if (!fromBack && history.state?.ovoRescueDialog === dialog.id) history.back();
+    }
+    function cancel() {
+        if (!controller || controller.signal.aborted) return;
+        controller.abort();
+        status('正在取消，请稍候…');
+        syncControls();
+    }
+    for (const dialog of [main, confirm]) {
+        let backdrop = false;
+        dialog.addEventListener('pointerdown', event => { backdrop = event.target === dialog; });
+        dialog.addEventListener('click', event => {
+            if (backdrop && event.target === dialog) dismiss(dialog);
+            backdrop = false;
+        });
+        dialog.addEventListener('cancel', event => { event.preventDefault(); dismiss(dialog); });
+    }
+    window.addEventListener('popstate', event => {
+        const top = confirm.open ? confirm : main.open ? main : null;
+        if (top && event.state?.ovoRescueDialog !== top.id) dismiss(top, true);
+    });
+    get('close').onclick = () => dismiss(main);
+    get('cancel').onclick = cancel;
+    get('confirm-cancel').onclick = () => dismiss(confirm);
+    get('confirm-ok').onclick = () => {
+        const accept = pending;
+        dismiss(confirm);
+        accept?.();
+    };
+    function ask(trigger, title, message, label, accept) {
+        if (controller || confirm.open) return;
+        get('confirm-title').textContent = title;
+        get('confirm-message').textContent = message;
+        get('confirm-ok').textContent = label;
+        pending = accept;
+        show(confirm, trigger);
+    }
+    function switchCopy(trigger, copy) {
+        const label = copy ? '打开副本' : '切回原档';
+        ask(trigger, label + '？', (copy ? '即将打开「' + copy.label + '」。只打开自己创建并信任的副本。副本单独保存，不覆盖原档。' : '将重新读取原档，已有副本仍会保留。')
+            + '\n\n切换会重新打开当前标签页，请先确认没有正在编辑的内容。', label, async () => {
+            try { await rescue.switchTo(copy ? copy.id : null); }
+            catch (error) {
+                if (!main.open) open();
+                status(error.message || '无法切换，请重新检查。', true);
+            }
+        });
+    }
+    const bytes = value => {
+        if (!Number.isFinite(value)) return '未提供';
+        const units = ['字节', 'KB', 'MB', 'GB', 'TB'];
+        let i = 0;
+        while (value >= 1024 && i < units.length - 1) { value /= 1024; i++; }
+        return value.toLocaleString('zh-CN', { maximumFractionDigits: 2 }) + ' ' + units[i];
+    };
+    const counts = item => `${item.characters} 个角色 · ${item.groups} 个群聊 · ${item.messages} 条消息`
+        + (item.archives ? ` · ${item.archives} 份存档` : '');
+    function renderCopies(copies, latest) {
+        const list = get('copies');
+        list.replaceChildren();
+        if (!copies.length) return;
+        list.append(el('h3', '恢复副本'));
+        for (const copy of copies) {
+            const card = el('section', undefined, 'rescue-card');
+            const date = copy.created ? new Date(copy.created).toLocaleString('zh-CN', { hour12: false }) : '';
+            card.append(el('strong', copy.label), el('p', '创建时有 ' + counts(copy)), el('small', date));
+            if (copy.active) card.append(el('p', '当前正在使用此副本'));
+            else card.append(action('打开副本', 'open', trigger => switchCopy(trigger, copy)));
+            if (copy.id === latest) card.classList.add('rescue-latest');
+            list.append(card);
+        }
+    }
+    function breakdown(label, rows) {
+        const details = el('details');
+        details.append(el('summary', label));
+        for (const row of rows) {
+            const line = el('div', undefined, 'rescue-usage');
+            const count = Number.isFinite(row.count) ? `（${row.count} 项）` : '';
+            line.append(el('span', row.label + count), el('strong', bytes(row.bytes)));
+            details.append(line);
+        }
+        return details;
+    }
+    function renderReport(report) {
+        const panel = get('report');
+        panel.replaceChildren();
+        const overview = el('section', undefined, 'rescue-card');
+        const total = el('div', undefined, 'rescue-usage');
+        total.append(el('strong', '网站总占用'), el('strong', bytes(report.usage)));
+        overview.append(total);
+        if (report.details.length) overview.append(breakdown('浏览器提供的分类', report.details));
+        const sorted = [...report.categories].sort((a, b) => b.bytes - a.bytes);
+        if (sorted.length) {
+            const top = sorted[0];
+            if (top.bytes > 0) overview.append(el('p', `本次检查中，${top.label}占用最多，约 ${bytes(top.bytes)}。`));
+            overview.append(breakdown('展开各项估算用量', sorted));
+        }
+        overview.append(el('p', '总占用由浏览器估算，可能包含缓存。逐项检查采用不同算法，无法确认的差额不能当作丢失的聊天。', 'rescue-note'));
+        panel.append(overview);
+        for (const warning of report.warnings) panel.append(el('p', warning, 'rescue-warning'));
+    }
+    function renderSources(sources, fromFile = false) {
+        const list = get('sources');
+        list.replaceChildren(el('h3', fromFile ? '已检查的救援文件' : '可恢复的资料'));
+        if (!sources.length) list.append(el('p', '本次未找到可恢复的资料。请检查打开方式，或选择以前导出的救援文件。'));
+        for (const source of sources) {
+            const card = el('section', undefined, 'rescue-card');
+            card.append(el('strong', source.label), el('p', counts(source)), el('small', '估算大小 ' + bytes(source.bytes)));
+            if (source.names?.length) {
+                const preview = el('details');
+                preview.append(el('summary', '预览名称（最多 5 个）'), el('p', source.names.join('、')));
+                card.append(preview);
+            }
+            if (source.warning) card.append(el('p', source.warning, 'rescue-warning'));
+            const buttons = el('div', undefined, 'rescue-actions');
+            if (!fromFile) buttons.append(action('导出文件', 'export', trigger => {
+                ask(trigger, '导出救援文件？', `将导出「${source.label}」。文件可能包含私人聊天、账号设置和调用密钥。请妥善保管，不要发给他人。`,
+                    '确认导出', () => run('export', source, trigger));
+            }));
+            buttons.append(action('恢复到新副本', 'restore', trigger => {
+                ask(trigger, '恢复到新副本？', `「${source.label}」\n${counts(source)}\n\n${fromFile ? '只恢复自己导出且信任的文件。' : ''}只写入全新的本机副本，不覆盖原档或已有副本。检查副本无误后，可自行打开。请保持页面开启。`,
+                    '创建新副本', () => run('restore', source, trigger));
+            }));
+            card.append(buttons);
+            list.append(card);
+        }
+    }
+    async function run(kind, source, trigger) {
+        if (controller || !main.open) return;
+        controller = new AbortController();
+        const signal = controller.signal;
+        const options = { signal, onProgress: text => { if (!signal.aborted) status(text); } };
+        syncControls();
+        get('cancel').focus({ preventScroll: true });
+        let focus = trigger;
+        try {
+            if (kind === 'scan' || kind === 'file') {
+                status(kind === 'scan' ? '正在只读检查本机资料…' : '正在检查救援文件…');
+                get('report').replaceChildren();
+                get('sources').replaceChildren();
+                if (kind === 'scan') {
+                    const report = await rescue.scan(options);
+                    renderReport(report);
+                    renderSources(report.sources);
+                    renderCopies(report.copies);
+                    get('scan').textContent = '重新检查';
+                    status(`检查完成，找到 ${report.sources.length} 个可恢复来源。`);
+                } else {
+                    renderSources([await rescue.inspectFile(source, options)], true);
+                    status('文件检查通过，请核对资料后再恢复。');
+                }
+                get('intro').hidden = true;
+                get(kind === 'scan' ? 'report' : 'sources').scrollIntoView({ block: 'start' });
+            } else if (kind === 'restore') {
+                status('正在创建新副本…');
+                const copy = await rescue.restore(source, options);
+                renderCopies([copy, ...rescue.copies().filter(item => item.id !== copy.id)], copy.id);
+                get('copies').scrollIntoView({ block: 'start' });
+                focus = get('copies').querySelector('button');
+                status('副本已创建并通过检查。原档和已有副本未改动。');
+            } else {
+                status('正在生成救援文件…');
+                await rescue.exportSource(source, options);
+                status('请到本机确认文件已保存。以后可在这里点“打开救援文件”。');
+            }
+        } catch (error) {
+            if (signal.aborted || error.name === 'AbortError') status('已取消操作，原档未改动。');
+            else status(error.message || '操作未完成，请重新检查。', true);
+        } finally {
+            controller = null;
+            syncControls();
+            focus?.focus({ preventScroll: true });
+        }
+    }
+    get('scan').onclick = () => run('scan', null, get('scan'));
+    get('file-open').onclick = () => get('file').click();
+    get('file').onchange = event => {
+        const file = event.target.files[0];
+        event.target.value = '';
+        if (file) run('file', file, get('file-open'));
+    };
+    get('retry').onclick = () => switchCopy(get('retry'), null);
+    function open(message = '') {
+        if (message) reason = message;
+        syncControls();
+        if (main.open) {
+            if (message) scroll.scrollTop = 0;
+            return;
+        }
+        status('');
+        renderCopies(rescue.copies());
+        show(main, entry);
+        scroll.scrollTop = 0;
+    }
+    if (entry) {
+        entry.id = 'storage-rescue-open';
+        entry.hidden = false;
+        entry.onclick = () => open();
+    }
+    if (rescue.isCopy) {
+        const button = action('恢复副本 · 切回原档', 'return', trigger => switchCopy(trigger, null));
+        button.id = 'storage-rescue-return';
+        document.body.classList.add('has-rescue-copy');
+        document.body.append(button);
+    }
+    window.OvoRescueUI = { open };
+})();

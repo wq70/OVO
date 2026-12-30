@@ -9,20 +9,79 @@ async function saveCurrentChat() {
     }
 }
 
+// 同一次触摸只能触发长按或引用。确认横滑后才查消息和测量气泡，普通滚动不做这些工作。
 function setupMessageLongPress(messageArea) {
+    const quoteDistance = 56;
+    const edgeGuard = 24;
     let timer;
     let press = null;
     let suppressClick = null;
-    const isEditable = target => target.isContentEditable || target.closest('input, textarea, select, .ovo-image-action');
+    let finishReturn;
+    const isEditable = target => target.isContentEditable || target.closest('input, textarea, select, .ovo-image-action, .ovo-image-choose');
     const wrapperOf = target => target.closest('.message-wrapper, .node-divider-wrapper');
     const stopTimer = () => clearTimeout(timer);
+    const sameMessage = () => press.chatId === currentChatId && press.chatType === currentChatType
+        && messageArea.contains(press.wrapper) && press.wrapper.dataset.id === press.messageId;
+
+    const beginSwipe = () => {
+        const { target, wrapper, x, y, messageId } = press;
+        if (!messageId || !isSwipeQuoteEnabled() || isInMultiSelectMode || isDebugMode || !sameMessage()
+            || x < edgeGuard || x > window.innerWidth - edgeGuard || wrapper.matches('.system-notification, .node-divider-wrapper')) return;
+        if (target.closest('button, a, label, summary, audio, video, iframe, [role="button"], [role="slider"], ' +
+            '.ovo-interactive, .ovo-message-reactions, .message-info, .message-time, .group-nickname')) return;
+        const bubble = target.closest('.message-bubble-row > :not(.group-msg-content), .group-msg-content > *');
+        const row = bubble?.closest('.message-bubble-row');
+        if (!row || !wrapper.contains(row)) return;
+        // 可横向滚动的代码块、表格等保留原手势。
+        for (let el = target; el !== row; el = el.parentElement) {
+            if (el.scrollWidth > el.clientWidth && /^(auto|scroll)$/.test(getComputedStyle(el).overflowX)) return;
+        }
+        const info = getMessageActionInfo(messageId);
+        if (!info?.canQuote || info.message.role === 'system') return;
+        finishReturn?.();
+        const bounds = row.getBoundingClientRect();
+        const rect = bubble.getBoundingClientRect();
+        const sent = wrapper.classList.contains('sent');
+        // 箭头贴着滑动后空出来的那一侧，长消息也能在手指附近看到。
+        row.style.setProperty('--quote-y', Math.max(14, Math.min(bounds.height - 14, y - bounds.top)) + 'px');
+        row.classList.add('is-quote-swiping');
+        return { row, left: sent ? rect.left - bounds.left : 0, right: sent ? bounds.width : rect.right - bounds.left };
+    };
+    const updateSwipe = dx => {
+        const swipe = press.swipe;
+        const distance = Math.abs(dx);
+        const progress = Math.min(1, distance / quoteDistance);
+        // 到达触发距离后减慢跟手速度，防止气泡滑出屏幕太远。
+        const extra = Math.max(0, distance - quoteDistance);
+        const offset = Math.sign(dx) * (progress * quoteDistance + Math.min(16, extra * 0.2));
+        swipe.dx = dx;
+        swipe.row.style.setProperty('--quote-shift', offset + 'px');
+        swipe.row.style.setProperty('--quote-x', (dx > 0 ? swipe.left - 23 : swipe.right + 23) + 'px');
+        swipe.row.style.setProperty('--quote-progress', progress);
+        swipe.row.classList.toggle('is-quote-ready', progress === 1);
+    };
     const cancelPress = () => {
         stopTimer();
-        if (press) press.cancelled = true;
+        if (!press) return;
+        press.cancelled = true;
+        if (!press.swipe) return;
+        const { row } = press.swipe;
+        press.swipe = null;
+        row.classList.add('is-quote-returning');
+        row.style.setProperty('--quote-shift', '0px');
+        row.style.setProperty('--quote-progress', '0');
+        const cleanup = () => {
+            clearTimeout(timeout);
+            row.classList.remove('is-quote-swiping', 'is-quote-returning', 'is-quote-ready');
+            for (const name of ['--quote-x', '--quote-y', '--quote-shift', '--quote-progress']) row.style.removeProperty(name);
+            finishReturn = null;
+        };
+        const timeout = setTimeout(cleanup, 190);
+        finishReturn = cleanup;
     };
     const openTouchMenu = () => {
         stopTimer();
-        if (!press || press.cancelled || press.opened || isInMultiSelectMode || !messageArea.contains(press.wrapper)) return;
+        if (!press || press.cancelled || press.swipe || press.opened || isInMultiSelectMode || !messageArea.contains(press.wrapper)) return;
         press.opened = true;
         // A native selection must not veto a message action on touch screens.
         const selection = window.getSelection();
@@ -39,21 +98,46 @@ function setupMessageLongPress(messageArea) {
         const wrapper = wrapperOf(e.target);
         if (!wrapper) return;
         const touch = e.touches[0];
-        press = { wrapper, id: touch.identifier, x: touch.clientX, y: touch.clientY, time: Date.now() };
+        press = {
+            wrapper, target: e.target, messageId: wrapper.dataset.id, chatId: currentChatId, chatType: currentChatType,
+            id: touch.identifier, x: touch.clientX, y: touch.clientY, time: Date.now()
+        };
         timer = setTimeout(openTouchMenu, 400);
     }, { passive: true });
     messageArea.addEventListener('touchmove', e => {
-        if (!press) return;
-        const touch = Array.from(e.touches).find(item => item.identifier === press.id);
-        // Small finger jitter is not a scroll; real movement cancels the menu.
-        if (e.touches.length !== 1 || !touch || Math.hypot(touch.clientX - press.x, touch.clientY - press.y) > 10) cancelPress();
-    }, { passive: true });
+        if (!press || press.opened || press.cancelled) return;
+        const touch = e.touches[0];
+        if (e.touches.length !== 1 || touch.identifier !== press.id) return cancelPress();
+        const dx = touch.clientX - press.x, dy = touch.clientY - press.y;
+        if (!press.swipe) {
+            if (Math.hypot(dx, dy) <= 10) return;
+            stopTimer();
+            // 首次明显移动就确定方向，竖滑或斜滑之后不能再转成引用。
+            if (Math.abs(dx) < Math.abs(dy) * 1.5) return cancelPress();
+            press.swipe = beginSwipe();
+            if (!press.swipe) return cancelPress();
+        }
+        if (Math.abs(dy) > Math.max(16, Math.abs(dx) * 0.75)) return cancelPress();
+        // 部分窄屏的消息区本身也能横滚，只在确认是滑动引用后拦截。
+        if (e.cancelable) e.preventDefault();
+        updateSwipe(dx);
+    }, { passive: false });
     messageArea.addEventListener('touchend', e => {
+        const swipe = press?.swipe;
+        const touch = e.changedTouches?.[0];
+        let quote = false;
+        if (swipe && !e.touches.length && !isInMultiSelectMode && !isDebugMode && sameMessage()
+            && press.wrapper.contains(swipe.row) && isSwipeQuoteEnabled()) {
+            const dx = touch ? touch.clientX - press.x : swipe.dx;
+            quote = Math.abs(dx) >= quoteDistance && (!touch || (touch.identifier === press.id
+                && Math.abs(touch.clientY - press.y) * 1.5 <= Math.abs(dx)));
+        }
         cancelPress();
-        if (press?.opened) {
+        if (press?.opened || swipe) {
             suppressClick = { wrapper: press.wrapper, until: Date.now() + 1000 };
             if (e.cancelable) e.preventDefault();
         }
+        if (quote) startQuoteReply(press.messageId);
     }, { passive: false });
     messageArea.addEventListener('touchcancel', cancelPress, { passive: true });
     messageArea.addEventListener('scroll', cancelPress, { passive: true });
@@ -500,6 +584,8 @@ function setupChatNarration() {
 }
 
 function setupChatRoom() {
+    const studioButton = document.getElementById('chat-create-image');
+    studioButton?.addEventListener('click', () => window.openChatImageStudio({ trigger: studioButton }));
     window.OvoChatFiles?.setup();
     window.OvoChatViews?.setup();
     setupChatNarration();
@@ -974,6 +1060,7 @@ function openChatRoom(chatId, type, { focusMessageId } = {}) {
     currentChatId = chatId;
     currentChatType = type;
     const narrationEntry = document.getElementById('chat-narration-btn');
+    if (document.querySelector('#panel-function-area .function-swiper-container')) setupFunctionPanelSwiper();
     if (narrationEntry) narrationEntry.hidden = type !== 'private';
     window.OvoNotificationRuntime?.markRead(chatId, type);
 
@@ -1143,12 +1230,18 @@ async function sendMessage() {
     if (views?.canSend(chat) === false) return;
     const selected = views?.view(chat) || 'together';
     const viewScope = selected !== 'together' ? views.scope(chat, selected) : null;
+    let shareLink;
+    if (targetChatType === 'private' && chat.linkPreview && window.OvoLinks?.prepare) {
+        shareLink = await window.OvoLinks.prepare(chat, text, messageInput);
+        if (shareLink === false || currentChatId !== targetChatId || currentChatType !== targetChatType ||
+            isGenerating || messageInput.value.trim() !== text || (views?.view(chat) || 'together') !== selected) return;
+    }
     messageInput.value = '';
     if (viewScope) views.saveDraft(chat);
     else window.OvoServerBackground?.storeDraft(messageInput, targetChatId, targetChatType);
     if (!chat.history) chat.history = [];
 
-    if (db.apiSettings && db.apiSettings.timePerceptionEnabled) {
+    if (db.apiSettings?.timePerceptionEnabled && window.OvoChatTime.enabled(chat)) {
         const now = new Date();
         const lastMessageTime = chat.lastUserMessageTimestamp;
         if (lastMessageTime) {
@@ -1221,6 +1314,7 @@ async function sendMessage() {
     views?.tag(message, viewScope);
     window.OvoTavernBridge?.tagUser(chat, targetChatType, message);
     chat.history.push(message);
+    if (shareLink && messageContent !== text) window.OvoLinks?.attach(chat, message, shareLink);
     addMessageBubble(message, currentChatId, currentChatType);
     if (db.globalMessageSentSound && typeof playSound === 'function') {
         playSound(db.globalMessageSentSound);

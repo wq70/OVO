@@ -176,6 +176,7 @@ function setupStickerViewer(modal, img, sticker) {
 function setupGlassViewer(modal, img, close, download, versions) {
     const container = img.parentElement;
     const actions = close.parentElement;
+    const remove = container.querySelector('#delete-full-image-btn');
     const tint = document.createElement('canvas');
     tint.className = 'photo-tint';
     tint.setAttribute('aria-hidden', 'true');
@@ -190,6 +191,7 @@ function setupGlassViewer(modal, img, close, download, versions) {
     modal.classList.add('glass-view');
     modal.prepend(tint);
     container.prepend(header, frame);
+    if (remove && !remove.hidden) header.append(remove);
     header.append(versions, close);
     versions.querySelector('#full-image-prev-version-btn').setAttribute('aria-label', '上一版');
     versions.querySelector('#full-image-next-version-btn').setAttribute('aria-label', '下一版');
@@ -207,7 +209,8 @@ function setupGlassViewer(modal, img, close, download, versions) {
         const width = Math.max(1, Math.min(container.clientWidth - rim, (room - rim) * ratio));
         frame.style.width = (width + rim) + 'px';
         frame.style.height = (width / ratio + rim) + 'px';
-        header.style.width = Math.max(width + rim, versions.offsetWidth + close.offsetWidth + 10) + 'px';
+        const buttonWidth = (remove?.offsetWidth || 0) + versions.offsetWidth + close.offsetWidth;
+        header.style.width = Math.max(width + rim, buttonWidth + 16) + 'px';
         if (frame.classList.contains('zoomed')) {
             frame.scrollLeft = (frame.scrollWidth - frame.clientWidth) / 2;
             frame.scrollTop = (frame.scrollHeight - frame.clientHeight) / 2;
@@ -268,6 +271,11 @@ function setupGlassViewer(modal, img, close, download, versions) {
         for (const key of ['role', 'tabindex', 'aria-label', 'aria-pressed']) img.removeAttribute(key);
         actions.prepend(close);
         container.prepend(img, versions);
+        if (remove) {
+            remove.hidden = true;
+            remove.onclick = null;
+            versions.before(remove);
+        }
         header.remove();
         frame.remove();
         label.remove();
@@ -277,9 +285,9 @@ function setupGlassViewer(modal, img, close, download, versions) {
 }
 
 function setupImageViewerControls(modal, sticker, caption, msgId, closeModal) {
-    // 切换版本会重新绘制聊天气泡，关闭时再查找当前消息的图片。
+    // 删光生成图后，焦点回到原消息的描述卡或相册照片。
     const messageImage = () => msgId && document.querySelector(
-        '#message-area [data-id="' + CSS.escape(msgId) + '"] .image-bubble img'
+        '#message-area [data-id="' + CSS.escape(msgId) + '"] :is(.image-bubble img, .pv-card)'
     );
     const trigger = sticker?.trigger || messageImage() || window.event?.target || document.activeElement;
     modal.setAttribute('role', 'dialog');
@@ -294,15 +302,17 @@ function setupImageViewerControls(modal, sticker, caption, msgId, closeModal) {
     // 从主屏幕打开时，下载还可能在预览上方弹出系统保存选择面板。
     const savePanel = () => document.querySelector('body > div > [role="dialog"][aria-label="保存文件"]');
     let child = null;
-    function openChild(panel, button, opener, focus = button) {
+    function openChild(panel, button, opener, focus = button, onDismiss) {
         modal.inert = true;
         panel.classList.add('visible');
         const dismiss = () => {
+            if (panel.getAttribute('aria-busy') === 'true') return;
             panel.classList.remove('visible');
             if (panel.id === 'error-modal-overlay') panel.remove();
             panel.onclick = button.onclick = null;
             child = null;
             modal.inert = false;
+            onDismiss?.();
             opener.focus({ preventScroll: true });
         };
         child = { panel, dismiss };
@@ -341,6 +351,8 @@ function setupImageViewerControls(modal, sticker, caption, msgId, closeModal) {
     };
     const historyKey = sticker ? 'ovoStickerView' : 'ovoPhotoView';
     const onBack = () => {
+        // 浏览器可能按注册顺序派发窗口回退事件。创作框收回自己的历史记录时保留预览。
+        if (document.getElementById('chat-image-studio')?.dataset.busy) return;
         const panel = topPanel();
         if (panel) {
             dismissPanel(panel);
@@ -367,7 +379,7 @@ function setupImageViewerControls(modal, sticker, caption, msgId, closeModal) {
         if (screen) screen.inert = wasInert;
         const target = trigger?.isConnected ? trigger : messageImage();
         if (target instanceof HTMLElement) {
-            const temporary = target.tagName === 'IMG' && !target.hasAttribute('tabindex');
+            const temporary = target.matches('img, .pv-card') && !target.hasAttribute('tabindex');
             if (temporary) target.tabIndex = -1;
             target.focus({ preventScroll: true });
             if (temporary) target.addEventListener('blur', () => target.removeAttribute('tabindex'), { once: true });
@@ -381,6 +393,7 @@ function openImageViewer(src, msgId = null, sticker = null) {
     const img = document.getElementById('full-image-view');
     const closeBtn = document.getElementById('close-full-image-btn');
     const downloadBtn = document.getElementById('download-full-image-btn');
+    const deleteBtn = document.getElementById('delete-full-image-btn');
     const regenBtn = document.getElementById('regen-full-image-btn');
     const editBtn = document.getElementById('edit-full-image-btn');
     const logsBtn = document.getElementById('logs-full-image-btn');
@@ -418,9 +431,12 @@ function openImageViewer(src, msgId = null, sticker = null) {
         }
     };
 
-    if (msgObj && msgObj._imageVersions && msgObj._imageVersions.length > 0) {
-        versionsCount = msgObj._imageVersions.length + (msgObj.novelAiImageUrl ? 1 : 0);
-        currentIdx = msgObj._currentImageIndex !== undefined ? msgObj._currentImageIndex : versionsCount - 1;
+    const canDelete = !sticker && msgObj?.novelAiImageUrl && !msgObj.isWithdrawn && !msgObj.isNovelAiGenerating &&
+        src === currentChatImage(msgObj);
+    if (deleteBtn) deleteBtn.hidden = !canDelete;
+    if (msgObj?.novelAiImageUrl && msgObj._imageVersions?.length) {
+        versionsCount = msgObj._imageVersions.length + 1;
+        currentIdx = chatImageIndex(msgObj);
         updateVersionUI();
     } else {
         if (versionSwitcher) versionSwitcher.style.display = 'none';
@@ -439,18 +455,10 @@ function openImageViewer(src, msgId = null, sticker = null) {
 
         msgObj._currentImageIndex = currentIdx;
         
-        // 更新全屏图片显示
-        if (currentIdx < msgObj._imageVersions.length) {
-            img.src = msgObj._imageVersions[currentIdx].imageUrl;
-        } else {
-            img.src = msgObj.novelAiImageUrl;
-        }
-        
+        img.src = currentChatImage(msgObj);
         updateVersionUI();
-        
-        // 顺便保存和更新背景的聊天气泡，保持同步
-        if (typeof saveData === 'function') saveData();
-        if (typeof renderMessages === 'function') renderMessages(false, false);
+        void saveImageGenerationChat(chatObj.id, ownerType);
+        updateChatImageBubble(msgObj, chatObj.id, ownerType);
     };
 
     // 清理旧事件监听，防止多次绑定
@@ -475,14 +483,67 @@ function openImageViewer(src, msgId = null, sticker = null) {
         controls.dispose();
         cleanupGlass?.();
         img.removeAttribute('src');
+        src = null;
     };
     const controls = setupImageViewerControls(modal, sticker, caption, msgId, closeModal);
     
     if (closeBtn) closeBtn.onclick = closeModal;
 
+    if (deleteBtn && canDelete) {
+        deleteBtn.onclick = () => {
+            if (!img.complete) {
+                showToast('图片加载中，请稍后再试');
+                return;
+            }
+            const panel = document.getElementById('delete-image-version-modal');
+            const cancel = document.getElementById('delete-image-version-cancel');
+            const confirm = document.getElementById('delete-image-version-confirm');
+            const note = document.getElementById('delete-image-version-note');
+            note.textContent = versionsCount > 1
+                ? `只删除第 ${currentIdx + 1} 张，保留其他 ${versionsCount - 1} 张和聊天消息。删除后无法恢复。`
+                : '这是最后一张生成的图片。删除后会保留聊天消息和图片描述，图片无法恢复。';
+            const dismiss = controls.openChild(panel, cancel, deleteBtn, cancel, () => { confirm.onclick = null; });
+            confirm.onclick = async () => {
+                if (confirm.disabled) return;
+                panel.setAttribute('aria-busy', 'true');
+                cancel.disabled = confirm.disabled = true;
+                confirm.textContent = '删除中…';
+                let saved = false;
+                try {
+                    saved = await deleteChatImageVersion(chatObj, ownerType, msgObj, currentIdx, img.getAttribute('src'));
+                } finally {
+                    panel.removeAttribute('aria-busy');
+                    cancel.disabled = confirm.disabled = false;
+                    confirm.textContent = '删除';
+                    dismiss();
+                }
+                if (!saved) {
+                    showToast('删除失败，图片已保留');
+                    return;
+                }
+                updateChatImageBubble(msgObj, chatObj.id, ownerType);
+                if (!msgObj.novelAiImageUrl) {
+                    closeModal();
+                    return;
+                }
+                versionsCount = (msgObj._imageVersions?.length || 0) + 1;
+                currentIdx = chatImageIndex(msgObj);
+                src = currentChatImage(msgObj);
+                img.src = src;
+                updateVersionUI();
+            };
+        };
+    }
+
+    const openStudio = trigger => {
+        if (ownerType !== 'private' || !window.openChatImageStudio) return false;
+        window.openChatImageStudio({ chat: chatObj, message: msgObj, trigger, closeViewer: closeModal });
+        return true;
+    };
     if (regenBtn && isAiGenerated) {
         regenBtn.onclick = (e) => {
             e.stopPropagation();
+            if (openStudio(regenBtn)) return;
             if (typeof window.retryImageGen === 'function') {
                 if (window.retryImageGen(msgId, chatObj.id, ownerType)) closeModal();
             }
@@ -492,6 +553,7 @@ function openImageViewer(src, msgId = null, sticker = null) {
     if (editBtn && isAiGenerated) {
         editBtn.onclick = (e) => {
             e.stopPropagation();
+            if (openStudio(editBtn)) return;
             const editModal = document.getElementById('edit-image-prompt-modal');
             const textarea = document.getElementById('edit-image-prompt-textarea');
             const confirmBtn = document.getElementById('edit-image-prompt-confirm-btn');
@@ -562,15 +624,16 @@ function openImageViewer(src, msgId = null, sticker = null) {
                 const tagMatch = promptRaw.match(/\{\{([\s\S]+?)\}\}/);
                 if (tagMatch) finalPrompt = tagMatch[1].trim();
                 if (window.OvoFaceLock) finalPrompt = window.OvoFaceLock.parsePrompt(finalPrompt).prompt;
+                if (activeMeta?.studio?.prompt) finalPrompt = activeMeta.studio.prompt;
 
                 let logText = `引擎: ${engine.toUpperCase()}\n状态: 成功`;
                 if (activeMeta?.model) logText += `\n模型: ${activeMeta.model}`;
                 if (activeMeta?.size) logText += `\n尺寸/比例: ${activeMeta.size}`;
                 if (activeMeta?.seed != null) logText += `\nSeed: ${activeMeta.seed}`;
                 if (activeMeta?.faceLock) {
-                    const labels = { both: 'CHAR 和 USER', user: 'USER' };
-                    logText += `\n人物参考: 已使用 ${labels[activeMeta.faceLock.subject] || 'CHAR'} 参考`;
-                }
+                    const labels = { both: '角色和本人（双人）', user: '本人' };
+                    logText += `\n人物参考: 已发送${labels[activeMeta.faceLock.subject] || '角色'}参考图`;
+                } else if (activeMeta?.provider) logText += '\n人物参考: 未使用聊天锁脸参考图';
                 if (activeMeta?.vibeGroup) logText += `\nVIBE 组: ${activeMeta.vibeGroup}（${activeMeta.vibeCount || 0} 个）`;
                 if (activeMeta?.correlationId) logText += `\n请求 ID: ${activeMeta.correlationId}`;
                 logText += `\n\n[提取的提示词]\n${finalPrompt}`;
@@ -2071,7 +2134,8 @@ async function generateNovelAiImage(prompt, overrideSettings = {}, signal = null
 
 function _imageFaceReferenceInstruction(images) {
     const identities = images.map(({ subject }, index) => `参考图 ${index + 1} 对应 ${subject === 'user' ? 'USER' : 'CHAR'}`);
-    return '\n' + identities.join('，') + '。每张参考图只用于对应人物的身份与面部特征，其他出镜者各自保持独立的外貌。人物数量、位置、服装、表情、动作、背景和构图按上述场景描述生成。';
+    const pair = images.length === 2 ? '分别保留各自的脸型、五官、发型，不交换或融合两人的外貌。不要把人物代号写进画面。' : '';
+    return '\n' + identities.join('，') + '。每张参考图只用于对应人物的身份与面部特征，其他出镜者各自保持独立的外貌。' + pair + '人物数量、位置、服装、表情、动作、背景和构图按上述场景描述生成。';
 }
 
 /** 使用 Google Gemini 原生图片模型生成图片。 */

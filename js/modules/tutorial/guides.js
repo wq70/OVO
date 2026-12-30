@@ -965,8 +965,25 @@ function showUpdateModal() {
     if (!latestLog) return;
     if (latestLog.presentation === 'north-pole-2026') return showChristmasUpdate(latestLog);
 
-    // 优化内容渲染
-    let notesHtml = '<div style="text-align: left; max-height: 60vh; overflow-y: auto; padding-right: 5px;">';
+    if (modal.classList.contains('visible')) return;
+
+    // 沿用普通公告的布局和入口，用原生弹窗隔开同时出现的存储提醒。
+    const panel = modal.querySelector('.modal-window');
+    const title = panel.querySelector('h3');
+    const dialog = document.createElement('dialog');
+    title.id = 'update-log-title';
+    title.style.cssText = 'margin:0; color:inherit; font-size:18px;';
+    dialog.setAttribute('aria-labelledby', title.id);
+    dialog.style.cssText = 'width:min(92%,380px); max-height:none; margin:auto; border:0; padding:0; background:transparent; color:var(--ovo-night-text,#293640); overflow:visible;';
+    panel.style.cssText = 'display:flex; flex-direction:column; width:100%; max-height:92vh; max-height:92dvh; gap:12px;';
+    contentEl.tabIndex = 0;
+    contentEl.setAttribute('role', 'region');
+    contentEl.setAttribute('aria-label', '本次更新内容');
+    contentEl.style.cssText = 'min-height:0; margin:0; padding:12px; overscroll-behavior:contain; overflow-wrap:anywhere; font-size:calc(14px * var(--app-font-scale,1)); line-height:1.65;';
+    closeBtn.style.cssText = 'flex:none; min-height:44px; padding:10px; margin:0;';
+
+    // 只让正文滚动，分类标题与带编号的正文分开排版。
+    let notesHtml = '';
     latestLog.notes.forEach(note => {
         const heading = getTutorialUpdateHeading(note);
         // 处理加粗标记 **text** -> <b>text</b>
@@ -975,9 +992,10 @@ function showUpdateModal() {
         if (note.includes('————')) {
             // 分割线
             notesHtml += '<hr style="margin: 15px 0; border: 0; border-top: 1px dashed var(--ovo-night-line, #ccc);">';
-        } else if (heading || /^\d+\./.test(note)) {
-            // 标题行
-            notesHtml += `<h4 style="margin: 15px 0 8px; color: var(--ovo-night-text, #333); font-size: 15px; font-weight: 600;">${formattedNote}</h4>`;
+        } else if (heading) {
+            notesHtml += `<h4 style="margin:16px 0 8px; color:inherit; font-size:1.12em; font-weight:700;">${formattedNote}</h4>`;
+        } else if (/^\d+\./.test(note)) {
+            notesHtml += `<p style="margin:0 0 10px;">${formattedNote}</p>`;
         } else {
             // 普通内容行
             notesHtml += `<div style="margin-bottom: 6px; color: var(--ovo-night-text, #555); font-size: 13px; line-height: 1.5; padding-left: 12px; position: relative;">
@@ -985,16 +1003,13 @@ function showUpdateModal() {
             </div>`;
         }
     });
-    notesHtml += '</div>';
-
     contentEl.innerHTML = `
-        <h3 style="margin-top: 0; margin-bottom: 15px; text-align: center;">版本 ${latestLog.version} (${latestLog.date})</h3>
+        <div style="text-align:center; color:var(--ovo-night-secondary,#52626b);">版本 ${latestLog.version} (${latestLog.date})</div>
         ${notesHtml}
         <p style="font-size: 12px; color: var(--ovo-night-muted, #888); text-align: center; margin-top: 15px; border-top: 1px solid var(--ovo-night-line, #eee); padding-top: 10px;">过往更新说明可在“教程”应用内查看。</p>
     `;
 
     linkWallpaperRecovery(contentEl);
-    modal.classList.add('visible');
 
     // 强制阅读倒计时
     const originalText = "我知道了";
@@ -1017,10 +1032,52 @@ function showUpdateModal() {
         }
     }, 1000);
 
-    closeBtn.onclick = () => {
+    const key = latestLog.revision || latestLog.version;
+    function pushEntry() {
+        // 倒计时期间刷新，复用上一次的返回位置。
+        if (history.state?.ovoUpdateLog === key) return;
+        try {
+            history.pushState({ ...history.state, ovoUpdateLog: key }, '');
+        } catch { /* 禁用浏览历史时，仍可用按钮关闭。 */ }
+    }
+    function onBack(event) {
+        if (event.state?.ovoUpdateLog === key) return;
+        event.stopImmediatePropagation();
+        if (closeBtn.disabled) pushEntry();
+        else dismiss();
+    }
+    function dismiss() {
+        if (!dialog.open) return;
+        if (closeBtn.disabled) {
+            contentEl.focus({ preventScroll: true });
+            return;
+        }
+        window.removeEventListener('click', onClick, true);
+        window.removeEventListener('popstate', onBack, true);
+        dialog.close();
+        dialog.replaceWith(panel);
         modal.classList.remove('visible');
-        markUpdateAsRead(latestLog);
-    };
+        if (history.state?.ovoUpdateLog === key) history.back();
+        try { markUpdateAsRead(latestLog); } catch { /* 禁止本机存储时仍允许关闭。 */ }
+    }
+    dialog.addEventListener('cancel', event => {
+        event.preventDefault();
+        dismiss();
+    });
+    function onClick(event) {
+        // 与圣诞公告相同，弹窗内的点击不传给底下页面的五连点手势。
+        if (!dialog.contains(event.target)) return;
+        event.stopPropagation();
+        if (event.target === dialog || event.target === closeBtn) dismiss();
+    }
+    panel.replaceWith(dialog);
+    dialog.append(panel);
+    modal.classList.add('visible');
+    dialog.showModal();
+    contentEl.scrollTop = 0;
+    window.addEventListener('click', onClick, true);
+    pushEntry();
+    if (history.state?.ovoUpdateLog === key) window.addEventListener('popstate', onBack, true);
 }
 
 function checkForUpdates() {
